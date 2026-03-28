@@ -44,6 +44,8 @@ var float activeRetrace     = na
 var int   activeRetraceIdx  = na
 var int   activeStartIdx    = na
 var int   activeBuildBars   = 0
+var int   barsSinceExtreme  = 0      // bars since last new extreme in BUILDING
+var bool  topLocked         = false  // true when swingLookback bars passed without new extreme
 var box   activeBoxDraw     = na
 var line  activeMidLine     = na
 
@@ -93,12 +95,14 @@ if barstate.isconfirmed
         if foundLow and not foundHigh
             // --- inline startNewBox(DIR_UP) ---
             anchorP = low[i_swingLookback]
-            anchorI = bar_index - i_swingLookback
+            anchorI = time[i_swingLookback]
             activePhase      := PHASE_BUILDING
             activeDir        := DIR_UP
             activeAnchor     := anchorP
             activeStartIdx   := anchorI
             activeBuildBars  := 0
+            barsSinceExtreme := 0
+            topLocked        := false
             activeRetrace    := na
             activeRetraceIdx := na
             activeBottom     := anchorP
@@ -110,12 +114,14 @@ if barstate.isconfirmed
         else if foundHigh and not foundLow
             // --- inline startNewBox(DIR_DOWN) ---
             anchorP = high[i_swingLookback]
-            anchorI = bar_index - i_swingLookback
+            anchorI = time[i_swingLookback]
             activePhase      := PHASE_BUILDING
             activeDir        := DIR_DOWN
             activeAnchor     := anchorP
             activeStartIdx   := anchorI
             activeBuildBars  := 0
+            barsSinceExtreme := 0
+            topLocked        := false
             activeRetrace    := na
             activeRetraceIdx := na
             activeTop        := anchorP
@@ -130,14 +136,36 @@ if barstate.isconfirmed
     else if activePhase == PHASE_BUILDING
         activeBuildBars += 1
 
-        // 1) CHECK CONFIRMATION FIRST — against the PREVIOUS bar's levels.
-        //    This way, a bar that makes a new high can still confirm
-        //    if its retrace crosses the old confirm level.
-        //    Guard: skip first bar (activeBuildBars == 1) to avoid
-        //    self-confirming on the very first expansion bar.
-        boxHeight = activeTop - activeBottom
+        // 1) TRY TO EXPAND the extreme
+        newExtreme = false
+        if activeDir == DIR_UP
+            if high > activeTop
+                activeTop        := high
+                activeExtreme    := high
+                activeExtremeIdx := time
+                newExtreme       := true
+        else
+            if low < activeBottom
+                activeBottom     := low
+                activeExtreme    := low
+                activeExtremeIdx := time
+                newExtreme       := true
 
-        if boxHeight >= i_minBoxHeight and activeBuildBars > 1
+        // 2) TRACK bars since last new extreme
+        if newExtreme
+            barsSinceExtreme := 0
+            topLocked        := false
+        else
+            barsSinceExtreme += 1
+
+        // 3) LOCK the top/bottom once swingLookback bars pass without new extreme
+        //    This is the "2" point — where the price stops pushing.
+        if not topLocked and barsSinceExtreme >= i_swingLookback
+            topLocked := true
+
+        // 4) CHECK CONFIRMATION — only when top is locked
+        boxHeight = activeTop - activeBottom
+        if topLocked and boxHeight >= i_minBoxHeight
             activeConfirmLvl := calcConfirmLevel(activeTop, activeBottom, activeDir, i_confirmRatio)
 
             confirmed = false
@@ -150,23 +178,10 @@ if barstate.isconfirmed
                 activePhase := PHASE_CONFIRMED
                 if activeDir == DIR_UP
                     activeRetrace    := low
-                    activeRetraceIdx := bar_index
+                    activeRetraceIdx := time
                 else
                     activeRetrace    := high
-                    activeRetraceIdx := bar_index
-
-        // 2) EXPAND HEIGHT — only if still building (not just confirmed)
-        if activePhase == PHASE_BUILDING
-            if activeDir == DIR_UP
-                if high > activeTop
-                    activeTop        := high
-                    activeExtreme    := high
-                    activeExtremeIdx := bar_index
-            else
-                if low < activeBottom
-                    activeBottom     := low
-                    activeExtreme    := low
-                    activeExtremeIdx := bar_index
+                    activeRetraceIdx := time
 
         // Safety: max build bars exceeded → DISCARD (only if enabled)
         if i_allowDiscard and activeBuildBars > i_maxBuildBars and activePhase == PHASE_BUILDING
@@ -189,20 +204,20 @@ if barstate.isconfirmed
             col       = activePhase == PHASE_BUILDING ? i_boxBuildColor : i_boxConfirmColor
             borderCol = activePhase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
             if not na(activeBoxDraw)
-                box.set_right(activeBoxDraw, bar_index)
+                box.set_right(activeBoxDraw, time)
                 box.set_top(activeBoxDraw, activeTop)
                 box.set_bottom(activeBoxDraw, activeBottom)
                 box.set_bgcolor(activeBoxDraw, col)
                 box.set_border_color(activeBoxDraw, borderCol)
             else
-                activeBoxDraw := box.new(activeStartIdx, activeTop, bar_index, activeBottom, border_color=borderCol, bgcolor=col, border_width=1)
+                activeBoxDraw := box.new(activeStartIdx, activeTop, time, activeBottom, border_color=borderCol, bgcolor=col, border_width=1, xloc=xloc.bar_time)
             if i_show50Line
                 midVal = activeBottom + (activeTop - activeBottom) * 0.5
                 if not na(activeMidLine)
                     line.set_xy1(activeMidLine, activeStartIdx, midVal)
-                    line.set_xy2(activeMidLine, bar_index, midVal)
+                    line.set_xy2(activeMidLine, time, midVal)
                 else
-                    activeMidLine := line.new(activeStartIdx, midVal, bar_index, midVal, color=color.new(color.yellow, 30), style=line.style_dashed, width=1)
+                    activeMidLine := line.new(activeStartIdx, midVal, time, midVal, color=color.new(color.yellow, 30), style=line.style_dashed, width=1, xloc=xloc.bar_time)
 
     // ===================================================================
     // C) CONFIRMED PHASE
@@ -213,11 +228,11 @@ if barstate.isconfirmed
         if activeDir == DIR_UP
             if na(activeRetrace) or low < activeRetrace
                 activeRetrace    := low
-                activeRetraceIdx := bar_index
+                activeRetraceIdx := time
         else
             if na(activeRetrace) or high > activeRetrace
                 activeRetrace    := high
-                activeRetraceIdx := bar_index
+                activeRetraceIdx := time
 
         // Check breakout
         breakoutType = 0
@@ -250,60 +265,68 @@ if barstate.isconfirmed
                 // CONTINUATION
                 if activeDir == DIR_UP
                     rP = nz(activeRetrace, activeBottom)
-                    rI = nz(activeRetraceIdx, bar_index)
+                    rI = nz(activeRetraceIdx, time)
                     activePhase      := PHASE_BUILDING
                     activeDir        := DIR_UP
                     activeAnchor     := rP
                     activeStartIdx   := rI
                     activeBuildBars  := 0
+                    barsSinceExtreme := 0
+                    topLocked        := false
                     activeRetrace    := na
                     activeRetraceIdx := na
                     activeBottom     := rP
                     activeTop        := high
                     activeExtreme    := high
-                    activeExtremeIdx := bar_index
+                    activeExtremeIdx := time
                 else
                     rP = nz(activeRetrace, activeTop)
-                    rI = nz(activeRetraceIdx, bar_index)
+                    rI = nz(activeRetraceIdx, time)
                     activePhase      := PHASE_BUILDING
                     activeDir        := DIR_DOWN
                     activeAnchor     := rP
                     activeStartIdx   := rI
                     activeBuildBars  := 0
+                    barsSinceExtreme := 0
+                    topLocked        := false
                     activeRetrace    := na
                     activeRetraceIdx := na
                     activeTop        := rP
                     activeBottom     := low
                     activeExtreme    := low
-                    activeExtremeIdx := bar_index
+                    activeExtremeIdx := time
             else
                 // FAILURE → flip direction
                 if activeDir == DIR_UP
-                    eIdx = nz(activeExtremeIdx, bar_index)
+                    eIdx = nz(activeExtremeIdx, time)
                     activePhase      := PHASE_BUILDING
                     activeDir        := DIR_DOWN
                     activeAnchor     := activeTop
                     activeStartIdx   := eIdx
                     activeBuildBars  := 0
+                    barsSinceExtreme := 0
+                    topLocked        := false
                     activeRetrace    := na
                     activeRetraceIdx := na
                     activeTop        := activeTop
                     activeBottom     := low
                     activeExtreme    := low
-                    activeExtremeIdx := bar_index
+                    activeExtremeIdx := time
                 else
-                    eIdx = nz(activeExtremeIdx, bar_index)
+                    eIdx = nz(activeExtremeIdx, time)
                     activePhase      := PHASE_BUILDING
                     activeDir        := DIR_UP
                     activeAnchor     := activeBottom
                     activeStartIdx   := eIdx
                     activeBuildBars  := 0
+                    barsSinceExtreme := 0
+                    topLocked        := false
                     activeRetrace    := na
                     activeRetraceIdx := na
                     activeBottom     := activeBottom
                     activeTop        := high
                     activeExtreme    := high
-                    activeExtremeIdx := bar_index
+                    activeExtremeIdx := time
 
             activeConfirmLvl := calcConfirmLevel(activeTop, activeBottom, activeDir, i_confirmRatio)
 
@@ -311,20 +334,20 @@ if barstate.isconfirmed
         col2       = activePhase == PHASE_BUILDING ? i_boxBuildColor : i_boxConfirmColor
         borderCol2 = activePhase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
         if not na(activeBoxDraw)
-            box.set_right(activeBoxDraw, bar_index)
+            box.set_right(activeBoxDraw, time)
             box.set_top(activeBoxDraw, activeTop)
             box.set_bottom(activeBoxDraw, activeBottom)
             box.set_bgcolor(activeBoxDraw, col2)
             box.set_border_color(activeBoxDraw, borderCol2)
         else
-            activeBoxDraw := box.new(activeStartIdx, activeTop, bar_index, activeBottom, border_color=borderCol2, bgcolor=col2, border_width=1)
+            activeBoxDraw := box.new(activeStartIdx, activeTop, time, activeBottom, border_color=borderCol2, bgcolor=col2, border_width=1, xloc=xloc.bar_time)
         if i_show50Line
             midVal2 = activeBottom + (activeTop - activeBottom) * 0.5
             if not na(activeMidLine)
                 line.set_xy1(activeMidLine, activeStartIdx, midVal2)
-                line.set_xy2(activeMidLine, bar_index, midVal2)
+                line.set_xy2(activeMidLine, time, midVal2)
             else
-                activeMidLine := line.new(activeStartIdx, midVal2, bar_index, midVal2, color=color.new(color.yellow, 30), style=line.style_dashed, width=1)
+                activeMidLine := line.new(activeStartIdx, midVal2, time, midVal2, color=color.new(color.yellow, 30), style=line.style_dashed, width=1, xloc=xloc.bar_time)
 
 // ============================================================================
 // LIVE UPDATE: extend box visuals to include current (unconfirmed) bar
@@ -336,14 +359,14 @@ if activePhase != PHASE_NONE and not na(activeBoxDraw)
     liveTop    = activeDir == DIR_UP   ? math.max(activeTop, high)    : activeTop
     liveBottom = activeDir == DIR_DOWN ? math.min(activeBottom, low)  : activeBottom
 
-    box.set_right(activeBoxDraw, bar_index)
+    box.set_right(activeBoxDraw, time)
     box.set_top(activeBoxDraw, liveTop)
     box.set_bottom(activeBoxDraw, liveBottom)
 
     if i_show50Line and not na(activeMidLine)
         liveMid = liveBottom + (liveTop - liveBottom) * 0.5
         line.set_xy1(activeMidLine, activeStartIdx, liveMid)
-        line.set_xy2(activeMidLine, bar_index, liveMid)
+        line.set_xy2(activeMidLine, time, liveMid)
 
 // ============================================================================
 // MA500
