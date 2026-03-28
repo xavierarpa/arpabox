@@ -1,0 +1,322 @@
+//@version=5
+indicator("Arpa Box Engine v1", overlay=true, shorttitle="ArpaBoxEngine", max_boxes_count=500, max_labels_count=500, max_lines_count=500)
+
+// ============================================================================
+// INPUTS
+// ============================================================================
+i_swingLookback   = input.int(3, "Swing Lookback", minval=1, maxval=20, tooltip="Velas a cada lado para confirmar pivote")
+i_confirmRatio    = input.float(0.50, "Confirm Ratio", minval=0.10, maxval=0.90, step=0.05, tooltip="0.50 = clásico, 0.25 = más sensible")
+i_breakoutBuffer  = input.float(0.0, "Breakout Buffer (puntos)", minval=0.0, step=0.1, tooltip="Margen extra para considerar ruptura real")
+i_minBoxHeight    = input.float(0.0, "Min Box Height (puntos)", minval=0.0, step=0.1, tooltip="Cajas más pequeñas que esto se ignoran")
+i_maxBuildBars    = input.int(200, "Max Build Bars", minval=10, maxval=1000, tooltip="Máximo de velas en fase BUILDING antes de descartar")
+i_showLabels      = input.bool(true, "Mostrar labels de fase")
+i_boxBuildColor   = input.color(color.new(color.purple, 75), "Color caja BUILDING")
+i_boxConfirmColor = input.color(color.new(color.blue, 70), "Color caja CONFIRMED")
+i_boxBrokenColor  = input.color(color.new(color.gray, 80), "Color caja BROKEN")
+i_show50Line      = input.bool(true, "Mostrar línea 50%")
+
+// ============================================================================
+// CONSTANTS
+// ============================================================================
+var int PHASE_NONE      = 0
+var int PHASE_BUILDING  = 1
+var int PHASE_CONFIRMED = 2
+
+var int DIR_UP   = 1
+var int DIR_DOWN = -1
+
+// ============================================================================
+// STATE (global var — only modified at global scope, never inside functions)
+// ============================================================================
+var int   activePhase       = PHASE_NONE
+var int   activeDir         = 0
+var float activeTop         = na
+var float activeBottom      = na
+var float activeAnchor      = na
+var float activeExtreme     = na
+var int   activeExtremeIdx  = na
+var float activeConfirmLvl  = na
+var float activeRetrace     = na
+var int   activeRetraceIdx  = na
+var int   activeStartIdx    = na
+var int   activeBuildBars   = 0
+var box   activeBoxDraw     = na
+var line  activeMidLine     = na
+
+// ============================================================================
+// PURE FUNCTIONS (no global mutation — these are safe)
+// ============================================================================
+isSwingLow(int lb) =>
+    result = false
+    if bar_index >= lb * 2
+        pivotLow = low[lb]
+        isLowest = true
+        for j = 0 to lb * 2
+            if low[j] < pivotLow
+                isLowest := false
+                break
+        result := isLowest
+    result
+
+isSwingHigh(int lb) =>
+    result = false
+    if bar_index >= lb * 2
+        pivotHigh = high[lb]
+        isHighest = true
+        for j = 0 to lb * 2
+            if high[j] > pivotHigh
+                isHighest := false
+                break
+        result := isHighest
+    result
+
+calcConfirmLevel(float bTop, float bBottom, int dir, float ratio) =>
+    h = bTop - bBottom
+    dir == DIR_UP ? bTop - h * ratio : bBottom + h * ratio
+
+// ============================================================================
+// MAIN LOGIC
+// ============================================================================
+if barstate.isconfirmed
+
+    // ===================================================================
+    // A) NO ACTIVE BOX → Search for anchor
+    // ===================================================================
+    if activePhase == PHASE_NONE
+        foundLow  = isSwingLow(i_swingLookback)
+        foundHigh = isSwingHigh(i_swingLookback)
+
+        if foundLow and not foundHigh
+            // --- inline startNewBox(DIR_UP) ---
+            anchorP = low[i_swingLookback]
+            anchorI = bar_index - i_swingLookback
+            activePhase      := PHASE_BUILDING
+            activeDir        := DIR_UP
+            activeAnchor     := anchorP
+            activeStartIdx   := anchorI
+            activeBuildBars  := 0
+            activeRetrace    := na
+            activeRetraceIdx := na
+            activeBottom     := anchorP
+            activeTop        := anchorP
+            activeExtreme    := anchorP
+            activeExtremeIdx := anchorI
+            activeConfirmLvl := calcConfirmLevel(anchorP, anchorP, DIR_UP, i_confirmRatio)
+
+        else if foundHigh and not foundLow
+            // --- inline startNewBox(DIR_DOWN) ---
+            anchorP = high[i_swingLookback]
+            anchorI = bar_index - i_swingLookback
+            activePhase      := PHASE_BUILDING
+            activeDir        := DIR_DOWN
+            activeAnchor     := anchorP
+            activeStartIdx   := anchorI
+            activeBuildBars  := 0
+            activeRetrace    := na
+            activeRetraceIdx := na
+            activeTop        := anchorP
+            activeBottom     := anchorP
+            activeExtreme    := anchorP
+            activeExtremeIdx := anchorI
+            activeConfirmLvl := calcConfirmLevel(anchorP, anchorP, DIR_DOWN, i_confirmRatio)
+
+    // ===================================================================
+    // B) BUILDING PHASE
+    // ===================================================================
+    else if activePhase == PHASE_BUILDING
+        activeBuildBars += 1
+
+        // Expand height
+        if activeDir == DIR_UP
+            if high > activeTop
+                activeTop        := high
+                activeExtreme    := high
+                activeExtremeIdx := bar_index
+        else
+            if low < activeBottom
+                activeBottom     := low
+                activeExtreme    := low
+                activeExtremeIdx := bar_index
+
+        boxHeight = activeTop - activeBottom
+
+        if boxHeight >= i_minBoxHeight
+            activeConfirmLvl := calcConfirmLevel(activeTop, activeBottom, activeDir, i_confirmRatio)
+
+            // Check confirmation
+            confirmed = false
+            if activeDir == DIR_UP
+                touchedConfirm = low <= activeConfirmLvl
+                brokeAnchor    = close < (activeBottom - i_breakoutBuffer)
+                confirmed      := touchedConfirm and not brokeAnchor
+            else
+                touchedConfirm = high >= activeConfirmLvl
+                brokeAnchor    = close > (activeTop + i_breakoutBuffer)
+                confirmed      := touchedConfirm and not brokeAnchor
+
+            if confirmed
+                activePhase := PHASE_CONFIRMED
+                if activeDir == DIR_UP
+                    activeRetrace    := low
+                    activeRetraceIdx := bar_index
+                else
+                    activeRetrace    := high
+                    activeRetraceIdx := bar_index
+
+        // Safety: max build bars
+        if activeBuildBars > i_maxBuildBars and activePhase == PHASE_BUILDING
+            // --- inline finalizeBox ---
+            if not na(activeBoxDraw)
+                box.set_bgcolor(activeBoxDraw, i_boxBrokenColor)
+                box.set_border_color(activeBoxDraw, color.new(color.gray, 40))
+            activeBoxDraw := na
+            activeMidLine := na
+            activePhase   := PHASE_NONE
+
+        // --- inline drawActiveBox ---
+        if activePhase != PHASE_NONE
+            col       = activePhase == PHASE_BUILDING ? i_boxBuildColor : i_boxConfirmColor
+            borderCol = activePhase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
+            if not na(activeBoxDraw)
+                box.set_right(activeBoxDraw, bar_index)
+                box.set_top(activeBoxDraw, activeTop)
+                box.set_bottom(activeBoxDraw, activeBottom)
+                box.set_bgcolor(activeBoxDraw, col)
+                box.set_border_color(activeBoxDraw, borderCol)
+            else
+                activeBoxDraw := box.new(activeStartIdx, activeTop, bar_index, activeBottom, border_color=borderCol, bgcolor=col, border_width=1)
+            if i_show50Line
+                midVal = activeBottom + (activeTop - activeBottom) * 0.5
+                if not na(activeMidLine)
+                    line.set_xy1(activeMidLine, activeStartIdx, midVal)
+                    line.set_xy2(activeMidLine, bar_index, midVal)
+                else
+                    activeMidLine := line.new(activeStartIdx, midVal, bar_index, midVal, color=color.new(color.yellow, 30), style=line.style_dashed, width=1)
+
+    // ===================================================================
+    // C) CONFIRMED PHASE
+    // ===================================================================
+    else if activePhase == PHASE_CONFIRMED
+
+        // Track retrace
+        if activeDir == DIR_UP
+            if na(activeRetrace) or low < activeRetrace
+                activeRetrace    := low
+                activeRetraceIdx := bar_index
+        else
+            if na(activeRetrace) or high > activeRetrace
+                activeRetrace    := high
+                activeRetraceIdx := bar_index
+
+        // Check breakout
+        breakoutType = 0
+        buf = i_breakoutBuffer
+        if activeDir == DIR_UP
+            if close > (activeTop + buf)
+                breakoutType := 1
+            else if close < (activeBottom - buf)
+                breakoutType := -1
+        else
+            if close < (activeBottom - buf)
+                breakoutType := 1
+            else if close > (activeTop + buf)
+                breakoutType := -1
+
+        if breakoutType != 0
+            // --- inline finalizeBox ---
+            if not na(activeBoxDraw)
+                box.set_bgcolor(activeBoxDraw, i_boxBrokenColor)
+                box.set_border_color(activeBoxDraw, color.new(color.gray, 40))
+            if i_showLabels and not na(activeBoxDraw)
+                dirTxt = activeDir == DIR_UP ? "UP" : "DN"
+                htTxt  = str.tostring(activeTop - activeBottom, format.mintick)
+                label.new(bar_index, activeDir == DIR_UP ? activeTop : activeBottom, dirTxt + " | H:" + htTxt, color=color.new(color.gray, 60), textcolor=color.white, size=size.tiny, style=activeDir == DIR_UP ? label.style_label_down : label.style_label_up)
+            activeBoxDraw := na
+            activeMidLine := na
+
+            // --- inline spawn next box ---
+            if breakoutType == 1
+                // CONTINUATION
+                if activeDir == DIR_UP
+                    rP = nz(activeRetrace, activeBottom)
+                    rI = nz(activeRetraceIdx, bar_index)
+                    activePhase      := PHASE_BUILDING
+                    activeDir        := DIR_UP
+                    activeAnchor     := rP
+                    activeStartIdx   := rI
+                    activeBuildBars  := 0
+                    activeRetrace    := na
+                    activeRetraceIdx := na
+                    activeBottom     := rP
+                    activeTop        := high
+                    activeExtreme    := high
+                    activeExtremeIdx := bar_index
+                else
+                    rP = nz(activeRetrace, activeTop)
+                    rI = nz(activeRetraceIdx, bar_index)
+                    activePhase      := PHASE_BUILDING
+                    activeDir        := DIR_DOWN
+                    activeAnchor     := rP
+                    activeStartIdx   := rI
+                    activeBuildBars  := 0
+                    activeRetrace    := na
+                    activeRetraceIdx := na
+                    activeTop        := rP
+                    activeBottom     := low
+                    activeExtreme    := low
+                    activeExtremeIdx := bar_index
+            else
+                // FAILURE → flip direction
+                if activeDir == DIR_UP
+                    eIdx = nz(activeExtremeIdx, bar_index)
+                    activePhase      := PHASE_BUILDING
+                    activeDir        := DIR_DOWN
+                    activeAnchor     := activeTop
+                    activeStartIdx   := eIdx
+                    activeBuildBars  := 0
+                    activeRetrace    := na
+                    activeRetraceIdx := na
+                    activeTop        := activeTop
+                    activeBottom     := low
+                    activeExtreme    := low
+                    activeExtremeIdx := bar_index
+                else
+                    eIdx = nz(activeExtremeIdx, bar_index)
+                    activePhase      := PHASE_BUILDING
+                    activeDir        := DIR_UP
+                    activeAnchor     := activeBottom
+                    activeStartIdx   := eIdx
+                    activeBuildBars  := 0
+                    activeRetrace    := na
+                    activeRetraceIdx := na
+                    activeBottom     := activeBottom
+                    activeTop        := high
+                    activeExtreme    := high
+                    activeExtremeIdx := bar_index
+
+            activeConfirmLvl := calcConfirmLevel(activeTop, activeBottom, activeDir, i_confirmRatio)
+
+        // --- inline drawActiveBox ---
+        col2       = activePhase == PHASE_BUILDING ? i_boxBuildColor : i_boxConfirmColor
+        borderCol2 = activePhase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
+        if not na(activeBoxDraw)
+            box.set_right(activeBoxDraw, bar_index)
+            box.set_top(activeBoxDraw, activeTop)
+            box.set_bottom(activeBoxDraw, activeBottom)
+            box.set_bgcolor(activeBoxDraw, col2)
+            box.set_border_color(activeBoxDraw, borderCol2)
+        else
+            activeBoxDraw := box.new(activeStartIdx, activeTop, bar_index, activeBottom, border_color=borderCol2, bgcolor=col2, border_width=1)
+        if i_show50Line
+            midVal2 = activeBottom + (activeTop - activeBottom) * 0.5
+            if not na(activeMidLine)
+                line.set_xy1(activeMidLine, activeStartIdx, midVal2)
+                line.set_xy2(activeMidLine, bar_index, midVal2)
+            else
+                activeMidLine := line.new(activeStartIdx, midVal2, bar_index, midVal2, color=color.new(color.yellow, 30), style=line.style_dashed, width=1)
+
+// ============================================================================
+// MA500
+// ============================================================================
+ma500 = ta.sma(close, 500)
+plot(ma500, "MA500", color=color.new(color.orange, 20), linewidth=2)
