@@ -1,0 +1,161 @@
+//@version=5
+indicator("Arpa Structure Boxes v1", overlay=true, shorttitle="ArpaStruct",
+         max_labels_count=500, max_lines_count=500)
+
+// ============================================================================
+// INPUTS
+// ============================================================================
+GRP_S = "▸ Structure"
+i_lb         = input.int(10,    "Swing Lookback", group=GRP_S, minval=2, maxval=50, tooltip="Velas a cada lado para confirmar pivote")
+i_showZZ     = input.bool(true, "ZigZag",         group=GRP_S)
+i_showRaw    = input.bool(true, "Raw pivots (debug)", group=GRP_S, tooltip="Muestra TODOS los pivots detectados antes del filtro zigzag")
+
+GRP_C = "▸ Style"
+i_zzUpCol    = input.color(color.new(color.teal, 20), "ZigZag Up",   group=GRP_C)
+i_zzDnCol    = input.color(color.new(color.red,  20), "ZigZag Down", group=GRP_C)
+i_bullLblCol = input.color(color.teal,                "HH/HL label", group=GRP_C)
+i_bearLblCol = input.color(color.red,                 "LH/LL label", group=GRP_C)
+
+// ============================================================================
+// STATE
+// ============================================================================
+var int   dir     = 0      // 0=init, 1=last was HIGH, -1=last was LOW
+var float swH     = na     // current swing high
+var int   swHt    = na     // time of swH
+var int   swHbi   = na     // bar_index of swH
+var float swL     = na     // current swing low
+var int   swLt    = na     // time of swL
+var int   swLbi   = na     // bar_index of swL
+var float swHprev = na     // previous swing high (for classification on replace)
+var float swLprev = na     // previous swing low
+
+// Pending label/zigzag (may be replaced by consecutive same-type swings)
+var label pLbl = na
+var line  pZZ  = na
+
+// ============================================================================
+// PIVOTS (detected i_lb bars ago — non-repainting)
+// ============================================================================
+ph = ta.pivothigh(high, i_lb, i_lb)
+pl = ta.pivotlow(low, i_lb, i_lb)
+pivT  = time[i_lb]
+pivBI = bar_index[i_lb]
+
+// ============================================================================
+// PROCESS PIVOT HIGH
+// ============================================================================
+if not na(ph)
+    if dir == 0
+        // First ever swing
+        swH    := ph
+        swHt   := pivT
+        swHbi  := pivBI
+        dir    := 1
+        label.delete(pLbl)
+        line.delete(pZZ)
+        pLbl := label.new(pivBI, ph, "High",
+             color=color.new(i_bullLblCol, 60), textcolor=color.white,
+             size=size.tiny, style=label.style_label_down)
+        pZZ := na
+
+    else if dir == -1
+        // Alternating: low → high
+        cls  = na(swH) ? "High" : ph > swH ? "HH" : "LH"
+        lCol = (cls == "HH" or cls == "High") ? i_bullLblCol : i_bearLblCol
+        // Previous pending becomes permanent
+        pLbl := label.new(pivBI, ph, cls,
+             color=color.new(lCol, 60), textcolor=color.white,
+             size=size.tiny, style=label.style_label_down)
+        if i_showZZ and not na(swLt)
+            pZZ := line.new(swLt, swL, pivT, ph,
+                 color=i_zzUpCol, width=2, xloc=xloc.bar_time)
+        else
+            pZZ := na
+        swHprev := swH
+        swH     := ph
+        swHt    := pivT
+        swHbi   := pivBI
+        dir     := 1
+
+    else // dir == 1 — consecutive high
+        if ph >= swH
+            // Replace with higher one
+            label.delete(pLbl)
+            line.delete(pZZ)
+            cls  = na(swHprev) ? "High" : ph > swHprev ? "HH" : "LH"
+            lCol = (cls == "HH" or cls == "High") ? i_bullLblCol : i_bearLblCol
+            pLbl := label.new(pivBI, ph, cls,
+                 color=color.new(lCol, 60), textcolor=color.white,
+                 size=size.tiny, style=label.style_label_down)
+            if i_showZZ and not na(swLt)
+                pZZ := line.new(swLt, swL, pivT, ph,
+                     color=i_zzUpCol, width=2, xloc=xloc.bar_time)
+            else
+                pZZ := na
+            swH   := ph
+            swHt  := pivT
+            swHbi := pivBI
+
+// ============================================================================
+// PROCESS PIVOT LOW
+// ============================================================================
+if not na(pl)
+    if dir == 0
+        // First ever swing
+        swL    := pl
+        swLt   := pivT
+        swLbi  := pivBI
+        dir    := -1
+        label.delete(pLbl)
+        line.delete(pZZ)
+        pLbl := label.new(pivBI, pl, "Low",
+             color=color.new(i_bearLblCol, 60), textcolor=color.white,
+             size=size.tiny, style=label.style_label_up)
+        pZZ := na
+
+    else if dir == 1
+        // Alternating: high → low
+        cls  = na(swL) ? "Low" : pl > swL ? "HL" : "LL"
+        lCol = (cls == "HL" or cls == "Low") ? i_bullLblCol : i_bearLblCol
+        pLbl := label.new(pivBI, pl, cls,
+             color=color.new(lCol, 60), textcolor=color.white,
+             size=size.tiny, style=label.style_label_up)
+        if i_showZZ and not na(swHt)
+            pZZ := line.new(swHt, swH, pivT, pl,
+                 color=i_zzDnCol, width=2, xloc=xloc.bar_time)
+        else
+            pZZ := na
+        swLprev := swL
+        swL     := pl
+        swLt    := pivT
+        swLbi   := pivBI
+        dir     := -1
+
+    else // dir == -1 — consecutive low
+        if pl <= swL
+            // Replace with lower one
+            label.delete(pLbl)
+            line.delete(pZZ)
+            cls  = na(swLprev) ? "Low" : pl > swLprev ? "HL" : "LL"
+            lCol = (cls == "HL" or cls == "Low") ? i_bullLblCol : i_bearLblCol
+            pLbl := label.new(pivBI, pl, cls,
+                 color=color.new(lCol, 60), textcolor=color.white,
+                 size=size.tiny, style=label.style_label_up)
+            if i_showZZ and not na(swHt)
+                pZZ := line.new(swHt, swH, pivT, pl,
+                     color=i_zzDnCol, width=2, xloc=xloc.bar_time)
+            else
+                pZZ := na
+            swL   := pl
+            swLt  := pivT
+            swLbi := pivBI
+
+// ============================================================================
+// DEBUG: RAW PIVOTS (before zigzag filtering)
+// ============================================================================
+plotshape(i_showRaw and not na(ph), title="Raw PH", location=location.abovebar,
+     style=shape.triangledown, color=color.new(color.yellow, 20),
+     size=size.tiny, offset=-i_lb)
+plotshape(i_showRaw and not na(pl), title="Raw PL", location=location.belowbar,
+     style=shape.triangleup, color=color.new(color.yellow, 20),
+     size=size.tiny, offset=-i_lb)
