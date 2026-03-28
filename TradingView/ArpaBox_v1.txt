@@ -1,0 +1,109 @@
+//@version=5
+indicator("Arpa Box Visualizer (Sequential) - Fixed Scope Error", overlay=true, shorttitle="ArpaBox Sequential Fixed")
+
+// === INPUTS (Same as before)
+lookbackBars = input.int(50, "Lookback bars (box)", minval=5)
+maLen       = input.int(500, "MA length (500 recommended)", minval=1)
+useFibs     = input.bool(true, "Show Fib levels (0.5/0.618/0.764)")
+tolerancePct = input.float(0.005, "Tolerance (as % of box height)", step=0.0005)
+onlySessions = input.bool(true, "Only signal during London / NY sessions")
+londonSess  = input.session("0900-1000", "London session") 
+nySess      = input.session("1530-1630", "NY session")     
+disableOn1m = input.bool(true, "Disable signals on 1m (prohibited)")
+
+// === DETECT 1M
+is1m = timeframe.period == "1"
+sigEnabled = not (disableOn1m and is1m) 
+
+// === MA500
+ma500 = ta.sma(close, maLen)
+ma_ok = not na(ma500)
+bullish = ma_ok and close > ma500 
+bearish = ma_ok and close < ma500 
+
+// === SESSION CHECK 
+inLondon = not na(time("1", londonSess)) 
+inNY = not na(time("1", nySess))
+inSession = inLondon or inNY
+sessionOk = (onlySessions ? inSession : true)
+
+// === STATE MANAGEMENT FOR SEQUENTIAL BOXES
+var float boxHigh_state = na // Renamed to avoid confusion, these hold the ACTIVE box boundaries
+var float boxLow_state = na
+var int boxStartBar = na
+var box currentBox = na
+
+// Execute box management logic on confirmed bar close
+if barstate.isconfirmed
+    // 1. If we have no active box, create the first one now
+    if na(boxHigh_state)
+        // Calculate the H/L from the current bar's perspective backwards
+        boxHigh_state := ta.highest(high, lookbackBars)
+        boxLow_state := ta.lowest(low, lookbackBars)
+        boxStartBar := bar_index - lookbackBars + 1 // Calculate the index where the lookback window began
+
+    // 2. Check for a breakout from the currently active box
+    brokeHigh = high > boxHigh_state
+    brokeLow = low < boxLow_state
+
+    if brokeHigh or brokeLow
+        // Price has exited the current box. Define a new box starting from the current bar's context.
+        boxHigh_state := ta.highest(high, lookbackBars)
+        boxLow_state := ta.lowest(low, lookbackBars)
+        boxStartBar := bar_index - lookbackBars + 1
+        // Delete the old visual box drawing before drawing the new one
+        if not na(currentBox)
+            box.delete(currentBox)
+
+    // 3. Draw the active box visually up to the current bar
+    if not na(boxHigh_state)
+        if na(currentBox)
+            currentBox := box.new(left=boxStartBar, top=boxHigh_state, right=bar_index, bottom=boxLow_state, border_color=color.new(color.orange, 0), bgcolor=color.new(color.orange, 85))
+        else
+            // Update the right edge of the existing box to extend it to the current bar
+            box.set_right(currentBox, bar_index)
+
+
+// === DYNAMIC LEVEL CALCULATIONS (These lines will roll with the state variables 'boxHigh_state'/'boxLow_state')
+// We use the state variables to calculate the dynamic levels for plotting/signals
+boxHeight = math.max(0.0, boxHigh_state - boxLow_state)
+midLevel = boxLow_state + boxHeight * 0.5 
+fib50  = midLevel 
+fib618 = boxLow_state + boxHeight * 0.618
+fib764 = boxLow_state + boxHeight * 0.764
+
+// === TOLERANCE 
+tol = boxHeight * tolerancePct
+
+// === Determine level hit 
+touch50  = boxHeight > 0 and math.abs(close - fib50)  <= tol
+touch618 = boxHeight > 0 and math.abs(close - fib618) <= tol
+touch764 = boxHeight > 0 and math.abs(close - fib764) <= tol
+
+// === Entry conditions (Signals will only trigger when within the active box boundaries)
+get_long_signal(level, touched) => touched and level <= midLevel
+get_short_signal(level, touched) => touched and level >= midLevel
+
+// Ensure single line or parentheses used correctly
+enterLong = (sigEnabled and sessionOk and ma_ok and bullish and (get_long_signal(fib50, touch50) or (useFibs and get_long_signal(fib618, touch618)) or (useFibs and get_long_signal(fib764, touch764))))
+enterShort = (sigEnabled and sessionOk and ma_ok and bearish and (get_short_signal(fib50, touch50) or (useFibs and get_short_signal(fib618, touch618)) or (useFibs and get_short_signal(fib764, touch764))))
+
+// === PLOTTING (Levels now follow the active box state)
+plot(midLevel, "50% (mid)", color=color.yellow, style=plot.style_line, linewidth=1)
+plot(useFibs ? fib618 : na, "Fib 0.618", color=color.aqua, style=plot.style_line, linewidth=1)
+plot(useFibs ? fib764 : na, "Fib 0.764", color=color.purple, style=plot.style_line, linewidth=1)
+
+maTitle = "MA-" + str.tostring(maLen) 
+plot(ma500, title="MA500 Plot", color=color.orange, linewidth=2) 
+
+// === PLOT SIGNALS
+plotshape(enterLong,  title="ARPA Long",  location=location.belowbar, color=color.green, style=shape.labelup, text="ARP BUY")
+plotshape(enterShort, title="ARPA Short", location=location.abovebar, color=color.red,   style=shape.labeldown, text="ARP SELL")
+
+// === ALERTS (using static messages)
+alertcondition(enterLong,  title="ArpaBox Long",  message="ArpaBox: LONG signal on {{ticker}} @ {{close}}")
+alertcondition(enterShort, title="ArpaBox Short", message="ArpaBox: SHORT signal on {{ticker}} @ {{close}}")
+
+// === WARNINGS/HELPER LABELS (Simplified to only run on the last bar)
+if barstate.islast and is1m and disableOn1m
+    label.new(bar_index, high, "1m disabled by rule", color=color.red, style=label.style_label_right, textcolor=color.white, yloc=yloc.abovebar, size=size.small)
