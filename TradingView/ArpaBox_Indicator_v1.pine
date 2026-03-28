@@ -15,7 +15,7 @@ i_bxMinHeight      = input.float(0.0,    "Min Box Height (pts)",  group=GRP_BOX,
 i_bxMaxBuildBars   = input.int(200,      "Max Build Bars",        group=GRP_BOX, minval=10, maxval=1000)
 i_bxAllowDiscard   = input.bool(false,   "Permitir descarte",     group=GRP_BOX)
 i_bxShowDiscarded  = input.bool(false,   "Mostrar descartadas",   group=GRP_BOX)
-i_bxShowLabels     = input.bool(true,    "Labels",                group=GRP_BOX)
+i_bxShowLabels     = input.bool(false,   "Labels",                group=GRP_BOX)
 i_bxShow50         = input.bool(true,    "Línea 50%",             group=GRP_BOX)
 i_bx50Color        = input.color(color.new(color.yellow, 30), "Color línea 50%",  group=GRP_BOX)
 i_bx50Style        = input.string("Dashed", "Estilo línea 50%", options=["Solid", "Dashed", "Dotted"], group=GRP_BOX)
@@ -34,7 +34,7 @@ i_bxDiscardColor   = input.color(color.new(color.red,    85), "DISCARDED", group
 GRP_BUB = "▸ Bubble Engine"
 i_bbEnabled        = input.bool(true,    "Activar",               group=GRP_BUB)
 i_bbLookback       = input.int(1,        "Swing Lookback",        group=GRP_BUB, minval=1, maxval=10, tooltip="1 = máxima sensibilidad, burbujas micro")
-i_bbConfirmRatio   = input.float(0.382,  "Confirm Ratio",         group=GRP_BUB, minval=0.10, maxval=0.90, step=0.01, tooltip="0.382 = Fib 38.2%, confirma más rápido que 0.50")
+i_bbConfirmRatio   = input.float(0.50,   "Confirm Ratio",         group=GRP_BUB, minval=0.10, maxval=0.90, step=0.01, tooltip="0.50 = clásico, 0.382 = Fib 38.2% más sensible")
 i_bbBreakoutBuf    = input.float(0.0,    "Breakout Buffer (pts)", group=GRP_BUB, minval=0.0, step=0.1)
 i_bbMinHeight      = input.float(0.0,    "Min Bubble Height",     group=GRP_BUB, minval=0.0, step=0.1)
 i_bbMaxBuildBars   = input.int(30,       "Max Build Bars",        group=GRP_BUB, minval=3, maxval=200)
