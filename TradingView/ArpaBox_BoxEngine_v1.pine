@@ -13,6 +13,9 @@ i_showLabels      = input.bool(true, "Mostrar labels de fase")
 i_boxBuildColor   = input.color(color.new(color.purple, 75), "Color caja BUILDING")
 i_boxConfirmColor = input.color(color.new(color.blue, 70), "Color caja CONFIRMED")
 i_boxBrokenColor  = input.color(color.new(color.gray, 80), "Color caja BROKEN")
+i_boxDiscardColor = input.color(color.new(color.red, 85), "Color caja DISCARDED")
+i_showDiscarded   = input.bool(true, "Mostrar cajas descartadas")
+i_allowDiscard    = input.bool(true, "Permitir descarte (max bars)", tooltip="Si desactivado, las cajas nunca se descartan")
 i_show50Line      = input.bool(true, "Mostrar línea 50%")
 
 // ============================================================================
@@ -21,6 +24,7 @@ i_show50Line      = input.bool(true, "Mostrar línea 50%")
 var int PHASE_NONE      = 0
 var int PHASE_BUILDING  = 1
 var int PHASE_CONFIRMED = 2
+var int PHASE_DISCARDED = 3
 
 var int DIR_UP   = 1
 var int DIR_DOWN = -1
@@ -126,49 +130,56 @@ if barstate.isconfirmed
     else if activePhase == PHASE_BUILDING
         activeBuildBars += 1
 
-        // Expand height
+        // Expand height — track if extreme was updated THIS bar
+        extremeUpdated = false
         if activeDir == DIR_UP
             if high > activeTop
                 activeTop        := high
                 activeExtreme    := high
                 activeExtremeIdx := bar_index
+                extremeUpdated   := true
         else
             if low < activeBottom
                 activeBottom     := low
                 activeExtreme    := low
                 activeExtremeIdx := bar_index
+                extremeUpdated   := true
 
         boxHeight = activeTop - activeBottom
 
         if boxHeight >= i_minBoxHeight
             activeConfirmLvl := calcConfirmLevel(activeTop, activeBottom, activeDir, i_confirmRatio)
 
-            // Check confirmation
-            confirmed = false
-            if activeDir == DIR_UP
-                touchedConfirm = low <= activeConfirmLvl
-                brokeAnchor    = close < (activeBottom - i_breakoutBuffer)
-                confirmed      := touchedConfirm and not brokeAnchor
-            else
-                touchedConfirm = high >= activeConfirmLvl
-                brokeAnchor    = close > (activeTop + i_breakoutBuffer)
-                confirmed      := touchedConfirm and not brokeAnchor
-
-            if confirmed
-                activePhase := PHASE_CONFIRMED
+            // Confirmation ONLY if extreme was NOT updated this bar.
+            // The price must first set the extreme, then retrace on a LATER bar.
+            if not extremeUpdated
+                confirmed = false
                 if activeDir == DIR_UP
-                    activeRetrace    := low
-                    activeRetraceIdx := bar_index
+                    confirmed := low <= activeConfirmLvl
                 else
-                    activeRetrace    := high
-                    activeRetraceIdx := bar_index
+                    confirmed := high >= activeConfirmLvl
 
-        // Safety: max build bars
-        if activeBuildBars > i_maxBuildBars and activePhase == PHASE_BUILDING
-            // --- inline finalizeBox ---
+                if confirmed
+                    activePhase := PHASE_CONFIRMED
+                    if activeDir == DIR_UP
+                        activeRetrace    := low
+                        activeRetraceIdx := bar_index
+                    else
+                        activeRetrace    := high
+                        activeRetraceIdx := bar_index
+
+        // Safety: max build bars exceeded → DISCARD (only if enabled)
+        if i_allowDiscard and activeBuildBars > i_maxBuildBars and activePhase == PHASE_BUILDING
             if not na(activeBoxDraw)
-                box.set_bgcolor(activeBoxDraw, i_boxBrokenColor)
-                box.set_border_color(activeBoxDraw, color.new(color.gray, 40))
+                if i_showDiscarded
+                    box.set_bgcolor(activeBoxDraw, i_boxDiscardColor)
+                    box.set_border_color(activeBoxDraw, color.new(color.red, 50))
+                    if i_showLabels
+                        label.new(bar_index, activeDir == DIR_UP ? activeTop : activeBottom, "DISC|MAX", color=color.new(color.red, 60), textcolor=color.white, size=size.tiny, style=activeDir == DIR_UP ? label.style_label_down : label.style_label_up)
+                else
+                    box.delete(activeBoxDraw)
+            if not na(activeMidLine) and not i_showDiscarded
+                line.delete(activeMidLine)
             activeBoxDraw := na
             activeMidLine := na
             activePhase   := PHASE_NONE
@@ -314,6 +325,25 @@ if barstate.isconfirmed
                 line.set_xy2(activeMidLine, bar_index, midVal2)
             else
                 activeMidLine := line.new(activeStartIdx, midVal2, bar_index, midVal2, color=color.new(color.yellow, 30), style=line.style_dashed, width=1)
+
+// ============================================================================
+// LIVE UPDATE: extend box visuals to include current (unconfirmed) bar
+// This runs on EVERY tick, not just on bar close.
+// It only updates the drawing — no state changes.
+// ============================================================================
+if activePhase != PHASE_NONE and not na(activeBoxDraw)
+    // Compute what top/bottom would be if current bar were included
+    liveTop    = activeDir == DIR_UP   ? math.max(activeTop, high)    : activeTop
+    liveBottom = activeDir == DIR_DOWN ? math.min(activeBottom, low)  : activeBottom
+
+    box.set_right(activeBoxDraw, bar_index)
+    box.set_top(activeBoxDraw, liveTop)
+    box.set_bottom(activeBoxDraw, liveBottom)
+
+    if i_show50Line and not na(activeMidLine)
+        liveMid = liveBottom + (liveTop - liveBottom) * 0.5
+        line.set_xy1(activeMidLine, activeStartIdx, liveMid)
+        line.set_xy2(activeMidLine, bar_index, liveMid)
 
 // ============================================================================
 // MA500
