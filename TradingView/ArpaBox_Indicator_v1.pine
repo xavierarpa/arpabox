@@ -17,6 +17,8 @@ i_bxAllowDiscard   = input.bool(false,   "Permitir descarte",     group=GRP_BOX)
 i_bxShowDiscarded  = input.bool(false,   "Mostrar descartadas",   group=GRP_BOX)
 i_bxShowLabels     = input.bool(true,    "Labels",                group=GRP_BOX)
 i_bxShow50         = input.bool(true,    "Línea 50%",             group=GRP_BOX)
+i_bx50Color        = input.color(color.new(color.yellow, 30), "Color línea 50%",  group=GRP_BOX)
+i_bx50Style        = input.string("Dashed", "Estilo línea 50%", options=["Solid", "Dashed", "Dotted"], group=GRP_BOX)
 i_bxBuildColor     = input.color(color.new(color.purple, 75), "BUILDING",  group=GRP_BOX)
 i_bxConfirmColor   = input.color(color.new(color.blue,   70), "CONFIRMED", group=GRP_BOX)
 i_bxBrokenColor    = input.color(color.new(color.gray,   80), "BROKEN",    group=GRP_BOX)
@@ -39,6 +41,8 @@ i_bbMaxBuildBars   = input.int(30,       "Max Build Bars",        group=GRP_BUB,
 i_bbAutoConfirm    = input.bool(true,    "Auto-confirmar",        group=GRP_BUB, tooltip="Fuerza confirmación al superar Max Build Bars sin lock-break ni confirmación natural")
 i_bbShowLabels     = input.bool(false,   "Labels",                group=GRP_BUB)
 i_bbShow50         = input.bool(true,    "Línea 50%",             group=GRP_BUB)
+i_bb50Color        = input.color(color.new(color.white, 50),  "Color línea 50%",  group=GRP_BUB)
+i_bb50Style        = input.string("Dotted", "Estilo línea 50%", options=["Solid", "Dashed", "Dotted"], group=GRP_BUB)
 i_bbBuildColor     = input.color(color.new(color.purple, 85), "BUILDING",  group=GRP_BUB)
 i_bbConfirmColor   = input.color(color.new(color.blue,   80), "CONFIRMED", group=GRP_BUB)
 i_bbBrokenColor    = input.color(color.new(color.gray,   90), "BROKEN",    group=GRP_BUB)
@@ -56,6 +60,10 @@ var int PHASE_CONFIRMED = 2
 
 var int DIR_UP   = 1
 var int DIR_DOWN = -1
+
+// Line style resolution
+bx50style = i_bx50Style == "Solid" ? line.style_solid : i_bx50Style == "Dashed" ? line.style_dashed : line.style_dotted
+bb50style = i_bb50Style == "Solid" ? line.style_solid : i_bb50Style == "Dashed" ? line.style_dashed : line.style_dotted
 
 // ============================================================================
 // BOX ENGINE — STATE
@@ -259,7 +267,7 @@ if barstate.isconfirmed
                         line.set_xy1(bx_midLine, bx_startIdx, bxMid)
                         line.set_xy2(bx_midLine, time, bxMid)
                     else
-                        bx_midLine := line.new(bx_startIdx, bxMid, time, bxMid, color=color.new(color.yellow, 30), style=line.style_dashed, width=1, xloc=xloc.bar_time)
+                        bx_midLine := line.new(bx_startIdx, bxMid, time, bxMid, color=i_bx50Color, style=bx50style, width=1, xloc=xloc.bar_time)
 
         // ── C) CONFIRMED ──
         else if bx_phase == PHASE_CONFIRMED
@@ -380,7 +388,7 @@ if barstate.isconfirmed
                     line.set_xy1(bx_midLine, bx_startIdx, bxMid2)
                     line.set_xy2(bx_midLine, time, bxMid2)
                 else
-                    bx_midLine := line.new(bx_startIdx, bxMid2, time, bxMid2, color=color.new(color.yellow, 30), style=line.style_dashed, width=1, xloc=xloc.bar_time)
+                    bx_midLine := line.new(bx_startIdx, bxMid2, time, bxMid2, color=i_bx50Color, style=bx50style, width=1, xloc=xloc.bar_time)
 
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     //  BUBBLE ENGINE
@@ -655,7 +663,7 @@ if barstate.isconfirmed
                         line.set_xy1(bb_midLine, bb_startIdx, bbMid)
                         line.set_xy2(bb_midLine, time, bbMid)
                     else
-                        bb_midLine := line.new(bb_startIdx, bbMid, time, bbMid, color=color.new(color.white, 50), style=line.style_dotted, width=1, xloc=xloc.bar_time)
+                        bb_midLine := line.new(bb_startIdx, bbMid, time, bbMid, color=i_bb50Color, style=bb50style, width=1, xloc=xloc.bar_time)
 
         // ── C) CONFIRMED ──
         else if bb_phase == PHASE_CONFIRMED
@@ -668,17 +676,19 @@ if barstate.isconfirmed
                     bb_retrace    := high
                     bb_retraceIdx := time
 
+            // Breakout por mechas (high/low), no por close.
+            // Coherente con lock-break: agresivo y micro.
             bbBreak = 0
             bbBuf2  = i_bbBreakoutBuf
             if bb_dir == DIR_UP
-                if close > (bb_top + bbBuf2)
+                if high > (bb_top + bbBuf2)
                     bbBreak := 1
-                else if close < (bb_bottom - bbBuf2)
+                else if low < (bb_bottom - bbBuf2)
                     bbBreak := -1
             else
-                if close < (bb_bottom - bbBuf2)
+                if low < (bb_bottom - bbBuf2)
                     bbBreak := 1
-                else if close > (bb_top + bbBuf2)
+                else if high > (bb_top + bbBuf2)
                     bbBreak := -1
 
             if bbBreak != 0
@@ -780,7 +790,7 @@ if barstate.isconfirmed
                     line.set_xy1(bb_midLine, bb_startIdx, bbMid2)
                     line.set_xy2(bb_midLine, time, bbMid2)
                 else
-                    bb_midLine := line.new(bb_startIdx, bbMid2, time, bbMid2, color=color.new(color.white, 50), style=line.style_dotted, width=1, xloc=xloc.bar_time)
+                    bb_midLine := line.new(bb_startIdx, bbMid2, time, bbMid2, color=i_bb50Color, style=bb50style, width=1, xloc=xloc.bar_time)
 
 // ============================================================================
 // LIVE UPDATE
