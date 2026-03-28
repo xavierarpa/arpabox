@@ -1,5 +1,5 @@
 //@version=5
-indicator("Arpa Box Engine v1", overlay=true, shorttitle="ArpaBoxEngine", max_boxes_count=500, max_labels_count=500, max_lines_count=500)
+indicator("Arpa Box Engine v2", overlay=true, shorttitle="ArpaBoxEngine", max_boxes_count=500, max_labels_count=500, max_lines_count=500)
 
 // ============================================================================
 // INPUTS
@@ -14,8 +14,8 @@ i_boxBuildColor   = input.color(color.new(color.purple, 75), "Color caja BUILDIN
 i_boxConfirmColor = input.color(color.new(color.blue, 70), "Color caja CONFIRMED")
 i_boxBrokenColor  = input.color(color.new(color.gray, 80), "Color caja BROKEN")
 i_boxDiscardColor = input.color(color.new(color.red, 85), "Color caja DISCARDED")
-i_showDiscarded   = input.bool(true, "Mostrar cajas descartadas")
-i_allowDiscard    = input.bool(true, "Permitir descarte (max bars)", tooltip="Si desactivado, las cajas nunca se descartan")
+i_showDiscarded   = input.bool(false, "Mostrar cajas descartadas")
+i_allowDiscard    = input.bool(false, "Permitir descarte (max bars)", tooltip="Si desactivado, las cajas nunca se descartan")
 i_show50Line      = input.bool(true, "Mostrar línea 50%")
 
 // ============================================================================
@@ -30,7 +30,7 @@ var int DIR_UP   = 1
 var int DIR_DOWN = -1
 
 // ============================================================================
-// STATE (global var — only modified at global scope, never inside functions)
+// STATE
 // ============================================================================
 var int   activePhase       = PHASE_NONE
 var int   activeDir         = 0
@@ -44,13 +44,13 @@ var float activeRetrace     = na
 var int   activeRetraceIdx  = na
 var int   activeStartIdx    = na
 var int   activeBuildBars   = 0
-var int   barsSinceExtreme  = 0      // bars since last new extreme in BUILDING
-var bool  topLocked         = false  // true when swingLookback bars passed without new extreme
+var int   barsSinceExtreme  = 0
+var bool  topLocked         = false
 var box   activeBoxDraw     = na
 var line  activeMidLine     = na
 
 // ============================================================================
-// PURE FUNCTIONS (no global mutation — these are safe)
+// PURE FUNCTIONS
 // ============================================================================
 isSwingLow(int lb) =>
     result = false
@@ -93,7 +93,6 @@ if barstate.isconfirmed
         foundHigh = isSwingHigh(i_swingLookback)
 
         if foundLow and not foundHigh
-            // --- inline startNewBox(DIR_UP) ---
             anchorP = low[i_swingLookback]
             anchorI = time[i_swingLookback]
             activePhase      := PHASE_BUILDING
@@ -112,7 +111,6 @@ if barstate.isconfirmed
             activeConfirmLvl := calcConfirmLevel(anchorP, anchorP, DIR_UP, i_confirmRatio)
 
         else if foundHigh and not foundLow
-            // --- inline startNewBox(DIR_DOWN) ---
             anchorP = high[i_swingLookback]
             anchorI = time[i_swingLookback]
             activePhase      := PHASE_BUILDING
@@ -159,7 +157,6 @@ if barstate.isconfirmed
             barsSinceExtreme += 1
 
         // 3) LOCK the top/bottom once swingLookback bars pass without new extreme
-        //    This is the "2" point — where the price stops pushing.
         if not topLocked and barsSinceExtreme >= i_swingLookback
             topLocked := true
 
@@ -183,7 +180,7 @@ if barstate.isconfirmed
                     activeRetrace    := high
                     activeRetraceIdx := time
 
-        // Safety: max build bars exceeded → DISCARD (only if enabled)
+        // Safety: max build bars exceeded → DISCARD
         if i_allowDiscard and activeBuildBars > i_maxBuildBars and activePhase == PHASE_BUILDING
             if not na(activeBoxDraw)
                 if i_showDiscarded
@@ -199,7 +196,7 @@ if barstate.isconfirmed
             activeMidLine := na
             activePhase   := PHASE_NONE
 
-        // --- inline drawActiveBox ---
+        // --- draw active box ---
         if activePhase != PHASE_NONE
             col       = activePhase == PHASE_BUILDING ? i_boxBuildColor : i_boxConfirmColor
             borderCol = activePhase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
@@ -249,7 +246,7 @@ if barstate.isconfirmed
                 breakoutType := -1
 
         if breakoutType != 0
-            // --- inline finalizeBox ---
+            // --- finalize box ---
             if not na(activeBoxDraw)
                 box.set_bgcolor(activeBoxDraw, i_boxBrokenColor)
                 box.set_border_color(activeBoxDraw, color.new(color.gray, 40))
@@ -260,7 +257,7 @@ if barstate.isconfirmed
             activeBoxDraw := na
             activeMidLine := na
 
-            // --- inline spawn next box ---
+            // --- spawn next box ---
             if breakoutType == 1
                 // CONTINUATION
                 if activeDir == DIR_UP
@@ -330,7 +327,7 @@ if barstate.isconfirmed
 
             activeConfirmLvl := calcConfirmLevel(activeTop, activeBottom, activeDir, i_confirmRatio)
 
-        // --- inline drawActiveBox ---
+        // --- draw active box ---
         col2       = activePhase == PHASE_BUILDING ? i_boxBuildColor : i_boxConfirmColor
         borderCol2 = activePhase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
         if not na(activeBoxDraw)
@@ -350,12 +347,9 @@ if barstate.isconfirmed
                 activeMidLine := line.new(activeStartIdx, midVal2, time, midVal2, color=color.new(color.yellow, 30), style=line.style_dashed, width=1, xloc=xloc.bar_time)
 
 // ============================================================================
-// LIVE UPDATE: extend box visuals to include current (unconfirmed) bar
-// This runs on EVERY tick, not just on bar close.
-// It only updates the drawing — no state changes.
+// LIVE UPDATE
 // ============================================================================
 if activePhase != PHASE_NONE and not na(activeBoxDraw)
-    // Compute what top/bottom would be if current bar were included
     liveTop    = activeDir == DIR_UP   ? math.max(activeTop, high)    : activeTop
     liveBottom = activeDir == DIR_DOWN ? math.min(activeBottom, low)  : activeBottom
 
