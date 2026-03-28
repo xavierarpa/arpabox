@@ -130,43 +130,43 @@ if barstate.isconfirmed
     else if activePhase == PHASE_BUILDING
         activeBuildBars += 1
 
-        // Expand height — track if extreme was updated THIS bar
-        extremeUpdated = false
-        if activeDir == DIR_UP
-            if high > activeTop
-                activeTop        := high
-                activeExtreme    := high
-                activeExtremeIdx := bar_index
-                extremeUpdated   := true
-        else
-            if low < activeBottom
-                activeBottom     := low
-                activeExtreme    := low
-                activeExtremeIdx := bar_index
-                extremeUpdated   := true
-
+        // 1) CHECK CONFIRMATION FIRST — against the PREVIOUS bar's levels.
+        //    This way, a bar that makes a new high can still confirm
+        //    if its retrace crosses the old confirm level.
+        //    Guard: skip first bar (activeBuildBars == 1) to avoid
+        //    self-confirming on the very first expansion bar.
         boxHeight = activeTop - activeBottom
 
-        if boxHeight >= i_minBoxHeight
+        if boxHeight >= i_minBoxHeight and activeBuildBars > 1
             activeConfirmLvl := calcConfirmLevel(activeTop, activeBottom, activeDir, i_confirmRatio)
 
-            // Confirmation ONLY if extreme was NOT updated this bar.
-            // The price must first set the extreme, then retrace on a LATER bar.
-            if not extremeUpdated
-                confirmed = false
-                if activeDir == DIR_UP
-                    confirmed := low <= activeConfirmLvl
-                else
-                    confirmed := high >= activeConfirmLvl
+            confirmed = false
+            if activeDir == DIR_UP
+                confirmed := low <= activeConfirmLvl
+            else
+                confirmed := high >= activeConfirmLvl
 
-                if confirmed
-                    activePhase := PHASE_CONFIRMED
-                    if activeDir == DIR_UP
-                        activeRetrace    := low
-                        activeRetraceIdx := bar_index
-                    else
-                        activeRetrace    := high
-                        activeRetraceIdx := bar_index
+            if confirmed
+                activePhase := PHASE_CONFIRMED
+                if activeDir == DIR_UP
+                    activeRetrace    := low
+                    activeRetraceIdx := bar_index
+                else
+                    activeRetrace    := high
+                    activeRetraceIdx := bar_index
+
+        // 2) EXPAND HEIGHT — only if still building (not just confirmed)
+        if activePhase == PHASE_BUILDING
+            if activeDir == DIR_UP
+                if high > activeTop
+                    activeTop        := high
+                    activeExtreme    := high
+                    activeExtremeIdx := bar_index
+            else
+                if low < activeBottom
+                    activeBottom     := low
+                    activeExtreme    := low
+                    activeExtremeIdx := bar_index
 
         // Safety: max build bars exceeded → DISCARD (only if enabled)
         if i_allowDiscard and activeBuildBars > i_maxBuildBars and activePhase == PHASE_BUILDING
