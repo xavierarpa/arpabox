@@ -267,11 +267,6 @@ if not na(ph)
         isHH = f_isHH(cls)
         pLbl := f_highLabel(pivBI, ph, cls)
         pZZ  := f_zzLine(swLt, swL, pivT, ph, true)
-        if i_showAB
-            _abLn = line.new(swLt, swL, pivT, swL, color=color.new(color.orange, 20), style=line.style_dotted, width=1, xloc=xloc.bar_time)
-            array.push(dbgABlines, _abLn)
-            array.push(dbgABlevels, swL)
-            array.push(dbgABsupp, true)
         if isHH
             prevHH  := ph
             prevHHt := pivT
@@ -375,11 +370,6 @@ if not na(pl)
         isLL = f_isLL(cls)
         pLbl := f_lowLabel(pivBI, pl, cls)
         pZZ  := f_zzLine(swHt, swH, pivT, pl, false)
-        if i_showAB
-            _abLn = line.new(swHt, swH, pivT, swH, color=color.new(color.fuchsia, 20), style=line.style_dotted, width=1, xloc=xloc.bar_time)
-            array.push(dbgABlines, _abLn)
-            array.push(dbgABlevels, swH)
-            array.push(dbgABsupp, false)
         if isLL
             prevLL  := pl
             prevLLt := pivT
@@ -476,6 +466,18 @@ if not na(activeBox) and not boxFrozen
 // ############################################################################
 // 12. DEBUG
 // ############################################################################
+// Crear línea horizontal por cada pivot detectado. Simple.
+if i_showAB
+    if not na(ph)
+        _abLn = line.new(pivT, ph, time, ph, color=color.new(color.fuchsia, 20), style=line.style_dotted, width=1, xloc=xloc.bar_time)
+        array.push(dbgABlines, _abLn)
+        array.push(dbgABlevels, ph)
+        array.push(dbgABsupp, false)
+    if not na(pl)
+        _abLn = line.new(pivT, pl, time, pl, color=color.new(color.orange, 20), style=line.style_dotted, width=1, xloc=xloc.bar_time)
+        array.push(dbgABlines, _abLn)
+        array.push(dbgABlevels, pl)
+        array.push(dbgABsupp, true)
 // Extender líneas AB activas; congelar cuando el precio rompe el nivel.
 if i_showAB
     int _i = array.size(dbgABlines) - 1
