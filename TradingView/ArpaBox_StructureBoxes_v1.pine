@@ -504,14 +504,16 @@ if i_showPB
             pbVal1 := ph
             pbT1   := pivT
         else
-            // Opuesto (LOW→HIGH): crear caja
+            // Opuesto (LOW→HIGH): crear caja + HIGH pasa a ser paso 1
             _top = math.max(pbVal1, ph)
             _bot = math.min(pbVal1, ph)
             _bx  = box.new(pbT1, _top, time, _bot, border_color=color.new(color.yellow, 30), bgcolor=color.new(color.yellow, 90), border_width=1, border_style=line.style_dotted, xloc=xloc.bar_time)
             array.push(pbBoxes, _bx)
             array.push(pbTops, _top)
             array.push(pbBots, _bot)
-            pbStep := 0
+            pbVal1   := ph
+            pbT1     := pivT
+            pbIsHigh := true
     if not na(pl)
         if pbStep == 0
             // Paso 1: guardar LOW como inicio
@@ -524,14 +526,16 @@ if i_showPB
             pbVal1 := pl
             pbT1   := pivT
         else
-            // Opuesto (HIGH→LOW): crear caja
+            // Opuesto (HIGH→LOW): crear caja + LOW pasa a ser paso 1
             _top = math.max(pbVal1, pl)
             _bot = math.min(pbVal1, pl)
             _bx  = box.new(pbT1, _top, time, _bot, border_color=color.new(color.yellow, 30), bgcolor=color.new(color.yellow, 90), border_width=1, border_style=line.style_dotted, xloc=xloc.bar_time)
             array.push(pbBoxes, _bx)
             array.push(pbTops, _top)
             array.push(pbBots, _bot)
-            pbStep := 0
+            pbVal1   := pl
+            pbT1     := pivT
+            pbIsHigh := false
     // Extender cajas activas; congelar en breakout
     int _j = array.size(pbBoxes) - 1
     while _j >= 0
