@@ -6,7 +6,7 @@ indicator("Arpa Structure Boxes v1", overlay=true, shorttitle="ArpaStruct",
 // 1. INPUTS
 // ############################################################################
 GRP_S = "▸ Structure"
-i_lb        = input.int(10,     "Swing Lookback",  group=GRP_S, minval=2, maxval=50, tooltip="Velas a cada lado para confirmar pivote")
+i_lb        = input.int(10,     "Swing Lookback",  group=GRP_S, minval=1, maxval=50, tooltip="Velas a cada lado para confirmar pivote")
 i_showZZ    = input.bool(true,  "ZigZag",          group=GRP_S)
 i_showBoxes = input.bool(true,  "Boxes",           group=GRP_S)
 i_show50    = input.bool(true,  "Línea 50%",       group=GRP_S)
