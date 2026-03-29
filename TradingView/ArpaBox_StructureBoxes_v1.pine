@@ -12,6 +12,7 @@ i_showBoxes = input.bool(true,  "Boxes",           group=GRP_S)
 i_show50    = input.bool(true,  "Línea 50%",       group=GRP_S)
 i_retMode   = input.string("Último", "Retrace para caja", options=["Primero","Último","Más profundo"], group=GRP_S, tooltip="Qué retroceso usar como base de la caja:\n· Primero = primer retrace tras estructura\n· Último = último retrace antes del breakout\n· Más profundo = retrace más extremo")
 i_showRaw   = input.bool(false, "Raw pivots (debug)", group=GRP_S)
+i_showAB    = input.bool(false, "AB levels (debug)", group=GRP_S, tooltip="Línea horizontal desde cada pivot A (retrace) hasta que el precio la rompe")
 
 GRP_C = "▸ Style"
 i_zzUpCol    = input.color(color.new(color.teal, 20), "ZigZag Up",    group=GRP_C)
@@ -71,6 +72,11 @@ var int   prevLLt = na
 var RetState retHL = RetState.new()   // pivot lows  → bull box bottom
 var RetState retLH = RetState.new()   // pivot highs → bear box top
 
+// ── 3e. Debug AB lines ──
+var line[]  dbgABlines  = array.new_line()
+var float[] dbgABlevels = array.new_float()
+var bool[]  dbgABsupp   = array.new_bool()  // true=soporte (desde LOW), false=resistencia (desde HIGH)
+
 // ############################################################################
 // 4. DETECTION
 // ############################################################################
@@ -83,18 +89,24 @@ s50   = i_50Sty == "Solid" ? line.style_solid : i_50Sty == "Dashed" ? line.style
 // ############################################################################
 // 5. FUNCTIONS — Classification
 // ############################################################################
+// Clasifica un pivot high: "High" (sin referencia), "HH" (> ref) o "LH" (≤ ref)
 f_clsHigh(float _ph, float _ref) =>
     na(_ref) ? "High" : _ph > _ref ? "HH" : "LH"
 
+// Clasifica un pivot low: "Low" (sin referencia), "HL" (> ref) o "LL" (≤ ref)
 f_clsLow(float _pl, float _ref) =>
     na(_ref) ? "Low" : _pl > _ref ? "HL" : "LL"
 
+// ¿Es alcista? (HH o primer High)
 f_isHH(string _cls) => _cls == "HH" or _cls == "High"
+// ¿Es bajista? (LL o primer Low)
 f_isLL(string _cls) => _cls == "LL" or _cls == "Low"
 
 // ############################################################################
 // 6. FUNCTIONS — Retrace (UDT = referencia → modifica el original)
 // ############################################################################
+// Registra un pivot low como candidato a retrace para bull box.
+// Guarda el primero, el más profundo (más bajo) y el último.
 f_trackLow(RetState _ret, float _val, int _t) =>
     if na(_ret.firstVal)
         _ret.firstVal := _val
@@ -105,6 +117,8 @@ f_trackLow(RetState _ret, float _val, int _t) =>
     _ret.lastVal := _val
     _ret.lastT   := _t
 
+// Registra un pivot high como candidato a retrace para bear box.
+// Guarda el primero, el más profundo (más alto) y el último.
 f_trackHigh(RetState _ret, float _val, int _t) =>
     if na(_ret.firstVal)
         _ret.firstVal := _val
@@ -115,6 +129,7 @@ f_trackHigh(RetState _ret, float _val, int _t) =>
     _ret.lastVal := _val
     _ret.lastT   := _t
 
+// Limpia todos los campos de retrace (se llama al crear una caja nueva).
 f_resetRet(RetState _ret) =>
     _ret.firstVal := na
     _ret.firstT   := na
@@ -123,6 +138,8 @@ f_resetRet(RetState _ret) =>
     _ret.lastVal  := na
     _ret.lastT    := na
 
+// Devuelve el VALOR del retrace elegido según el modo (Primero/Último/Más profundo).
+// Si no hay retrace guardado, devuelve _fallback.
 f_selectRet(string _mode, RetState _ret, float _fallback) =>
     float _v = switch _mode
         "Primero"       => _ret.firstVal
@@ -130,6 +147,8 @@ f_selectRet(string _mode, RetState _ret, float _fallback) =>
         "Más profundo"  => _ret.deepVal
     na(_v) ? _fallback : _v
 
+// Devuelve el TIEMPO del retrace elegido según el modo (Primero/Último/Más profundo).
+// Se usa para el borde izquierdo de la caja.
 f_selectRetT(string _mode, RetState _ret, int _fallback) =>
     int _t = switch _mode
         "Primero"       => _ret.firstT
@@ -137,21 +156,34 @@ f_selectRetT(string _mode, RetState _ret, int _fallback) =>
         "Más profundo"  => _ret.deepT
     na(_t) ? _fallback : _t
 
+// Clamp bull: el bottom de la nueva caja no puede ser menor que el bottom de la caja anterior.
+// Garantiza que la nueva caja siempre inicia DENTRO de la caja que rompió.
+f_clampBull(float _val, float _floor) =>
+    na(_floor) ? _val : math.max(_val, _floor)
+
+// Clamp bear: el top de la nueva caja no puede ser mayor que el top de la caja anterior.
+// Garantiza que la nueva caja siempre inicia DENTRO de la caja que rompió.
+f_clampBear(float _val, float _ceil) =>
+    na(_ceil) ? _val : math.min(_val, _ceil)
+
 // ############################################################################
 // 7. FUNCTIONS — Drawing
 // ############################################################################
+// Dibuja un label encima del pivot high (HH=teal, LH=rojo).
 f_highLabel(int _bi, float _price, string _cls) =>
     _bull = _cls == "HH" or _cls == "High"
     _col  = _bull ? i_bullLblCol : i_bearLblCol
     label.new(_bi, _price, _cls, color=color.new(_col, 60), textcolor=color.white,
          size=size.tiny, style=label.style_label_down)
 
+// Dibuja un label debajo del pivot low (HL=teal, LL=rojo).
 f_lowLabel(int _bi, float _price, string _cls) =>
     _bull = _cls == "HL"
     _col  = _bull ? i_bullLblCol : i_bearLblCol
     label.new(_bi, _price, _cls, color=color.new(_col, 60), textcolor=color.white,
          size=size.tiny, style=label.style_label_up)
 
+// Dibuja una línea zigzag entre dos pivots (teal=subida, rojo=bajada).
 f_zzLine(int _fromT, float _fromV, int _toT, float _toV, bool _isUp) =>
     line _result = na
     if i_showZZ and not na(_fromT)
@@ -162,6 +194,31 @@ f_zzLine(int _fromT, float _fromV, int _toT, float _toV, bool _isUp) =>
 // ############################################################################
 // 8. FUNCTIONS — Box Lifecycle
 // ############################################################################
+// ¿El HH rompe la caja? true si: frozen, sin caja, o supera el top.
+f_canBreakUp(float _ph, bool _frozen, box _bx, float _top) =>
+    _frozen or na(_bx) or _ph > _top
+
+// ¿El LL rompe la caja? true si: frozen, sin caja, o perfora el bot.
+f_canBreakDown(float _pl, bool _frozen, box _bx, float _bot) =>
+    _frozen or na(_bx) or _pl < _bot
+
+// Calcula valor y tiempo del retrace para BULL box.
+// Fallback: activeBot (o swL si no hay caja). Clamp: no sale del rango anterior.
+f_bullRetrace(string _mode, RetState _ret, float _aBot, float _swL, int _swLt) =>
+    _fb  = na(_aBot) ? _swL : _aBot
+    _val = f_clampBull(f_selectRet(_mode, _ret, _fb), _aBot)
+    _t   = f_selectRetT(_mode, _ret, _swLt)
+    [_val, _t]
+
+// Calcula valor y tiempo del retrace para BEAR box.
+// Fallback: activeTop (o swH si no hay caja). Clamp: no sale del rango anterior.
+f_bearRetrace(string _mode, RetState _ret, float _aTop, float _swH, int _swHt) =>
+    _fb  = na(_aTop) ? _swH : _aTop
+    _val = f_clampBear(f_selectRet(_mode, _ret, _fb), _aTop)
+    _t   = f_selectRetT(_mode, _ret, _swHt)
+    [_val, _t]
+
+// Crea una caja nueva + línea 50%. Devuelve [box, line].
 f_newBox(int _left, float _top, int _right, float _bot, bool _isBull) =>
     _brdCol = _isBull ? i_upBrdCol : i_dnBrdCol
     _bgCol  = _isBull ? i_upBoxCol : i_dnBoxCol
@@ -172,22 +229,22 @@ f_newBox(int _left, float _top, int _right, float _bot, bool _isBull) =>
         _mid := line.new(_left, _midV, _right, _midV, color=i_50Col, style=s50, width=1, xloc=xloc.bar_time)
     [_bx, _mid]
 
+// Congela la caja: fija el borde derecho en _rightT y deja de extenderla.
 f_freezeBox(box _bx, line _mid, int _rightT) =>
     box.set_right(_bx, _rightT)
     if not na(_mid)
         line.set_x2(_mid, _rightT)
 
+// Extiende el borde derecho de la caja al tiempo actual (cada barra).
 f_extendBox(box _bx, line _mid, int _rightT) =>
     box.set_right(_bx, _rightT)
     if not na(_mid)
         line.set_x2(_mid, _rightT)
 
+// Borra una caja y su línea 50% (para reemplazo consecutivo).
 f_deleteBox(box _bx, line _mid) =>
     box.delete(_bx)
     line.delete(_mid)
-
-f_edgeLeft(int _preferred, int _fallback) =>
-    not na(_preferred) ? _preferred : _fallback
 
 // ############################################################################
 // 9. MAIN — PIVOT HIGH
@@ -205,22 +262,22 @@ if not na(ph)
         pZZ  := na
 
     else if dir == -1
-        // ── 9b. Alternating: LOW → HIGH ──
+        // ── 9b. Alternante: LOW → HIGH ──
         cls  = f_clsHigh(ph, swH)
         isHH = f_isHH(cls)
-        // Draw (zigzag unchanged regardless of box logic)
         pLbl := f_highLabel(pivBI, ph, cls)
         pZZ  := f_zzLine(swLt, swL, pivT, ph, true)
-        // Box logic
+        if i_showAB
+            _abLn = line.new(swLt, swL, pivT, swL, color=color.new(color.orange, 20), style=line.style_dotted, width=1, xloc=xloc.bar_time)
+            array.push(dbgABlines, _abLn)
+            array.push(dbgABlevels, swL)
+            array.push(dbgABsupp, true)
         if isHH
             prevHH  := ph
             prevHHt := pivT
-            // Does this HH break the current box?
-            canBreak = boxFrozen or na(activeBox) or ph > activeTop
-            if canBreak
-                // BREAKOUT upward → create bull box
-                bVal = f_selectRet(i_retMode, retHL, swL)
-                bT   = f_selectRetT(i_retMode, retHL, swLt)
+            if f_canBreakUp(ph, boxFrozen, activeBox, activeTop)
+                // BREAKOUT alcista → freeze vieja + crear bull box
+                [bVal, bT] = f_bullRetrace(i_retMode, retHL, activeBot, swL, swLt)
                 if not na(activeBox) and not boxFrozen
                     f_freezeBox(activeBox, activeMid, pivT)
                     boxFrozen := true
@@ -236,12 +293,11 @@ if not na(ph)
                 f_resetRet(retHL)
                 f_resetRet(retLH)
             else
-                // HH inside box → just a High retrace
+                // HH dentro de la caja → retrace high
                 f_trackHigh(retLH, ph, pivT)
         else
-            // LH → track as High retrace
+            // LH → retrace high
             f_trackHigh(retLH, ph, pivT)
-        // Update zigzag state
         swHprev := swH
         swH     := ph
         swHt    := pivT
@@ -249,7 +305,7 @@ if not na(ph)
         dir     := 1
 
     else // dir == 1
-        // ── 9c. Consecutive: HIGH → HIGH ──
+        // ── 9c. Consecutivo: HIGH → HIGH ──
         if ph >= swH
             cls  = f_clsHigh(ph, swHprev)
             isHH = f_isHH(cls)
@@ -260,20 +316,17 @@ if not na(ph)
             if isHH
                 prevHH  := ph
                 prevHHt := pivT
-                canBreak = boxFrozen or na(activeBox) or ph > activeTop
-                if canBreak
-                    if not boxFrozen and not na(boxBaseT)
-                        // REPLACE active bull box (same base, new top)
+                if f_canBreakUp(ph, boxFrozen, activeBox, activeTop)
+                    if not na(activeBox) and not na(boxBaseT)
+                        // REPLACE: misma base, nuevo top
                         f_deleteBox(activeBox, activeMid)
                         [newBx, newMid] = f_newBox(boxBaseT, ph, pivT, boxBaseVal, true)
                         activeBox := newBx
                         activeMid := newMid
                         activeTop := ph
-                        boxFrozen := false
                     else
-                        // CREATE new bull box from retrace
-                        bVal = f_selectRet(i_retMode, retHL, swL)
-                        bT   = f_selectRetT(i_retMode, retHL, swLt)
+                        // CREATE: nueva bull box desde retrace
+                        [bVal, bT] = f_bullRetrace(i_retMode, retHL, activeBot, swL, swLt)
                         if not na(activeBox) and not boxFrozen
                             f_freezeBox(activeBox, activeMid, pivT)
                             boxFrozen := true
@@ -289,16 +342,16 @@ if not na(ph)
                         f_resetRet(retHL)
                         f_resetRet(retLH)
                 else
-                    // HH inside box → just a High retrace
+                    // HH dentro de la caja → retrace high
                     f_trackHigh(retLH, ph, pivT)
             else
-                // LH → track as High retrace
+                // LH → retrace high
                 f_trackHigh(retLH, ph, pivT)
             swH   := ph
             swHt  := pivT
             swHbi := pivBI
         else
-            // Ignored by zigzag → track as High retrace
+            // Ignorado por zigzag → retrace high
             f_trackHigh(retLH, ph, pivT)
 
 // ############################################################################
@@ -317,22 +370,22 @@ if not na(pl)
         pZZ  := na
 
     else if dir == 1
-        // ── 10b. Alternating: HIGH → LOW ──
+        // ── 10b. Alternante: HIGH → LOW ──
         cls  = f_clsLow(pl, swL)
         isLL = f_isLL(cls)
-        // Draw (zigzag unchanged regardless of box logic)
         pLbl := f_lowLabel(pivBI, pl, cls)
         pZZ  := f_zzLine(swHt, swH, pivT, pl, false)
-        // Box logic
+        if i_showAB
+            _abLn = line.new(swHt, swH, pivT, swH, color=color.new(color.fuchsia, 20), style=line.style_dotted, width=1, xloc=xloc.bar_time)
+            array.push(dbgABlines, _abLn)
+            array.push(dbgABlevels, swH)
+            array.push(dbgABsupp, false)
         if isLL
             prevLL  := pl
             prevLLt := pivT
-            // Does this LL break the current box?
-            canBreak = boxFrozen or na(activeBox) or pl < activeBot
-            if canBreak
-                // BREAKOUT downward → create bear box
-                bVal = f_selectRet(i_retMode, retLH, swH)
-                bT   = f_selectRetT(i_retMode, retLH, swHt)
+            if f_canBreakDown(pl, boxFrozen, activeBox, activeBot)
+                // BREAKOUT bajista → freeze vieja + crear bear box
+                [bVal, bT] = f_bearRetrace(i_retMode, retLH, activeTop, swH, swHt)
                 if not na(activeBox) and not boxFrozen
                     f_freezeBox(activeBox, activeMid, pivT)
                     boxFrozen := true
@@ -348,12 +401,11 @@ if not na(pl)
                 f_resetRet(retHL)
                 f_resetRet(retLH)
             else
-                // LL inside box → just a Low retrace
+                // LL dentro de la caja → retrace low
                 f_trackLow(retHL, pl, pivT)
         else
-            // HL → track as Low retrace
+            // HL → retrace low
             f_trackLow(retHL, pl, pivT)
-        // Update zigzag state
         swLprev := swL
         swL     := pl
         swLt    := pivT
@@ -361,7 +413,7 @@ if not na(pl)
         dir     := -1
 
     else // dir == -1
-        // ── 10c. Consecutive: LOW → LOW ──
+        // ── 10c. Consecutivo: LOW → LOW ──
         if pl <= swL
             cls  = f_clsLow(pl, swLprev)
             isLL = f_isLL(cls)
@@ -372,20 +424,17 @@ if not na(pl)
             if isLL
                 prevLL  := pl
                 prevLLt := pivT
-                canBreak = boxFrozen or na(activeBox) or pl < activeBot
-                if canBreak
-                    if not boxFrozen and not na(boxBaseT)
-                        // REPLACE active bear box (same base, new bottom)
+                if f_canBreakDown(pl, boxFrozen, activeBox, activeBot)
+                    if not na(activeBox) and not na(boxBaseT)
+                        // REPLACE: misma base, nuevo bottom
                         f_deleteBox(activeBox, activeMid)
                         [newBx, newMid] = f_newBox(boxBaseT, boxBaseVal, pivT, pl, false)
                         activeBox := newBx
                         activeMid := newMid
                         activeBot := pl
-                        boxFrozen := false
                     else
-                        // CREATE new bear box from retrace
-                        bVal = f_selectRet(i_retMode, retLH, swH)
-                        bT   = f_selectRetT(i_retMode, retLH, swHt)
+                        // CREATE: nueva bear box desde retrace
+                        [bVal, bT] = f_bearRetrace(i_retMode, retLH, activeTop, swH, swHt)
                         if not na(activeBox) and not boxFrozen
                             f_freezeBox(activeBox, activeMid, pivT)
                             boxFrozen := true
@@ -401,21 +450,24 @@ if not na(pl)
                         f_resetRet(retHL)
                         f_resetRet(retLH)
                 else
-                    // LL inside box → just a Low retrace
+                    // LL dentro de la caja → retrace low
                     f_trackLow(retHL, pl, pivT)
             else
-                // HL → track as Low retrace
+                // HL → retrace low
                 f_trackLow(retHL, pl, pivT)
             swL   := pl
             swLt  := pivT
             swLbi := pivBI
         else
-            // Ignored by zigzag → track as Low retrace
+            // Ignorado por zigzag → retrace low
             f_trackLow(retHL, pl, pivT)
 
 // ############################################################################
-// 11. BOX EXTENSION & FREEZE
+// 11. EXTENSIÓN DE CAJA & FREEZE POR PRECIO
 // ############################################################################
+// Cada barra: si la caja está viva, extender a la derecha.
+// Si el precio sale del rango (high > top o low < bot), congelar la caja.
+// La caja congelada deja de extenderse. El próximo breakout creará una nueva.
 if not na(activeBox) and not boxFrozen
     f_extendBox(activeBox, activeMid, time)
     if high > activeTop or low < activeBot
@@ -424,6 +476,21 @@ if not na(activeBox) and not boxFrozen
 // ############################################################################
 // 12. DEBUG
 // ############################################################################
+// Extender líneas AB activas; congelar cuando el precio rompe el nivel.
+if i_showAB
+    int _i = array.size(dbgABlines) - 1
+    while _i >= 0
+        _ln = array.get(dbgABlines, _i)
+        _lv = array.get(dbgABlevels, _i)
+        _sp = array.get(dbgABsupp, _i)
+        line.set_x2(_ln, time)
+        _broken = _sp ? low < _lv : high > _lv
+        if _broken
+            array.remove(dbgABlines, _i)
+            array.remove(dbgABlevels, _i)
+            array.remove(dbgABsupp, _i)
+        _i -= 1
+
 plotshape(i_showRaw and not na(ph), title="Raw PH", location=location.abovebar,
      style=shape.triangledown, color=color.new(color.yellow, 20),
      size=size.tiny, offset=-i_lb)
