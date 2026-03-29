@@ -80,11 +80,9 @@ var bool[]  dbgABsupp   = array.new_bool()  // true=soporte (desde LOW), false=r
 
 // ── 3f. Debug Pivot Boxes ──
 var int   pbStep   = 0     // 0=esperando pivot 1, 1=esperando pivot 2 (opuesto)
-var int   pbDir    = 0     // 1=paso1 fue LOW (espera HIGH), -1=paso1 fue HIGH (espera LOW)
+var bool  pbIsHigh = false  // true=pivot 1 fue HIGH, false=fue LOW
 var float pbVal1   = na    // precio del pivot 1
 var int   pbT1     = na    // tiempo del pivot 1
-var float pbVal2   = na    // precio del pivot 2
-var int   pbT2     = na    // tiempo del pivot 2
 var box[] pbBoxes  = array.new_box()
 var float[] pbTops = array.new_float()
 var float[] pbBots = array.new_float()
@@ -490,35 +488,45 @@ if i_showAB
         array.push(dbgABlines, _abLn)
         array.push(dbgABlevels, pl)
         array.push(dbgABsupp, true)
-// ── Pivot Boxes: crear caja entre pivots opuestos, extender hasta breakout ──
+// ── Pivot Boxes: caja entre cada 2 pivots consecutivos, extender hasta breakout ──
 if i_showPB
-    // Paso 1: capturar primer pivot
-    if pbStep == 0
-        if not na(ph)
+    // Detectar pivots en esta barra (si hay ph y pl, procesar ambos)
+    // ph primero, pl después (orden arbitrario)
+    if not na(ph)
+        if pbStep == 0
+            // Paso 1: guardar HIGH como inicio
+            pbVal1  := ph
+            pbT1    := pivT
+            pbIsHigh := true
+            pbStep  := 1
+        else if pbIsHigh
+            // Mismo tipo (HIGH→HIGH): actualizar paso 1
             pbVal1 := ph
             pbT1   := pivT
-            pbDir  := -1   // paso1=HIGH → espera LOW
-            pbStep := 1
-        else if not na(pl)
+        else
+            // Opuesto (LOW→HIGH): crear caja
+            _top = math.max(pbVal1, ph)
+            _bot = math.min(pbVal1, ph)
+            _bx  = box.new(pbT1, _top, time, _bot, border_color=color.new(color.yellow, 30), bgcolor=color.new(color.yellow, 90), border_width=1, border_style=line.style_dotted, xloc=xloc.bar_time)
+            array.push(pbBoxes, _bx)
+            array.push(pbTops, _top)
+            array.push(pbBots, _bot)
+            pbStep := 0
+    if not na(pl)
+        if pbStep == 0
+            // Paso 1: guardar LOW como inicio
+            pbVal1  := pl
+            pbT1    := pivT
+            pbIsHigh := false
+            pbStep  := 1
+        else if not pbIsHigh
+            // Mismo tipo (LOW→LOW): actualizar paso 1
             pbVal1 := pl
             pbT1   := pivT
-            pbDir  := 1    // paso1=LOW → espera HIGH
-            pbStep := 1
-    else // pbStep == 1: esperando pivot opuesto
-        bool _got2 = false
-        if pbDir == 1 and not na(ph)
-            // paso1 fue LOW, llega HIGH → caja
-            pbVal2 := ph
-            pbT2   := pivT
-            _got2  := true
-        else if pbDir == -1 and not na(pl)
-            // paso1 fue HIGH, llega LOW → caja
-            pbVal2 := pl
-            pbT2   := pivT
-            _got2  := true
-        if _got2
-            _top = math.max(pbVal1, pbVal2)
-            _bot = math.min(pbVal1, pbVal2)
+        else
+            // Opuesto (HIGH→LOW): crear caja
+            _top = math.max(pbVal1, pl)
+            _bot = math.min(pbVal1, pl)
             _bx  = box.new(pbT1, _top, time, _bot, border_color=color.new(color.yellow, 30), bgcolor=color.new(color.yellow, 90), border_width=1, border_style=line.style_dotted, xloc=xloc.bar_time)
             array.push(pbBoxes, _bx)
             array.push(pbTops, _top)
