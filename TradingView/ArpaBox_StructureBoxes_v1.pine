@@ -79,7 +79,8 @@ var float[] dbgABlevels = array.new_float()
 var bool[]  dbgABsupp   = array.new_bool()  // true=soporte (desde LOW), false=resistencia (desde HIGH)
 
 // ── 3f. Debug Pivot Boxes ──
-var int   pbStep   = 0     // 0=esperando pivot 1, 1=esperando pivot 2
+var int   pbStep   = 0     // 0=esperando pivot 1, 1=esperando pivot 2 (opuesto)
+var bool  pbIsHigh = false  // true=pivot 1 fue HIGH, false=fue LOW
 var float pbVal1   = na    // precio del pivot 1
 var int   pbT1     = na    // tiempo del pivot 1
 var box[] pbBoxes  = array.new_box()
@@ -487,37 +488,50 @@ if i_showAB
         array.push(dbgABlines, _abLn)
         array.push(dbgABlevels, pl)
         array.push(dbgABsupp, true)
-// ── Pivot Boxes: caja entre cada 2 pivots consecutivos, extender hasta breakout ──
+// ── Pivot Boxes: caja entre pivots opuestos, extender hasta breakout ──
 if i_showPB
-    // Cada pivot: si es el primero → guardar. Si ya hay uno → crear caja y encadenar.
     if not na(ph)
         if pbStep == 0
+            pbVal1   := ph
+            pbT1     := pivT
+            pbIsHigh := true
+            pbStep   := 1
+        else if pbIsHigh
+            // Mismo tipo (HIGH→HIGH): actualizar paso 1
             pbVal1 := ph
             pbT1   := pivT
-            pbStep := 1
         else
+            // Opuesto (LOW→HIGH): crear caja + HIGH encadena como paso 1
             _top = math.max(pbVal1, ph)
             _bot = math.min(pbVal1, ph)
             _bx  = box.new(pbT1, _top, time, _bot, border_color=color.new(color.yellow, 30), bgcolor=color.new(color.yellow, 90), border_width=1, border_style=line.style_dotted, xloc=xloc.bar_time)
             array.push(pbBoxes, _bx)
             array.push(pbTops, _top)
             array.push(pbBots, _bot)
-            pbVal1 := ph
-            pbT1   := pivT
+            pbVal1   := ph
+            pbT1     := pivT
+            pbIsHigh := true
     if not na(pl)
         if pbStep == 0
+            pbVal1   := pl
+            pbT1     := pivT
+            pbIsHigh := false
+            pbStep   := 1
+        else if not pbIsHigh
+            // Mismo tipo (LOW→LOW): actualizar paso 1
             pbVal1 := pl
             pbT1   := pivT
-            pbStep := 1
         else
+            // Opuesto (HIGH→LOW): crear caja + LOW encadena como paso 1
             _top = math.max(pbVal1, pl)
             _bot = math.min(pbVal1, pl)
             _bx  = box.new(pbT1, _top, time, _bot, border_color=color.new(color.yellow, 30), bgcolor=color.new(color.yellow, 90), border_width=1, border_style=line.style_dotted, xloc=xloc.bar_time)
             array.push(pbBoxes, _bx)
             array.push(pbTops, _top)
             array.push(pbBots, _bot)
-            pbVal1 := pl
-            pbT1   := pivT
+            pbVal1   := pl
+            pbT1     := pivT
+            pbIsHigh := false
     // Extender cajas activas; congelar en breakout
     int _j = array.size(pbBoxes) - 1
     while _j >= 0
