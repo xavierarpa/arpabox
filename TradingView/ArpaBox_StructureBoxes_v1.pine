@@ -13,6 +13,7 @@ i_show50    = input.bool(true,  "Línea 50%",       group=GRP_S)
 i_retMode   = input.string("Último", "Retrace para caja", options=["Primero","Último","Más profundo"], group=GRP_S, tooltip="Qué retroceso usar como base de la caja:\n· Primero = primer retrace tras estructura\n· Último = último retrace antes del breakout\n· Más profundo = retrace más extremo")
 i_showRaw   = input.bool(false, "Raw pivots (debug)", group=GRP_S)
 i_showAB    = input.bool(false, "AB levels (debug)", group=GRP_S, tooltip="Línea horizontal desde cada pivot A (retrace) hasta que el precio la rompe")
+i_showPB    = input.bool(false, "Pivot boxes (debug)", group=GRP_S, tooltip="Caja entre pivot opuestos consecutivos, se extiende hasta breakout")
 
 GRP_C = "▸ Style"
 i_zzUpCol    = input.color(color.new(color.teal, 20), "ZigZag Up",    group=GRP_C)
@@ -76,6 +77,17 @@ var RetState retLH = RetState.new()   // pivot highs → bear box top
 var line[]  dbgABlines  = array.new_line()
 var float[] dbgABlevels = array.new_float()
 var bool[]  dbgABsupp   = array.new_bool()  // true=soporte (desde LOW), false=resistencia (desde HIGH)
+
+// ── 3f. Debug Pivot Boxes ──
+var int   pbStep   = 0     // 0=esperando pivot 1, 1=esperando pivot 2 (opuesto)
+var int   pbDir    = 0     // 1=paso1 fue LOW (espera HIGH), -1=paso1 fue HIGH (espera LOW)
+var float pbVal1   = na    // precio del pivot 1
+var int   pbT1     = na    // tiempo del pivot 1
+var float pbVal2   = na    // precio del pivot 2
+var int   pbT2     = na    // tiempo del pivot 2
+var box[] pbBoxes  = array.new_box()
+var float[] pbTops = array.new_float()
+var float[] pbBots = array.new_float()
 
 // ############################################################################
 // 4. DETECTION
@@ -478,6 +490,52 @@ if i_showAB
         array.push(dbgABlines, _abLn)
         array.push(dbgABlevels, pl)
         array.push(dbgABsupp, true)
+// ── Pivot Boxes: crear caja entre pivots opuestos, extender hasta breakout ──
+if i_showPB
+    // Paso 1: capturar primer pivot
+    if pbStep == 0
+        if not na(ph)
+            pbVal1 := ph
+            pbT1   := pivT
+            pbDir  := -1   // paso1=HIGH → espera LOW
+            pbStep := 1
+        else if not na(pl)
+            pbVal1 := pl
+            pbT1   := pivT
+            pbDir  := 1    // paso1=LOW → espera HIGH
+            pbStep := 1
+    else // pbStep == 1: esperando pivot opuesto
+        bool _got2 = false
+        if pbDir == 1 and not na(ph)
+            // paso1 fue LOW, llega HIGH → caja
+            pbVal2 := ph
+            pbT2   := pivT
+            _got2  := true
+        else if pbDir == -1 and not na(pl)
+            // paso1 fue HIGH, llega LOW → caja
+            pbVal2 := pl
+            pbT2   := pivT
+            _got2  := true
+        if _got2
+            _top = math.max(pbVal1, pbVal2)
+            _bot = math.min(pbVal1, pbVal2)
+            _bx  = box.new(pbT1, _top, time, _bot, border_color=color.new(color.yellow, 30), bgcolor=color.new(color.yellow, 90), border_width=1, border_style=line.style_dotted, xloc=xloc.bar_time)
+            array.push(pbBoxes, _bx)
+            array.push(pbTops, _top)
+            array.push(pbBots, _bot)
+            pbStep := 0
+    // Extender cajas activas; congelar en breakout
+    int _j = array.size(pbBoxes) - 1
+    while _j >= 0
+        _bx  = array.get(pbBoxes, _j)
+        _top = array.get(pbTops, _j)
+        _bot = array.get(pbBots, _j)
+        box.set_right(_bx, time)
+        if high > _top or low < _bot
+            array.remove(pbBoxes, _j)
+            array.remove(pbTops, _j)
+            array.remove(pbBots, _j)
+        _j -= 1
 // Extender líneas AB activas; congelar cuando el precio rompe el nivel.
 if i_showAB
     int _i = array.size(dbgABlines) - 1
