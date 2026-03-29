@@ -70,6 +70,8 @@ Donde $R$ = ratio de ganancia/pérdida medias (profit factor por trade).
 | 60% | +0.20 | +0.50 | +0.80 | +1.40 |
 | 65% | +0.30 | +0.62 | +0.95 | +1.60 |
 
+**ArpaBox estimado** ($W \approx 0.55$, $R \approx 2.0$): Expectancy $= 0.55 \times 2.0 - 0.45 = 0.65$. Por cada $1 arriesgado, recuperas $1.65. El sistema tiene un margen considerable antes de llegar a expectancy cero ($W_{\min} = 33\%$ para $R = 2$).
+
 **Zoom**: la diagonal donde Expectancy = 0 separa sistemas rentables de perdedores. Con R:R 2:1, necesitas solo 34% de win rate para ser rentable. Con R:R 1:1, necesitas más del 50%.
 
 ---

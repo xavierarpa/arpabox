@@ -10,10 +10,19 @@
 
 ## Paso 1 — Identificar la tendencia (4H → 1H → 15M)
 
+### Jerarquía de timeframes
+
+| Timeframe | Función |
+|---|---|
+| **4H** | Determinar la tendencia macro (MM500 + estructura de máximos/mínimos) |
+| **1H** | Construir la caja y detectar niveles de entrada |
+| **15M** | Confirmar el rechazo/señal de entrada con precisión |
+
 1. Abre el par en **4H**. Localiza la **MM500**.
 2. ¿El precio está **por encima**? → Solo **BUY**.  
    ¿El precio está **por debajo**? → Solo **SELL**.
 3. Confirma que el precio lleva creando **máximos y mínimos en la misma dirección**.
+4. Baja a **1H** para definir la caja. Baja a **15M** solo para confirmar la vela de rechazo.
 
 > Si la tendencia no es clara → **no operar**.
 
@@ -114,3 +123,16 @@ Si el precio solo toca el 0.5 y se va, tienes al menos una entrada. Si profundiz
 - Deja de crear máximos/mínimos en la misma dirección.
 
 Cuando ocurre → **esperar nueva estructura antes de operar**.
+
+---
+
+## Invalidación inmediata del trade
+
+Si alguna de estas condiciones ocurre **después de colocar las órdenes pero antes de que se ejecuten**, cancela todas:
+
+- El precio **cierra más allá del 0.764** → la estructura de retroceso está rota.
+- La **MM500 es cruzada en contra** (el precio pasa al otro lado de la MA en 4H).
+- **Noticia de alto impacto** entra en ventana de 30 minutos.
+- El **spread se dispara** por encima de 2× el spread normal del par.
+
+> Cancelar no es perder. Es preservar capital para la siguiente oportunidad válida.

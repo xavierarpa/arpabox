@@ -95,6 +95,8 @@ $$\text{ATR}(n) = \frac{1}{n} \sum_{i=1}^{n} \text{TR}_i$$
 - Ideal: 1.0 – 1.5 × ATR
 - Máximo: 2.5 × ATR
 
+> En ArpaBox, el SL está en el extremo de la caja, que naturalmente tiende a estar entre 1.0-2.0× ATR del timeframe de la caja. Si el SL resulta ser < 0.5 ATR, la caja es demasiado pequeña (ruido). Si es > 2.5 ATR, la caja es demasiado grande (el R:R se deteriora).
+
 ---
 
 ## 5. Distribuciones relevantes para trading

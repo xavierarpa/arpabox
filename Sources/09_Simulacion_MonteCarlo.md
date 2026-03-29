@@ -282,3 +282,15 @@ def monte_carlo_trading(
 4. **Overfitting de parámetros**: si los parámetros ($W$, $R$) vienen de datos optimizados, Monte Carlo validará un fantasy
 
 **Regla de oro**: Monte Carlo es tan bueno como tus inputs. Garbage in, garbage out.
+
+---
+
+## 11. Resumen de decisiones
+
+| Pregunta | Herramienta Monte Carlo |
+|---|---|
+| ¿Sobrevivo 500 trades con estos parámetros? | Simulación básica, mira P5 de capital |
+| ¿Mis drawdowns reales encajan con lo esperado? | Compara tu DD real vs. banda P10-P90 |
+| ¿Qué pasa si mi win rate baja 10%? | Stress test paramétrico |
+| ¿Mis resultados recientes son ruido o deterioro? | Walk-forward + bandas de confianza |
+| ¿Cuánto riesgo puedo subir? | Sensibilidad al risk_pct, mira MDD P95 |

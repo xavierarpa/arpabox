@@ -172,3 +172,18 @@ Probabilidad negligible de que la media se desvíe más de 0.5% del EV en 200 tr
 | Jensen | Concavidad de $f$ | Exacta (dirección) | Log-wealth, variance drag |
 | AM-GM | $x_i > 0$ | Exacta (dirección) | Media geométrica vs aritmética |
 | CLT | Independencia + varianza finita | Asintótica | Distribución del retorno medio |
+
+---
+
+## 10. Guía de decisión rápida
+
+**¿Qué desigualdad uso?**
+
+- Solo sé la media → **Markov** (cota burdísima pero siempre válida)
+- Sé media y varianza → **Chebyshev** (funciona con cualquier distribución)
+- Trades independientes con SL/TP acotado → **Hoeffding** (exponencialmente más ajustada)
+- Contando trades ganadores vs. perdedores → **Chernoff** (la más útil en la práctica)
+- Quiero entender por qué la media geométrica < aritmética → **Jensen / AM-GM**
+- Quiero saber cuántos trades necesito para convergencia → **CLT**
+
+En la operativa real de ArpaBox, las más relevantes son Chernoff (para acotar rachas perdedoras), Jensen (para entender el variance drag), y el CLT (para saber cuándo tus estadísticas son fiables).

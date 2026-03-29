@@ -95,13 +95,21 @@ $$G_{\max} = I$$
 
 | $W$ | $I$ (bits) | $G_{\max}$ |
 |---|---|---|
-| 0.52 | 0.0006 | 0.06% |
-| 0.55 | 0.0036 | 0.36% |
-| 0.58 | 0.0092 | 0.92% |
+| 0.52 | 0.0011 | 0.11% |
+| 0.55 | 0.0072 | 0.72% |
+| 0.58 | 0.0185 | 1.85% |
 | 0.60 | 0.0290 | 2.90% |
-| 0.65 | 0.0494 | 4.94% |
+| 0.65 | 0.0659 | 6.59% |
 
-*Nota: estos valores son para apuesta pareja (1:1). Para R:R > 1:1, el gain es mayor.*
+*Nota: estos valores son para apuesta pareja (1:1). Para R:R > 1:1, el gain es mayor porque el edge efectivo aumenta. Con R:R 2:1, un win rate del 55% produce edge = 0.65 (no 0.10), lo que implica $G_{\max}$ sustancialmente superior al de la tabla.*
+
+### Variance drag
+
+El crecimiento geométrico real siempre es menor que el aritmético esperado:
+
+$$G \approx E[r] - \frac{\sigma^2}{2}$$
+
+Con tu riesgo del 1% ($f = 0.01$), la varianza es tan baja que el drag es despreciable (~0.005%). Con Kelly completo ($f = 0.325$), el drag devora una parte significativa del retorno. **Esta es la razón matemática profunda por la que tu regla del 1% funciona: minimiza el variance drag.**
 
 ---
 

@@ -10,7 +10,9 @@ La estrategia no predice el mercado. **Filtra ruido hasta que la probabilidad es
 
 La media móvil de 500 periodos captura **semanas o meses de comportamiento institucional**. Para que el precio esté consistentemente por encima de ella, se necesita compra sostenida de grandes actores (fondos, bancos, market makers).
 
-> Operar contra la MM500 es operar contra el flujo de capital mayor. La probabilidad cae drásticamente.
+En términos de teoría de la información, la MM500 reduce la entropía del resultado: pasar de 50/50 (máxima incertidumbre) a ~55/45 ya extrae ~0.007 bits de información por trade. Parece poco, pero esa fracción de bit es suficiente para que Kelly genere crecimiento compuesto positivo.
+
+> Operar contra la MM500 es operar contra el flujo de capital mayor. No solo “cae la probabilidad”: matemáticamente, inviertes el signo de tu edge y Kelly te dice que no apuestes nada.
 
 ---
 
@@ -65,7 +67,9 @@ En 1 minuto cada vela son 60 segundos de ruido. El spread alone puede representa
 
 ## 7. Mover SL a breakeven
 
-Una vez el precio avanza, la tesis se está cumpliendo. Mover el SL a la entrada **convierte el trade en asimétrico puro**: pérdida máxima = 0, ganancia = ilimitada mientras dure la tendencia.
+Una vez el precio avanza, la tesis se está cumpliendo. Mover el SL a la entrada **convierte el trade en asimétrico puro**: pérdida máxima = 0, ganancia potencial abierta mientras la estructura se mantenga.
+
+> Nota: la ganancia no es literalmente ilimitada. Está acotada por la duración de la tendencia, la volatilidad del instrumento y la formación de nuevas cajas. Pero la asimetría es real: el riesgo queda en cero y el potencial sigue activo.
 
 ---
 
@@ -96,3 +100,5 @@ Dividir el 1% de riesgo en 3 entradas escalonadas permite:
 ---
 
 > **La estrategia funciona porque espera que el mercado muestre su mano antes de entrar, entra donde más órdenes hay, y limita el daño a un porcentaje fijo del capital. No adivina. Confirma.**
+>
+> **Principio de fondo**: cada filtro del sistema (MM500, caja, horario, señal) reduce una fracción de la entropía del resultado. Ningún filtro individual es poderoso — pero la combinación condicional produce un edge suficiente para que, con Kelly fraccionario y suficientes trades, el crecimiento geométrico sea estadísticamente inevitable.

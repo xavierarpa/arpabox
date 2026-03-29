@@ -153,7 +153,7 @@ ArpaBox combina ambos:
 - **Momentum a nivel macro** (MM500 → la tendencia continúa)
 - **Mean reversion a nivel micro** (50% de la caja → el retroceso es temporal)
 
-Esta combinación es más robusta que apostar solo por uno de los dos.
+Esta combinación es más robusta que apostar solo por uno de los dos. En términos formales, el sistema explota la **descomposición multiescala** del precio: la señal de baja frecuencia (tendencia) se mantiene mientras la señal de alta frecuencia (retroceso) oscila alrededor de puntos de equilibrio conocidos (el 50% de la caja). Es la misma idea detrás de los filtros de Fourier o wavelets: separar componentes por escala temporal.
 
 ---
 

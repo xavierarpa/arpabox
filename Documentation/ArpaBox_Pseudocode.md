@@ -362,7 +362,7 @@ FUNCTION run_detector(candles_4H[], candles_1H[], capital, point_value) -> List<
     // --- FILTRO DE HORARIO ---
     current_hour = NOW().hour
     in_london  = current_hour >= 9  AND current_hour < 10
-    in_new_york = current_hour >= 15 AND current_hour < 17  // 15:30–16:30 aprox.
+    in_new_york = (current_hour == 15 AND current_minute >= 30) OR (current_hour == 16 AND current_minute <= 30)  // 15:30–16:30
 
     IF NOT (in_london OR in_new_york) THEN
         LOG "Fuera de horario operativo. No se buscan señales."

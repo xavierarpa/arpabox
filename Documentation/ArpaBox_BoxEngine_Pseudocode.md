@@ -183,6 +183,9 @@ FUNCTION detect_anchor(candles[], i, lookback) -> Anchor OR NULL
 
     // Se confirma un pivote cuando hay velas a ambos lados.
     // Para implementación en tiempo real, esto tiene retraso de lookback velas.
+    // NOTA: en backtest puedes mirar "hacia adelante". En live, solo puedes
+    // confirmar un swing low/high cuando hayan pasado lookback velas después del extremo.
+    // Esto es inherente y aceptable: el retraso es lo que da certeza al pivote.
 
     IF i < lookback OR i + lookback >= len(candles) THEN
         RETURN NULL

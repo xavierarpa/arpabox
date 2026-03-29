@@ -101,15 +101,17 @@ Después de un drawdown de $D\%$, necesitas una ganancia de:
 
 $$\text{Ganancia necesaria} = \frac{D}{1 - D}$$
 
-| Drawdown | Ganancia para recuperar |
-|---|---|
-| 5% | 5.3% |
-| 10% | 11.1% |
-| 20% | 25.0% |
-| 30% | 42.9% |
-| 50% | 100% |
-| 70% | 233% |
-| 90% | 900% |
+Esta fórmula se deriva de resolver $(1-D)(1+g) = 1$, es decir, $g = D/(1-D)$. Es una hipérbola: el coste marginal de cada punto adicional de drawdown **se acelera**.
+
+| Drawdown | Ganancia para recuperar | Coste marginal (cada +10% de DD) |
+|---|---|---|
+| 5% | 5.3% | — |
+| 10% | 11.1% | +5.8pp |
+| 20% | 25.0% | +13.9pp |
+| 30% | 42.9% | +17.9pp |
+| 50% | 100% | +57.1pp |
+| 70% | 233% | +133pp |
+| 90% | 900% | +667pp |
 
 **La recuperación es no-lineal.** Un drawdown del 50% necesita duplicar el capital. Un drawdown del 90% necesita 10x. Por eso la prevención del drawdown es exponencialmente más importante que la recuperación.
 

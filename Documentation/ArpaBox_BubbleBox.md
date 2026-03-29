@@ -155,4 +155,4 @@ Caja Principal UP: $4,100 → $5,500 (CONFIRMED)
 ```
 
 Cada bubble muestra cómo el precio se movió internamente antes del siguiente impulso.
-Los 50% de cada bubble son zonas donde el precio decisiones importantes.
+Los 50% de cada bubble son zonas donde el precio tomó decisiones importantes.

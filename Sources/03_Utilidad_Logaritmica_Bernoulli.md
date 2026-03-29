@@ -187,3 +187,5 @@ Tu sistema ya implementa ideas de Bernoulli implícitamente:
 | La utilidad marginal decrece | No operar más de 3 trades al día |
 | Más información = mejor decisión | Filtro MM500 + horarios de liquidez |
 | Rebalanceo mejora retornos | Mover SL a breakeven (rebalanceo implícito) |
+
+> La lección de fondo de Bernoulli, escrita en 1738 y validada incontables veces desde entonces: **no maximices el valor esperado de tu riqueza; maximiza el valor esperado del logaritmo de tu riqueza.** La diferencia entre ambos objetivos es la diferencia entre un trader que explota y uno que sobrevive.

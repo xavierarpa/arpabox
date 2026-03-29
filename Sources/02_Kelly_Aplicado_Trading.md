@@ -224,3 +224,4 @@ Para $G = 0.029$ (moneda 60/40): $n_{\times 2} \approx 24$ trades. Para un siste
 3. **Mismo edge, diferente riesgo = diferente apuesta.** Edge no determina size; edge/odds sí.
 4. **La varianza mata.** Dos sistemas con mismo EV pero diferente varianza requieren sizes radicalmente diferentes.
 5. **Tus estimaciones tienen error.** Usa siempre Kelly fraccionario.
+6. **La curva de G es asimétrica cerca del óptimo.** Apostar la mitad de Kelly cuesta ~25% de crecimiento. Apostar el doble cuesta el 100%. El coste de subestimar es lineal; el de sobreestimar es cuadrático. Ante la duda, apuesta menos.

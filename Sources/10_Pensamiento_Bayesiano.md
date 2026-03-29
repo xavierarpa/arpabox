@@ -199,7 +199,7 @@ Esto es la **regla de sucesión de Laplace**. Nótese que:
 | Concepto | Aplicación |
 |---|---|
 | Prior | Tu creencia inicial sobre el win rate del sistema |
-| Actualización | Con cada trade, tu estimación se affina |
+| Actualización | Con cada trade, tu estimación se afina |
 | IC bayesiano | Cuánta confianza tienes en tus números |
 | Bayesian Kelly | Kelly ajustado automáticamente por incertidumbre |
 | Bayes Factor | Detección temprana de deterioro del sistema |

@@ -171,7 +171,7 @@ Shannon también demostró que los datos pueden comprimirse hasta su entropía p
 
 Si puedes describir la acción del precio de forma compacta ("tendencia alcista con retroceso al 50% de la caja"), hay información explotable. Si necesitas describir cada tick, es puro ruido.
 
-**Tu sistema ArpaBox es fundamentalmente un compresor**: reduce toda la acción del precio a una señal binaria (entrar o no entrar) basándose en patrones estructurales.**
+**Tu sistema ArpaBox es fundamentalmente un compresor**: reduce toda la acción del precio a una señal binaria (entrar o no entrar) basándose en patrones estructurales.
 
 ---
 
