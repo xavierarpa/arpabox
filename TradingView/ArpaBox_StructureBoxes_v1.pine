@@ -27,6 +27,12 @@ i_bearLblCol = input.color(color.red,                 "LH/LL label",  group=GRP_
 i_50Col      = input.color(color.new(color.white, 50),"Color 50%",    group=GRP_C)
 i_50Sty      = input.string("Dashed", "Estilo 50%",  options=["Solid","Dashed","Dotted"], group=GRP_C)
 
+GRP_D = "▸ Debug Style"
+i_abActiveCol = input.color(color.new(color.orange, 20), "AB activo",  group=GRP_D)
+i_abActiveSty = input.string("Dotted", "Estilo AB activo", options=["Solid","Dashed","Dotted"], group=GRP_D)
+i_abBrokenCol = input.color(color.new(color.gray, 60),  "AB roto",    group=GRP_D)
+i_abBrokenSty = input.string("Dotted", "Estilo AB roto",  options=["Solid","Dashed","Dotted"], group=GRP_D)
+
 // ############################################################################
 // 2. TYPES
 // ############################################################################
@@ -95,6 +101,8 @@ pl    = ta.pivotlow(low, i_lb, i_lb)
 pivT  = time[i_lb]
 pivBI = bar_index[i_lb]
 s50   = i_50Sty == "Solid" ? line.style_solid : i_50Sty == "Dashed" ? line.style_dashed : line.style_dotted
+sABa  = i_abActiveSty == "Solid" ? line.style_solid : i_abActiveSty == "Dashed" ? line.style_dashed : line.style_dotted
+sABb  = i_abBrokenSty == "Solid" ? line.style_solid : i_abBrokenSty == "Dashed" ? line.style_dashed : line.style_dotted
 
 // ############################################################################
 // 5. FUNCTIONS — Classification
@@ -479,12 +487,12 @@ if not na(activeBox) and not boxFrozen
 // Crear línea horizontal por cada pivot detectado. Simple.
 if i_showAB
     if not na(ph)
-        _abLn = line.new(pivT, ph, time, ph, color=color.new(color.fuchsia, 20), style=line.style_dotted, width=1, xloc=xloc.bar_time)
+        _abLn = line.new(pivT, ph, time, ph, color=i_abActiveCol, style=sABa, width=1, xloc=xloc.bar_time)
         array.push(dbgABlines, _abLn)
         array.push(dbgABlevels, ph)
         array.push(dbgABsupp, false)
     if not na(pl)
-        _abLn = line.new(pivT, pl, time, pl, color=color.new(color.orange, 20), style=line.style_dotted, width=1, xloc=xloc.bar_time)
+        _abLn = line.new(pivT, pl, time, pl, color=i_abActiveCol, style=sABa, width=1, xloc=xloc.bar_time)
         array.push(dbgABlines, _abLn)
         array.push(dbgABlevels, pl)
         array.push(dbgABsupp, true)
@@ -554,6 +562,8 @@ if i_showAB
         line.set_x2(_ln, time)
         _broken = _sp ? low < _lv : high > _lv
         if _broken
+            line.set_color(_ln, i_abBrokenCol)
+            line.set_style(_ln, sABb)
             array.remove(dbgABlines, _i)
             array.remove(dbgABlevels, _i)
             array.remove(dbgABsupp, _i)
