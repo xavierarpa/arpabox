@@ -1,5 +1,9 @@
 # Credenciales y datos sensibles
 .ignore/
+*.env
+.env.*
+*.pem
+*.key
 
 # OS
 Thumbs.db

@@ -1,0 +1,12 @@
+{
+  "instruments": [
+    {"symbol": "XAUUSD", "instrument_id": null, "type": "Commodity", "point_value": 1.0},
+    {"symbol": "BTCUSD", "instrument_id": null, "type": "Crypto", "point_value": 1.0},
+    {"symbol": "ETHUSD", "instrument_id": null, "type": "Crypto", "point_value": 1.0},
+    {"symbol": "EURUSD", "instrument_id": null, "type": "Forex", "point_value": 10.0},
+    {"symbol": "GBPUSD", "instrument_id": null, "type": "Forex", "point_value": 10.0},
+    {"symbol": "US500",  "instrument_id": null, "type": "Index", "point_value": 1.0},
+    {"symbol": "NAS100", "instrument_id": null, "type": "Index", "point_value": 1.0}
+  ],
+  "_note": "instrument_id se llena automaticamente via populate_instruments.py. point_value es orientativo y debe verificarse por instrumento."
+}

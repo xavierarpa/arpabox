@@ -1,0 +1,37 @@
+{
+  "strategy": {
+    "swing_lookback": 5,
+    "confirm_ratio": 0.50,
+    "breakout_buffer_points": 0.0,
+    "max_build_bars": 200,
+    "min_box_height_points": 0.0,
+    "bubble_swing_lookback": 1,
+    "bubble_max_build_bars": 50,
+    "fib_levels": [0.5, 0.618, 0.764],
+    "risk_pct": 0.01,
+    "max_trades_per_day": 3,
+    "rejection_wick_ratio": 2.0,
+    "rejection_wick_body_ratio": 0.6,
+    "zone_tolerance_pct": 0.30
+  },
+  "sessions": {
+    "london_start": "09:00",
+    "london_end": "10:00",
+    "newyork_start": "15:30",
+    "newyork_end": "16:30",
+    "timezone": "Europe/London"
+  },
+  "agent": {
+    "cycle_interval_seconds": 300,
+    "environment": "demo",
+    "daily_loss_limit_pct": 0.03,
+    "pause_hours_on_limit": 24,
+    "llm_base_url": "http://localhost:11434",
+    "llm_model": "llama3.1:8b"
+  },
+  "backtest": {
+    "initial_capital": 10000,
+    "monte_carlo_iterations": 10000,
+    "walk_forward_train_pct": 0.70
+  }
+}

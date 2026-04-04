@@ -1,0 +1,430 @@
+"""ArpaBox Trading Agent — main entry point.
+
+Usage:
+    python -m agent.main                        # bot: ejecuta órdenes automáticamente
+    python -m agent.main --backtest             # backtest offline con reporte
+    python -m agent.main --agent                # LLM agent: analiza pero NO opera
+    python -m agent.main --agent --execute      # LLM agent + ejecuta si aprueba
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Sequence
+
+# --- project root on sys.path ---
+_ROOT = Path(__file__).resolve().parent.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+
+from agent.config import AppConfig, load_config
+from agent.safeguards import Safeguards
+from agent.scheduler import Scheduler
+from execution.order_manager import OrderManager
+from execution.portfolio_tracker import PortfolioTracker
+from execution.position_manager import OpenPosition, PositionManager
+from lib.etoro_client import EtoroClient
+from lib.instrument_cache import InstrumentCache
+from logging_arpa.logger import StructuredLogger
+from logging_arpa.schemas import AnalysisLog, ErrorLog, SignalLog, StateLog
+from strategy.box_engine import BoxConfig, BoxEngine, BoxPhase, Candle
+from strategy.invalidation import check_invalidation
+from strategy.ma500 import calculate_ma500
+from strategy.risk import build_fragmented_entries, calculate_lot_size
+from strategy.session_filter import in_trading_session
+from strategy.signals import Signal, detect_signal_a, detect_signal_b
+from strategy.trend import Trend, get_trend
+from agent.llm_bridge import LLMBridge, LLMVerdict
+
+
+# ---------------------------------------------------------------------------
+# Agent class
+# ---------------------------------------------------------------------------
+
+
+class ArpaBoxAgent:
+    """Autonomous trading agent implementing the full ArpaBox strategy."""
+
+    def __init__(self, cfg: AppConfig, use_llm: bool = False, llm_can_execute: bool = False):
+        self.cfg = cfg
+        self.use_llm = use_llm
+        self.llm_can_execute = llm_can_execute
+        env = cfg.agent.environment
+        user_key = cfg.keys.user_key_demo if env == "demo" else cfg.keys.user_key_real
+
+        self.client = EtoroClient(cfg.keys.api_key, user_key)
+        self.cache = InstrumentCache()
+        self.logger = StructuredLogger(Path(_ROOT / "logs"), env)
+        self.tracker = PortfolioTracker(
+            initial_capital=cfg.backtest.initial_capital,
+            capital=cfg.backtest.initial_capital,
+            max_trades_per_day=cfg.strategy.max_trades_per_day,
+            daily_loss_limit_pct=cfg.agent.daily_loss_limit_pct,
+        )
+        self.orders = OrderManager(self.client, self.logger)
+        self.positions = PositionManager(self.client, self.logger)
+        self.safeguards = Safeguards(self.tracker, self.logger, cfg.agent.pause_hours_on_limit)
+        self.scheduler = Scheduler(cfg.agent.cycle_interval_seconds)
+
+        self._box_engines: dict[str, BoxEngine] = {}
+        self._cycle_count = 0
+
+        # LLM bridge (lazy init)
+        self.llm: LLMBridge | None = None
+        if self.use_llm:
+            self.llm = LLMBridge(
+                base_url=cfg.agent.llm_base_url,
+                model=cfg.agent.llm_model,
+            )
+
+    # -- lifecycle -------------------------------------------------------
+
+    async def start(self) -> None:
+        """Resolve instruments and start the scheduler loop."""
+        if not self.cache.resolved():
+            await self.cache.resolve_all(self.client)
+        if self.llm:
+            ok = await self.llm.is_available()
+            mode = "agent (LLM)" if self.use_llm else "bot"
+            print(f"[ArpaBox] Mode: {mode} | LLM: {'connected' if ok else 'NOT available'}")
+            if not ok and self.use_llm and not self.llm_can_execute:
+                print("[ArpaBox] LLM not reachable. Agent mode requires a running LLM. Exiting.")
+                return
+        else:
+            print("[ArpaBox] Mode: bot (deterministic)")
+        await self.scheduler.start(self._cycle)
+
+    async def stop(self) -> None:
+        self.scheduler.stop()
+        await self.positions.close_all("Agent stopped")
+        if self.llm:
+            await self.llm.close()
+        await self.client.close()
+
+    # -- main cycle -------------------------------------------------------
+
+    async def _cycle(self) -> None:
+        self._cycle_count += 1
+        now = datetime.now(timezone.utc)
+
+        # Safeguards
+        block = self.safeguards.check()
+        if block:
+            self._log_state(paused=True, reason=block)
+            return
+
+        # Session filter
+        if not in_trading_session(now, self.cfg.sessions.timezone):
+            self._log_state(paused=False, reason="Outside trading session")
+            return
+
+        # Process each instrument
+        for instr in self.cfg.instruments:
+            symbol = instr["symbol"]
+            iid = self.cache.get_id(symbol)
+            if iid is None:
+                continue
+            try:
+                await self._process_instrument(symbol, iid)
+            except Exception as exc:
+                self.logger.error(ErrorLog(
+                    ts=now,
+                    module="agent.cycle",
+                    error_type=type(exc).__name__,
+                    message=str(exc),
+                    details={"instrument": symbol},
+                ))
+
+        self._log_state(paused=False)
+
+    # -- per-instrument logic -------------------------------------------
+
+    async def _process_instrument(self, symbol: str, instrument_id: int) -> None:
+        now = datetime.now(timezone.utc)
+        s = self.cfg.strategy
+
+        # Fetch candles (4H for trend, 1H for signals)
+        raw_4h = await self.client.get_candles(instrument_id, period="FourHours", count=600)
+        raw_1h = await self.client.get_candles(instrument_id, period="OneHour", count=600)
+
+        candles_4h = _parse_candles(raw_4h)
+        candles_1h = _parse_candles(raw_1h)
+
+        if len(candles_4h) < 500 or len(candles_1h) < 500:
+            return
+
+        # MA500 on 4H
+        closes_4h = [c.close for c in candles_4h]
+        ma500_4h = calculate_ma500(closes_4h, 500)
+
+        # Trend
+        highs_4h = [c.high for c in candles_4h]
+        lows_4h = [c.low for c in candles_4h]
+        trend = get_trend(closes_4h, highs_4h, lows_4h, ma500_4h)
+
+        # MA500 on 1H
+        closes_1h = [c.close for c in candles_1h]
+        ma500_1h = calculate_ma500(closes_1h, 500)
+
+        # Box engine on 1H
+        engine = self._box_engines.get(symbol)
+        if engine is None:
+            engine = BoxEngine(BoxConfig(
+                swing_lookback=s.swing_lookback,
+                confirm_ratio=s.confirm_ratio,
+                breakout_buffer_points=s.breakout_buffer_points,
+                max_build_bars=s.max_build_bars,
+                min_box_height_points=s.min_box_height_points,
+            ))
+            self._box_engines[symbol] = engine
+        engine.process(candles_1h)
+        box = engine.active_box
+
+        # Log analysis
+        self.logger.analysis(AnalysisLog(
+            ts=now,
+            instrument=symbol,
+            timeframe="1H",
+            trend=trend.value,
+            ma500=ma500_1h[-1] if ma500_1h else 0.0,
+            last_close=closes_1h[-1],
+            box_phase=box.phase.value if box else None,
+            box_top=box.top if box else None,
+            box_bottom=box.bottom if box else None,
+            box_mid50=box.mid50 if box else None,
+            session_active=True,
+        ))
+
+        if trend == Trend.UNDEFINED or box is None or box.phase != BoxPhase.CONFIRMED:
+            return
+
+        # Invalidation check
+        last_candle = candles_1h[-1]
+        inv = check_invalidation(last_candle, box, trend, ma500_1h[-1], 0.0, 0.0)
+        if inv is not None:
+            await self.orders.cancel_all_pending(symbol)
+            return
+
+        # Already in position for this symbol?
+        has_pos = any(p.symbol == symbol for p in self.positions.positions.values())
+        if has_pos:
+            # Manage existing
+            for pos in list(self.positions.positions.values()):
+                if pos.symbol != symbol:
+                    continue
+                await self.positions.move_to_breakeven(pos, last_candle.close)
+                await self.positions.trail_sl_with_box(pos, box)
+            return
+
+        if not self.tracker.can_trade():
+            return
+
+        # Look for signals
+        recent = list(candles_1h[-2:])
+        ma_recent = list(ma500_1h[-2:])
+
+        sig = detect_signal_a(recent, box, trend, tolerance_pct=s.zone_tolerance_pct)
+        if sig is None:
+            sig = detect_signal_b(recent, box, trend, ma_recent)
+
+        if sig is None:
+            return
+
+        # Risk sizing
+        lot = calculate_lot_size(
+            self.tracker.capital,
+            sig.entry_price,
+            sig.sl_price,
+            point_value=1.0,  # TODO: per-instrument point_value
+            risk_pct=s.risk_pct,
+        )
+        if lot <= 0:
+            return
+
+        # Log signal
+        self.logger.signal(SignalLog(
+            ts=now,
+            instrument=symbol,
+            signal_type=sig.type.value,
+            direction=sig.direction.value,
+            entry_price=sig.entry_price,
+            sl_price=sig.sl_price,
+            box_top=box.top,
+            box_bottom=box.bottom,
+            lot=lot,
+        ))
+
+        # --- LLM consultation (if enabled) ---
+        if self.llm:
+            llm_ctx = {
+                "symbol": symbol,
+                "trend": trend.value,
+                "signal_type": sig.type.value,
+                "direction": sig.direction.value,
+                "entry": sig.entry_price,
+                "sl": sig.sl_price,
+                "box_top": box.top,
+                "box_bottom": box.bottom,
+                "box_mid50": box.mid50,
+                "ma500_1h": ma500_1h[-1] if ma500_1h else 0.0,
+                "last_close": closes_1h[-1],
+                "lot": lot,
+                "capital": self.tracker.capital,
+            }
+            verdict = await self.llm.evaluate_signal(llm_ctx)
+            self.logger.info(f"[LLM] {symbol} {sig.type.value} → {verdict.verdict.value} "
+                             f"(conf={verdict.confidence:.0%}): {verdict.reasoning}")
+
+            if verdict.verdict == LLMVerdict.VETO:
+                return  # LLM vetoed — do not trade
+
+            if not self.llm_can_execute:
+                # Agent-only mode: analysis logged, no execution
+                return
+
+            # LLM approved (or abstained with high confidence) and execution is allowed
+            if verdict.verdict == LLMVerdict.ABSTAIN and verdict.confidence < 0.5:
+                return  # Low-confidence abstain — skip
+
+        # Place orders (fragmented or single)
+        frag = build_fragmented_entries(sig, self.tracker.capital, 1.0, s.fib_levels, s.risk_pct)
+        if len(frag) > 1:
+            ids = await self.orders.place_limit_orders(frag, instrument_id, symbol)
+        else:
+            oid = await self.orders.place_market_order(sig, instrument_id, symbol, lot)
+            if oid:
+                self.positions.track(OpenPosition(
+                    position_id=oid,
+                    instrument_id=instrument_id,
+                    symbol=symbol,
+                    direction=sig.direction,
+                    entry_price=sig.entry_price,
+                    current_sl=sig.sl_price,
+                    lot=lot,
+                ))
+
+    # -- helpers ---------------------------------------------------------
+
+    def _log_state(self, paused: bool = False, reason: str | None = None) -> None:
+        self.logger.state(StateLog(
+            ts=datetime.now(timezone.utc),
+            cycle=self._cycle_count,
+            environment=self.cfg.agent.environment,
+            capital=self.tracker.capital,
+            open_positions=len(self.positions.positions),
+            daily_trades=self.tracker.daily_trades,
+            daily_pnl=self.tracker.daily_pnl,
+            paused=paused,
+            pause_reason=reason,
+        ))
+
+
+# ---------------------------------------------------------------------------
+# Candle parsing helper
+# ---------------------------------------------------------------------------
+
+
+def _parse_candles(raw) -> list[Candle]:
+    data = raw.get("candles", raw) if isinstance(raw, dict) else raw
+    candles: list[Candle] = []
+    for r in data:
+        candles.append(Candle(
+            timestamp=str(r.get("timestamp", r.get("fromDate", ""))),
+            open=float(r.get("open", r.get("Open", 0))),
+            high=float(r.get("high", r.get("High", 0))),
+            low=float(r.get("low", r.get("Low", 0))),
+            close=float(r.get("close", r.get("Close", 0))),
+            volume=float(r.get("volume", r.get("Volume", 0))),
+        ))
+    return candles
+
+
+# ---------------------------------------------------------------------------
+# Backtest runner
+# ---------------------------------------------------------------------------
+
+
+async def run_backtest(cfg: AppConfig) -> None:
+    """Download data and run backtest with report generation."""
+    from backtest.data_downloader import download_candles, parse_candles
+    from backtest.engine import BacktestEngine
+    from backtest.report import generate_report
+
+    client = EtoroClient(cfg.keys.api_key, cfg.keys.user_key_demo)
+    cache = InstrumentCache()
+    if not cache.resolved():
+        await cache.resolve_all(client)
+
+    box_cfg = BoxConfig(
+        swing_lookback=cfg.strategy.swing_lookback,
+        confirm_ratio=cfg.strategy.confirm_ratio,
+        breakout_buffer_points=cfg.strategy.breakout_buffer_points,
+        max_build_bars=cfg.strategy.max_build_bars,
+        min_box_height_points=cfg.strategy.min_box_height_points,
+    )
+
+    for instr in cfg.instruments:
+        symbol = instr["symbol"]
+        iid = cache.get_id(symbol)
+        if iid is None:
+            print(f"[SKIP] {symbol} — no instrument_id")
+            continue
+
+        print(f"[BACKTEST] {symbol} ...")
+        raw = await download_candles(client, iid, period="OneHour", count=1000)
+        candles = parse_candles(raw)
+
+        engine = BacktestEngine(
+            capital=cfg.backtest.initial_capital,
+            risk_pct=cfg.strategy.risk_pct,
+            point_value=1.0,
+            box_cfg=box_cfg,
+            max_trades_per_day=cfg.strategy.max_trades_per_day,
+        )
+        result = engine.run(candles)
+        out = Path(_ROOT / "logs" / "backtest" / symbol)
+        report = generate_report(result, out, cfg.backtest.monte_carlo_iterations)
+        print(f"  → {len(result.trades)} trades, report: {report}")
+
+    await client.close()
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="ArpaBox eToro Trading Agent")
+    parser.add_argument("--backtest", action="store_true", help="Run backtest instead of live")
+    parser.add_argument("--agent", action="store_true",
+                        help="LLM agent mode: analiza señales sin ejecutar órdenes")
+    parser.add_argument("--execute", action="store_true",
+                        help="(con --agent) permite ejecutar si el LLM aprueba")
+    args = parser.parse_args()
+
+    if args.execute and not args.agent:
+        parser.error("--execute solo se puede usar junto con --agent")
+
+    cfg = load_config()
+
+    if args.backtest:
+        asyncio.run(run_backtest(cfg))
+    else:
+        agent = ArpaBoxAgent(
+            cfg,
+            use_llm=args.agent,
+            llm_can_execute=args.agent and args.execute,
+        )
+        try:
+            asyncio.run(agent.start())
+        except KeyboardInterrupt:
+            asyncio.run(agent.stop())
+
+
+if __name__ == "__main__":
+    main()
