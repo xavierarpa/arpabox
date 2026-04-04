@@ -354,7 +354,7 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
     """Download data and run backtest with report generation."""
     from .backtest.data_downloader import download_candles, parse_candles
     from .backtest.engine import BacktestEngine
-    from .backtest.report import generate_report
+    from .backtest.report import generate_report, generate_consolidated_report
 
     # Create timestamped run folder: logs/backtest/2026-04-04_1530_OneHour/
     run_ts = datetime.now().strftime("%Y-%m-%d_%H%M")
@@ -399,7 +399,11 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
         print(f"  → {len(result.trades)} trades, report: {report}")
 
     await client.close()
+
+    # Consolidated report
+    consolidated = generate_consolidated_report(run_dir, period, count)
     print(f"\n[DONE] Resultados en: {run_dir}")
+    print(f"[REPORT] Reporte general: {consolidated}")
 
 
 # ---------------------------------------------------------------------------

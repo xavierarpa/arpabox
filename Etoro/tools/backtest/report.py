@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
 from .engine import BacktestResult
 from .metrics import Metrics, compute_metrics
@@ -97,3 +98,115 @@ def _build_markdown(m: Metrics, mc: MonteCarloResult, r: BacktestResult) -> str:
 - Wins: {m.wins} (avg {m.avg_win:.2f})
 - Losses: {m.losses} (avg {m.avg_loss:.2f})
 """
+
+
+# ---------------------------------------------------------------------------
+# Consolidated report across all instruments
+# ---------------------------------------------------------------------------
+
+
+def generate_consolidated_report(run_dir: Path, period: str, count: int) -> Path:
+    """Read each instrument's summary.json and produce a single overview report."""
+    summaries: list[tuple[str, dict[str, Any]]] = []
+    for child in sorted(run_dir.iterdir()):
+        summary_file = child / "summary.json"
+        if child.is_dir() and summary_file.exists():
+            with open(summary_file) as f:
+                summaries.append((child.name, json.load(f)))
+
+    if not summaries:
+        return run_dir / "REPORT.md"
+
+    # Aggregate
+    total_trades = sum(s["metrics"]["total_trades"] for _, s in summaries)
+    total_wins = sum(s["metrics"]["wins"] for _, s in summaries)
+    total_losses = sum(s["metrics"]["losses"] for _, s in summaries)
+    total_pnl = sum(s["metrics"]["net_pnl"] for _, s in summaries)
+    overall_wr = total_wins / total_trades if total_trades else 0.0
+    capital = summaries[0][1]["initial_capital"]
+
+    # Build markdown
+    lines = [
+        f"# ArpaBox Consolidated Backtest Report",
+        f"",
+        f"**Run:** `{run_dir.name}` &nbsp;|&nbsp; **Period:** {period} &nbsp;|&nbsp; **Candles:** {count}",
+        f"",
+        f"---",
+        f"",
+        f"## Portfolio Overview",
+        f"",
+        f"| Metric | Value |",
+        f"|--------|-------|",
+        f"| Instruments | {len(summaries)} |",
+        f"| Total trades | {total_trades} |",
+        f"| Total wins / losses | {total_wins} / {total_losses} |",
+        f"| Overall win rate | {overall_wr:.1%} |",
+        f"| Combined net P&L | {total_pnl:.2f} |",
+        f"| Initial capital (per instrument) | {capital:.2f} |",
+        f"",
+        f"---",
+        f"",
+        f"## Per-Instrument Summary",
+        f"",
+        f"| Symbol | Trades | Win Rate | Net P&L | Final Equity | Max DD | Sharpe | Profit Factor |",
+        f"|--------|--------|----------|---------|--------------|--------|--------|---------------|",
+    ]
+
+    best_pnl = ("", float("-inf"))
+    worst_pnl = ("", float("inf"))
+
+    for sym, s in summaries:
+        m = s["metrics"]
+        wr = f"{m['win_rate']:.0%}"
+        pnl = m["net_pnl"]
+        final = s["final_equity"]
+        dd = f"{m['max_drawdown_pct']:.1%}"
+        sharpe = f"{m['sharpe_ratio']:.2f}"
+        pf_raw = m["profit_factor"]
+        pf = "∞" if pf_raw == float("inf") or pf_raw > 1e9 else f"{pf_raw:.2f}"
+        pnl_str = f"{pnl:+.2f}"
+
+        lines.append(
+            f"| {sym} | {m['total_trades']} | {wr} | {pnl_str} | {final:.2f} | {dd} | {sharpe} | {pf} |"
+        )
+
+        if pnl > best_pnl[1]:
+            best_pnl = (sym, pnl)
+        if pnl < worst_pnl[1]:
+            worst_pnl = (sym, pnl)
+
+    # Monte Carlo summary
+    lines += [
+        f"",
+        f"---",
+        f"",
+        f"## Monte Carlo Summary",
+        f"",
+        f"| Symbol | Median Equity | P5 | P95 | P(Ruin) | Median Max DD |",
+        f"|--------|---------------|----|-----|---------|---------------|",
+    ]
+    for sym, s in summaries:
+        mc = s["monte_carlo"]
+        lines.append(
+            f"| {sym} | {mc['median_final_equity']:.2f} | {mc['p5_equity']:.2f} "
+            f"| {mc['p95_equity']:.2f} | {mc['prob_ruin']:.2%} | {mc['median_max_drawdown_pct']:.1%} |"
+        )
+
+    # Highlights
+    lines += [
+        f"",
+        f"---",
+        f"",
+        f"## Highlights",
+        f"",
+        f"- **Best performer:** {best_pnl[0]} ({best_pnl[1]:+.2f})",
+        f"- **Worst performer:** {worst_pnl[0]} ({worst_pnl[1]:+.2f})",
+        f"- **Instruments with 0 trades:** {', '.join(sym for sym, s in summaries if s['metrics']['total_trades'] == 0) or 'none'}",
+        f"",
+    ]
+
+    md_path = run_dir / "REPORT.md"
+    with open(md_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+
+    return md_path
