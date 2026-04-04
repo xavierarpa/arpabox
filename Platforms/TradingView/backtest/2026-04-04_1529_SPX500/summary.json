@@ -1,0 +1,28 @@
+{
+  "metrics": {
+    "total_trades": 3,
+    "wins": 1,
+    "losses": 2,
+    "win_rate": 0.3333333333333333,
+    "avg_win": 20.259765625,
+    "avg_loss": 0.0,
+    "profit_factor": Infinity,
+    "expectancy": 6.753255208333333,
+    "max_drawdown_pct": 0.0,
+    "max_drawdown_abs": 0.0,
+    "net_pnl": 20.259765625,
+    "sharpe_ratio": 0.5773502691896258,
+    "risk_of_ruin": 0.0,
+    "kelly_fraction": 0.0
+  },
+  "monte_carlo": {
+    "iterations": 10000,
+    "median_final_equity": 10020.259765625,
+    "p5_equity": 10020.259765625,
+    "p95_equity": 10020.259765625,
+    "prob_ruin": 0.0,
+    "median_max_drawdown_pct": 0.0
+  },
+  "initial_capital": 10000,
+  "final_equity": 10020.259765625
+}
