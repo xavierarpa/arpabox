@@ -16,23 +16,10 @@ build/
 .venv/
 venv/
 
-# Logs (keep structure, ignore content)
-logs/demo/analysis/*.jsonl
-logs/demo/signals/*.jsonl
-logs/demo/orders/*.jsonl
-logs/demo/positions/*.jsonl
-logs/demo/state/*.jsonl
-logs/demo/errors/*.jsonl
-logs/demo/summary/*.json
-logs/real/analysis/*.jsonl
-logs/real/signals/*.jsonl
-logs/real/orders/*.jsonl
-logs/real/positions/*.jsonl
-logs/real/state/*.jsonl
-logs/real/errors/*.jsonl
-logs/real/summary/*.json
-logs/backtest/*.json
-logs/backtest/*.html
+# Logs (keep structure via .gitkeep, ignore all content)
+logs/**
+!logs/**/
+!logs/**/.gitkeep
 
 # IDE
 .idea/
