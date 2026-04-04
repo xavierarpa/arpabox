@@ -163,7 +163,6 @@ class LLMBridge:
         """Send a chat completion request. Tries Ollama format first,
         falls back to OpenAI-compatible /v1/chat/completions."""
 
-        # Try Ollama native API
         payload = {
             "model": self.model,
             "messages": [
@@ -173,6 +172,7 @@ class LLMBridge:
             "stream": False,
         }
 
+        # Try Ollama native API
         try:
             resp = await self._http.post(
                 f"{self.base_url}/api/chat",
@@ -180,11 +180,17 @@ class LLMBridge:
             )
             if resp.status_code == 200:
                 data = resp.json()
-                return data.get("message", {}).get("content", "")
-        except (httpx.ConnectError, httpx.TimeoutException):
-            pass
+                content = data.get("message", {}).get("content", "")
+                if content:
+                    return content
+                raise ValueError("Ollama returned empty content")
+            else:
+                raise ValueError(f"Ollama /api/chat returned {resp.status_code}: {resp.text[:200]}")
+        except (httpx.ConnectError, httpx.TimeoutException) as exc:
+            print(f"   ⚠️  Ollama /api/chat no alcanzable: {exc}")
 
         # Fallback: OpenAI-compatible endpoint (LM Studio, OpenClaw, etc.)
+        print(f"   ↪ Intentando fallback OpenAI-compatible (/v1/chat/completions)...")
         resp = await self._http.post(
             f"{self.base_url}/v1/chat/completions",
             json={

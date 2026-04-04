@@ -18,9 +18,10 @@ class Trade:
     signal: Signal
     entry_price: float
     sl_price: float
-    lot: float
-    direction: Trend
-    entry_bar: int
+    original_sl_price: float = 0.0
+    lot: float = 0.0
+    direction: Trend = Trend.UNDEFINED
+    entry_bar: int = 0
     exit_bar: int | None = None
     exit_price: float | None = None
     pnl: float = 0.0
@@ -96,12 +97,17 @@ class BacktestEngine:
                     result.trades.append(open_trade)
                     open_trade = None
                 else:
-                    # Move SL to breakeven
+                    # Move SL to breakeven only after price moves at least
+                    # 50% of the SL distance in our favor (avoids premature BE)
+                    sl_dist = abs(open_trade.entry_price - open_trade.original_sl_price)
+                    be_threshold = sl_dist * 0.5
                     if open_trade.direction == Trend.BULLISH:
-                        if c.close > open_trade.entry_price and open_trade.sl_price < open_trade.entry_price:
+                        favorable = c.close - open_trade.entry_price
+                        if favorable >= be_threshold and open_trade.sl_price < open_trade.entry_price:
                             open_trade.sl_price = open_trade.entry_price
                     else:
-                        if c.close < open_trade.entry_price and open_trade.sl_price > open_trade.entry_price:
+                        favorable = open_trade.entry_price - c.close
+                        if favorable >= be_threshold and open_trade.sl_price > open_trade.entry_price:
                             open_trade.sl_price = open_trade.entry_price
 
                     # Trail SL with new boxes
@@ -158,6 +164,7 @@ class BacktestEngine:
                         signal=sig,
                         entry_price=sig.entry_price,
                         sl_price=sig.sl_price,
+                        original_sl_price=sig.sl_price,
                         lot=lot,
                         direction=sig.direction,
                         entry_bar=i,

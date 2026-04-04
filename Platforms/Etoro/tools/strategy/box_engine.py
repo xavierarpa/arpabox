@@ -53,6 +53,8 @@ class Box:
     retrace_index: int | None = None
     height: float = 0.0
     bars_in_build: int = 0
+    bars_since_extreme: int = 0
+    is_locked: bool = False
 
     @property
     def mid50(self) -> float:
@@ -148,22 +150,41 @@ def _create_box(anchor: _Anchor, idx: int, cfg: BoxConfig) -> Box:
 
 def _update_building(box: Box, c: Candle, i: int, cfg: BoxConfig) -> None:
     box.bars_in_build += 1
+
+    new_extreme = False
     if box.direction == Direction.UP_BOX:
         if c.high > box.top:
             box.top = c.high
             box.extreme_price = c.high
             box.extreme_index = i
+            new_extreme = True
     else:
         if c.low < box.bottom:
             box.bottom = c.low
             box.extreme_price = c.low
             box.extreme_index = i
+            new_extreme = True
+
+    # Locking mechanism (matches Pine Script)
+    # Box must stabilize (no new extremes for `swing_lookback` bars) before confirmation
+    if new_extreme:
+        box.bars_since_extreme = 0
+        box.is_locked = False
+    else:
+        box.bars_since_extreme += 1
+
+    if not box.is_locked and box.bars_since_extreme >= cfg.swing_lookback:
+        box.is_locked = True
+
     box.height = box.top - box.bottom
-    if box.height >= cfg.min_box_height_points:
+    if box.is_locked and box.height >= cfg.min_box_height_points:
         _recompute_levels(box, cfg.confirm_ratio)
 
 
 def _check_confirmation(box: Box, c: Candle, cfg: BoxConfig) -> bool:
+    # Must be locked (stable) before confirmation — matches Pine locking mechanism
+    if not box.is_locked:
+        return False
     if box.height < cfg.min_box_height_points:
         return False
     buf = cfg.breakout_buffer_points

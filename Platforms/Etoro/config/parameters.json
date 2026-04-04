@@ -1,6 +1,6 @@
 {
   "strategy": {
-    "swing_lookback": 5,
+    "swing_lookback": 1,
     "confirm_ratio": 0.50,
     "breakout_buffer_points": 0.0,
     "max_build_bars": 200,
@@ -27,7 +27,7 @@
     "daily_loss_limit_pct": 0.03,
     "pause_hours_on_limit": 24,
     "llm_base_url": "http://localhost:11434",
-    "llm_model": "llama3.1:8b"
+    "llm_model": "qwen3:14b"
   },
   "backtest": {
     "initial_capital": 10000,

@@ -261,12 +261,14 @@ class ArpaBoxAgent:
 
         print(f"   🎯 {symbol}: ¡SEÑAL {sig.type.value}! dir={sig.direction.value} entry={sig.entry_price:.2f} sl={sig.sl_price:.2f}")
 
-        # Risk sizing
+        # Risk sizing — use per-instrument point_value from config
+        instr_cfg = next((i for i in self.cfg.instruments if i["symbol"] == symbol), {})
+        pv = instr_cfg.get("point_value", 1.0)
         lot = calculate_lot_size(
             self.tracker.capital,
             sig.entry_price,
             sig.sl_price,
-            point_value=1.0,  # TODO: per-instrument point_value
+            point_value=pv,
             risk_pct=s.risk_pct,
         )
         if lot <= 0:
@@ -440,10 +442,11 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
         raw = await download_candles(client, iid, period=period, count=count)
         candles = parse_candles(raw)
 
+        pv = instr.get("point_value", 1.0)
         engine = BacktestEngine(
             capital=cfg.backtest.initial_capital,
             risk_pct=cfg.strategy.risk_pct,
-            point_value=1.0,
+            point_value=pv,
             box_cfg=box_cfg,
             max_trades_per_day=cfg.strategy.max_trades_per_day,
         )
