@@ -4,13 +4,37 @@
 
 ---
 
+## Sintaxis general
+
+```
+python -m tools <modo> <entorno> [opciones]
+```
+
+| Modo | Descripción |
+|------|-------------|
+| `bot` | Bot determinístico (sin LLM) |
+| `agent` | Agent con LLM (Ollama) |
+
+| Entorno | Descripción |
+|---------|-------------|
+| `backtest` | Backtest offline (no toca dinero) |
+| `demo` | Opera en cuenta demo |
+| `real` | Opera en cuenta real |
+| `analyze` | Solo agent: analiza pero NO opera |
+
+---
+
 ## Backtest (no toca dinero)
 
 ```bash
-python -m tools --backtest
-python -m tools --backtest --period FourHours
-python -m tools --backtest --period OneDay --count 1000
-python -m tools --backtest --period OneHour --count 500
+# Bot — backtest puro, sin LLM
+python -m tools bot backtest
+python -m tools bot backtest --period FourHours
+python -m tools bot backtest --period OneDay --count 1000
+
+# Agent — backtest + análisis LLM de los resultados
+python -m tools agent backtest
+python -m tools agent backtest --period OneDay --count 1000
 ```
 
 | Flag | Descripción | Default |
@@ -53,16 +77,16 @@ Logs/Etoro/backtest/
 
 ```bash
 # Backtest rápido de las últimas ~42 horas en 1H (default)
-python -m tools --backtest
+python -m tools bot backtest
 
 # Últimos ~5.5 meses en 4H
-python -m tools --backtest --period FourHours --count 1000
-
-# Últimos ~21 días en 30 min
-python -m tools --backtest --period ThirtyMinutes --count 1000
+python -m tools bot backtest --period FourHours --count 1000
 
 # Últimos ~2.7 años en velas diarias
-python -m tools --backtest --period OneDay --count 1000
+python -m tools bot backtest --period OneDay --count 1000
+
+# Backtest con análisis del LLM sobre los resultados
+python -m tools agent backtest --period OneDay --count 1000
 ```
 
 > **Nota MA500:** La estrategia usa MA de 500 periodos, así que necesita al
@@ -74,16 +98,15 @@ python -m tools --backtest --period OneDay --count 1000
 ## Bot automático
 
 ```bash
-# Demo (por defecto) — dinero ficticio
-python -m tools
+# Demo — dinero ficticio
+python -m tools bot demo
 
 # Real — dinero real (requiere configurar environment + user_key_real)
-# 1. Cambiar en config/parameters.json: "environment": "real"
-# 2. Poner ETORO_USER_KEY_REAL en config/.env
-python -m tools
+# Poner ETORO_USER_KEY_REAL en config/.env
+python -m tools bot real
 ```
 
-El bot cicla cada 5 minutos: tendencia -> cajas -> señales -> opera.
+El bot cicla cada 5 minutos: tendencia → cajas → señales → opera.
 Parar con `Ctrl+C`.
 
 ---
@@ -97,18 +120,24 @@ Requiere [Ollama](https://ollama.com/) corriendo localmente.
 ollama pull llama3.1:8b
 
 # Solo análisis — NO opera, solo logea veredictos
-python -m tools --agent
+python -m tools agent analyze
 
-# Análisis + ejecución — opera si el LLM aprueba la señal
-python -m tools --agent --execute
+# Demo — opera en demo si el LLM aprueba la señal
+python -m tools agent demo
+
+# Real — opera en real si el LLM aprueba
+python -m tools agent real
+
+# Backtest — backtest normal + análisis LLM de resultados
+python -m tools agent backtest --period OneDay
 ```
 
 | Modo | ¿Opera? | ¿Necesita Ollama? |
 |------|---------|-------------------|
-| `--agent` | No, solo analiza | Sí |
-| `--agent --execute` | Sí, si LLM aprueba | Sí |
-
-> `--execute` solo funciona con `--agent`.
+| `agent analyze` | No, solo analiza | Sí |
+| `agent demo` | Sí, si LLM aprueba | Sí |
+| `agent real` | Sí, si LLM aprueba | Sí |
+| `agent backtest` | No (backtest + commentary) | Sí |
 
 ---
 

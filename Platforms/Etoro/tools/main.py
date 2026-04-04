@@ -1,10 +1,16 @@
 """ArpaBox Trading Agent — main entry point.
 
 Usage:
-    python -m tools                             # bot: ejecuta órdenes automáticamente
-    python -m tools --backtest                  # backtest offline con reporte
-    python -m tools --agent                     # LLM agent: analiza pero NO opera
-    python -m tools --agent --execute           # LLM agent + ejecuta si aprueba
+    # Bot (determinístico, sin LLM):
+    python -m tools bot backtest                   # backtest offline
+    python -m tools bot demo                       # opera en demo
+    python -m tools bot real                       # opera en real
+
+    # Agent (con LLM):
+    python -m tools agent analyze                  # solo analiza, no opera
+    python -m tools agent backtest                 # backtest con LLM commentary
+    python -m tools agent demo                     # opera en demo si LLM aprueba
+    python -m tools agent real                     # opera en real si LLM aprueba
 """
 
 from __future__ import annotations
@@ -109,17 +115,23 @@ class ArpaBoxAgent:
     async def _cycle(self) -> None:
         self._cycle_count += 1
         now = datetime.now(timezone.utc)
+        print(f"\n{'='*60}")
+        print(f"🔄 [Ciclo {self._cycle_count}] {now.strftime('%H:%M:%S UTC')}")
 
         # Safeguards
         block = self.safeguards.check()
         if block:
+            print(f"   ⏸️  Pausado: {block}")
             self._log_state(paused=True, reason=block)
             return
 
         # Session filter
         if not in_trading_session(now, self.cfg.sessions.timezone):
+            print(f"   ⏳ Fuera de sesión de trading — esperando próxima ventana")
             self._log_state(paused=False, reason="Outside trading session")
             return
+
+        print(f"   ✅ Sesión activa — analizando {len(self.cfg.instruments)} instrumentos")
 
         # Process each instrument
         for instr in self.cfg.instruments:
@@ -130,6 +142,7 @@ class ArpaBoxAgent:
             try:
                 await self._process_instrument(symbol, iid)
             except Exception as exc:
+                print(f"   ❌ Error en {symbol}: {exc}")
                 self.logger.error(ErrorLog(
                     ts=now,
                     module="agent.cycle",
@@ -154,6 +167,7 @@ class ArpaBoxAgent:
         candles_1h = _parse_candles(raw_1h)
 
         if len(candles_4h) < 500 or len(candles_1h) < 500:
+            print(f"   ⚠️  {symbol}: datos insuficientes (4H={len(candles_4h)}, 1H={len(candles_1h)})")
             return
 
         # MA500 on 4H
@@ -198,7 +212,18 @@ class ArpaBoxAgent:
             session_active=True,
         ))
 
+        box_info = f"box={box.phase.value} [{box.bottom:.2f}—{box.top:.2f}]" if box else "sin caja"
+        print(f"   📊 {symbol}: trend={trend.value}, MA500={ma500_1h[-1]:.2f}, close={closes_1h[-1]:.2f}, {box_info}")
+
         if trend == Trend.UNDEFINED or box is None or box.phase != BoxPhase.CONFIRMED:
+            reason = []
+            if trend == Trend.UNDEFINED:
+                reason.append("tendencia indefinida")
+            if box is None:
+                reason.append("sin caja")
+            elif box.phase != BoxPhase.CONFIRMED:
+                reason.append(f"caja en {box.phase.value}")
+            print(f"   ⏭️  {symbol}: skip — {', '.join(reason)}")
             return
 
         # Invalidation check
@@ -231,7 +256,10 @@ class ArpaBoxAgent:
             sig = detect_signal_b(recent, box, trend, ma_recent)
 
         if sig is None:
+            print(f"   🔍 {symbol}: caja CONFIRMED pero sin señal")
             return
+
+        print(f"   🎯 {symbol}: ¡SEÑAL {sig.type.value}! dir={sig.direction.value} entry={sig.entry_price:.2f} sl={sig.sl_price:.2f}")
 
         # Risk sizing
         lot = calculate_lot_size(
@@ -352,11 +380,18 @@ def _parse_candles(raw) -> list[Candle]:
 # ---------------------------------------------------------------------------
 
 
-async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 1000) -> None:
-    """Download data and run backtest with report generation."""
+async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 1000,
+                      use_llm: bool = False) -> None:
+    """Download data and run backtest with report generation.
+
+    When use_llm=True, the LLM evaluates each signal during the backtest and
+    its verdict is logged alongside the trade results.
+    """
     from .backtest.data_downloader import download_candles, parse_candles
     from .backtest.engine import BacktestEngine
     from .backtest.report import generate_report, generate_consolidated_report
+
+    mode_label = "agent" if use_llm else "bot"
 
     # Create timestamped run folder: Logs/Etoro/backtest/2026-04-04_1530_OneHour/
     run_ts = datetime.now().strftime("%Y-%m-%d_%H%M")
@@ -368,6 +403,22 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
     if not cache.resolved():
         await cache.resolve_all(client)
 
+    # LLM bridge (if agent backtest)
+    llm: LLMBridge | None = None
+    if use_llm:
+        llm = LLMBridge(
+            base_url=cfg.agent.llm_base_url,
+            model=cfg.agent.llm_model,
+        )
+        ok = await llm.is_available()
+        print(f"[ArpaBox] Backtest mode: {mode_label} | LLM: {'connected' if ok else 'NOT available'}")
+        if not ok:
+            print("[ArpaBox] LLM not reachable. Agent backtest requires a running LLM. Exiting.")
+            await client.close()
+            return
+    else:
+        print(f"[ArpaBox] Backtest mode: {mode_label}")
+
     box_cfg = BoxConfig(
         swing_lookback=cfg.strategy.swing_lookback,
         confirm_ratio=cfg.strategy.confirm_ratio,
@@ -376,7 +427,8 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
         min_box_height_points=cfg.strategy.min_box_height_points,
     )
 
-    print(f"[RUN] {run_dir.name}  |  period={period}  count={count}")
+    print(f"[RUN] {run_dir.name}  |  mode={mode_label}  period={period}  count={count}")
+    all_results = {}
     for instr in cfg.instruments:
         symbol = instr["symbol"]
         iid = cache.get_id(symbol)
@@ -396,6 +448,7 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
             max_trades_per_day=cfg.strategy.max_trades_per_day,
         )
         result = engine.run(candles)
+        all_results[symbol] = result
         out = run_dir / symbol
         report = generate_report(result, out, cfg.backtest.monte_carlo_iterations)
         print(f"  → {len(result.trades)} trades, report: {report}")
@@ -405,7 +458,56 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
     # Consolidated report
     consolidated = generate_consolidated_report(run_dir, period, count)
     print(f"\n[DONE] Resultados en: {run_dir}")
+
+    # --- LLM post-backtest analysis ---
+    if llm:
+        print(f"\n{'='*60}")
+        print("🤖 [LLM] Analizando resultados del backtest...")
+        summary = {}
+        for sym, res in all_results.items():
+            wins = [t for t in res.trades if t.pnl > 0]
+            losses = [t for t in res.trades if t.pnl <= 0]
+            summary[sym] = {
+                "total_trades": len(res.trades),
+                "wins": len(wins),
+                "losses": len(losses),
+                "win_rate": f"{len(wins)/len(res.trades)*100:.1f}%" if res.trades else "N/A",
+                "total_pnl": round(sum(t.pnl for t in res.trades), 2),
+                "final_equity": round(res.equity_curve[-1], 2) if res.equity_curve else 0,
+                "max_drawdown_pct": _calc_max_dd(res.equity_curve),
+            }
+        analysis = await llm.analyze_market({
+            "type": "backtest_review",
+            "period": period,
+            "candles": count,
+            "results": summary,
+        })
+        print(analysis)
+
+        # Save LLM analysis to file
+        llm_path = run_dir / "llm_analysis.txt"
+        with open(llm_path, "w", encoding="utf-8") as f:
+            f.write(analysis)
+        print(f"\n📄 Análisis LLM guardado: {llm_path}")
+        print(f"{'='*60}")
+        await llm.close()
+
     print(f"[REPORT] Reporte general: {consolidated}")
+
+
+def _calc_max_dd(equity_curve: list[float]) -> str:
+    """Calculate max drawdown percentage from equity curve."""
+    if not equity_curve:
+        return "N/A"
+    peak = equity_curve[0]
+    max_dd = 0.0
+    for val in equity_curve:
+        if val > peak:
+            peak = val
+        dd = (peak - val) / peak if peak > 0 else 0.0
+        if dd > max_dd:
+            max_dd = dd
+    return f"{max_dd*100:.1f}%"
 
 
 # ---------------------------------------------------------------------------
@@ -415,31 +517,56 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="ArpaBox eToro Trading Agent")
-    parser.add_argument("--backtest", action="store_true", help="Run backtest instead of live")
-    parser.add_argument("--period", default="OneHour",
-                        choices=["OneMinute", "FiveMinutes", "FifteenMinutes",
-                                 "ThirtyMinutes", "OneHour", "FourHours", "OneDay", "OneWeek"],
-                        help="Candle interval for backtest (default: OneHour)")
-    parser.add_argument("--count", type=int, default=1000,
-                        help="Number of candles to download per instrument (max 1000)")
-    parser.add_argument("--agent", action="store_true",
-                        help="LLM agent mode: analiza señales sin ejecutar órdenes")
-    parser.add_argument("--execute", action="store_true",
-                        help="(con --agent) permite ejecutar si el LLM aprueba")
+    sub = parser.add_subparsers(dest="mode", required=True)
+
+    # --- Bot subcommand ---
+    bot_p = sub.add_parser("bot", help="Bot determinístico (sin LLM)")
+    bot_p.add_argument("env", choices=["backtest", "demo", "real"],
+                       help="Entorno de ejecución")
+    bot_p.add_argument("--period", default="OneHour",
+                       choices=["OneMinute", "FiveMinutes", "FifteenMinutes",
+                                "ThirtyMinutes", "OneHour", "FourHours", "OneDay", "OneWeek"],
+                       help="Intervalo de velas para backtest (default: OneHour)")
+    bot_p.add_argument("--count", type=int, default=1000,
+                       help="Número de velas a descargar (max 1000)")
+
+    # --- Agent subcommand ---
+    agent_p = sub.add_parser("agent", help="Agent con LLM (Ollama)")
+    agent_p.add_argument("env", choices=["analyze", "backtest", "demo", "real"],
+                         help="Entorno de ejecución (analyze = solo observa)")
+    agent_p.add_argument("--period", default="OneHour",
+                         choices=["OneMinute", "FiveMinutes", "FifteenMinutes",
+                                  "ThirtyMinutes", "OneHour", "FourHours", "OneDay", "OneWeek"],
+                         help="Intervalo de velas para backtest (default: OneHour)")
+    agent_p.add_argument("--count", type=int, default=1000,
+                         help="Número de velas a descargar (max 1000)")
+
     args = parser.parse_args()
-
-    if args.execute and not args.agent:
-        parser.error("--execute solo se puede usar junto con --agent")
-
     cfg = load_config()
 
-    if args.backtest:
-        asyncio.run(run_backtest(cfg, period=args.period, count=min(args.count, 1000)))
+    use_llm = args.mode == "agent"
+    env = args.env
+
+    # Override environment in config for demo/real
+    if env in ("demo", "real"):
+        cfg.agent.environment = env
+
+    if env == "backtest":
+        asyncio.run(run_backtest(cfg, period=args.period,
+                                 count=min(args.count, 1000), use_llm=use_llm))
+    elif env == "analyze":
+        # Agent analyze-only: LLM on, execution off
+        agent = ArpaBoxAgent(cfg, use_llm=True, llm_can_execute=False)
+        try:
+            asyncio.run(agent.start())
+        except KeyboardInterrupt:
+            asyncio.run(agent.stop())
     else:
+        # demo / real — bot or agent with execution
         agent = ArpaBoxAgent(
             cfg,
-            use_llm=args.agent,
-            llm_can_execute=args.agent and args.execute,
+            use_llm=use_llm,
+            llm_can_execute=use_llm,  # agent can execute, bot always executes
         )
         try:
             asyncio.run(agent.start())

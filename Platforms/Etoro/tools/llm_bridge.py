@@ -115,8 +115,16 @@ class LLMBridge:
         )
 
         try:
+            print(f"\n{'─'*60}")
+            print(f"🤖 [LLM] Evaluando señal → {context.get('symbol', '?')} {context.get('signal_type', '?')}")
+            print(f"   Modelo: {self.model}")
+            print(f"   Contexto: trend={context.get('trend')}, entry={context.get('entry')}, sl={context.get('sl')}")
             raw_text = await self._chat(user_msg)
-            return self._parse_response(raw_text)
+            result = self._parse_response(raw_text)
+            print(f"   ✅ Veredicto: {result.verdict.value} (confianza: {result.confidence:.0%})")
+            print(f"   💬 Razón: {result.reasoning}")
+            print(f"{'─'*60}")
+            return result
         except Exception as exc:
             return LLMResponse(
                 verdict=LLMVerdict.ABSTAIN,
@@ -137,8 +145,16 @@ class LLMBridge:
             "oportunidades, riesgos, y qué vigilar."
         )
         try:
-            return await self._chat(user_msg)
+            print(f"\n{'─'*60}")
+            print(f"🤖 [LLM] Análisis de mercado solicitado...")
+            result = await self._chat(user_msg)
+            print(f"   💬 Respuesta LLM:")
+            for line in result.strip().split('\n'):
+                print(f"      {line}")
+            print(f"{'─'*60}")
+            return result
         except Exception as exc:
+            print(f"   ❌ LLM no disponible: {exc}")
             return f"[LLM no disponible: {exc}]"
 
     # -- Ollama / OpenAI-compatible chat --------------------------------
