@@ -99,7 +99,9 @@ def load_config(env_file: Path | None = None) -> AppConfig:
     instruments: list[dict] = []
     if instr_path.exists():
         with open(instr_path) as f:
-            instruments = json.load(f)
+            data = json.load(f)
+        # Support both [{...}] and {"instruments": [{...}]}
+        instruments = data.get("instruments", data) if isinstance(data, dict) else data
 
     return AppConfig(
         keys=keys,

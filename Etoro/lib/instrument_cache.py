@@ -20,12 +20,25 @@ class InstrumentCache:
     def _load(self) -> None:
         if CONFIG_PATH.exists():
             with open(CONFIG_PATH, "r") as f:
-                self._data = json.load(f)
+                raw = json.load(f)
+            # Support both [{...}] and {"instruments": [{...}]}
+            self._data = raw.get("instruments", raw) if isinstance(raw, dict) else raw
             self._by_symbol = {d["symbol"]: d for d in self._data}
 
     def _save(self) -> None:
+        # Preserve the wrapper structure
+        if CONFIG_PATH.exists():
+            with open(CONFIG_PATH, "r") as f:
+                raw = json.load(f)
+        else:
+            raw = {}
+        if isinstance(raw, dict) and "instruments" in raw:
+            raw["instruments"] = self._data
+            out = raw
+        else:
+            out = self._data
         with open(CONFIG_PATH, "w") as f:
-            json.dump(self._data, f, indent=2)
+            json.dump(out, f, indent=2)
 
     # -- public API -----------------------------------------------------
 

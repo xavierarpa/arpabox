@@ -1,12 +1,52 @@
 {
   "instruments": [
-    {"symbol": "XAUUSD", "instrument_id": null, "type": "Commodity", "point_value": 1.0},
-    {"symbol": "BTCUSD", "instrument_id": null, "type": "Crypto", "point_value": 1.0},
-    {"symbol": "ETHUSD", "instrument_id": null, "type": "Crypto", "point_value": 1.0},
-    {"symbol": "EURUSD", "instrument_id": null, "type": "Forex", "point_value": 10.0},
-    {"symbol": "GBPUSD", "instrument_id": null, "type": "Forex", "point_value": 10.0},
-    {"symbol": "US500",  "instrument_id": null, "type": "Index", "point_value": 1.0},
-    {"symbol": "NAS100", "instrument_id": null, "type": "Index", "point_value": 1.0}
+    {
+      "symbol": "GOLD.24-7",
+      "instrument_id": 559,
+      "type": "Commodity",
+      "point_value": 1.0,
+      "alias": "XAUUSD"
+    },
+    {
+      "symbol": "BTC",
+      "instrument_id": 100000,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "BTCUSD"
+    },
+    {
+      "symbol": "ETHUSD",
+      "instrument_id": null,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "ETHUSD"
+    },
+    {
+      "symbol": "EURUSD",
+      "instrument_id": 1,
+      "type": "Forex",
+      "point_value": 10.0
+    },
+    {
+      "symbol": "GBPUSD",
+      "instrument_id": 2,
+      "type": "Forex",
+      "point_value": 10.0
+    },
+    {
+      "symbol": "SPX500",
+      "instrument_id": 27,
+      "type": "Index",
+      "point_value": 1.0,
+      "alias": "US500"
+    },
+    {
+      "symbol": "NSDQ100",
+      "instrument_id": 28,
+      "type": "Index",
+      "point_value": 1.0,
+      "alias": "NAS100"
+    }
   ],
-  "_note": "instrument_id se llena automaticamente via populate_instruments.py. point_value es orientativo y debe verificarse por instrumento."
+  "_note": "S\u00c3\u00admbolos e IDs seg\u00c3\u00ban la API p\u00c3\u00bablica de eToro (abril 2026). ETHUSD pendiente de resolver."
 }

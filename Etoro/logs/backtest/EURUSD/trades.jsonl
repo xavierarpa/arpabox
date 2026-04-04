@@ -1,0 +1,2 @@
+{"type": "SIGNAL_A", "direction": "BULLISH", "entry": 1.19124, "sl": 1.19124, "exit": 1.19124, "lot": 69930.07, "pnl": 0.0, "entry_bar": 900, "exit_bar": 902, "exit_reason": "SL hit"}
+{"type": "SIGNAL_A", "direction": "BULLISH", "entry": 1.19063, "sl": 1.18859, "exit": 1.18859, "lot": 49019.61, "pnl": -100.0, "entry_bar": 943, "exit_bar": 944, "exit_reason": "SL hit"}

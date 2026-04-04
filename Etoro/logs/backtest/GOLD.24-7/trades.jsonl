@@ -1,0 +1,5 @@
+{"type": "SIGNAL_A", "direction": "BULLISH", "entry": 5076.32, "sl": 5076.32, "exit": 5076.32, "lot": 2.23, "pnl": 0.0, "entry_bar": 530, "exit_bar": 539, "exit_reason": "SL hit"}
+{"type": "SIGNAL_A", "direction": "BULLISH", "entry": 5140.305, "sl": 5140.305, "exit": 5140.305, "lot": 1.02, "pnl": 0.0, "entry_bar": 689, "exit_bar": 720, "exit_reason": "SL hit"}
+{"type": "SIGNAL_A", "direction": "BULLISH", "entry": 5140.305, "sl": 5042.62, "exit": 5042.62, "lot": 1.02, "pnl": -99.64, "entry_bar": 751, "exit_bar": 761, "exit_reason": "SL hit"}
+{"type": "SIGNAL_A", "direction": "BULLISH", "entry": 5280.200000000001, "sl": 5305.0, "exit": 5305.0, "lot": 1.8, "pnl": 44.64, "entry_bar": 770, "exit_bar": 782, "exit_reason": "SL hit"}
+{"type": "SIGNAL_A", "direction": "BULLISH", "entry": 5362.995, "sl": 5362.995, "exit": 5362.995, "lot": 1.8, "pnl": 0.0, "entry_bar": 813, "exit_bar": 815, "exit_reason": "SL hit"}

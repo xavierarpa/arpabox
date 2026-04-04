@@ -148,8 +148,8 @@ class ArpaBoxAgent:
         s = self.cfg.strategy
 
         # Fetch candles (4H for trend, 1H for signals)
-        raw_4h = await self.client.get_candles(instrument_id, period="FourHours", count=600)
-        raw_1h = await self.client.get_candles(instrument_id, period="OneHour", count=600)
+        raw_4h = await self.client.get_candles(instrument_id, interval="FourHours", count=600)
+        raw_1h = await self.client.get_candles(instrument_id, interval="OneHour", count=600)
 
         candles_4h = _parse_candles(raw_4h)
         candles_1h = _parse_candles(raw_1h)
@@ -329,7 +329,12 @@ class ArpaBoxAgent:
 
 
 def _parse_candles(raw) -> list[Candle]:
-    data = raw.get("candles", raw) if isinstance(raw, dict) else raw
+    # API returns {"interval": ..., "candles": [{"instrumentId": ..., "candles": [...]}]}
+    outer = raw.get("candles", []) if isinstance(raw, dict) else raw
+    if outer and isinstance(outer[0], dict) and "candles" in outer[0]:
+        data = outer[0]["candles"]
+    else:
+        data = outer
     candles: list[Candle] = []
     for r in data:
         candles.append(Candle(
@@ -338,7 +343,7 @@ def _parse_candles(raw) -> list[Candle]:
             high=float(r.get("high", r.get("High", 0))),
             low=float(r.get("low", r.get("Low", 0))),
             close=float(r.get("close", r.get("Close", 0))),
-            volume=float(r.get("volume", r.get("Volume", 0))),
+            volume=float(r.get("volume", 0) or 0),
         ))
     return candles
 

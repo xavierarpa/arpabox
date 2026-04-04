@@ -94,7 +94,7 @@ class EtoroClient:
     async def get_candles(
         self,
         instrument_id: int,
-        direction: Literal["before", "after"] = "before",
+        direction: Literal["asc", "desc"] = "desc",
         interval: str = "OneHour",
         count: int = 600,
     ) -> dict:

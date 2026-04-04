@@ -24,8 +24,12 @@ async def download_candles(
     period : candle period (e.g. OneHour, FourHours, OneDay)
     count : how many candles to fetch
     """
-    data = await client.get_candles(instrument_id, period=period, count=count)
-    return data.get("candles", data) if isinstance(data, dict) else data
+    data = await client.get_candles(instrument_id, interval=period, count=count)
+    # API returns {"interval": ..., "candles": [{"instrumentId": ..., "candles": [...]}]}
+    outer = data.get("candles", []) if isinstance(data, dict) else []
+    if outer and isinstance(outer[0], dict) and "candles" in outer[0]:
+        return outer[0]["candles"]
+    return outer
 
 
 def parse_candles(raw: list[dict[str, Any]]) -> list[Candle]:
@@ -38,7 +42,7 @@ def parse_candles(raw: list[dict[str, Any]]) -> list[Candle]:
             high=float(r.get("high", r.get("High", 0))),
             low=float(r.get("low", r.get("Low", 0))),
             close=float(r.get("close", r.get("Close", 0))),
-            volume=float(r.get("volume", r.get("Volume", 0))),
+            volume=float(r.get("volume", 0) or 0),
         ))
     return candles
 
