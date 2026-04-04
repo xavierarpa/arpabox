@@ -1,4 +1,4 @@
-# ArpaBox — Guía de Comandos
+﻿# ArpaBox — Guía de Comandos
 
 > Ejecutar siempre desde la carpeta `Etoro/`
 
@@ -7,10 +7,10 @@
 ## Backtest (no toca dinero)
 
 ```bash
-python -m agent.main --backtest
-python -m agent.main --backtest --period FourHours
-python -m agent.main --backtest --period OneDay --count 1000
-python -m agent.main --backtest --period OneHour --count 500
+python -m tools --backtest
+python -m tools --backtest --period FourHours
+python -m tools --backtest --period OneDay --count 1000
+python -m tools --backtest --period OneHour --count 500
 ```
 
 | Flag | Descripción | Default |
@@ -39,9 +39,9 @@ Cada ejecución crea su propia carpeta, **nunca se sobreescribe**:
 logs/backtest/
   2026-04-04_1512_FourHours/
     GOLD.24-7/
-      report.md      ← Resumen con métricas
-      trades.jsonl   ← Cada trade individual
-      summary.json   ← Datos crudos (para scripts)
+      report.md      <- Resumen con métricas
+      trades.jsonl   <- Cada trade individual
+      summary.json   <- Datos crudos (para scripts)
     BTC/
     EURUSD/
     ...
@@ -53,16 +53,16 @@ logs/backtest/
 
 ```bash
 # Backtest rápido de las últimas ~42 horas en 1H (default)
-python -m agent.main --backtest
+python -m tools --backtest
 
 # Últimos ~5.5 meses en 4H
-python -m agent.main --backtest --period FourHours --count 1000
+python -m tools --backtest --period FourHours --count 1000
 
 # Últimos ~21 días en 30 min
-python -m agent.main --backtest --period ThirtyMinutes --count 1000
+python -m tools --backtest --period ThirtyMinutes --count 1000
 
 # Últimos ~2.7 años en velas diarias
-python -m agent.main --backtest --period OneDay --count 1000
+python -m tools --backtest --period OneDay --count 1000
 ```
 
 > **Nota MA500:** La estrategia usa MA de 500 periodos, así que necesita al
@@ -75,15 +75,15 @@ python -m agent.main --backtest --period OneDay --count 1000
 
 ```bash
 # Demo (por defecto) — dinero ficticio
-python -m agent.main
+python -m tools
 
 # Real — dinero real (requiere configurar environment + user_key_real)
 # 1. Cambiar en config/parameters.json: "environment": "real"
 # 2. Poner ETORO_USER_KEY_REAL en config/.env
-python -m agent.main
+python -m tools
 ```
 
-El bot cicla cada 5 minutos: tendencia → cajas → señales → opera.  
+El bot cicla cada 5 minutos: tendencia -> cajas -> señales -> opera.
 Parar con `Ctrl+C`.
 
 ---
@@ -97,10 +97,10 @@ Requiere [Ollama](https://ollama.com/) corriendo localmente.
 ollama pull llama3.1:8b
 
 # Solo análisis — NO opera, solo logea veredictos
-python -m agent.main --agent
+python -m tools --agent
 
 # Análisis + ejecución — opera si el LLM aprueba la señal
-python -m agent.main --agent --execute
+python -m tools --agent --execute
 ```
 
 | Modo | ¿Opera? | ¿Necesita Ollama? |
@@ -154,10 +154,10 @@ con los nombres internos de eToro (buscar con la API de search).
 ## Resumen rápido
 
 ```
-python -m agent.main --backtest                              # Backtest 1H
-python -m agent.main --backtest --period OneDay --count 1000 # Backtest diario
-python -m agent.main                                          # Bot demo
-python -m agent.main --agent                                  # LLM analiza
-python -m agent.main --agent --execute                        # LLM analiza + opera
-python -m agent.main --help                                   # Ver ayuda
+python -m tools --backtest                              # Backtest 1H
+python -m tools --backtest --period OneDay --count 1000 # Backtest diario
+python -m tools                                          # Bot demo
+python -m tools --agent                                  # LLM analiza
+python -m tools --agent --execute                        # LLM analiza + opera
+python -m tools --help                                   # Ver ayuda
 ```

@@ -6,11 +6,11 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from lib.etoro_client import EtoroClient
-from logging_arpa.logger import StructuredLogger
-from logging_arpa.schemas import PositionLog
-from strategy.box_engine import Box, BoxPhase
-from strategy.trend import Trend
+from ..lib.etoro_client import EtoroClient
+from ..logging_arpa.logger import StructuredLogger
+from ..logging_arpa.schemas import PositionLog
+from ..strategy.box_engine import Box, BoxPhase
+from ..strategy.trend import Trend
 
 
 @dataclass

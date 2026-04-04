@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "instruments.json"
+CONFIG_PATH = Path(__file__).resolve().parent.parent.parent / "config" / "instruments.json"
 
 
 class InstrumentCache:

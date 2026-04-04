@@ -5,12 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Sequence
 
-from strategy.box_engine import BoxConfig, BoxEngine, BoxPhase, Candle
-from strategy.ma500 import calculate_ma500
-from strategy.trend import Trend, get_trend
-from strategy.signals import Signal, detect_signal_a, detect_signal_b
-from strategy.risk import calculate_lot_size
-from strategy.invalidation import check_invalidation
+from ..strategy.box_engine import BoxConfig, BoxEngine, BoxPhase, Candle
+from ..strategy.ma500 import calculate_ma500
+from ..strategy.trend import Trend, get_trend
+from ..strategy.signals import Signal, detect_signal_a, detect_signal_b
+from ..strategy.risk import calculate_lot_size
+from ..strategy.invalidation import check_invalidation
 
 
 @dataclass

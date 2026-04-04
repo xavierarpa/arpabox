@@ -1,44 +1,41 @@
 """ArpaBox Trading Agent — main entry point.
 
 Usage:
-    python -m agent.main                        # bot: ejecuta órdenes automáticamente
-    python -m agent.main --backtest             # backtest offline con reporte
-    python -m agent.main --agent                # LLM agent: analiza pero NO opera
-    python -m agent.main --agent --execute      # LLM agent + ejecuta si aprueba
+    python -m tools                             # bot: ejecuta órdenes automáticamente
+    python -m tools --backtest                  # backtest offline con reporte
+    python -m tools --agent                     # LLM agent: analiza pero NO opera
+    python -m tools --agent --execute           # LLM agent + ejecuta si aprueba
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence
 
-# --- project root on sys.path ---
+# --- project root (Etoro/) ---
 _ROOT = Path(__file__).resolve().parent.parent
-if str(_ROOT) not in sys.path:
-    sys.path.insert(0, str(_ROOT))
 
-from agent.config import AppConfig, load_config
-from agent.safeguards import Safeguards
-from agent.scheduler import Scheduler
-from execution.order_manager import OrderManager
-from execution.portfolio_tracker import PortfolioTracker
-from execution.position_manager import OpenPosition, PositionManager
-from lib.etoro_client import EtoroClient
-from lib.instrument_cache import InstrumentCache
-from logging_arpa.logger import StructuredLogger
-from logging_arpa.schemas import AnalysisLog, ErrorLog, SignalLog, StateLog
-from strategy.box_engine import BoxConfig, BoxEngine, BoxPhase, Candle
-from strategy.invalidation import check_invalidation
-from strategy.ma500 import calculate_ma500
-from strategy.risk import build_fragmented_entries, calculate_lot_size
-from strategy.session_filter import in_trading_session
-from strategy.signals import Signal, detect_signal_a, detect_signal_b
-from strategy.trend import Trend, get_trend
-from agent.llm_bridge import LLMBridge, LLMVerdict
+from .config import AppConfig, load_config
+from .safeguards import Safeguards
+from .scheduler import Scheduler
+from .execution.order_manager import OrderManager
+from .execution.portfolio_tracker import PortfolioTracker
+from .execution.position_manager import OpenPosition, PositionManager
+from .lib.etoro_client import EtoroClient
+from .lib.instrument_cache import InstrumentCache
+from .logging_arpa.logger import StructuredLogger
+from .logging_arpa.schemas import AnalysisLog, ErrorLog, SignalLog, StateLog
+from .strategy.box_engine import BoxConfig, BoxEngine, BoxPhase, Candle
+from .strategy.invalidation import check_invalidation
+from .strategy.ma500 import calculate_ma500
+from .strategy.risk import build_fragmented_entries, calculate_lot_size
+from .strategy.session_filter import in_trading_session
+from .strategy.signals import Signal, detect_signal_a, detect_signal_b
+from .strategy.trend import Trend, get_trend
+from .llm_bridge import LLMBridge, LLMVerdict
 
 
 # ---------------------------------------------------------------------------
@@ -355,9 +352,9 @@ def _parse_candles(raw) -> list[Candle]:
 
 async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 1000) -> None:
     """Download data and run backtest with report generation."""
-    from backtest.data_downloader import download_candles, parse_candles
-    from backtest.engine import BacktestEngine
-    from backtest.report import generate_report
+    from .backtest.data_downloader import download_candles, parse_candles
+    from .backtest.engine import BacktestEngine
+    from .backtest.report import generate_report
 
     # Create timestamped run folder: logs/backtest/2026-04-04_1530_OneHour/
     run_ts = datetime.now().strftime("%Y-%m-%d_%H%M")

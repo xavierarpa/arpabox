@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from strategy.box_engine import Candle
+from ..strategy.box_engine import Candle
 
 
 async def download_candles(
