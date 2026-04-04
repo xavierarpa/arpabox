@@ -353,11 +353,16 @@ def _parse_candles(raw) -> list[Candle]:
 # ---------------------------------------------------------------------------
 
 
-async def run_backtest(cfg: AppConfig) -> None:
+async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 1000) -> None:
     """Download data and run backtest with report generation."""
     from backtest.data_downloader import download_candles, parse_candles
     from backtest.engine import BacktestEngine
     from backtest.report import generate_report
+
+    # Create timestamped run folder: logs/backtest/2026-04-04_1530_OneHour/
+    run_ts = datetime.now().strftime("%Y-%m-%d_%H%M")
+    run_dir = Path(_ROOT / "logs" / "backtest" / f"{run_ts}_{period}")
+    run_dir.mkdir(parents=True, exist_ok=True)
 
     client = EtoroClient(cfg.keys.api_key, cfg.keys.user_key_demo)
     cache = InstrumentCache()
@@ -372,6 +377,7 @@ async def run_backtest(cfg: AppConfig) -> None:
         min_box_height_points=cfg.strategy.min_box_height_points,
     )
 
+    print(f"[RUN] {run_dir.name}  |  period={period}  count={count}")
     for instr in cfg.instruments:
         symbol = instr["symbol"]
         iid = cache.get_id(symbol)
@@ -380,7 +386,7 @@ async def run_backtest(cfg: AppConfig) -> None:
             continue
 
         print(f"[BACKTEST] {symbol} ...")
-        raw = await download_candles(client, iid, period="OneHour", count=1000)
+        raw = await download_candles(client, iid, period=period, count=count)
         candles = parse_candles(raw)
 
         engine = BacktestEngine(
@@ -391,11 +397,12 @@ async def run_backtest(cfg: AppConfig) -> None:
             max_trades_per_day=cfg.strategy.max_trades_per_day,
         )
         result = engine.run(candles)
-        out = Path(_ROOT / "logs" / "backtest" / symbol)
+        out = run_dir / symbol
         report = generate_report(result, out, cfg.backtest.monte_carlo_iterations)
         print(f"  → {len(result.trades)} trades, report: {report}")
 
     await client.close()
+    print(f"\n[DONE] Resultados en: {run_dir}")
 
 
 # ---------------------------------------------------------------------------
@@ -406,6 +413,12 @@ async def run_backtest(cfg: AppConfig) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="ArpaBox eToro Trading Agent")
     parser.add_argument("--backtest", action="store_true", help="Run backtest instead of live")
+    parser.add_argument("--period", default="OneHour",
+                        choices=["OneMinute", "FiveMinutes", "FifteenMinutes",
+                                 "ThirtyMinutes", "OneHour", "FourHours", "OneDay", "OneWeek"],
+                        help="Candle interval for backtest (default: OneHour)")
+    parser.add_argument("--count", type=int, default=1000,
+                        help="Number of candles to download per instrument (max 1000)")
     parser.add_argument("--agent", action="store_true",
                         help="LLM agent mode: analiza señales sin ejecutar órdenes")
     parser.add_argument("--execute", action="store_true",
@@ -418,7 +431,7 @@ def main() -> None:
     cfg = load_config()
 
     if args.backtest:
-        asyncio.run(run_backtest(cfg))
+        asyncio.run(run_backtest(cfg, period=args.period, count=min(args.count, 1000)))
     else:
         agent = ArpaBoxAgent(
             cfg,

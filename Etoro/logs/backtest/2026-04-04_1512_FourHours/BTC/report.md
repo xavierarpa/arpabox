@@ -4,9 +4,9 @@
 
 | Metric | Value |
 |--------|-------|
-| Total trades | 4 |
+| Total trades | 0 |
 | Win rate | 0.0% |
-| Profit factor | inf |
+| Profit factor | 0.00 |
 | Expectancy | 0.00 |
 | Net P&L | 0.00 |
 | Max drawdown | 0.0% (0.00) |
@@ -27,4 +27,4 @@
 ## Trade Distribution
 
 - Wins: 0 (avg 0.00)
-- Losses: 4 (avg 0.00)
+- Losses: 0 (avg 0.00)

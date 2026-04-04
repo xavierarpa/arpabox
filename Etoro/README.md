@@ -81,7 +81,9 @@ cp config/.env.example config/.env
 
 ```bash
 # ─── BACKTEST ────────────────────────────────────────────────
-python -m agent.main --backtest          # Backtest offline, no toca dinero
+python -m agent.main --backtest                          # 1H, 1000 velas (default)
+python -m agent.main --backtest --period FourHours       # Velas de 4H
+python -m agent.main --backtest --period OneDay --count 365  # Diario, ~1 año
 
 # ─── BOT DEMO (por defecto) ─────────────────────────────────
 python -m agent.main                     # Bot automático en cuenta DEMO
@@ -118,9 +120,16 @@ Genera métricas (Sharpe, Kelly, drawdown) + Monte Carlo + reporte markdown.
 
 ```bash
 python -m agent.main --backtest
+python -m agent.main --backtest --period FourHours --count 500
 ```
 
-Salida en `logs/backtest/{SYMBOL}/report.md`.
+Opciones:
+- `--period`: `OneMinute`, `FiveMinutes`, `FifteenMinutes`, `ThirtyMinutes`, `OneHour` (default), `FourHours`, `OneDay`, `OneWeek`
+- `--count`: Número de velas (máx 1000, default 1000)
+
+Cada ejecución se guarda en su propia carpeta con timestamp:  
+`logs/backtest/2026-04-04_1530_OneHour/GOLD.24-7/report.md`  
+Los resultados anteriores **nunca se sobreescriben**.
 
 #### 2. `demo` — Bot en cuenta demo (por defecto)
 
