@@ -1,0 +1,2 @@
+{"type": "SIGNAL_A", "direction": "BEARISH", "entry": 68081.98999999999, "sl": 68081.98999999999, "exit": 68081.98999999999, "lot": 0.01, "pnl": -0.0, "entry_bar": 731, "exit_bar": 734, "exit_reason": "SL hit"}
+{"type": "SIGNAL_A", "direction": "BEARISH", "entry": 68081.98999999999, "sl": 30100.52, "exit": 30100.52, "lot": 0.01, "pnl": 379.81, "entry_bar": 762, "exit_bar": 996, "exit_reason": "SL hit"}
