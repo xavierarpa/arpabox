@@ -36,7 +36,7 @@ python -m tools --backtest --period OneHour --count 500
 Cada ejecución crea su propia carpeta, **nunca se sobreescribe**:
 
 ```
-logs/backtest/
+Logs/Etoro/backtest/
   2026-04-04_1512_FourHours/
     GOLD.24-7/
       report.md      <- Resumen con métricas

@@ -16,10 +16,7 @@ Desktop.ini
 *.swo
 *~
 
-# Logs de usuario (Etoro & TradingView)
-Etoro/logs/**
-!Etoro/logs/**/
-!Etoro/logs/**/.gitkeep
-TradingView/logs/**
-!TradingView/logs/**/
-!TradingView/logs/**/.gitkeep
+# Logs de usuario (centralizados en Logs/)
+Logs/**
+!Logs/**/
+!Logs/**/.gitkeep

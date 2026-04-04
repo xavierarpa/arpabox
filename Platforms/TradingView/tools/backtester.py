@@ -87,7 +87,7 @@ def run_backtest(
     report_path = None
     if output_dir is None:
         ts = datetime.now().strftime("%Y-%m-%d_%H%M")
-        output_dir = Path(__file__).resolve().parent.parent / "logs" / "backtest" / f"{ts}_{symbol}"
+        output_dir = Path(__file__).resolve().parent.parent.parent.parent / "Logs" / "TradingView" / "backtest" / f"{ts}_{symbol}"
 
     try:
         report_path = generate_report(result, output_dir, cfg.mc_iterations)

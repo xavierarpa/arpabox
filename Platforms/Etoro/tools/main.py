@@ -17,6 +17,8 @@ from typing import Sequence
 
 # --- project root (Etoro/) ---
 _ROOT = Path(__file__).resolve().parent.parent
+# --- logs root (arpabox/Logs/Etoro/) ---
+_LOGS = _ROOT.parent.parent / "Logs" / "Etoro"
 
 from .config import AppConfig, load_config
 from .safeguards import Safeguards
@@ -55,7 +57,7 @@ class ArpaBoxAgent:
 
         self.client = EtoroClient(cfg.keys.api_key, user_key)
         self.cache = InstrumentCache()
-        self.logger = StructuredLogger(Path(_ROOT / "logs"), env)
+        self.logger = StructuredLogger(_LOGS, env)
         self.tracker = PortfolioTracker(
             initial_capital=cfg.backtest.initial_capital,
             capital=cfg.backtest.initial_capital,
@@ -356,9 +358,9 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
     from .backtest.engine import BacktestEngine
     from .backtest.report import generate_report, generate_consolidated_report
 
-    # Create timestamped run folder: logs/backtest/2026-04-04_1530_OneHour/
+    # Create timestamped run folder: Logs/Etoro/backtest/2026-04-04_1530_OneHour/
     run_ts = datetime.now().strftime("%Y-%m-%d_%H%M")
-    run_dir = Path(_ROOT / "logs" / "backtest" / f"{run_ts}_{period}")
+    run_dir = _LOGS / "backtest" / f"{run_ts}_{period}"
     run_dir.mkdir(parents=True, exist_ok=True)
 
     client = EtoroClient(cfg.keys.api_key, cfg.keys.user_key_demo)

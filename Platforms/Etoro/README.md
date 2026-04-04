@@ -57,16 +57,17 @@ Etoro/
 │   ├── instruments.json   # Instrumentos a operar (XAUUSD, BTC, etc.)
 │   └── parameters.json    # Parámetros de estrategia, sesiones, agente
 │
-├── logs/                  # Logs JSONL por entorno (demo/real/backtest)
 └── requirements.txt       # Dependencias Python
 ```
+
+> **Logs** se guardan fuera, en `arpabox/Logs/Etoro/` (backtest, demo, real).
 
 ---
 
 ## Setup
 
 ```bash
-cd Etoro
+cd Platforms/Etoro
 pip install -r requirements.txt
 
 # Copiar y rellenar credenciales
@@ -129,7 +130,7 @@ Opciones:
 - `--count`: Número de velas (máx 1000, default 1000)
 
 Cada ejecución se guarda en su propia carpeta con timestamp:
-`logs/backtest/2026-04-04_1530_OneHour/GOLD.24-7/report.md`
+`Logs/Etoro/backtest/2026-04-04_1530_OneHour/GOLD.24-7/report.md`
 Los resultados anteriores **nunca se sobreescriben**.
 
 #### 2. `demo` — Bot en cuenta demo (por defecto)

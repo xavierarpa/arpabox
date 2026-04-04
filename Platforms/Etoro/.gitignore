@@ -16,10 +16,7 @@ build/
 .venv/
 venv/
 
-# Logs (keep structure via .gitkeep, ignore all content)
-logs/**
-!logs/**/
-!logs/**/.gitkeep
+# Logs are now in the top-level Logs/ folder
 
 # IDE
 .idea/
