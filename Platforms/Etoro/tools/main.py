@@ -28,25 +28,25 @@ _ROOT = Path(__file__).resolve().parent.parent
 _LOGS = _ROOT.parent.parent / "Logs" / "Etoro"
 
 from .config import AppConfig, load_config
-from .safeguards import Safeguards
-from .scheduler import Scheduler
+from arpabox.safeguards import Safeguards
+from arpabox.scheduler import Scheduler
 from .execution.order_manager import OrderManager
-from .execution.portfolio_tracker import PortfolioTracker
+from arpabox.execution.portfolio_tracker import PortfolioTracker
 from .execution.position_manager import OpenPosition, PositionManager
 from .lib.etoro_client import EtoroClient
 from .lib.instrument_cache import InstrumentCache
-from .logging_arpa.logger import StructuredLogger
-from .logging_arpa.schemas import AnalysisLog, ErrorLog, SignalLog, StateLog
-from .strategy.box_engine import BoxConfig, BoxEngine, BoxPhase, Candle
-from .strategy.bubble_engine import BubbleBoxEngine, BubbleConfig
-from .strategy.structure_engine import StructureBoxEngine, StructConfig
-from .strategy.invalidation import check_invalidation
-from .strategy.ma500 import calculate_ma500
-from .strategy.risk import build_fragmented_entries, calculate_lot_size
-from .strategy.session_filter import in_trading_session
-from .strategy.signals import Signal, detect_signal_a, detect_signal_b
-from .strategy.trend import Trend, get_trend
-from .llm_bridge import LLMBridge, LLMVerdict
+from arpabox.logging_arpa.logger import StructuredLogger
+from arpabox.logging_arpa.schemas import AnalysisLog, ErrorLog, SignalLog, StateLog
+from arpabox.strategy.box_engine import BoxConfig, BoxEngine, BoxPhase, Candle
+from arpabox.strategy.bubble_engine import BubbleBoxEngine, BubbleConfig
+from arpabox.strategy.structure_engine import StructureBoxEngine, StructConfig
+from arpabox.strategy.invalidation import check_invalidation
+from arpabox.strategy.ma500 import calculate_ma500
+from arpabox.strategy.risk import build_fragmented_entries, calculate_lot_size
+from arpabox.strategy.session_filter import in_trading_session
+from arpabox.strategy.signals import Signal, detect_signal_a, detect_signal_b
+from arpabox.strategy.trend import Trend, get_trend
+from arpabox.llm_bridge import LLMBridge, LLMVerdict
 
 
 # ---------------------------------------------------------------------------
@@ -393,8 +393,8 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
     its verdict is logged alongside the trade results.
     """
     from .backtest.data_downloader import download_candles, parse_candles
-    from .backtest.engine import BacktestEngine
-    from .backtest.report import generate_report, generate_consolidated_report
+    from arpabox.backtest.engine import BacktestEngine
+    from arpabox.backtest.report import generate_report, generate_consolidated_report
 
     mode_label = "agent" if use_llm else "bot"
 

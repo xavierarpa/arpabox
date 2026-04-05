@@ -6,25 +6,19 @@ Returns a structured AnalysisResult with everything the LLM or CLI needs.
 
 from __future__ import annotations
 
-import sys
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import Sequence
 
-# Ensure Etoro strategy modules are importable
-_ETORO = Path(__file__).resolve().parent.parent.parent / "Etoro" / "tools"
-if str(_ETORO) not in sys.path:
-    sys.path.insert(0, str(_ETORO))
-
-from strategy.box_engine import Box, BoxConfig, BoxEngine, BoxPhase, Candle
-from strategy.bubble_engine import BubbleBoxEngine
-from strategy.structure_engine import StructureBoxEngine
-from strategy.ma500 import calculate_ma500
-from strategy.trend import Trend, get_trend
-from strategy.signals import Signal, detect_signal_a, detect_signal_b
-from strategy.rejection import detect_rejection
-from strategy.invalidation import check_invalidation
-from strategy.risk import calculate_lot_size, build_fragmented_entries
+from arpabox.strategy.box_engine import Box, BoxConfig, BoxEngine, BoxPhase, Candle
+from arpabox.strategy.bubble_engine import BubbleBoxEngine
+from arpabox.strategy.structure_engine import StructureBoxEngine
+from arpabox.strategy.ma500 import calculate_ma500
+from arpabox.strategy.trend import Trend, get_trend
+from arpabox.strategy.signals import Signal, detect_signal_a, detect_signal_b
+from arpabox.strategy.rejection import detect_rejection
+from arpabox.strategy.invalidation import check_invalidation
+from arpabox.strategy.risk import calculate_lot_size, build_fragmented_entries
 
 from .config import ToolsConfig, load_config, resolve_ticker, get_point_value
 from .data import fetch_candles, resample_to_4h

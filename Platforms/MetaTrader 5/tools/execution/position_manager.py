@@ -9,10 +9,10 @@ from typing import Any
 import MetaTrader5 as mt5
 
 from ..lib.mt5_client import MT5Client
-from ..logging_arpa.logger import StructuredLogger
-from ..logging_arpa.schemas import PositionLog
-from ..strategy.box_engine import Box, BoxPhase
-from ..strategy.trend import Trend
+from arpabox.logging_arpa.logger import StructuredLogger
+from arpabox.logging_arpa.schemas import PositionLog
+from arpabox.strategy.box_engine import Box, BoxPhase
+from arpabox.strategy.trend import Trend
 
 
 @dataclass

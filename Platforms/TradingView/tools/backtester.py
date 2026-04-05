@@ -8,19 +8,14 @@ from __future__ import annotations
 
 import subprocess
 import shutil
-import sys
 from pathlib import Path
 from datetime import datetime
 
-_ETORO = Path(__file__).resolve().parent.parent.parent / "Etoro" / "tools"
-if str(_ETORO) not in sys.path:
-    sys.path.insert(0, str(_ETORO))
-
-from strategy.box_engine import BoxConfig
-from backtest.engine import BacktestEngine, BacktestResult
-from backtest.metrics import Metrics, compute_metrics
-from backtest.monte_carlo import MonteCarloResult, monte_carlo_equity
-from backtest.report import generate_report, generate_consolidated_report
+from arpabox.strategy.box_engine import BoxConfig
+from arpabox.backtest.engine import BacktestEngine, BacktestResult
+from arpabox.backtest.metrics import Metrics, compute_metrics
+from arpabox.backtest.monte_carlo import MonteCarloResult, monte_carlo_equity
+from arpabox.backtest.report import generate_report, generate_consolidated_report
 
 from .config import ToolsConfig, load_config, resolve_ticker, get_point_value
 from .data import fetch_candles, fetch_candles_range
