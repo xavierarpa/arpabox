@@ -37,6 +37,8 @@ from .lib.instrument_cache import InstrumentCache
 from .logging_arpa.logger import StructuredLogger
 from .logging_arpa.schemas import AnalysisLog, ErrorLog, SignalLog, StateLog
 from .strategy.box_engine import BoxConfig, BoxEngine, BoxPhase, Candle
+from .strategy.bubble_engine import BubbleBoxEngine, BubbleConfig
+from .strategy.structure_engine import StructureBoxEngine, StructConfig
 from .strategy.invalidation import check_invalidation
 from .strategy.ma500 import calculate_ma500
 from .strategy.risk import build_fragmented_entries, calculate_lot_size
@@ -383,7 +385,7 @@ def _parse_candles(raw) -> list[Candle]:
 
 
 async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 1000,
-                      use_llm: bool = False) -> None:
+                      use_llm: bool = False, engine_type: str | None = None) -> None:
     """Download data and run backtest with report generation.
 
     When use_llm=True, the LLM evaluates each signal during the backtest and
@@ -429,7 +431,21 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
         min_box_height_points=cfg.strategy.min_box_height_points,
     )
 
-    print(f"[RUN] {run_dir.name}  |  mode={mode_label}  period={period}  count={count}")
+    # Resolve engine type: CLI flag > config > default
+    etype = engine_type or cfg.strategy.engine_type or "box"
+
+    struct_cfg = StructConfig(
+        swing_lookback=cfg.strategy.structure_swing_lookback,
+        retrace_mode=cfg.strategy.structure_retrace_mode,
+    )
+    bubble_cfg = BubbleConfig(
+        swing_lookback=cfg.strategy.bubble_swing_lookback,
+        confirm_ratio=cfg.strategy.bubble_confirm_ratio,
+        max_build_bars=cfg.strategy.bubble_max_build_bars,
+        auto_confirm=cfg.strategy.bubble_auto_confirm,
+    )
+
+    print(f"[RUN] {run_dir.name}  |  mode={mode_label}  engine={etype}  period={period}  count={count}")
     all_results = {}
     for instr in cfg.instruments:
         symbol = instr["symbol"]
@@ -449,6 +465,9 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
             point_value=pv,
             box_cfg=box_cfg,
             max_trades_per_day=cfg.strategy.max_trades_per_day,
+            engine_type=etype,
+            struct_cfg=struct_cfg,
+            bubble_cfg=bubble_cfg,
         )
         result = engine.run(candles)
         all_results[symbol] = result
@@ -497,6 +516,11 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
 
     print(f"[REPORT] Reporte general: {consolidated}")
 
+    # Open report in VS Code markdown preview
+    import subprocess, shutil
+    if consolidated and shutil.which("code"):
+        subprocess.Popen(["code", str(consolidated)])
+
 
 def _calc_max_dd(equity_curve: list[float]) -> str:
     """Calculate max drawdown percentage from equity curve."""
@@ -532,6 +556,9 @@ def main() -> None:
                        help="Intervalo de velas para backtest (default: OneHour)")
     bot_p.add_argument("--count", type=int, default=1000,
                        help="Número de velas a descargar (max 1000)")
+    bot_p.add_argument("--engine", default=None,
+                       choices=["box", "bubble", "structure"],
+                       help="Tipo de engine (default: usa parameters.json)")
 
     # --- Agent subcommand ---
     agent_p = sub.add_parser("agent", help="Agent con LLM (Ollama)")
@@ -543,6 +570,9 @@ def main() -> None:
                          help="Intervalo de velas para backtest (default: OneHour)")
     agent_p.add_argument("--count", type=int, default=1000,
                          help="Número de velas a descargar (max 1000)")
+    agent_p.add_argument("--engine", default=None,
+                         choices=["box", "bubble", "structure"],
+                         help="Tipo de engine (default: usa parameters.json)")
 
     args = parser.parse_args()
     cfg = load_config()
@@ -556,7 +586,8 @@ def main() -> None:
 
     if env == "backtest":
         asyncio.run(run_backtest(cfg, period=args.period,
-                                 count=min(args.count, 1000), use_llm=use_llm))
+                                 count=min(args.count, 1000), use_llm=use_llm,
+                                 engine_type=args.engine))
     elif env == "analyze":
         # Agent analyze-only: LLM on, execution off
         agent = ArpaBoxAgent(cfg, use_llm=True, llm_can_execute=False)

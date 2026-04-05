@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from typing import Sequence
 
 from ..strategy.box_engine import BoxConfig, BoxEngine, BoxPhase, Candle
+from ..strategy.bubble_engine import BubbleBoxEngine, BubbleConfig
+from ..strategy.structure_engine import StructureBoxEngine, StructConfig
 from ..strategy.ma500 import calculate_ma500
 from ..strategy.trend import Trend, get_trend
 from ..strategy.signals import Signal, detect_signal_a, detect_signal_b
@@ -46,6 +48,9 @@ class BacktestEngine:
         box_cfg: BoxConfig | None = None,
         ma_period: int = 500,
         max_trades_per_day: int = 3,
+        engine_type: str = "box",
+        struct_cfg: StructConfig | None = None,
+        bubble_cfg: BubbleConfig | None = None,
     ):
         self.initial_capital = capital
         self.capital = capital
@@ -54,6 +59,16 @@ class BacktestEngine:
         self.box_cfg = box_cfg or BoxConfig()
         self.ma_period = ma_period
         self.max_daily = max_trades_per_day
+        self.engine_type = engine_type
+        self.struct_cfg = struct_cfg
+        self.bubble_cfg = bubble_cfg
+
+    def _create_engine(self):
+        if self.engine_type == "structure":
+            return StructureBoxEngine(self.struct_cfg)
+        elif self.engine_type == "bubble":
+            return BubbleBoxEngine(self.bubble_cfg)
+        return BoxEngine(self.box_cfg)
 
     def run(self, candles: Sequence[Candle]) -> BacktestResult:
         result = BacktestResult(initial_capital=self.initial_capital)
@@ -68,7 +83,7 @@ class BacktestEngine:
         lows = [c.low for c in candles]
         ma_vals = calculate_ma500(closes, self.ma_period)
 
-        engine = BoxEngine(self.box_cfg)
+        engine = self._create_engine()
         open_trade: Trade | None = None
 
         for i in range(self.ma_period, len(candles)):

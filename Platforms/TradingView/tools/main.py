@@ -303,6 +303,11 @@ def main() -> None:
     p_comm.set_defaults(func=cmd_commentary)
 
     args = parser.parse_args()
+
+    # Split space-separated symbols from VS Code launch input
+    if hasattr(args, "symbols") and args.symbols:
+        args.symbols = [s for sym in args.symbols for s in sym.split() if s]
+
     args.func(args)
 
 
