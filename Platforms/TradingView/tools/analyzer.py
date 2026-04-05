@@ -12,13 +12,13 @@ from pathlib import Path
 from typing import Sequence
 
 # Ensure Etoro strategy modules are importable
-_ETORO = Path(__file__).resolve().parent.parent.parent / "Etoro"
+_ETORO = Path(__file__).resolve().parent.parent.parent / "Etoro" / "tools"
 if str(_ETORO) not in sys.path:
     sys.path.insert(0, str(_ETORO))
 
 from strategy.box_engine import Box, BoxConfig, BoxEngine, BoxPhase, Candle
-from strategy.bubble_engine import BubbleEngine
-from strategy.structure_engine import StructureEngine
+from strategy.bubble_engine import BubbleBoxEngine
+from strategy.structure_engine import StructureBoxEngine
 from strategy.ma500 import calculate_ma500
 from strategy.trend import Trend, get_trend
 from strategy.signals import Signal, detect_signal_a, detect_signal_b
@@ -145,8 +145,8 @@ def analyze(
         )
 
         # Bubbles inside active box
-        bubble_eng = BubbleEngine()
-        bubbles = bubble_eng.process_within(candles, ab)
+        bubble_eng = BubbleBoxEngine()
+        bubbles = bubble_eng.process(candles)
         if bubbles:
             result.bubbles = [
                 BoxSnapshot(
@@ -160,7 +160,7 @@ def analyze(
 
     # Structure summary
     try:
-        struct_eng = StructureEngine()
+        struct_eng = StructureBoxEngine()
         struct_boxes = struct_eng.process(candles)
         if struct_boxes:
             last_sb = struct_boxes[-1]

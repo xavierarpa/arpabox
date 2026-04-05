@@ -122,54 +122,25 @@ def cmd_scan(args: argparse.Namespace) -> None:
 def cmd_backtest(args: argparse.Namespace) -> None:
     """Run backtest on one or more symbols."""
     cfg = load_config()
+    symbols = args.symbols or DEFAULT_WATCHLIST
 
-    if len(args.symbols) > 1:
-        # Comparison mode
-        print(backtest_comparison(args.symbols, period=args.period, cfg=cfg))
-        return
-
-    sym = args.symbols[0]
-    print(f"Running backtest for {sym} (period: {args.period})...")
-
-    result, metrics, mc, report_path = run_backtest(
-        sym,
-        period=args.period,
-        start=args.start,
-        end=args.end,
-        cfg=cfg,
-    )
-
-    print(f"\n{'='*60}")
-    print(f"  ArpaBox Backtest: {sym}")
-    print(f"{'='*60}")
-    print(f"  Trades:         {metrics.total_trades}")
-    print(f"  Win Rate:       {metrics.win_rate:.1%}")
-    print(f"  Net P&L:        {metrics.net_pnl:.2f}")
-    print(f"  Profit Factor:  {metrics.profit_factor:.2f}")
-    print(f"  Sharpe:         {metrics.sharpe_ratio:.2f}")
-    print(f"  Max Drawdown:   {metrics.max_drawdown_pct:.1%}")
-    print(f"  Expectancy:     {metrics.expectancy:.2f}")
-    print(f"  Kelly:          {metrics.kelly_fraction:.3f}")
-    print(f"\n  Monte Carlo ({mc.iterations:,} iterations):")
-    print(f"    Median Equity:  {mc.median_final_equity:.2f}")
-    print(f"    5th Percentile: {mc.p5_equity:.2f}")
-    print(f"    95th Percentile:{mc.p95_equity:.2f}")
-    print(f"    Prob. of Ruin:  {mc.prob_ruin:.2%}")
-
-    if report_path:
-        print(f"\n  Report: {report_path}")
+    # Always use comparison mode (grouped logs + REPORT.md)
+    print(f"Running backtest for {', '.join(symbols)} (period: {args.period})...\n")
+    print(backtest_comparison(symbols, period=args.period, cfg=cfg))
 
 
 def cmd_compare(args: argparse.Namespace) -> None:
     """Compare backtests across symbols."""
     cfg = load_config()
-    print(f"Comparing {len(args.symbols)} symbols (period: {args.period})...\n")
-    print(backtest_comparison(args.symbols, period=args.period, cfg=cfg))
+    symbols = args.symbols or DEFAULT_WATCHLIST
+    print(f"Comparing {len(symbols)} symbols (period: {args.period})...\n")
+    print(backtest_comparison(symbols, period=args.period, cfg=cfg))
 
 
 def cmd_price(args: argparse.Namespace) -> None:
     """Get latest prices."""
-    for sym in args.symbols:
+    symbols = args.symbols or DEFAULT_WATCHLIST
+    for sym in symbols:
         ticker = resolve_ticker(sym)
         quote = get_latest_price(ticker)
         if quote:
@@ -268,7 +239,7 @@ def main() -> None:
 
     # backtest
     p_bt = sub.add_parser("backtest", help="Backtest ArpaBox strategy")
-    p_bt.add_argument("symbols", nargs="+", help="Symbol(s) to backtest")
+    p_bt.add_argument("symbols", nargs="*", help="Symbol(s) to backtest (default: watchlist)")
     p_bt.add_argument("--period", default="5y")
     p_bt.add_argument("--start", help="Start date YYYY-MM-DD")
     p_bt.add_argument("--end", help="End date YYYY-MM-DD")
@@ -276,13 +247,13 @@ def main() -> None:
 
     # compare
     p_cmp = sub.add_parser("compare", help="Compare backtests across symbols")
-    p_cmp.add_argument("symbols", nargs="+", help="Symbols to compare")
+    p_cmp.add_argument("symbols", nargs="*", help="Symbols to compare (default: watchlist)")
     p_cmp.add_argument("--period", default="5y")
     p_cmp.set_defaults(func=cmd_compare)
 
     # price
     p_price = sub.add_parser("price", help="Get latest prices")
-    p_price.add_argument("symbols", nargs="+", help="Symbols to check")
+    p_price.add_argument("symbols", nargs="*", help="Symbols to check (default: watchlist)")
     p_price.set_defaults(func=cmd_price)
 
     # ask
@@ -304,9 +275,10 @@ def main() -> None:
 
     args = parser.parse_args()
 
-    # Split space-separated symbols from VS Code launch input
-    if hasattr(args, "symbols") and args.symbols:
-        args.symbols = [s for sym in args.symbols for s in sym.split() if s]
+    # Clean up symbols: split space-separated input, filter empties, fallback to watchlist
+    if hasattr(args, "symbols"):
+        cleaned = [s for sym in (args.symbols or []) for s in sym.split() if s]
+        args.symbols = cleaned or None
 
     args.func(args)
 

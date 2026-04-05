@@ -5,14 +5,24 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Sequence
 
-from ..strategy.box_engine import BoxConfig, BoxEngine, BoxPhase, Candle
-from ..strategy.bubble_engine import BubbleBoxEngine, BubbleConfig
-from ..strategy.structure_engine import StructureBoxEngine, StructConfig
-from ..strategy.ma500 import calculate_ma500
-from ..strategy.trend import Trend, get_trend
-from ..strategy.signals import Signal, detect_signal_a, detect_signal_b
-from ..strategy.risk import calculate_lot_size
-from ..strategy.invalidation import check_invalidation
+try:
+    from ..strategy.box_engine import BoxConfig, BoxEngine, BoxPhase, Candle
+    from ..strategy.bubble_engine import BubbleBoxEngine, BubbleConfig
+    from ..strategy.structure_engine import StructureBoxEngine, StructConfig
+    from ..strategy.ma500 import calculate_ma500
+    from ..strategy.trend import Trend, get_trend
+    from ..strategy.signals import Signal, detect_signal_a, detect_signal_b
+    from ..strategy.risk import calculate_lot_size
+    from ..strategy.invalidation import check_invalidation
+except ImportError:
+    from strategy.box_engine import BoxConfig, BoxEngine, BoxPhase, Candle  # type: ignore
+    from strategy.bubble_engine import BubbleBoxEngine, BubbleConfig  # type: ignore
+    from strategy.structure_engine import StructureBoxEngine, StructConfig  # type: ignore
+    from strategy.ma500 import calculate_ma500  # type: ignore
+    from strategy.trend import Trend, get_trend  # type: ignore
+    from strategy.signals import Signal, detect_signal_a, detect_signal_b  # type: ignore
+    from strategy.risk import calculate_lot_size  # type: ignore
+    from strategy.invalidation import check_invalidation  # type: ignore
 
 
 @dataclass

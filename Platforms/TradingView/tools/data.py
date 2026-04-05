@@ -14,7 +14,7 @@ import yfinance as yf
 import pandas as pd
 
 # Add Etoro to path so we can import strategy modules
-_ETORO = Path(__file__).resolve().parent.parent.parent / "Etoro"
+_ETORO = Path(__file__).resolve().parent.parent.parent / "Etoro" / "tools"
 if str(_ETORO) not in sys.path:
     sys.path.insert(0, str(_ETORO))
 

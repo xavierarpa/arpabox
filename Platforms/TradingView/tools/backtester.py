@@ -6,11 +6,13 @@ No eToro account needed.
 
 from __future__ import annotations
 
+import subprocess
+import shutil
 import sys
 from pathlib import Path
 from datetime import datetime
 
-_ETORO = Path(__file__).resolve().parent.parent.parent / "Etoro"
+_ETORO = Path(__file__).resolve().parent.parent.parent / "Etoro" / "tools"
 if str(_ETORO) not in sys.path:
     sys.path.insert(0, str(_ETORO))
 
@@ -18,10 +20,12 @@ from strategy.box_engine import BoxConfig
 from backtest.engine import BacktestEngine, BacktestResult
 from backtest.metrics import Metrics, compute_metrics
 from backtest.monte_carlo import MonteCarloResult, monte_carlo_equity
-from backtest.report import generate_report
+from backtest.report import generate_report, generate_consolidated_report
 
 from .config import ToolsConfig, load_config, resolve_ticker, get_point_value
 from .data import fetch_candles, fetch_candles_range
+
+_LOGS_ROOT = Path(__file__).resolve().parent.parent.parent.parent / "Logs" / "TradingView" / "backtest"
 
 
 def run_backtest(
@@ -37,9 +41,9 @@ def run_backtest(
     Parameters
     ----------
     symbol : instrument (e.g. "GOLD", "BTC", "EURUSD")
-    period : lookback if start/end not given (default "2y")
+    period : lookback if start/end not given (default "5y")
     start, end : date range "YYYY-MM-DD" (overrides period)
-    output_dir : where to write report (default: logs/backtest/)
+    output_dir : where to write report for this symbol
 
     Returns
     -------
@@ -85,14 +89,11 @@ def run_backtest(
 
     # Report
     report_path = None
-    if output_dir is None:
-        ts = datetime.now().strftime("%Y-%m-%d_%H%M")
-        output_dir = Path(__file__).resolve().parent.parent.parent.parent / "Logs" / "TradingView" / "backtest" / f"{ts}_{symbol}"
-
-    try:
-        report_path = generate_report(result, output_dir, cfg.mc_iterations)
-    except Exception:
-        pass
+    if output_dir is not None:
+        try:
+            report_path = generate_report(result, output_dir, cfg.mc_iterations)
+        except Exception:
+            pass
 
     return result, metrics, mc, report_path
 
@@ -102,13 +103,18 @@ def backtest_comparison(
     period: str = "5y",
     cfg: ToolsConfig | None = None,
 ) -> str:
-    """Run backtest on multiple symbols and return comparison table."""
+    """Run backtest on multiple symbols, save per-symbol reports, and generate REPORT.md."""
     cfg = cfg or load_config()
+
+    ts = datetime.now().strftime("%Y-%m-%d_%H%M")
+    run_dir = _LOGS_ROOT / ts
+
     rows: list[dict] = []
 
     for sym in symbols:
+        sym_dir = run_dir / sym
         try:
-            _, m, mc, _ = run_backtest(sym, period=period, cfg=cfg)
+            _, m, mc, _ = run_backtest(sym, period=period, cfg=cfg, output_dir=sym_dir)
             rows.append({
                 "symbol": sym,
                 "trades": m.total_trades,
@@ -122,27 +128,44 @@ def backtest_comparison(
                 "mc_median": mc.median_final_equity,
                 "mc_ruin": mc.prob_ruin,
             })
+            print(f"  [{sym}] {m.total_trades} trades, P&L: {m.net_pnl:+.2f}")
         except Exception as e:
             rows.append({"symbol": sym, "error": str(e)})
+            print(f"  [{sym}] ERROR: {e}")
+
+    # Consolidated REPORT.md
+    report_path = None
+    try:
+        report_path = generate_consolidated_report(run_dir, period, 0)
+    except Exception:
+        pass
+
+    # Auto-open report in VS Code
+    if report_path and report_path.exists() and shutil.which("code"):
+        subprocess.Popen(["code", str(report_path)])
 
     # Format table
     lines = [
-        "╔═══════════════════════════════════════════════════════════════════════════════════════╗",
-        "║                          ArpaBox Backtest Comparison                                 ║",
-        "╠═══════════╦════════╦═════════╦══════════╦════════╦════════╦══════════╦════════════════╣",
-        "║ Symbol    ║ Trades ║ WinRate ║  Net P&L ║ Sharpe ║ Max DD ║ PF      ║ MC Ruin        ║",
-        "╠═══════════╬════════╬═════════╬══════════╬════════╬════════╬══════════╬════════════════╣",
+        "=" * 78,
+        f"  ArpaBox Backtest Comparison  |  {ts}  |  Period: {period}",
+        "=" * 78,
+        f"  {'Symbol':<10} {'Trades':>6}  {'WinRate':>7}  {'Net P&L':>9}  {'Sharpe':>6}  {'Max DD':>6}  {'PF':>8}  {'MC Ruin':>8}",
+        "-" * 78,
     ]
 
     for r in rows:
         if "error" in r:
-            lines.append(f"║ {r['symbol']:<9} ║ ERROR: {r['error']:<68} ║")
+            lines.append(f"  {r['symbol']:<10} ERROR: {r['error']}")
         else:
+            pf = "inf" if r['profit_factor'] > 1e9 else f"{r['profit_factor']:.2f}"
             lines.append(
-                f"║ {r['symbol']:<9} ║ {r['trades']:>6} ║ {r['win_rate']:>6.1%} ║ "
-                f"{r['net_pnl']:>8.2f} ║ {r['sharpe']:>6.2f} ║ {r['max_dd']:>5.1%} ║ "
-                f"{r['profit_factor']:>8.2f} ║ {r['mc_ruin']:>13.2%} ║"
+                f"  {r['symbol']:<10} {r['trades']:>6}  {r['win_rate']:>6.1%}  "
+                f"{r['net_pnl']:>+9.2f}  {r['sharpe']:>6.2f}  {r['max_dd']:>5.1%}  "
+                f"{pf:>8}  {r['mc_ruin']:>7.2%}"
             )
 
-    lines.append("╚═══════════╩════════╩═════════╩══════════╩════════╩════════╩══════════╩════════════════╝")
+    lines.append("=" * 78)
+    if report_path:
+        lines.append(f"\n  Report: {report_path}")
+
     return "\n".join(lines)
