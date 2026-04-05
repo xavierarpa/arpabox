@@ -1,0 +1,34 @@
+{
+  "instruments": [
+    {
+      "symbol": "XAUUSD",
+      "description": "Gold vs USD",
+      "point_value": 1.0
+    },
+    {
+      "symbol": "BTCUSD",
+      "description": "Bitcoin vs USD",
+      "point_value": 1.0
+    },
+    {
+      "symbol": "EURUSD",
+      "description": "Euro vs USD",
+      "point_value": 100000.0
+    },
+    {
+      "symbol": "GBPUSD",
+      "description": "British Pound vs USD",
+      "point_value": 100000.0
+    },
+    {
+      "symbol": "US500",
+      "description": "S&P 500 Index CFD",
+      "point_value": 1.0
+    },
+    {
+      "symbol": "NAS100",
+      "description": "Nasdaq 100 Index CFD",
+      "point_value": 1.0
+    }
+  ]
+}

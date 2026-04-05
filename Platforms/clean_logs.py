@@ -7,6 +7,7 @@ LOGS = Path(__file__).resolve().parent.parent / "Logs"
 TARGETS = {
     "Etoro": LOGS / "Etoro" / "backtest",
     "TradingView": LOGS / "TradingView" / "backtest",
+    "MetaTrader5": LOGS / "MetaTrader5" / "backtest",
 }
 
 def clean(name: str, path: Path) -> None:
