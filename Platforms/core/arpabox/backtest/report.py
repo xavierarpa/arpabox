@@ -331,4 +331,8 @@ def generate_consolidated_report(run_dir: Path, period: str, count: int) -> Path
     with open(md_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 
+    # Interactive HTML charts
+    from .visualize import generate_visual_report
+    generate_visual_report(run_dir)
+
     return md_path

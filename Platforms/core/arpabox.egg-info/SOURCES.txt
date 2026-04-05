@@ -18,6 +18,7 @@ arpabox/backtest/metrics.py
 arpabox/backtest/monte_carlo.py
 arpabox/backtest/report.py
 arpabox/backtest/runner.py
+arpabox/backtest/visualize.py
 arpabox/execution/__init__.py
 arpabox/execution/base.py
 arpabox/execution/portfolio_tracker.py
