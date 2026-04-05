@@ -1,19 +1,24 @@
 """Configuration and symbol mappings for TradingView tools.
 
 Maps ArpaBox instrument names to Yahoo Finance tickers.
-Reuses strategy parameters from Etoro/config/parameters.json.
+Reuses strategy parameters via core ``load_params_and_instruments``.
 """
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from arpabox.config import (
+    StrategyParams,
+    BacktestParams,
+    AgentParams,
+    load_params_and_instruments,
+)
 
 # Resolve project root paths
 _HERE = Path(__file__).resolve().parent
 _ETORO = _HERE.parent.parent / "Etoro"
-_PARAMS_PATH = _ETORO / "config" / "parameters.json"
 
 # Yahoo Finance ticker mappings
 SYMBOL_MAP: dict[str, str] = {
@@ -76,45 +81,28 @@ DEFAULT_WATCHLIST = ["GOLD", "BTC", "ETH", "EURUSD", "GBPUSD", "SPX500", "NSDQ10
 @dataclass
 class ToolsConfig:
     """Merged config for TradingView tools."""
-    # Strategy params (loaded from Etoro)
-    swing_lookback: int = 5
-    confirm_ratio: float = 0.50
-    breakout_buffer_points: float = 0.0
-    max_build_bars: int = 200
-    min_box_height_points: float = 0.0
-    fib_levels: list[float] = field(default_factory=lambda: [0.5, 0.618, 0.764])
-    risk_pct: float = 0.01
+    strategy: StrategyParams = field(default_factory=StrategyParams)
+    backtest: BacktestParams = field(default_factory=BacktestParams)
+    # TV-specific
     ma_period: int = 500
-    # Backtest
-    initial_capital: float = 10_000.0
-    mc_iterations: int = 10_000
-    # LLM
     llm_base_url: str = "http://localhost:11434"
     llm_model: str = "llama3.1:8b"
     llm_min_confidence: float = 0.6
 
 
 def load_config() -> ToolsConfig:
-    """Load config from Etoro parameters.json if available, else defaults."""
-    cfg = ToolsConfig()
-    if _PARAMS_PATH.exists():
-        with open(_PARAMS_PATH) as f:
-            data = json.load(f)
-        s = data.get("strategy", {})
-        cfg.swing_lookback = s.get("swing_lookback", cfg.swing_lookback)
-        cfg.confirm_ratio = s.get("confirm_ratio", cfg.confirm_ratio)
-        cfg.breakout_buffer_points = s.get("breakout_buffer_points", cfg.breakout_buffer_points)
-        cfg.max_build_bars = s.get("max_build_bars", cfg.max_build_bars)
-        cfg.min_box_height_points = s.get("min_box_height_points", cfg.min_box_height_points)
-        cfg.fib_levels = s.get("fib_levels", cfg.fib_levels)
-        cfg.risk_pct = s.get("risk_pct", cfg.risk_pct)
-        bt = data.get("backtest", {})
-        cfg.initial_capital = bt.get("initial_capital", cfg.initial_capital)
-        cfg.mc_iterations = bt.get("mc_iterations", cfg.mc_iterations)
-        a = data.get("agent", {})
-        cfg.llm_base_url = a.get("llm_base_url", cfg.llm_base_url)
-        cfg.llm_model = a.get("llm_model", cfg.llm_model)
-    return cfg
+    """Load config from Etoro parameters.json via core loader, else defaults."""
+    try:
+        strategy, _session, agent, backtest, _instruments = load_params_and_instruments(_ETORO)
+    except Exception:
+        return ToolsConfig()
+
+    return ToolsConfig(
+        strategy=strategy,
+        backtest=backtest,
+        llm_base_url=agent.llm_base_url,
+        llm_model=agent.llm_model,
+    )
 
 
 def resolve_ticker(symbol: str) -> str:

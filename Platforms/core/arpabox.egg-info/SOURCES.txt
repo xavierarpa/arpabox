@@ -1,6 +1,7 @@
 pyproject.toml
 arpabox/__init__.py
 arpabox/agent.py
+arpabox/analysis.py
 arpabox/config.py
 arpabox/llm_analyst.py
 arpabox/llm_bridge.py

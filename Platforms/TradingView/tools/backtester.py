@@ -59,16 +59,16 @@ def run_backtest(
 
     # Build engine
     box_cfg = BoxConfig(
-        swing_lookback=cfg.swing_lookback,
-        confirm_ratio=cfg.confirm_ratio,
-        breakout_buffer_points=cfg.breakout_buffer_points,
-        max_build_bars=cfg.max_build_bars,
-        min_box_height_points=cfg.min_box_height_points,
+        swing_lookback=cfg.strategy.swing_lookback,
+        confirm_ratio=cfg.strategy.confirm_ratio,
+        breakout_buffer_points=cfg.strategy.breakout_buffer_points,
+        max_build_bars=cfg.strategy.max_build_bars,
+        min_box_height_points=cfg.strategy.min_box_height_points,
     )
 
     engine = BacktestEngine(
-        capital=cfg.initial_capital,
-        risk_pct=cfg.risk_pct,
+        capital=cfg.backtest.initial_capital,
+        risk_pct=cfg.strategy.risk_pct,
         point_value=point_value,
         box_cfg=box_cfg,
         ma_period=cfg.ma_period,
@@ -79,14 +79,14 @@ def run_backtest(
 
     # Metrics
     pnls = [t.pnl for t in result.trades]
-    metrics = compute_metrics(pnls, result.equity_curve, cfg.initial_capital)
-    mc = monte_carlo_equity(pnls, cfg.initial_capital, cfg.mc_iterations)
+    metrics = compute_metrics(pnls, result.equity_curve, cfg.backtest.initial_capital)
+    mc = monte_carlo_equity(pnls, cfg.backtest.initial_capital, cfg.backtest.monte_carlo_iterations)
 
     # Report
     report_path = None
     if output_dir is not None:
         try:
-            report_path = generate_report(result, output_dir, cfg.mc_iterations)
+            report_path = generate_report(result, output_dir, cfg.backtest.monte_carlo_iterations)
         except Exception:
             pass
 
