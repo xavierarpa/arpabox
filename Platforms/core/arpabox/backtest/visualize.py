@@ -7,6 +7,7 @@ Reads trades.jsonl + summary.json and produces a self-contained HTML file.
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -106,6 +107,21 @@ def _build_html(
     # Metrics
     m = summary.get("metrics", {})
 
+    # Gantt data
+    gantt_entries = []
+    for i, t in enumerate(trades):
+        et = t.get("entry_time", "")
+        xt = t.get("exit_time", "")
+        if et and xt:
+            gantt_entries.append({
+                "label": f"#{i+1} {t['symbol']}",
+                "entry": et,
+                "exit": xt,
+                "pnl": round(t["pnl"], 2),
+                "duration": _fmt_duration(et, xt),
+            })
+    gantt_height = max(200, len(gantt_entries) * 36 + 60)
+
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -113,6 +129,7 @@ def _build_html(
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ArpaBox Backtest — {run_name}</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
 <style>
   * {{ margin: 0; padding: 0; box-sizing: border-box; }}
   body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; padding: 24px; }}
@@ -131,9 +148,22 @@ def _build_html(
   canvas {{ max-height: 320px; }}
   .wide {{ grid-column: 1 / -1; }}
   .trade-table {{ width: 100%; border-collapse: collapse; font-size: 0.8rem; }}
-  .trade-table th {{ text-align: left; padding: 8px 6px; color: #64748b; border-bottom: 1px solid #334155; font-weight: 600; text-transform: uppercase; font-size: 0.7rem; }}
-  .trade-table td {{ padding: 6px; border-bottom: 1px solid #1e293b; }}
-  .trade-table tr:hover {{ background: #334155; }}
+  .trade-table th {{ text-align: left; padding: 10px 8px; color: #94a3b8; border-bottom: 2px solid #334155; font-weight: 600; text-transform: uppercase; font-size: 0.68rem; position: sticky; top: 0; background: #1e293b; z-index: 5; }}
+  .trade-table td {{ padding: 8px; border-bottom: 1px solid #1e293b44; }}
+  .trade-table tbody tr:nth-child(even) {{ background: #1e293b88; }}
+  .trade-table tbody tr:hover {{ background: #334155; }}
+  .trade-table .mono {{ font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace; font-size: 0.74rem; }}
+  .tip {{ position: relative; cursor: help; border-bottom: 1px dotted #64748b; }}
+  .tip::after {{ content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); background: #0f172a; border: 1px solid #475569; color: #cbd5e1; padding: 8px 12px; border-radius: 8px; font-size: 0.75rem; max-width: 320px; white-space: normal; pointer-events: none; opacity: 0; transition: opacity 0.15s; z-index: 100; font-weight: 400; text-transform: none; letter-spacing: normal; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }}
+  .tip:hover::after {{ opacity: 1; }}
+  .badge {{ display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.68rem; font-weight: 600; }}
+  .badge-long {{ background: #22c55e22; color: #22c55e; }}
+  .badge-short {{ background: #ef444422; color: #ef4444; }}
+  .badge-icon {{ font-size: 0.8rem; }}
+  .time-col {{ font-size: 0.7rem; color: #94a3b8; white-space: nowrap; }}
+  .dur-col {{ font-weight: 600; color: #e2e8f0; white-space: nowrap; }}
+  .gantt-scroll {{ max-height: 500px; overflow-y: auto; overflow-x: auto; }}
+  .gantt-scroll canvas {{ max-height: none !important; }}
 </style>
 </head>
 <body>
@@ -145,51 +175,51 @@ def _build_html(
 <div class="stats">
   <div class="stat">
     <div class="value">{m.get('total_trades', len(trades))}</div>
-    <div class="label">Total Trades</div>
+    <div class="label"><span class="tip" data-tip="Number of completed trades">Total Trades</span></div>
   </div>
   <div class="stat">
     <div class="value {'positive' if m.get('win_rate', 0) >= 0.5 else 'negative'}">{m.get('win_rate', 0):.1%}</div>
-    <div class="label">Win Rate</div>
+    <div class="label"><span class="tip" data-tip="Percentage of trades that ended in profit">Win Rate</span></div>
   </div>
   <div class="stat">
     <div class="value {'positive' if m.get('net_pnl', 0) > 0 else 'negative' if m.get('net_pnl', 0) < 0 else 'neutral'}">{m.get('net_pnl', 0):+,.2f}</div>
-    <div class="label">Net P&L</div>
+    <div class="label"><span class="tip" data-tip="Total profit or loss across all trades">Net P&amp;L</span></div>
   </div>
   <div class="stat">
     <div class="value">{_fmt_pf(m.get('profit_factor', 0))}</div>
-    <div class="label">Profit Factor</div>
+    <div class="label"><span class="tip" data-tip="Gross profit / Gross loss. Above 1.0 = profitable">Profit Factor</span></div>
   </div>
   <div class="stat">
     <div class="value {'positive' if m.get('expectancy', 0) > 0 else 'negative'}">{m.get('expectancy', 0):+,.2f}</div>
-    <div class="label">Expectancy</div>
+    <div class="label"><span class="tip" data-tip="Average expected P&amp;L per trade">Expectancy</span></div>
   </div>
   <div class="stat">
     <div class="value">{m.get('kelly_fraction', 0):.3f}</div>
-    <div class="label">Kelly</div>
+    <div class="label"><span class="tip" data-tip="Kelly Criterion: optimal fraction of capital to risk per trade">Kelly</span></div>
   </div>
   <div class="stat">
     <div class="value negative">{m.get('worst_instrument_drawdown_pct', 0):.1%}</div>
-    <div class="label">Worst DD</div>
+    <div class="label"><span class="tip" data-tip="Largest peak-to-trough decline across instruments">Worst DD</span></div>
   </div>
   <div class="stat">
     <div class="value">{m.get('avg_sharpe_ratio', 0):.2f}</div>
-    <div class="label">Avg Sharpe</div>
+    <div class="label"><span class="tip" data-tip="Risk-adjusted return. Above 1.0 good, above 2.0 excellent">Avg Sharpe</span></div>
   </div>
   <div class="stat">
     <div class="value {'positive' if avg_r > 0 else 'negative' if avg_r < 0 else 'neutral'}">{avg_r:+.2f}R</div>
-    <div class="label">Avg R-Multiple</div>
+    <div class="label"><span class="tip" data-tip="Average P&amp;L per trade in units of initial risk">Avg R</span></div>
   </div>
   <div class="stat">
     <div class="value">{avg_bars}</div>
-    <div class="label">Avg Bars Held</div>
+    <div class="label"><span class="tip" data-tip="Average candles each trade was held open">Avg Bars</span></div>
   </div>
   <div class="stat">
     <div class="value">{be_count}</div>
-    <div class="label">SL → BE Moves</div>
+    <div class="label"><span class="tip" data-tip="Times the SL was moved to entry price (breakeven)">SL &rarr; BE</span></div>
   </div>
   <div class="stat">
     <div class="value">{trail_count}</div>
-    <div class="label">SL Trailed</div>
+    <div class="label"><span class="tip" data-tip="Times the SL was trailed forward with new boxes">SL Trailed</span></div>
   </div>
 </div>
 
@@ -228,30 +258,38 @@ def _build_html(
 
   <!-- Trade Duration -->
   <div class="card">
-    <h2>Trade Duration (bars)</h2>
+    <h2><span class="tip" data-tip="Number of candles each trade was held open">Trade Duration (bars)</span></h2>
     <canvas id="durationChart"></canvas>
   </div>
 
   <!-- R-Multiple per Trade -->
   <div class="card wide">
-    <h2>R-Multiple per Trade</h2>
+    <h2><span class="tip" data-tip="P&amp;L in multiples of initial risk. -1R = lost your risk, +2R = gained 2x risk">R-Multiple per Trade</span></h2>
     <canvas id="rMultChart"></canvas>
   </div>
 
   <!-- MAE vs MFE -->
   <div class="card wide">
-    <h2>MAE &amp; MFE per Trade</h2>
+    <h2><span class="tip" data-tip="MAE (red, downward) = worst unrealized loss during the trade. MFE (green, upward) = best unrealized profit.">MAE &amp; MFE per Trade</span></h2>
     <canvas id="maeMfeChart"></canvas>
   </div>
 
 </div>
 
+<!-- Gantt Timeline -->
+<div class="card wide" style="margin-bottom:24px;">
+  <h2><span class="tip" data-tip="When each trade was open. Green = win, Red = loss, Gray = breakeven">Trade Timeline</span></h2>
+  <div class="gantt-scroll">
+    <canvas id="ganttChart" style="height:{gantt_height}px;"></canvas>
+  </div>
+</div>
+
 <!-- Trade Table -->
-<div class="card wide" style="margin-bottom:24px; overflow-x:auto;">
+<div class="card wide" style="margin-bottom:24px; overflow-x:auto; max-height:600px; overflow-y:auto;">
   <h2>All Trades</h2>
   <table class="trade-table">
     <thead>
-      <tr><th>#</th><th>Symbol</th><th>Type</th><th>Dir</th><th>Entry</th><th>SL</th><th>Exit</th><th>Lot</th><th>P&L</th><th>R</th><th>Bars</th><th>MAE</th><th>MFE</th><th>BE</th><th>Trail</th><th>Entry Time</th><th>Exit Time</th><th>Reason</th></tr>
+      <tr><th>#</th><th>Symbol</th><th>Dir</th><th>Entry</th><th>SL</th><th>Exit</th><th>Lot</th><th><span class="tip" data-tip="Profit or loss in currency">P&amp;L</span></th><th><span class="tip" data-tip="P&amp;L in units of initial risk">R</span></th><th>Bars</th><th><span class="tip" data-tip="Time elapsed between entry and exit">Duration</span></th><th><span class="tip" data-tip="Max Adverse Excursion: worst unrealized P&amp;L during the trade">MAE</span></th><th><span class="tip" data-tip="Max Favorable Excursion: best unrealized P&amp;L during the trade">MFE</span></th><th><span class="tip" data-tip="SL moved to breakeven">BE</span></th><th><span class="tip" data-tip="SL trailed with new boxes">Trail</span></th><th>Time</th><th>Reason</th></tr>
     </thead>
     <tbody>
       {_build_trade_rows(trades)}
@@ -428,8 +466,8 @@ new Chart(document.getElementById('maeMfeChart'), {{
   data: {{
     labels: {json.dumps(trade_labels)},
     datasets: [
-      {{ label: 'MFE (favorable)', data: {json.dumps(mfe_values)}, backgroundColor: 'rgba(34,197,94,0.7)', borderRadius: 4 }},
-      {{ label: 'MAE (adverse)', data: {json.dumps([-v for v in mae_values])}, backgroundColor: 'rgba(239,68,68,0.7)', borderRadius: 4 }},
+      {{ label: 'MFE (best unrealized profit)', data: {json.dumps(mfe_values)}, backgroundColor: 'rgba(34,197,94,0.7)', borderRadius: 4 }},
+      {{ label: 'MAE (worst unrealized loss)', data: {json.dumps(mae_values)}, backgroundColor: 'rgba(239,68,68,0.7)', borderRadius: 4 }},
     ]
   }},
   options: {{
@@ -437,13 +475,75 @@ new Chart(document.getElementById('maeMfeChart'), {{
     plugins: {{ legend: {{ position: 'bottom' }} }},
     scales: {{
       x: {{ grid: {{ display: false }} }},
-      y: {{ title: {{ display: true, text: 'Excursion' }}, grid: {{ color: gridColor }} }}
+      y: {{ title: {{ display: true, text: 'P&L Excursion' }}, grid: {{ color: gridColor }} }}
     }}
   }}
 }});
+
+// Gantt Timeline
+(function() {{
+  const gd = {json.dumps(gantt_entries)};
+  if (!gd.length) return;
+  const labels = gd.map(d => d.label);
+  const bars = gd.map(d => {{
+    const e = new Date(d.entry).getTime(), x = new Date(d.exit).getTime();
+    return [Math.min(e, x), Math.max(e, x)];
+  }});
+  const colors = gd.map(d => d.pnl > 0 ? '#22c55e' : d.pnl < 0 ? '#ef4444' : '#64748b');
+  new Chart(document.getElementById('ganttChart'), {{
+    type: 'bar',
+    data: {{ labels, datasets: [{{ data: bars, backgroundColor: colors, borderRadius: 6, barPercentage: 0.55 }}] }},
+    options: {{
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      plugins: {{
+        legend: {{ display: false }},
+        tooltip: {{ callbacks: {{
+          label: function(ctx) {{
+            const d = gd[ctx.dataIndex];
+            return d.label + ' | P&L: ' + d.pnl + ' | ' + d.duration;
+          }}
+        }} }}
+      }},
+      scales: {{
+        x: {{ type: 'time', time: {{ tooltipFormat: 'MMM dd HH:mm' }}, grid: {{ color: gridColor }} }},
+        y: {{ grid: {{ display: false }} }}
+      }}
+    }}
+  }});
+}})();
 </script>
 </body>
 </html>"""
+
+
+def _parse_time(iso: str) -> datetime | None:
+    if not iso:
+        return None
+    try:
+        return datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    except (ValueError, TypeError):
+        return None
+
+
+def _fmt_duration(entry_iso: str, exit_iso: str) -> str:
+    e, x = _parse_time(entry_iso), _parse_time(exit_iso)
+    if not e or not x:
+        return "-"
+    total_mins = int(abs((x - e).total_seconds()) // 60)
+    if total_mins < 60:
+        return f"{total_mins}m"
+    hours, mins = divmod(total_mins, 60)
+    if hours < 24:
+        return f"{hours}h {mins}m" if mins else f"{hours}h"
+    days, hours = divmod(hours, 24)
+    return f"{days}d {hours}h" if hours else f"{days}d"
+
+
+def _fmt_time_short(iso: str) -> str:
+    dt = _parse_time(iso)
+    if not dt:
+        return "-"
+    return dt.strftime("%b %d %H:%M")
 
 
 def _fmt_pf(pf: Any) -> str:
@@ -463,19 +563,33 @@ def _build_trade_rows(trades: list[dict[str, Any]]) -> str:
         r_cls = "positive" if r_mult > 0 else "negative" if r_mult < 0 else "neutral"
         mae = t.get("mae", 0)
         mfe = t.get("mfe", 0)
-        be = "✓" if t.get("sl_moved_be") else ""
-        trail = "✓" if t.get("sl_trailed") else ""
-        entry_time = t.get("entry_time", "")
-        exit_time = t.get("exit_time", "")
+        be_icon = '<span class="badge-icon" title="SL moved to breakeven">&#9670;</span>' if t.get("sl_moved_be") else ""
+        trail_icon = '<span class="badge-icon" title="SL trailed">&#8599;</span>' if t.get("sl_trailed") else ""
+        et = t.get("entry_time", "")
+        xt = t.get("exit_time", "")
+        duration = _fmt_duration(et, xt)
+        time_str = f"{_fmt_time_short(et)} &rarr; {_fmt_time_short(xt)}"
+        dir_cls = "badge-long" if t["direction"] == "BULLISH" else "badge-short"
+        dir_label = "LONG" if t["direction"] == "BULLISH" else "SHORT"
         rows.append(
-            f'<tr><td>{i}</td><td>{t["symbol"]}</td><td>{t["type"]}</td>'
-            f'<td>{t["direction"]}</td><td>{t["entry"]:.2f}</td><td>{sl:.2f}</td>'
-            f'<td>{t["exit"]:.2f}</td><td>{t["lot"]}</td>'
-            f'<td class="{cls}">{pnl:+.2f}</td>'
-            f'<td class="{r_cls}">{r_mult:+.2f}</td><td>{bars}</td>'
-            f'<td class="negative">{mae:.2f}</td><td class="positive">{mfe:.2f}</td>'
-            f'<td>{be}</td><td>{trail}</td>'
-            f'<td>{entry_time}</td><td>{exit_time}</td>'
-            f'<td>{t["exit_reason"]}</td></tr>'
+            f'<tr>'
+            f'<td class="mono">{i}</td>'
+            f'<td><b>{t["symbol"]}</b></td>'
+            f'<td><span class="badge {dir_cls}">{dir_label}</span></td>'
+            f'<td class="mono">{t["entry"]:.2f}</td>'
+            f'<td class="mono">{sl:.2f}</td>'
+            f'<td class="mono">{t["exit"]:.2f}</td>'
+            f'<td class="mono">{t["lot"]}</td>'
+            f'<td class="mono {cls}">{pnl:+.2f}</td>'
+            f'<td class="mono {r_cls}">{r_mult:+.2f}</td>'
+            f'<td class="mono">{bars}</td>'
+            f'<td class="dur-col">{duration}</td>'
+            f'<td class="mono negative">{mae:.2f}</td>'
+            f'<td class="mono positive">{mfe:.2f}</td>'
+            f'<td>{be_icon}</td>'
+            f'<td>{trail_icon}</td>'
+            f'<td class="time-col">{time_str}</td>'
+            f'<td>{t["exit_reason"]}</td>'
+            f'</tr>'
         )
     return "\n      ".join(rows)
