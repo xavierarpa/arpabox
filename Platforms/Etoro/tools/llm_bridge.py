@@ -77,7 +77,7 @@ class LLMBridge:
         self,
         base_url: str = "http://localhost:11434",
         model: str = "llama3.1:8b",
-        timeout: float = 60.0,
+        timeout: float = 300.0,
         min_confidence: float = 0.6,
     ):
         self.base_url = base_url.rstrip("/")
@@ -154,8 +154,8 @@ class LLMBridge:
             print(f"{'─'*60}")
             return result
         except Exception as exc:
-            print(f"   ❌ LLM no disponible: {exc}")
-            return f"[LLM no disponible: {exc}]"
+            print(f"   ❌ LLM no disponible: {type(exc).__name__}: {exc or 'sin detalle'}")
+            return f"[LLM no disponible: {type(exc).__name__}: {exc or 'sin detalle'}]"
 
     # -- Ollama / OpenAI-compatible chat --------------------------------
 
@@ -187,7 +187,7 @@ class LLMBridge:
             else:
                 raise ValueError(f"Ollama /api/chat returned {resp.status_code}: {resp.text[:200]}")
         except (httpx.ConnectError, httpx.TimeoutException) as exc:
-            print(f"   ⚠️  Ollama /api/chat no alcanzable: {exc}")
+            print(f"   ⚠️  Ollama /api/chat no alcanzable: {type(exc).__name__}: {exc or 'timeout/connection error'}")
 
         # Fallback: OpenAI-compatible endpoint (LM Studio, OpenClaw, etc.)
         print(f"   ↪ Intentando fallback OpenAI-compatible (/v1/chat/completions)...")
