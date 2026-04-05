@@ -1,5 +1,8 @@
 pyproject.toml
 arpabox/__init__.py
+arpabox/agent.py
+arpabox/config.py
+arpabox/llm_analyst.py
 arpabox/llm_bridge.py
 arpabox/safeguards.py
 arpabox/scheduler.py
@@ -13,7 +16,9 @@ arpabox/backtest/engine.py
 arpabox/backtest/metrics.py
 arpabox/backtest/monte_carlo.py
 arpabox/backtest/report.py
+arpabox/backtest/runner.py
 arpabox/execution/__init__.py
+arpabox/execution/base.py
 arpabox/execution/portfolio_tracker.py
 arpabox/logging_arpa/__init__.py
 arpabox/logging_arpa/logger.py

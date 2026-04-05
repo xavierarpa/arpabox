@@ -1,0 +1,149 @@
+"""Shared backtest runner — platform-agnostic orchestration.
+
+Platforms call ``run_backtest_pipeline()`` after fetching candles.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from ..config import BacktestParams, StrategyParams
+from ..llm_bridge import LLMBridge
+from ..strategy.box_engine import BoxConfig, Candle
+from ..strategy.bubble_engine import BubbleConfig
+from ..strategy.structure_engine import StructConfig
+from .engine import BacktestEngine
+from .report import generate_report, generate_consolidated_report
+
+
+def _calc_max_dd(equity_curve: list[float]) -> str:
+    if not equity_curve:
+        return "N/A"
+    peak = equity_curve[0]
+    max_dd = 0.0
+    for val in equity_curve:
+        if val > peak:
+            peak = val
+        dd = (peak - val) / peak if peak > 0 else 0.0
+        if dd > max_dd:
+            max_dd = dd
+    return f"{max_dd * 100:.1f}%"
+
+
+async def run_backtest_pipeline(
+    *,
+    instruments_candles: dict[str, list[Candle]],
+    instruments_config: dict[str, dict],
+    strategy: StrategyParams,
+    backtest: BacktestParams,
+    run_dir: Path,
+    period: str,
+    count: int,
+    engine_type: str | None = None,
+    llm: LLMBridge | None = None,
+) -> Path | None:
+    """Run backtest engine on pre-fetched candles, generate reports.
+
+    Parameters
+    ----------
+    instruments_candles : symbol → list of Candle
+    instruments_config  : symbol → instrument dict (with point_value etc.)
+    run_dir             : folder for this backtest run
+    llm                 : optional LLM bridge for post-analysis
+
+    Returns the path to the consolidated report (or *None*).
+    """
+    run_dir.mkdir(parents=True, exist_ok=True)
+
+    box_cfg = BoxConfig(
+        swing_lookback=strategy.swing_lookback,
+        confirm_ratio=strategy.confirm_ratio,
+        breakout_buffer_points=strategy.breakout_buffer_points,
+        max_build_bars=strategy.max_build_bars,
+        min_box_height_points=strategy.min_box_height_points,
+    )
+    etype = engine_type or strategy.engine_type or "box"
+
+    struct_cfg = StructConfig(
+        swing_lookback=strategy.structure_swing_lookback,
+        retrace_mode=strategy.structure_retrace_mode,
+    )
+    bubble_cfg = BubbleConfig(
+        swing_lookback=strategy.bubble_swing_lookback,
+        confirm_ratio=strategy.bubble_confirm_ratio,
+        max_build_bars=strategy.bubble_max_build_bars,
+        auto_confirm=strategy.bubble_auto_confirm,
+    )
+
+    mode_label = "agent" if llm else "bot"
+    print(f"[RUN] {run_dir.name}  |  mode={mode_label}  engine={etype}  period={period}  count={count}")
+
+    all_results: dict[str, Any] = {}
+    for symbol, candles in instruments_candles.items():
+        instr_cfg = instruments_config.get(symbol, {})
+        pv = instr_cfg.get("point_value", 1.0)
+
+        print(f"[BACKTEST] {symbol} ...")
+        engine = BacktestEngine(
+            capital=backtest.initial_capital,
+            risk_pct=strategy.risk_pct,
+            point_value=pv,
+            box_cfg=box_cfg,
+            max_trades_per_day=strategy.max_trades_per_day,
+            engine_type=etype,
+            struct_cfg=struct_cfg,
+            bubble_cfg=bubble_cfg,
+        )
+        result = engine.run(candles)
+        all_results[symbol] = result
+        out = run_dir / symbol
+        report = generate_report(result, out, backtest.monte_carlo_iterations)
+        print(f"  → {len(result.trades)} trades, report: {report}")
+
+    # Consolidated
+    consolidated = generate_consolidated_report(run_dir, period, count)
+    print(f"\n[DONE] Resultados en: {run_dir}")
+
+    # LLM post-analysis
+    if llm:
+        print(f"\n{'=' * 60}")
+        print("🤖 [LLM] Analizando resultados del backtest...")
+        summary: dict[str, Any] = {}
+        for sym, res in all_results.items():
+            wins = [t for t in res.trades if t.pnl > 0]
+            losses = [t for t in res.trades if t.pnl <= 0]
+            summary[sym] = {
+                "total_trades": len(res.trades),
+                "wins": len(wins),
+                "losses": len(losses),
+                "win_rate": f"{len(wins) / len(res.trades) * 100:.1f}%" if res.trades else "N/A",
+                "total_pnl": round(sum(t.pnl for t in res.trades), 2),
+                "final_equity": round(res.equity_curve[-1], 2) if res.equity_curve else 0,
+                "max_drawdown_pct": _calc_max_dd(res.equity_curve),
+            }
+        analysis = await llm.analyze_market({
+            "type": "backtest_review",
+            "period": period,
+            "candles": count,
+            "results": summary,
+        })
+        print(analysis)
+
+        llm_path = run_dir / "llm_analysis.txt"
+        with open(llm_path, "w", encoding="utf-8") as f:
+            f.write(analysis)
+        print(f"\n📄 Análisis LLM guardado: {llm_path}")
+        print(f"{'=' * 60}")
+        await llm.close()
+
+    print(f"[REPORT] Reporte general: {consolidated}")
+
+    # Open consolidated in VS Code
+    import subprocess
+    import shutil
+    if consolidated and shutil.which("code"):
+        subprocess.Popen(["code", str(consolidated)])
+
+    return consolidated
