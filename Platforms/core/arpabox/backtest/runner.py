@@ -143,7 +143,11 @@ async def run_backtest_pipeline(
     # Open consolidated in VS Code
     import subprocess
     import shutil
+    import webbrowser
     if consolidated and shutil.which("code"):
         subprocess.Popen(["code", str(consolidated)])
+    charts = run_dir / "charts.html"
+    if charts.exists():
+        webbrowser.open(charts.as_uri())
 
     return consolidated
