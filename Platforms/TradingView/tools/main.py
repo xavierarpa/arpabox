@@ -254,31 +254,40 @@ def main() -> None:
     # price
     p_price = sub.add_parser("price", help="Get latest prices")
     p_price.add_argument("symbols", nargs="*", help="Symbols to check (default: watchlist)")
+    p_price.add_argument("--period", default="5y", help=argparse.SUPPRESS)
     p_price.set_defaults(func=cmd_price)
 
     # ask
     p_ask = sub.add_parser("ask", help="Ask the LLM analyst a question")
-    p_ask.add_argument("question", help="Your question")
+    p_ask.add_argument("question", nargs="?", default="", help="Your question")
     p_ask.add_argument("--with-analysis", nargs="*", help="Include analysis of these symbols")
+    p_ask.add_argument("--period", default="5y", help=argparse.SUPPRESS)
     p_ask.set_defaults(func=cmd_ask)
 
     # debate
     p_debate = sub.add_parser("debate", help="Debate a trading thesis with the LLM")
-    p_debate.add_argument("thesis", help="Your thesis to debate")
+    p_debate.add_argument("thesis", nargs="?", default="", help="Your thesis to debate")
     p_debate.add_argument("--symbols", nargs="*", help="Symbols for context")
+    p_debate.add_argument("--period", default="5y", help=argparse.SUPPRESS)
     p_debate.set_defaults(func=cmd_debate)
 
     # commentary
     p_comm = sub.add_parser("commentary", help="Get LLM market commentary")
-    p_comm.add_argument("--symbols", nargs="*", help="Override watchlist")
+    p_comm.add_argument("symbols", nargs="*", help="Override watchlist")
+    p_comm.add_argument("--period", default="5y", help=argparse.SUPPRESS)
     p_comm.set_defaults(func=cmd_commentary)
 
-    args = parser.parse_args()
+    # Expand space-separated args (VS Code promptString packs them as one string)
+    raw = sys.argv[1:]
+    expanded = []
+    for a in raw:
+        parts = a.split()
+        expanded.extend(parts if parts else [])
+    args = parser.parse_args(expanded)
 
-    # Clean up symbols: split space-separated input, filter empties, fallback to watchlist
-    if hasattr(args, "symbols"):
-        cleaned = [s for sym in (args.symbols or []) for s in sym.split() if s]
-        args.symbols = cleaned or None
+    # Clean up symbols: filter empties, fallback to watchlist
+    if hasattr(args, "symbols") and args.symbols is not None:
+        args.symbols = [s for s in args.symbols if s] or None
 
     args.func(args)
 

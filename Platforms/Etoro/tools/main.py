@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence
@@ -559,6 +560,12 @@ def main() -> None:
     bot_p.add_argument("--engine", default=None,
                        choices=["box", "bubble", "structure"],
                        help="Tipo de engine (default: usa parameters.json)")
+    bot_p.add_argument("--risk-pct", type=float, default=None,
+                       help="Override risk %% por trade (default: parameters.json)")
+    bot_p.add_argument("--capital", type=float, default=None,
+                       help="Override capital inicial backtest (default: parameters.json)")
+    bot_p.add_argument("--max-trades", type=int, default=None,
+                       help="Override max trades por día (default: parameters.json)")
 
     # --- Agent subcommand ---
     agent_p = sub.add_parser("agent", help="Agent con LLM (Ollama)")
@@ -573,12 +580,32 @@ def main() -> None:
     agent_p.add_argument("--engine", default=None,
                          choices=["box", "bubble", "structure"],
                          help="Tipo de engine (default: usa parameters.json)")
+    agent_p.add_argument("--risk-pct", type=float, default=None,
+                         help="Override risk %% por trade (default: parameters.json)")
+    agent_p.add_argument("--capital", type=float, default=None,
+                         help="Override capital inicial backtest (default: parameters.json)")
+    agent_p.add_argument("--max-trades", type=int, default=None,
+                         help="Override max trades por día (default: parameters.json)")
 
-    args = parser.parse_args()
+    # Expand space-separated args (VS Code promptString packs them as one string)
+    raw = sys.argv[1:]
+    expanded = []
+    for a in raw:
+        parts = a.split()
+        expanded.extend(parts if parts else [])
+    args = parser.parse_args(expanded)
     cfg = load_config()
 
     use_llm = args.mode == "agent"
     env = args.env
+
+    # CLI overrides for backtest tuning
+    if args.risk_pct is not None:
+        cfg.strategy.risk_pct = args.risk_pct
+    if args.max_trades is not None:
+        cfg.strategy.max_trades_per_day = args.max_trades
+    if args.capital is not None:
+        cfg.backtest.initial_capital = args.capital
 
     # Override environment in config for demo/real
     if env in ("demo", "real"):
