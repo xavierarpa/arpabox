@@ -100,7 +100,7 @@ async def run_backtest_pipeline(
         all_results[symbol] = result
         out = run_dir / symbol
         report = generate_report(result, out, backtest.monte_carlo_iterations)
-        print(f"  → {len(result.trades)} trades, report: {report}")
+        print(f"  [{symbol}] {len(result.trades)} trades, P&L: {sum(t.pnl for t in result.trades):+.2f}")
 
     # Consolidated
     consolidated = generate_consolidated_report(run_dir, period, count)

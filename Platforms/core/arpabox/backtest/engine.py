@@ -28,6 +28,15 @@ class Trade:
     exit_price: float | None = None
     pnl: float = 0.0
     exit_reason: str = ""
+    # Enriched fields
+    entry_time: str = ""
+    exit_time: str = ""
+    sl_moved_be: bool = False
+    sl_trailed: bool = False
+    box_top: float = 0.0
+    box_bottom: float = 0.0
+    mae: float = 0.0   # max adverse excursion (worst unrealised P&L)
+    mfe: float = 0.0   # max favorable excursion (best unrealised P&L)
 
 
 @dataclass
@@ -94,6 +103,18 @@ class BacktestEngine:
 
             # Manage open trade
             if open_trade is not None:
+                # Track MAE / MFE
+                if open_trade.direction == Trend.BULLISH:
+                    unrealised_best = (c.high - open_trade.entry_price) * open_trade.lot * self.point_value
+                    unrealised_worst = (c.low - open_trade.entry_price) * open_trade.lot * self.point_value
+                else:
+                    unrealised_best = (open_trade.entry_price - c.low) * open_trade.lot * self.point_value
+                    unrealised_worst = (open_trade.entry_price - c.high) * open_trade.lot * self.point_value
+                if unrealised_best > open_trade.mfe:
+                    open_trade.mfe = unrealised_best
+                if unrealised_worst < open_trade.mae:
+                    open_trade.mae = unrealised_worst
+
                 hit_sl = False
                 if open_trade.direction == Trend.BULLISH:
                     hit_sl = c.low <= open_trade.sl_price
@@ -102,6 +123,7 @@ class BacktestEngine:
 
                 if hit_sl:
                     open_trade.exit_bar = i
+                    open_trade.exit_time = c.timestamp
                     open_trade.exit_price = open_trade.sl_price
                     pnl_pts = (open_trade.exit_price - open_trade.entry_price) * (
                         1 if open_trade.direction == Trend.BULLISH else -1
@@ -120,18 +142,22 @@ class BacktestEngine:
                         favorable = c.close - open_trade.entry_price
                         if favorable >= be_threshold and open_trade.sl_price < open_trade.entry_price:
                             open_trade.sl_price = open_trade.entry_price
+                            open_trade.sl_moved_be = True
                     else:
                         favorable = open_trade.entry_price - c.close
                         if favorable >= be_threshold and open_trade.sl_price > open_trade.entry_price:
                             open_trade.sl_price = open_trade.entry_price
+                            open_trade.sl_moved_be = True
 
                     # Trail SL with new boxes
                     ab = engine.active_box
                     if ab is not None and ab.phase == BoxPhase.CONFIRMED:
                         if open_trade.direction == Trend.BULLISH and ab.bottom > open_trade.sl_price:
                             open_trade.sl_price = ab.bottom
+                            open_trade.sl_trailed = True
                         elif open_trade.direction == Trend.BEARISH and ab.top < open_trade.sl_price:
                             open_trade.sl_price = ab.top
+                            open_trade.sl_trailed = True
 
                 result.equity_curve.append(equity)
                 continue
@@ -183,7 +209,11 @@ class BacktestEngine:
                         lot=lot,
                         direction=sig.direction,
                         entry_bar=i,
+                        entry_time=c.timestamp,
+                        box_top=ab.top,
+                        box_bottom=ab.bottom,
                     )
+                    _mae_mfe = 0.0  # track within loop
 
             result.equity_curve.append(equity)
 
@@ -191,6 +221,7 @@ class BacktestEngine:
         if open_trade is not None:
             last = candles[-1]
             open_trade.exit_bar = len(candles) - 1
+            open_trade.exit_time = last.timestamp
             open_trade.exit_price = last.close
             pnl_pts = (open_trade.exit_price - open_trade.entry_price) * (
                 1 if open_trade.direction == Trend.BULLISH else -1

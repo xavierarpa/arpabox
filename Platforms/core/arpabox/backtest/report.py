@@ -31,6 +31,10 @@ def generate_report(
     trades_path = output_dir / "trades.jsonl"
     with open(trades_path, "w") as f:
         for t in result.trades:
+            risk_pts = abs(t.entry_price - t.original_sl_price) if t.original_sl_price else 0
+            pnl_pts = (t.exit_price - t.entry_price) * (1 if t.direction.value == "BULLISH" else -1) if t.exit_price else 0
+            r_multiple = pnl_pts / risk_pts if risk_pts > 0 else 0.0
+            box_height = t.box_top - t.box_bottom if t.box_top else 0
             row = {
                 "type": t.signal.type.value,
                 "direction": t.direction.value,
@@ -40,19 +44,53 @@ def generate_report(
                 "exit": t.exit_price,
                 "lot": t.lot,
                 "pnl": round(t.pnl, 2),
+                "r_multiple": round(r_multiple, 2),
                 "entry_bar": t.entry_bar,
                 "exit_bar": t.exit_bar,
+                "bars_held": (t.exit_bar - t.entry_bar) if t.exit_bar is not None else 0,
+                "entry_time": t.entry_time,
+                "exit_time": t.exit_time,
                 "exit_reason": t.exit_reason,
+                "sl_moved_be": t.sl_moved_be,
+                "sl_trailed": t.sl_trailed,
+                "box_top": round(t.box_top, 5),
+                "box_bottom": round(t.box_bottom, 5),
+                "box_height": round(box_height, 5),
+                "mae": round(t.mae, 2),
+                "mfe": round(t.mfe, 2),
             }
             f.write(json.dumps(row) + "\n")
 
     # Summary JSON
+    # Derived trade stats
+    bars_held = [(t.exit_bar - t.entry_bar) for t in result.trades if t.exit_bar is not None]
+    be_count = sum(1 for t in result.trades if t.sl_moved_be)
+    trail_count = sum(1 for t in result.trades if t.sl_trailed)
+    r_multiples = []
+    for t in result.trades:
+        risk = abs(t.entry_price - t.original_sl_price) if t.original_sl_price else 0
+        if risk > 0 and t.exit_price is not None:
+            pts = (t.exit_price - t.entry_price) * (1 if t.direction.value == "BULLISH" else -1)
+            r_multiples.append(pts / risk)
+
     summary_path = output_dir / "summary.json"
     summary = {
         "metrics": asdict(metrics),
         "monte_carlo": asdict(mc),
         "initial_capital": result.initial_capital,
         "final_equity": result.equity_curve[-1] if result.equity_curve else result.initial_capital,
+        "trade_stats": {
+            "avg_bars_held": round(sum(bars_held) / len(bars_held), 1) if bars_held else 0,
+            "min_bars_held": min(bars_held) if bars_held else 0,
+            "max_bars_held": max(bars_held) if bars_held else 0,
+            "sl_moved_to_be": be_count,
+            "sl_trailed": trail_count,
+            "avg_r_multiple": round(sum(r_multiples) / len(r_multiples), 2) if r_multiples else 0,
+            "best_r": round(max(r_multiples), 2) if r_multiples else 0,
+            "worst_r": round(min(r_multiples), 2) if r_multiples else 0,
+            "avg_mae": round(sum(t.mae for t in result.trades) / len(result.trades), 2) if result.trades else 0,
+            "avg_mfe": round(sum(t.mfe for t in result.trades) / len(result.trades), 2) if result.trades else 0,
+        },
     }
     with open(summary_path, "w") as f:
         json.dump(summary, f, indent=2)
@@ -104,6 +142,30 @@ def _build_markdown(m: Metrics, mc: MonteCarloResult, r: BacktestResult) -> str:
 # ---------------------------------------------------------------------------
 # Consolidated report across all instruments
 # ---------------------------------------------------------------------------
+
+
+def _aggregate_trade_stats(
+    all_trades: list[dict], summaries: list[tuple[str, dict]]
+) -> dict:
+    """Build aggregated trade_stats from per-instrument summaries & trades."""
+    bars = [t.get("bars_held", t.get("exit_bar", 0) - t.get("entry_bar", 0)) for t in all_trades]
+    r_vals = [t.get("r_multiple", 0) for t in all_trades if t.get("r_multiple") is not None]
+    mae_vals = [t.get("mae", 0) for t in all_trades]
+    mfe_vals = [t.get("mfe", 0) for t in all_trades]
+    be_count = sum(s.get("trade_stats", {}).get("sl_moved_to_be", 0) for _, s in summaries)
+    trail_count = sum(s.get("trade_stats", {}).get("sl_trailed", 0) for _, s in summaries)
+    return {
+        "avg_bars_held": round(sum(bars) / len(bars), 1) if bars else 0,
+        "min_bars_held": min(bars) if bars else 0,
+        "max_bars_held": max(bars) if bars else 0,
+        "sl_moved_to_be": be_count,
+        "sl_trailed": trail_count,
+        "avg_r_multiple": round(sum(r_vals) / len(r_vals), 2) if r_vals else 0,
+        "best_r": round(max(r_vals), 2) if r_vals else 0,
+        "worst_r": round(min(r_vals), 2) if r_vals else 0,
+        "avg_mae": round(sum(mae_vals) / len(mae_vals), 2) if mae_vals else 0,
+        "avg_mfe": round(sum(mfe_vals) / len(mfe_vals), 2) if mfe_vals else 0,
+    }
 
 
 def generate_consolidated_report(run_dir: Path, period: str, count: int) -> Path:
@@ -201,6 +263,7 @@ def generate_consolidated_report(run_dir: Path, period: str, count: int) -> Path
             "worst_instrument_drawdown_pct": round(worst_dd, 4),
             "avg_sharpe_ratio": round(avg_sharpe, 2),
         },
+        "trade_stats": _aggregate_trade_stats(all_trades, summaries),
         "per_instrument": {
             sym: s for sym, s in summaries
         },

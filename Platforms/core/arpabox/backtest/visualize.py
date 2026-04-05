@@ -89,6 +89,20 @@ def _build_html(
     durations = [t.get("exit_bar", 0) - t.get("entry_bar", 0) for t in trades]
     dur_colors = ["#22c55e" if trades[i]["pnl"] > 0 else "#ef4444" if trades[i]["pnl"] < 0 else "#94a3b8" for i in range(len(trades))]
 
+    # R-multiples
+    r_values = [round(t.get("r_multiple", 0), 2) for t in trades]
+    r_colors = ["#22c55e" if r > 0 else "#ef4444" if r < 0 else "#94a3b8" for r in r_values]
+
+    # MAE / MFE
+    mae_values = [round(t.get("mae", 0), 2) for t in trades]
+    mfe_values = [round(t.get("mfe", 0), 2) for t in trades]
+
+    # BE / Trail counts
+    be_count = sum(1 for t in trades if t.get("sl_moved_be"))
+    trail_count = sum(1 for t in trades if t.get("sl_trailed"))
+    avg_bars = round(sum(durations) / len(durations), 1) if durations else 0
+    avg_r = round(sum(r_values) / len(r_values), 2) if r_values else 0
+
     # Metrics
     m = summary.get("metrics", {})
 
@@ -161,6 +175,22 @@ def _build_html(
     <div class="value">{m.get('avg_sharpe_ratio', 0):.2f}</div>
     <div class="label">Avg Sharpe</div>
   </div>
+  <div class="stat">
+    <div class="value {'positive' if avg_r > 0 else 'negative' if avg_r < 0 else 'neutral'}">{avg_r:+.2f}R</div>
+    <div class="label">Avg R-Multiple</div>
+  </div>
+  <div class="stat">
+    <div class="value">{avg_bars}</div>
+    <div class="label">Avg Bars Held</div>
+  </div>
+  <div class="stat">
+    <div class="value">{be_count}</div>
+    <div class="label">SL → BE Moves</div>
+  </div>
+  <div class="stat">
+    <div class="value">{trail_count}</div>
+    <div class="label">SL Trailed</div>
+  </div>
 </div>
 
 <!-- Charts -->
@@ -202,6 +232,18 @@ def _build_html(
     <canvas id="durationChart"></canvas>
   </div>
 
+  <!-- R-Multiple per Trade -->
+  <div class="card wide">
+    <h2>R-Multiple per Trade</h2>
+    <canvas id="rMultChart"></canvas>
+  </div>
+
+  <!-- MAE vs MFE -->
+  <div class="card wide">
+    <h2>MAE &amp; MFE per Trade</h2>
+    <canvas id="maeMfeChart"></canvas>
+  </div>
+
 </div>
 
 <!-- Trade Table -->
@@ -209,7 +251,7 @@ def _build_html(
   <h2>All Trades</h2>
   <table class="trade-table">
     <thead>
-      <tr><th>#</th><th>Symbol</th><th>Type</th><th>Dir</th><th>Entry</th><th>SL</th><th>Exit</th><th>Lot</th><th>P&L</th><th>Bars</th><th>Reason</th></tr>
+      <tr><th>#</th><th>Symbol</th><th>Type</th><th>Dir</th><th>Entry</th><th>SL</th><th>Exit</th><th>Lot</th><th>P&L</th><th>R</th><th>Bars</th><th>MAE</th><th>MFE</th><th>BE</th><th>Trail</th><th>Entry Time</th><th>Exit Time</th><th>Reason</th></tr>
     </thead>
     <tbody>
       {_build_trade_rows(trades)}
@@ -357,6 +399,48 @@ new Chart(document.getElementById('durationChart'), {{
     }}
   }}
 }});
+
+// R-Multiple per Trade
+new Chart(document.getElementById('rMultChart'), {{
+  type: 'bar',
+  data: {{
+    labels: {json.dumps(trade_labels)},
+    datasets: [{{
+      label: 'R-Multiple',
+      data: {json.dumps(r_values)},
+      backgroundColor: {json.dumps(r_colors)},
+      borderRadius: 4,
+    }}]
+  }},
+  options: {{
+    responsive: true,
+    plugins: {{ legend: {{ display: false }} }},
+    scales: {{
+      x: {{ grid: {{ display: false }} }},
+      y: {{ title: {{ display: true, text: 'R' }}, grid: {{ color: gridColor }} }}
+    }}
+  }}
+}});
+
+// MAE & MFE per Trade
+new Chart(document.getElementById('maeMfeChart'), {{
+  type: 'bar',
+  data: {{
+    labels: {json.dumps(trade_labels)},
+    datasets: [
+      {{ label: 'MFE (favorable)', data: {json.dumps(mfe_values)}, backgroundColor: 'rgba(34,197,94,0.7)', borderRadius: 4 }},
+      {{ label: 'MAE (adverse)', data: {json.dumps([-v for v in mae_values])}, backgroundColor: 'rgba(239,68,68,0.7)', borderRadius: 4 }},
+    ]
+  }},
+  options: {{
+    responsive: true,
+    plugins: {{ legend: {{ position: 'bottom' }} }},
+    scales: {{
+      x: {{ grid: {{ display: false }} }},
+      y: {{ title: {{ display: true, text: 'Excursion' }}, grid: {{ color: gridColor }} }}
+    }}
+  }}
+}});
 </script>
 </body>
 </html>"""
@@ -375,11 +459,23 @@ def _build_trade_rows(trades: list[dict[str, Any]]) -> str:
         cls = "positive" if pnl > 0 else "negative" if pnl < 0 else "neutral"
         sl = t.get("sl", t.get("sl_final", 0))
         bars = t.get("exit_bar", 0) - t.get("entry_bar", 0)
+        r_mult = t.get("r_multiple", 0)
+        r_cls = "positive" if r_mult > 0 else "negative" if r_mult < 0 else "neutral"
+        mae = t.get("mae", 0)
+        mfe = t.get("mfe", 0)
+        be = "✓" if t.get("sl_moved_be") else ""
+        trail = "✓" if t.get("sl_trailed") else ""
+        entry_time = t.get("entry_time", "")
+        exit_time = t.get("exit_time", "")
         rows.append(
             f'<tr><td>{i}</td><td>{t["symbol"]}</td><td>{t["type"]}</td>'
             f'<td>{t["direction"]}</td><td>{t["entry"]:.2f}</td><td>{sl:.2f}</td>'
             f'<td>{t["exit"]:.2f}</td><td>{t["lot"]}</td>'
-            f'<td class="{cls}">{pnl:+.2f}</td><td>{bars}</td>'
+            f'<td class="{cls}">{pnl:+.2f}</td>'
+            f'<td class="{r_cls}">{r_mult:+.2f}</td><td>{bars}</td>'
+            f'<td class="negative">{mae:.2f}</td><td class="positive">{mfe:.2f}</td>'
+            f'<td>{be}</td><td>{trail}</td>'
+            f'<td>{entry_time}</td><td>{exit_time}</td>'
             f'<td>{t["exit_reason"]}</td></tr>'
         )
     return "\n      ".join(rows)
