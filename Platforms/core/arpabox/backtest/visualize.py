@@ -974,6 +974,7 @@ function tvClearDrawings() {{
   .tv-info .tv-tag {{ background: #111111; border: 1px solid #333333; border-radius: 4px; padding: 2px 8px; }}
   #tradeViewerChart {{ width: 100%; height: 600px; position: relative; box-sizing: content-box !important; }}
   #tradeViewerChart * {{ box-sizing: content-box !important; }}
+  #tradeViewerChart canvas {{ max-height: none !important; }}
   #tvDrawCanvas {{ box-sizing: border-box !important; position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }}
   .tv-empty {{ color: #666666; text-align: center; padding: 60px 0; font-size: 0.9rem; }}
   /* Drawing Tools */
