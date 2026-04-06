@@ -5,6 +5,7 @@ Platforms call ``run_backtest_pipeline()`` after fetching candles.
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,24 @@ def _calc_max_dd(equity_curve: list[float]) -> str:
         if dd > max_dd:
             max_dd = dd
     return f"{max_dd * 100:.1f}%"
+
+
+def _save_candles_for_viz(candles: list[Candle], symbol_dir: Path) -> None:
+    """Persist candle OHLCV data for the charts.html trade viewer."""
+    symbol_dir.mkdir(parents=True, exist_ok=True)
+    path = symbol_dir / "candles.json"
+    data = [
+        {
+            "t": c.timestamp,
+            "o": c.open,
+            "h": c.high,
+            "l": c.low,
+            "c": c.close,
+        }
+        for c in candles
+    ]
+    with open(path, "w") as f:
+        json.dump(data, f)
 
 
 async def run_backtest_pipeline(
@@ -84,6 +103,9 @@ async def run_backtest_pipeline(
     for symbol, candles in instruments_candles.items():
         instr_cfg = instruments_config.get(symbol, {})
         pv = instr_cfg.get("point_value", 1.0)
+
+        # Guardar velas para visualización en charts.html
+        _save_candles_for_viz(candles, run_dir / symbol)
 
         print(f"[BACKTEST] {symbol} ...")
         engine = BacktestEngine(

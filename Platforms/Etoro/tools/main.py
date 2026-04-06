@@ -144,6 +144,9 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
                        use_llm: bool = False, engine_type: str | None = None) -> None:
     from .backtest.data_downloader import download_candles, parse_candles
     from arpabox.backtest.runner import run_backtest_pipeline
+    from arpabox.backtest.candle_cache import CandleCache
+
+    candle_cache = CandleCache(_LOGS / "cache" / "candles")
 
     client = EtoroClient(cfg.keys.api_key, cfg.keys.user_key_demo)
     cache = InstrumentCache()
@@ -162,7 +165,7 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
     else:
         print(f"[ArpaBox] Backtest mode: bot")
 
-    # Download candles for each instrument
+    # Download candles for each instrument (con cache)
     instruments_candles: dict[str, list] = {}
     instruments_config: dict[str, dict] = {}
     for instr in cfg.instruments:
@@ -171,7 +174,13 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
         if iid is None:
             print(f"[SKIP] {symbol} — no instrument_id")
             continue
-        raw = await download_candles(client, iid, period=period, count=count)
+        raw = candle_cache.get(symbol, period, count)
+        if raw is not None:
+            print(f"[CACHE HIT] {symbol} ({period} ×{count})")
+        else:
+            raw = await download_candles(client, iid, period=period, count=count)
+            candle_cache.put(symbol, period, raw)
+            print(f"[DOWNLOAD] {symbol} ({period} ×{count}) — cached")
         instruments_candles[symbol] = parse_candles(raw)
         instruments_config[symbol] = instr
 

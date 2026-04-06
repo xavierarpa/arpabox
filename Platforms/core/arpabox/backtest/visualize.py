@@ -34,7 +34,16 @@ def generate_visual_report(run_dir: Path) -> Path | None:
     with open(summary_path) as f:
         summary = json.load(f)
 
-    html = _build_html(trades, summary, run_dir.name)
+    # Leer velas por símbolo para el visor de trades
+    candles_by_symbol: dict[str, list[dict[str, Any]]] = {}
+    for child in sorted(run_dir.iterdir()):
+        if child.is_dir():
+            candles_file = child / "candles.json"
+            if candles_file.exists():
+                with open(candles_file) as f:
+                    candles_by_symbol[child.name] = json.load(f)
+
+    html = _build_html(trades, summary, run_dir.name, candles_by_symbol)
     out = run_dir / "charts.html"
     with open(out, "w", encoding="utf-8") as f:
         f.write(html)
@@ -46,6 +55,7 @@ def _build_html(
     trades: list[dict[str, Any]],
     summary: dict[str, Any],
     run_name: str,
+    candles_by_symbol: dict[str, list[dict[str, Any]]] | None = None,
 ) -> str:
     """Build self-contained HTML with Chart.js charts."""
 
@@ -122,6 +132,190 @@ def _build_html(
             })
     gantt_height = max(200, len(gantt_entries) * 36 + 60)
 
+    # --- Trade Viewer (candlestick) data ---
+    has_candles = bool(candles_by_symbol)
+    candles_json = json.dumps(candles_by_symbol) if has_candles else "{}"
+    # Datos de trades enriquecidos para el visor
+    tv_trades = []
+    for i, t in enumerate(trades):
+        pnl_val = t["pnl"]
+        r_val = t.get("r_multiple", 0)
+        dir_label = "LONG" if t["direction"] == "BULLISH" else "SHORT"
+        pnl_str = f"{pnl_val:+.2f}" if pnl_val != 0 else "BE"
+        tv_trades.append({
+            "idx": i,
+            "symbol": t["symbol"],
+            "direction": t["direction"],
+            "entry": t["entry"],
+            "sl": t.get("sl", t.get("sl_final", 0)),
+            "sl_final": t.get("sl_final", t.get("sl", 0)),
+            "exit": t["exit"],
+            "entry_bar": t.get("entry_bar", 0),
+            "exit_bar": t.get("exit_bar", 0),
+            "box_top": t.get("box_top", 0),
+            "box_bottom": t.get("box_bottom", 0),
+            "pnl": pnl_val,
+            "r_multiple": round(r_val, 2),
+            "label": f"#{i+1} {t['symbol']} {dir_label} {pnl_str} ({r_val:+.2f}R)",
+        })
+    tv_trades_json = json.dumps(tv_trades)
+
+    trade_viewer_html = ""
+    trade_viewer_js = ""
+    if has_candles and trades:
+        # Opciones del dropdown
+        options_html = '<option value="-1">— Select a trade —</option>\n'
+        for tv in tv_trades:
+            pnl_cls = "positive" if tv["pnl"] > 0 else "negative" if tv["pnl"] < 0 else "neutral"
+            options_html += f'      <option value="{tv["idx"]}">{tv["label"]}</option>\n'
+
+        trade_viewer_html = f"""
+<!-- Trade Viewer (Candlestick) -->
+<div class="card wide" style="margin-bottom:24px;">
+  <h2><span class="tip" data-tip="Select a trade to see the candlestick chart with entry, SL and exit markers">Trade Viewer</span></h2>
+  <div class="tv-toolbar">
+    <select class="tv-select" id="tvSelect" onchange="tvShowTrade(this.value)">
+      {options_html}
+    </select>
+    <div class="tv-info" id="tvInfo"></div>
+  </div>
+  <div id="tradeViewerChart">
+    <div class="tv-empty">Select a trade from the dropdown to view its candlestick chart.</div>
+  </div>
+</div>
+"""
+        trade_viewer_js = f"""
+// --- Trade Viewer (lightweight-charts) ---
+const tvCandles = {candles_json};
+const tvTrades = {tv_trades_json};
+let tvChart = null;
+let tvSeries = null;
+
+function isoToUnix(iso) {{
+  if (!iso) return 0;
+  return Math.floor(new Date(iso).getTime() / 1000);
+}}
+
+function tvShowTrade(idx) {{
+  idx = parseInt(idx);
+  const container = document.getElementById('tradeViewerChart');
+  const infoEl = document.getElementById('tvInfo');
+
+  if (idx < 0 || idx >= tvTrades.length) {{
+    if (tvChart) {{ tvChart.remove(); tvChart = null; tvSeries = null; }}
+    container.innerHTML = '<div class="tv-empty">Select a trade from the dropdown to view its candlestick chart.</div>';
+    infoEl.innerHTML = '';
+    return;
+  }}
+
+  const trade = tvTrades[idx];
+  const candles = tvCandles[trade.symbol];
+  if (!candles || !candles.length) {{
+    container.innerHTML = '<div class="tv-empty">No candle data available for ' + trade.symbol + '.</div>';
+    return;
+  }}
+
+  // Mostrar info del trade
+  const dirBadge = trade.direction === 'BULLISH'
+    ? '<span class="badge badge-long">LONG</span>'
+    : '<span class="badge badge-short">SHORT</span>';
+  const pnlCls = trade.pnl > 0 ? 'positive' : trade.pnl < 0 ? 'negative' : 'neutral';
+  infoEl.innerHTML =
+    dirBadge +
+    ' <span class="tv-tag">Entry: ' + trade.entry.toFixed(2) + '</span>' +
+    ' <span class="tv-tag">SL: ' + trade.sl.toFixed(2) + '</span>' +
+    ' <span class="tv-tag">Exit: ' + trade.exit.toFixed(2) + '</span>' +
+    ' <span class="tv-tag ' + pnlCls + '">P&L: ' + trade.pnl.toFixed(2) + '</span>' +
+    ' <span class="tv-tag">R: ' + trade.r_multiple.toFixed(2) + '</span>' +
+    ' <span class="tv-tag">Bars: ' + (trade.exit_bar - trade.entry_bar) + '</span>';
+
+  // Preparar datos de velas
+  const margin = 40;
+  const start = Math.max(0, trade.entry_bar - margin);
+  const end = Math.min(candles.length - 1, trade.exit_bar + Math.max(15, Math.round(margin / 3)));
+  const sliceData = candles.slice(start, end + 1).map(c => ({{
+    time: isoToUnix(c.t),
+    open: c.o,
+    high: c.h,
+    low: c.l,
+    close: c.c,
+  }}));
+
+  if (!sliceData.length) return;
+
+  // Crear/recrear chart
+  if (tvChart) {{ tvChart.remove(); tvChart = null; tvSeries = null; }}
+  container.innerHTML = '';
+
+  tvChart = LightweightCharts.createChart(container, {{
+    width: container.clientWidth,
+    height: 420,
+    layout: {{ background: {{ color: '#0a0a0a' }}, textColor: '#cccccc' }},
+    grid: {{ vertLines: {{ color: '#1a1a1a' }}, horzLines: {{ color: '#1a1a1a' }} }},
+    crosshair: {{ mode: LightweightCharts.CrosshairMode.Normal }},
+    timeScale: {{ borderColor: '#333333', timeVisible: true }},
+    rightPriceScale: {{ borderColor: '#333333' }},
+  }});
+
+  tvSeries = tvChart.addCandlestickSeries({{
+    upColor: '#22c55e',
+    downColor: '#ef4444',
+    borderDownColor: '#ef4444',
+    borderUpColor: '#22c55e',
+    wickDownColor: '#ef4444',
+    wickUpColor: '#22c55e',
+  }});
+
+  tvSeries.setData(sliceData);
+
+  // Líneas horizontales: SL, Box
+  if (trade.sl > 0) {{
+    tvSeries.createPriceLine({{ price: trade.sl, color: '#ef4444', lineWidth: 1, lineStyle: 2, title: 'SL', axisLabelVisible: true }});
+  }}
+  if (trade.sl_final > 0 && Math.abs(trade.sl_final - trade.sl) > 1e-6) {{
+    tvSeries.createPriceLine({{ price: trade.sl_final, color: '#ff8800', lineWidth: 1, lineStyle: 2, title: 'SL final', axisLabelVisible: true }});
+  }}
+  if (trade.box_top > 0) {{
+    tvSeries.createPriceLine({{ price: trade.box_top, color: '#3b82f6', lineWidth: 1, lineStyle: 1, title: 'Box Top' }});
+    tvSeries.createPriceLine({{ price: trade.box_bottom, color: '#3b82f6', lineWidth: 1, lineStyle: 1, title: 'Box Bot' }});
+  }}
+
+  // Marcadores de entrada y salida
+  const entryBar = trade.entry_bar - start;
+  const exitBar = trade.exit_bar - start;
+  const markers = [];
+  if (entryBar >= 0 && entryBar < sliceData.length) {{
+    markers.push({{
+      time: sliceData[entryBar].time,
+      position: trade.direction === 'BULLISH' ? 'belowBar' : 'aboveBar',
+      color: '#3b82f6',
+      shape: trade.direction === 'BULLISH' ? 'arrowUp' : 'arrowDown',
+      text: 'Entry ' + trade.entry.toFixed(2),
+    }});
+  }}
+  if (exitBar >= 0 && exitBar < sliceData.length) {{
+    const exitColor = trade.pnl > 0 ? '#22c55e' : trade.pnl < 0 ? '#ef4444' : '#666666';
+    markers.push({{
+      time: sliceData[exitBar].time,
+      position: trade.direction === 'BULLISH' ? 'aboveBar' : 'belowBar',
+      color: exitColor,
+      shape: trade.direction === 'BULLISH' ? 'arrowDown' : 'arrowUp',
+      text: 'Exit ' + trade.exit.toFixed(2),
+    }});
+  }}
+  markers.sort((a, b) => a.time - b.time);
+  tvSeries.setMarkers(markers);
+
+  // Ajustar vista al rango visible
+  tvChart.timeScale().fitContent();
+
+  // Responsive
+  new ResizeObserver(() => {{
+    if (tvChart) tvChart.applyOptions({{ width: container.clientWidth }});
+  }}).observe(container);
+}}
+"""
+
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -130,6 +324,7 @@ def _build_html(
 <title>ArpaBox Backtest — {run_name}</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+<script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
 <style>
   * {{ margin: 0; padding: 0; box-sizing: border-box; }}
   body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #000000; color: #ffffff; padding: 24px; }}
@@ -174,6 +369,15 @@ def _build_html(
   .gantt-legend .leg-win::before {{ background: #22c55e; }}
   .gantt-legend .leg-loss::before {{ background: #ef4444; }}
   .gantt-legend .leg-be::before {{ background: #666666; }}
+  /* Trade Viewer */
+  .tv-toolbar {{ display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }}
+  .tv-select {{ background: #111111; color: #ffffff; border: 1px solid #333333; border-radius: 6px; padding: 8px 14px; font-size: 0.82rem; cursor: pointer; min-width: 280px; }}
+  .tv-select:focus {{ outline: none; border-color: #ffffff; }}
+  .tv-info {{ display: flex; gap: 16px; font-size: 0.78rem; color: #cccccc; flex-wrap: wrap; }}
+  .tv-info span {{ white-space: nowrap; }}
+  .tv-info .tv-tag {{ background: #111111; border: 1px solid #333333; border-radius: 4px; padding: 2px 8px; }}
+  #tradeViewerChart {{ width: 100%; height: 420px; border-radius: 8px; overflow: hidden; }}
+  .tv-empty {{ color: #666666; text-align: center; padding: 60px 0; font-size: 0.9rem; }}
 </style>
 </head>
 <body>
@@ -285,6 +489,8 @@ def _build_html(
   </div>
 
 </div>
+
+{trade_viewer_html}
 
 <!-- Gantt Timeline -->
 <div class="card wide" style="margin-bottom:24px;">
@@ -605,6 +811,8 @@ function ganttReset() {{
   document.querySelector('.gantt-toolbar .gantt-btn[data-unit="auto"]').classList.add('active');
   ganttChart.update();
 }}
+
+{trade_viewer_js}
 </script>
 </body>
 </html>"""
