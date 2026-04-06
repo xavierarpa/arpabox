@@ -936,7 +936,7 @@ function tvClearDrawings() {{
   .positive {{ color: #22c55e !important; }}
   .negative {{ color: #ef4444 !important; }}
   .neutral {{ color: #888888 !important; }}
-  canvas {{ max-height: 320px; }}
+  .card canvas {{ max-height: 320px; }}
   .wide {{ grid-column: 1 / -1; }}
   .trade-table {{ width: 100%; border-collapse: collapse; font-size: 0.8rem; }}
   .trade-table th {{ text-align: left; padding: 10px 8px; color: #ffffff; border-bottom: 2px solid #ffffff; font-weight: 600; text-transform: uppercase; font-size: 0.68rem; position: sticky; top: 0; background: #0a0a0a; z-index: 5; }}
