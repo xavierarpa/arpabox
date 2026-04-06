@@ -226,12 +226,12 @@ def main() -> None:
     bot_p.add_argument("--engine", default=None,
                        choices=["box", "bubble", "structure"],
                        help="Tipo de engine (default: usa parameters.json)")
-    bot_p.add_argument("--risk-pct", type=float, default=None,
-                       help="Override risk %% por trade")
-    bot_p.add_argument("--capital", type=float, default=None,
-                       help="Override capital inicial backtest")
-    bot_p.add_argument("--max-trades", type=int, default=None,
-                       help="Override max trades por día")
+    bot_p.add_argument("--risk-pct", type=float, default=0.01,
+                       help="Risk %% por trade (default: 0.01)")
+    bot_p.add_argument("--capital", type=float, default=10_000,
+                       help="Capital inicial backtest (default: 10000)")
+    bot_p.add_argument("--max-trades", type=int, default=3,
+                       help="Max trades por día (default: 3)")
 
     # --- Agent subcommand ---
     agent_p = sub.add_parser("agent", help="Agent con LLM (Ollama)")
@@ -246,12 +246,12 @@ def main() -> None:
     agent_p.add_argument("--engine", default=None,
                          choices=["box", "bubble", "structure"],
                          help="Tipo de engine (default: usa parameters.json)")
-    agent_p.add_argument("--risk-pct", type=float, default=None,
-                         help="Override risk %% por trade")
-    agent_p.add_argument("--capital", type=float, default=None,
-                         help="Override capital inicial backtest")
-    agent_p.add_argument("--max-trades", type=int, default=None,
-                         help="Override max trades por día")
+    agent_p.add_argument("--risk-pct", type=float, default=0.01,
+                       help="Risk %% por trade (default: 0.01)")
+    agent_p.add_argument("--capital", type=float, default=10_000,
+                       help="Capital inicial backtest (default: 10000)")
+    agent_p.add_argument("--max-trades", type=int, default=3,
+                       help="Max trades por día (default: 3)")
 
     # Expand space-separated args (VS Code promptString packs them as one string)
     raw = sys.argv[1:]
@@ -266,12 +266,9 @@ def main() -> None:
     env = args.env
 
     # CLI overrides
-    if args.risk_pct is not None:
-        cfg.strategy.risk_pct = args.risk_pct
-    if args.max_trades is not None:
-        cfg.strategy.max_trades_per_day = args.max_trades
-    if args.capital is not None:
-        cfg.backtest.initial_capital = args.capital
+    cfg.strategy.risk_pct = args.risk_pct
+    cfg.strategy.max_trades_per_day = args.max_trades
+    cfg.backtest.initial_capital = args.capital
     if env in ("demo", "real"):
         cfg.agent.environment = env
 

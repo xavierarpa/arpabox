@@ -61,7 +61,7 @@ def _build_html(
 
     # --- Prepare data series ---
     # Equity curve (cumulative P&L)
-    initial = summary.get("total_initial_capital") or summary.get("initial_capital", 10_000)
+    initial = summary.get("initial_capital_per_instrument") or summary.get("initial_capital", 10_000)
     equity = [initial]
     for t in trades:
         equity.append(round(equity[-1] + t["pnl"], 2))
@@ -202,18 +202,36 @@ let tvChart = null;
 let tvSeries = null;
 let tvResizeObs = null;
 
-// Convertir ISO a 'YYYY-MM-DD' (formato nativo lightweight-charts para velas diarias)
-function isoToDay(iso) {{
-  if (!iso) return '';
+// Detectar si un array de velas es intradía (más de una vela comparte la misma fecha)
+function tvIsIntraday(candles) {{
+  if (!candles || candles.length < 2) return false;
+  const days = new Set();
+  for (let i = 0; i < Math.min(candles.length, 50); i++) {{
+    const d = candles[i].t ? candles[i].t.substring(0, 10) : '';
+    if (days.has(d)) return true;
+    days.add(d);
+  }}
+  return false;
+}}
+
+// Convertir ISO a formato lightweight-charts: 'YYYY-MM-DD' para daily, Unix seconds para intradía
+function isoToChartTime(iso, intraday) {{
+  if (!iso) return null;
+  if (intraday) {{
+    return Math.floor(new Date(iso).getTime() / 1000);
+  }}
   return iso.substring(0, 10);
 }}
 
 // Pre-procesar velas por símbolo: convertir a formato chart, ordenar ascendente, eliminar duplicados
 const tvCandlesSorted = {{}};
+const tvSymIntraday = {{}};
 for (const sym of Object.keys(tvCandles)) {{
+  const intraday = tvIsIntraday(tvCandles[sym]);
+  tvSymIntraday[sym] = intraday;
   const mapped = tvCandles[sym]
-    .map(c => ({{ time: isoToDay(c.t), open: c.o, high: c.h, low: c.l, close: c.c }}))
-    .filter(c => c.time && c.open != null && c.high != null && c.low != null && c.close != null);
+    .map(c => ({{ time: isoToChartTime(c.t, intraday), open: c.o, high: c.h, low: c.l, close: c.c }}))
+    .filter(c => c.time != null && c.open != null && c.high != null && c.low != null && c.close != null);
   mapped.sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
   const seen = new Set();
   tvCandlesSorted[sym] = mapped.filter(c => {{
@@ -223,17 +241,24 @@ for (const sym of Object.keys(tvCandles)) {{
   }});
 }}
 
-function tvFindBarIndex(data, isoTime) {{
-  const day = isoToDay(isoTime);
-  if (!day) return -1;
+function tvFindBarIndex(data, isoTime, intraday) {{
+  const t = isoToChartTime(isoTime, intraday);
+  if (t == null) return -1;
   for (let i = 0; i < data.length; i++) {{
-    if (data[i].time === day) return i;
+    if (data[i].time === t) return i;
   }}
-  // Fallback: vela más cercana
+  // Fallback: barra más cercana
   let best = -1, bestDiff = Infinity;
-  for (let i = 0; i < data.length; i++) {{
-    const diff = Math.abs(new Date(data[i].time).getTime() - new Date(day).getTime());
-    if (diff < bestDiff) {{ bestDiff = diff; best = i; }}
+  if (intraday) {{
+    for (let i = 0; i < data.length; i++) {{
+      const diff = Math.abs(data[i].time - t);
+      if (diff < bestDiff) {{ bestDiff = diff; best = i; }}
+    }}
+  }} else {{
+    for (let i = 0; i < data.length; i++) {{
+      const diff = Math.abs(new Date(data[i].time).getTime() - new Date(t).getTime());
+      if (diff < bestDiff) {{ bestDiff = diff; best = i; }}
+    }}
   }}
   return best;
 }}
@@ -261,8 +286,9 @@ function tvShowTrade(idx) {{
   }}
 
   // Encontrar posiciones de entry y exit por timestamp (en el array ya ordenado asc)
-  const entryIdx = tvFindBarIndex(allCandles, trade.entry_time);
-  const exitIdx = tvFindBarIndex(allCandles, trade.exit_time);
+  const intraday = tvSymIntraday[trade.symbol] || false;
+  const entryIdx = tvFindBarIndex(allCandles, trade.entry_time, intraday);
+  const exitIdx = tvFindBarIndex(allCandles, trade.exit_time, intraday);
   if (entryIdx < 0 && exitIdx < 0) {{
     container.innerHTML = '<div class="tv-empty">Could not locate trade candles for ' + trade.symbol + '.</div>';
     return;
@@ -334,22 +360,22 @@ function tvShowTrade(idx) {{
   }}
 
   // Marcadores de entrada y salida por timestamp
-  const entryDay = isoToDay(trade.entry_time);
-  const exitDay = isoToDay(trade.exit_time);
+  const entryTime = isoToChartTime(trade.entry_time, intraday);
+  const exitTime = isoToChartTime(trade.exit_time, intraday);
   const markers = [];
-  if (entryDay) {{
+  if (entryTime != null) {{
     markers.push({{
-      time: entryDay,
+      time: entryTime,
       position: trade.direction === 'BULLISH' ? 'belowBar' : 'aboveBar',
       color: '#3b82f6',
       shape: trade.direction === 'BULLISH' ? 'arrowUp' : 'arrowDown',
       text: 'Entry ' + trade.entry.toFixed(5),
     }});
   }}
-  if (exitDay) {{
+  if (exitTime != null) {{
     const exitColor = trade.pnl > 0 ? '#22c55e' : trade.pnl < 0 ? '#ef4444' : '#666666';
     markers.push({{
-      time: exitDay,
+      time: exitTime,
       position: trade.direction === 'BULLISH' ? 'aboveBar' : 'belowBar',
       color: exitColor,
       shape: trade.direction === 'BULLISH' ? 'arrowDown' : 'arrowUp',
