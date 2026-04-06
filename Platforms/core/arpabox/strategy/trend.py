@@ -13,17 +13,29 @@ class Trend(str, Enum):
 
 
 def _is_ascending(highs: Sequence[float], lows: Sequence[float]) -> bool:
-    """Check for Higher-Highs and Higher-Lows in the series."""
-    hh = any(highs[i] > highs[i - 1] for i in range(1, len(highs)))
-    hl = any(lows[i] > lows[i - 1] for i in range(1, len(lows)))
-    return hh and hl
+    """Check for ascending structure — avg of first third vs last third."""
+    n = len(highs)
+    if n < 3:
+        return False
+    third = max(1, n // 3)
+    first_h = sum(highs[:third]) / third
+    last_h = sum(highs[-third:]) / third
+    first_l = sum(lows[:third]) / third
+    last_l = sum(lows[-third:]) / third
+    return last_h > first_h and last_l > first_l
 
 
 def _is_descending(highs: Sequence[float], lows: Sequence[float]) -> bool:
-    """Check for Lower-Highs and Lower-Lows in the series."""
-    lh = any(highs[i] < highs[i - 1] for i in range(1, len(highs)))
-    ll = any(lows[i] < lows[i - 1] for i in range(1, len(lows)))
-    return lh and ll
+    """Check for descending structure — avg of first third vs last third."""
+    n = len(highs)
+    if n < 3:
+        return False
+    third = max(1, n // 3)
+    first_h = sum(highs[:third]) / third
+    last_h = sum(highs[-third:]) / third
+    first_l = sum(lows[:third]) / third
+    last_l = sum(lows[-third:]) / third
+    return last_h < first_h and last_l < first_l
 
 
 def get_trend(
