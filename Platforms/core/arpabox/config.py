@@ -40,6 +40,7 @@ class SessionParams:
     newyork_start: str = "15:30"
     newyork_end: str = "16:30"
     timezone: str = "Europe/London"
+    session_mode: str = "strict"  # "strict" | "extended" | "always"
 
 
 @dataclass

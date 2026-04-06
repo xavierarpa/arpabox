@@ -108,12 +108,11 @@ Distancia_SL = |entrada - SL|
 Lotaje = (balance × 0.01) / (Distancia_SL / tick_size × tick_value)
 ```
 
-Entrada fragmentada (3 órdenes limit):
-- Orden 1 → nivel 0.5 (primera que se activa)
-- Orden 2 → nivel 0.618 (mejor precio si profundiza)
-- Orden 3 → nivel 0.764 (mejor precio aún)
-
-Cada orden lleva su SL en extremo de caja. El riesgo total de las 3 órdenes combinadas = 1% del capital.
+Ejecución directa a mercado (TRADE_ACTION_DEAL):
+- **Siempre market order** — nunca limit orders
+- Si el precio está en zona Fibonacci (0.5–0.764) de caja CONFIRMED → ejecutar directamente
+- El lotaje total respeta el 1% de riesgo máximo
+- SL en extremo de caja, sin TP fijo (trailing SL)
 
 ### 6. Gestión post-entrada
 - Cuando el precio avanza a favor → mover SL a breakeven (entrada)

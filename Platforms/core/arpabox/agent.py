@@ -145,8 +145,9 @@ class ArpaBoxAgentBase(ABC):
             self._log_state(paused=True, reason=block)
             return
 
-        if not in_trading_session(now, self.sessions.timezone):
-            print(f"   ⏳ Fuera de sesión de trading — esperando próxima ventana")
+        if not in_trading_session(now, self.sessions.timezone,
+                                   session_mode=self.sessions.session_mode):
+            print(f"   ⏳ Fuera de sesión de trading ({self.sessions.session_mode}) — esperando próxima ventana")
             self._log_state(paused=False, reason="Outside trading session")
             return
 

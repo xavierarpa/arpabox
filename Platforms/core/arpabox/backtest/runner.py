@@ -44,6 +44,7 @@ def _save_candles_for_viz(candles: list[Candle], symbol_dir: Path) -> None:
             "h": c.high,
             "l": c.low,
             "c": c.close,
+            "v": c.volume,
         }
         for c in candles
     ]

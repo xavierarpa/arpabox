@@ -141,7 +141,8 @@ def _parse_candles(raw) -> list[Candle]:
 
 
 async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 1000,
-                       use_llm: bool = False, engine_type: str | None = None) -> None:
+                       use_llm: bool = False, engine_type: str | None = None,
+                       no_cache: bool = False) -> None:
     from .backtest.data_downloader import download_candles, parse_candles
     from arpabox.backtest.runner import run_backtest_pipeline
     from arpabox.backtest.candle_cache import CandleCache
@@ -174,7 +175,7 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
         if iid is None:
             print(f"[SKIP] {symbol} — no instrument_id")
             continue
-        raw = candle_cache.get(symbol, period, count)
+        raw = None if no_cache else candle_cache.get(symbol, period, count)
         if raw is not None:
             print(f"[CACHE HIT] {symbol} ({period} ×{count})")
         else:
@@ -232,6 +233,11 @@ def main() -> None:
                        help="Capital inicial backtest (default: 10000)")
     bot_p.add_argument("--max-trades", type=int, default=3,
                        help="Max trades por día (default: 3)")
+    bot_p.add_argument("--session", default="strict",
+                       choices=["strict", "extended", "always"],
+                       help="Modo de sesión: strict (default), extended, always")
+    bot_p.add_argument("--no-cache", action="store_true",
+                       help="Ignorar cache de velas y descargar siempre")
 
     # --- Agent subcommand ---
     agent_p = sub.add_parser("agent", help="Agent con LLM (Ollama)")
@@ -252,6 +258,11 @@ def main() -> None:
                        help="Capital inicial backtest (default: 10000)")
     agent_p.add_argument("--max-trades", type=int, default=3,
                        help="Max trades por día (default: 3)")
+    agent_p.add_argument("--session", default="strict",
+                       choices=["strict", "extended", "always"],
+                       help="Modo de sesión: strict (default), extended, always")
+    agent_p.add_argument("--no-cache", action="store_true",
+                       help="Ignorar cache de velas y descargar siempre")
 
     # Expand space-separated args (VS Code promptString packs them as one string)
     raw = sys.argv[1:]
@@ -269,13 +280,15 @@ def main() -> None:
     cfg.strategy.risk_pct = args.risk_pct
     cfg.strategy.max_trades_per_day = args.max_trades
     cfg.backtest.initial_capital = args.capital
+    cfg.sessions.session_mode = args.session
     if env in ("demo", "real"):
         cfg.agent.environment = env
 
     if env == "backtest":
         asyncio.run(run_backtest(cfg, period=args.period,
                                  count=min(args.count, 1000), use_llm=use_llm,
-                                 engine_type=args.engine))
+                                 engine_type=args.engine,
+                                 no_cache=args.no_cache))
     elif env == "analyze":
         agent = ArpaBoxAgent(cfg, use_llm=True, llm_can_execute=False)
         try:

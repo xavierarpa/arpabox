@@ -75,5 +75,37 @@ class CandleCache:
 
     # ------------------------------------------------------------------
 
+    def clean(self) -> int:
+        """Remove all cached files. Return number of files deleted."""
+        if not self.cache_dir.exists():
+            return 0
+        count = 0
+        for f in self.cache_dir.glob("*.json"):
+            f.unlink()
+            count += 1
+        return count
+
+    def clean_expired(self) -> int:
+        """Remove only expired cache files. Return number deleted."""
+        if not self.cache_dir.exists():
+            return 0
+        count = 0
+        now = datetime.now(timezone.utc)
+        for f in self.cache_dir.glob("*.json"):
+            try:
+                with open(f, "r") as fh:
+                    data = json.load(fh)
+                period = data.get("period", "")
+                fetched_at = data.get("fetched_at", "")
+                ttl = _TTL.get(period, timedelta(hours=1))
+                ts = datetime.fromisoformat(fetched_at)
+                if now - ts > ttl:
+                    f.unlink()
+                    count += 1
+            except (json.JSONDecodeError, OSError, ValueError, TypeError):
+                f.unlink()
+                count += 1
+        return count
+
     def _path(self, symbol: str, period: str) -> Path:
         return self.cache_dir / f"{symbol}_{period}.json"

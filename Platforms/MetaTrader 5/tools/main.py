@@ -222,8 +222,9 @@ def main() -> None:
                        help="Capital inicial backtest (default: 10000)")
     bot_p.add_argument("--max-trades", type=int, default=3,
                        help="Max trades por día (default: 3)")
-
-    # --- Agent subcommand ---
+    bot_p.add_argument("--session", default="strict",
+                       choices=["strict", "extended", "always"],
+                       help="Modo de sesión: strict (default), extended, always")
     agent_p = sub.add_parser("agent", help="Agent con LLM (Ollama)")
     agent_p.add_argument("env", choices=["analyze", "backtest", "demo", "real"],
                          help="Entorno de ejecución (analyze = solo observa)")
@@ -236,14 +237,15 @@ def main() -> None:
     agent_p.add_argument("--engine", default=None,
                          choices=["box", "bubble", "structure"],
                          help="Tipo de engine (default: usa parameters.json)")
-agent_p.add_argument("--risk-pct", type=float, default=0.01,
+    agent_p.add_argument("--risk-pct", type=float, default=0.01,
                        help="Risk %% por trade (default: 0.01)")
     agent_p.add_argument("--capital", type=float, default=10_000,
                        help="Capital inicial backtest (default: 10000)")
     agent_p.add_argument("--max-trades", type=int, default=3,
                        help="Max trades por día (default: 3)")
-
-    # Expand space-separated args
+    agent_p.add_argument("--session", default="strict",
+                       choices=["strict", "extended", "always"],
+                       help="Modo de sesión: strict (default), extended, always")
     raw = sys.argv[1:]
     expanded = []
     for a in raw:
@@ -259,6 +261,7 @@ agent_p.add_argument("--risk-pct", type=float, default=0.01,
     cfg.strategy.risk_pct = args.risk_pct
     cfg.strategy.max_trades_per_day = args.max_trades
     cfg.backtest.initial_capital = args.capital
+    cfg.sessions.session_mode = args.session
     if env in ("demo", "real"):
         cfg.agent.environment = env
 

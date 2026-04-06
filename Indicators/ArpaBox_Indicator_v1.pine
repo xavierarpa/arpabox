@@ -10,19 +10,6 @@ GRP_BOX = "▸ Box Engine"
 i_bxEnabled        = input.bool(true,    "Activar",               group=GRP_BOX)
 i_bxLookback       = input.int(1,        "Swing Lookback",        group=GRP_BOX, minval=1, maxval=20)
 i_bxConfirmRatio   = input.float(0.50,   "Confirm Ratio",         group=GRP_BOX, minval=0.10, maxval=0.90, step=0.05)
-i_bxBreakoutBuf    = input.float(0.0,    "Breakout Buffer (pts)", group=GRP_BOX, minval=0.0, step=0.1)
-i_bxMinHeight      = input.float(0.0,    "Min Box Height (pts)",  group=GRP_BOX, minval=0.0, step=0.1)
-i_bxMaxBuildBars   = input.int(200,      "Max Build Bars",        group=GRP_BOX, minval=10, maxval=1000)
-i_bxAllowDiscard   = input.bool(false,   "Permitir descarte",     group=GRP_BOX)
-i_bxShowDiscarded  = input.bool(false,   "Mostrar descartadas",   group=GRP_BOX)
-i_bxShowLabels     = input.bool(false,   "Labels",                group=GRP_BOX)
-i_bxShow50         = input.bool(true,    "Línea 50%",             group=GRP_BOX)
-i_bx50Color        = input.color(color.new(color.yellow, 30), "Color línea 50%",  group=GRP_BOX)
-i_bx50Style        = input.string("Dashed", "Estilo línea 50%", options=["Solid", "Dashed", "Dotted"], group=GRP_BOX)
-i_bxBuildColor     = input.color(color.new(color.purple, 75), "BUILDING",  group=GRP_BOX)
-i_bxConfirmColor   = input.color(color.new(color.blue,   70), "CONFIRMED", group=GRP_BOX)
-i_bxBrokenColor    = input.color(color.new(color.gray,   80), "BROKEN",    group=GRP_BOX)
-i_bxDiscardColor   = input.color(color.new(color.red,    85), "DISCARDED", group=GRP_BOX)
 
 // ── Bubble Engine ───────────────────────────────────────────────────────────
 //  Diseñado para crear las cajas MÁS PEQUEÑAS posibles (micro → macro).
@@ -35,21 +22,23 @@ GRP_BUB = "▸ Bubble Engine"
 i_bbEnabled        = input.bool(true,    "Activar",               group=GRP_BUB)
 i_bbLookback       = input.int(1,        "Swing Lookback",        group=GRP_BUB, minval=1, maxval=10, tooltip="1 = máxima sensibilidad, burbujas micro")
 i_bbConfirmRatio   = input.float(0.50,   "Confirm Ratio",         group=GRP_BUB, minval=0.10, maxval=0.90, step=0.01, tooltip="0.50 = clásico, 0.382 = Fib 38.2% más sensible")
-i_bbBreakoutBuf    = input.float(0.0,    "Breakout Buffer (pts)", group=GRP_BUB, minval=0.0, step=0.1)
-i_bbMinHeight      = input.float(0.0,    "Min Bubble Height",     group=GRP_BUB, minval=0.0, step=0.1)
-i_bbMaxBuildBars   = input.int(30,       "Max Build Bars",        group=GRP_BUB, minval=3, maxval=200)
-i_bbAutoConfirm    = input.bool(true,    "Auto-confirmar",        group=GRP_BUB, tooltip="Fuerza confirmación al superar Max Build Bars sin lock-break ni confirmación natural")
-i_bbShowLabels     = input.bool(false,   "Labels",                group=GRP_BUB)
-i_bbShow50         = input.bool(true,    "Línea 50%",             group=GRP_BUB)
-i_bb50Color        = input.color(color.new(color.white, 50),  "Color línea 50%",  group=GRP_BUB)
-i_bb50Style        = input.string("Dotted", "Estilo línea 50%", options=["Solid", "Dashed", "Dotted"], group=GRP_BUB)
-i_bbBuildColor     = input.color(color.new(color.purple, 85), "BUILDING",  group=GRP_BUB)
-i_bbConfirmColor   = input.color(color.new(color.blue,   80), "CONFIRMED", group=GRP_BUB)
-i_bbBrokenColor    = input.color(color.new(color.gray,   90), "BROKEN",    group=GRP_BUB)
 
-// ── General ─────────────────────────────────────────────────────────────────
-GRP_GEN = "▸ General"
-i_showMA500 = input.bool(true, "MA 500", group=GRP_GEN)
+// ============================================================================
+// STYLE — colores y estilos hardcodeados (visibilidad via pestaña Style)
+// ============================================================================
+// Box Engine
+var color BX_BUILD_COLOR   = color.new(color.purple, 75)
+var color BX_CONFIRM_COLOR = color.new(color.blue,   70)
+var color BX_BROKEN_COLOR  = color.new(color.gray,   80)
+var color BX_50_COLOR      = color.new(color.yellow,  30)
+var string BX_50_STYLE     = line.style_dashed
+
+// Bubble Engine
+var color BB_BUILD_COLOR   = color.new(color.purple, 85)
+var color BB_CONFIRM_COLOR = color.new(color.blue,   80)
+var color BB_BROKEN_COLOR  = color.new(color.gray,   90)
+var color BB_50_COLOR      = color.new(color.white,   50)
+var string BB_50_STYLE     = line.style_dotted
 
 // ============================================================================
 // CONSTANTS
@@ -60,10 +49,6 @@ var int PHASE_CONFIRMED = 2
 
 var int DIR_UP   = 1
 var int DIR_DOWN = -1
-
-// Line style resolution
-bx50style = i_bx50Style == "Solid" ? line.style_solid : i_bx50Style == "Dashed" ? line.style_dashed : line.style_dotted
-bb50style = i_bb50Style == "Solid" ? line.style_solid : i_bb50Style == "Dashed" ? line.style_dashed : line.style_dotted
 
 // ============================================================================
 // BOX ENGINE — STATE
@@ -79,7 +64,6 @@ var float bx_confirmLvl  = na
 var float bx_retrace     = na
 var int   bx_retraceIdx  = na
 var int   bx_startIdx    = na
-var int   bx_buildBars   = 0
 var int   bx_barsSince   = 0
 var bool  bx_locked      = false
 var box   bx_boxDraw     = na
@@ -99,7 +83,6 @@ var float bb_confirmLvl     = na
 var float bb_retrace        = na
 var int   bb_retraceIdx     = na
 var int   bb_startIdx       = na
-var int   bb_buildBars      = 0
 var int   bb_barsSince      = 0
 var bool  bb_locked         = false
 var float bb_deepRetrace    = na
@@ -160,7 +143,6 @@ if barstate.isconfirmed
                 bx_dir        := DIR_UP
                 bx_anchor     := aP
                 bx_startIdx   := aI
-                bx_buildBars  := 0
                 bx_barsSince  := 0
                 bx_locked     := false
                 bx_retrace    := na
@@ -178,7 +160,6 @@ if barstate.isconfirmed
                 bx_dir        := DIR_DOWN
                 bx_anchor     := aP
                 bx_startIdx   := aI
-                bx_buildBars  := 0
                 bx_barsSince  := 0
                 bx_locked     := false
                 bx_retrace    := na
@@ -191,7 +172,6 @@ if barstate.isconfirmed
 
         // ── B) BUILDING ──
         else if bx_phase == PHASE_BUILDING
-            bx_buildBars += 1
 
             bxNewExt = false
             if bx_dir == DIR_UP
@@ -216,8 +196,7 @@ if barstate.isconfirmed
             if not bx_locked and bx_barsSince >= i_bxLookback
                 bx_locked := true
 
-            bxBoxH = bx_top - bx_bottom
-            if bx_locked and bxBoxH >= i_bxMinHeight
+            if bx_locked
                 bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
                 bxConf = false
                 if bx_dir == DIR_UP
@@ -233,25 +212,9 @@ if barstate.isconfirmed
                         bx_retrace    := high
                         bx_retraceIdx := time
 
-            // Discard safety
-            if i_bxAllowDiscard and bx_buildBars > i_bxMaxBuildBars and bx_phase == PHASE_BUILDING
-                if not na(bx_boxDraw)
-                    if i_bxShowDiscarded
-                        box.set_bgcolor(bx_boxDraw, i_bxDiscardColor)
-                        box.set_border_color(bx_boxDraw, color.new(color.red, 50))
-                        if i_bxShowLabels
-                            label.new(bar_index, bx_dir == DIR_UP ? bx_top : bx_bottom, "DISC", color=color.new(color.red, 60), textcolor=color.white, size=size.tiny, style=bx_dir == DIR_UP ? label.style_label_down : label.style_label_up)
-                    else
-                        box.delete(bx_boxDraw)
-                if not na(bx_midLine) and not i_bxShowDiscarded
-                    line.delete(bx_midLine)
-                bx_boxDraw := na
-                bx_midLine := na
-                bx_phase   := PHASE_NONE
-
             // Draw
             if bx_phase != PHASE_NONE
-                bxCol    = bx_phase == PHASE_BUILDING ? i_bxBuildColor : i_bxConfirmColor
+                bxCol    = bx_phase == PHASE_BUILDING ? BX_BUILD_COLOR : BX_CONFIRM_COLOR
                 bxBrd    = bx_phase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
                 if not na(bx_boxDraw)
                     box.set_right(bx_boxDraw, time)
@@ -261,13 +224,12 @@ if barstate.isconfirmed
                     box.set_border_color(bx_boxDraw, bxBrd)
                 else
                     bx_boxDraw := box.new(bx_startIdx, bx_top, time, bx_bottom, border_color=bxBrd, bgcolor=bxCol, border_width=1, xloc=xloc.bar_time)
-                if i_bxShow50
-                    bxMid = bx_bottom + (bx_top - bx_bottom) * 0.5
-                    if not na(bx_midLine)
-                        line.set_xy1(bx_midLine, bx_startIdx, bxMid)
-                        line.set_xy2(bx_midLine, time, bxMid)
-                    else
-                        bx_midLine := line.new(bx_startIdx, bxMid, time, bxMid, color=i_bx50Color, style=bx50style, width=1, xloc=xloc.bar_time)
+                bxMid = bx_bottom + (bx_top - bx_bottom) * 0.5
+                if not na(bx_midLine)
+                    line.set_xy1(bx_midLine, bx_startIdx, bxMid)
+                    line.set_xy2(bx_midLine, time, bxMid)
+                else
+                    bx_midLine := line.new(bx_startIdx, bxMid, time, bxMid, color=BX_50_COLOR, style=BX_50_STYLE, width=1, xloc=xloc.bar_time)
 
         // ── C) CONFIRMED ──
         else if bx_phase == PHASE_CONFIRMED
@@ -281,23 +243,22 @@ if barstate.isconfirmed
                     bx_retraceIdx := time
 
             bxBreak = 0
-            bxBuf   = i_bxBreakoutBuf
             if bx_dir == DIR_UP
-                if close > (bx_top + bxBuf)
+                if close > bx_top
                     bxBreak := 1
-                else if close < (bx_bottom - bxBuf)
+                else if close < bx_bottom
                     bxBreak := -1
             else
-                if close < (bx_bottom - bxBuf)
+                if close < bx_bottom
                     bxBreak := 1
-                else if close > (bx_top + bxBuf)
+                else if close > bx_top
                     bxBreak := -1
 
             if bxBreak != 0
                 if not na(bx_boxDraw)
-                    box.set_bgcolor(bx_boxDraw, i_bxBrokenColor)
+                    box.set_bgcolor(bx_boxDraw, BX_BROKEN_COLOR)
                     box.set_border_color(bx_boxDraw, color.new(color.gray, 40))
-                if i_bxShowLabels and not na(bx_boxDraw)
+                if not na(bx_boxDraw)
                     bxDirTxt = bx_dir == DIR_UP ? "UP" : "DN"
                     bxHtTxt  = str.tostring(bx_top - bx_bottom, format.mintick)
                     label.new(bar_index, bx_dir == DIR_UP ? bx_top : bx_bottom, bxDirTxt + " | H:" + bxHtTxt, color=color.new(color.gray, 60), textcolor=color.white, size=size.tiny, style=bx_dir == DIR_UP ? label.style_label_down : label.style_label_up)
@@ -312,7 +273,6 @@ if barstate.isconfirmed
                         bx_dir        := DIR_UP
                         bx_anchor     := rP
                         bx_startIdx   := rI
-                        bx_buildBars  := 0
                         bx_barsSince  := 0
                         bx_locked     := false
                         bx_retrace    := na
@@ -328,7 +288,6 @@ if barstate.isconfirmed
                         bx_dir        := DIR_DOWN
                         bx_anchor     := rP
                         bx_startIdx   := rI
-                        bx_buildBars  := 0
                         bx_barsSince  := 0
                         bx_locked     := false
                         bx_retrace    := na
@@ -344,7 +303,6 @@ if barstate.isconfirmed
                         bx_dir        := DIR_DOWN
                         bx_anchor     := bx_top
                         bx_startIdx   := eI
-                        bx_buildBars  := 0
                         bx_barsSince  := 0
                         bx_locked     := false
                         bx_retrace    := na
@@ -359,7 +317,6 @@ if barstate.isconfirmed
                         bx_dir        := DIR_UP
                         bx_anchor     := bx_bottom
                         bx_startIdx   := eI
-                        bx_buildBars  := 0
                         bx_barsSince  := 0
                         bx_locked     := false
                         bx_retrace    := na
@@ -372,7 +329,7 @@ if barstate.isconfirmed
                 bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
 
             // Draw
-            bxCol2 = bx_phase == PHASE_BUILDING ? i_bxBuildColor : i_bxConfirmColor
+            bxCol2 = bx_phase == PHASE_BUILDING ? BX_BUILD_COLOR : BX_CONFIRM_COLOR
             bxBrd2 = bx_phase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
             if not na(bx_boxDraw)
                 box.set_right(bx_boxDraw, time)
@@ -382,13 +339,12 @@ if barstate.isconfirmed
                 box.set_border_color(bx_boxDraw, bxBrd2)
             else
                 bx_boxDraw := box.new(bx_startIdx, bx_top, time, bx_bottom, border_color=bxBrd2, bgcolor=bxCol2, border_width=1, xloc=xloc.bar_time)
-            if i_bxShow50
-                bxMid2 = bx_bottom + (bx_top - bx_bottom) * 0.5
-                if not na(bx_midLine)
-                    line.set_xy1(bx_midLine, bx_startIdx, bxMid2)
-                    line.set_xy2(bx_midLine, time, bxMid2)
-                else
-                    bx_midLine := line.new(bx_startIdx, bxMid2, time, bxMid2, color=i_bx50Color, style=bx50style, width=1, xloc=xloc.bar_time)
+            bxMid2 = bx_bottom + (bx_top - bx_bottom) * 0.5
+            if not na(bx_midLine)
+                line.set_xy1(bx_midLine, bx_startIdx, bxMid2)
+                line.set_xy2(bx_midLine, time, bxMid2)
+            else
+                bx_midLine := line.new(bx_startIdx, bxMid2, time, bxMid2, color=BX_50_COLOR, style=BX_50_STYLE, width=1, xloc=xloc.bar_time)
 
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     //  BUBBLE ENGINE
@@ -410,7 +366,6 @@ if barstate.isconfirmed
                 bb_dir            := DIR_UP
                 bb_anchor         := aP
                 bb_startIdx       := aI
-                bb_buildBars      := 0
                 bb_barsSince      := 0
                 bb_locked         := false
                 bb_deepRetrace    := na
@@ -430,7 +385,6 @@ if barstate.isconfirmed
                 bb_dir            := DIR_DOWN
                 bb_anchor         := aP
                 bb_startIdx       := aI
-                bb_buildBars      := 0
                 bb_barsSince      := 0
                 bb_locked         := false
                 bb_deepRetrace    := na
@@ -445,7 +399,6 @@ if barstate.isconfirmed
 
         // ── B) BUILDING — con lock-break ──
         else if bb_phase == PHASE_BUILDING
-            bb_buildBars += 1
 
             if not bb_locked
                 // ╌╌ DESBLOQUEADO: expandir extremo ╌╌
@@ -503,19 +456,17 @@ if barstate.isconfirmed
                 if bb_dir == DIR_UP and high > bb_top
                     bbLB := true
                     if not na(bb_boxDraw)
-                        box.set_bgcolor(bb_boxDraw, i_bbBrokenColor)
+                        box.set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
                         box.set_border_color(bb_boxDraw, color.new(color.gray, 70))
                     bb_boxDraw := na
                     bb_midLine := na
-                    if i_bbShowLabels
-                        label.new(bar_index, bb_top, "LB↑", color=color.new(color.teal, 60), textcolor=color.white, size=size.tiny, style=label.style_label_down)
+                    label.new(bar_index, bb_top, "LB↑", color=color.new(color.teal, 60), textcolor=color.white, size=size.tiny, style=label.style_label_down)
                     rP = nz(bb_deepRetrace, low)
                     rI = nz(bb_deepRetraceIdx, time)
                     bb_phase          := PHASE_BUILDING
                     bb_dir            := DIR_UP
                     bb_anchor         := rP
                     bb_startIdx       := rI
-                    bb_buildBars      := 0
                     bb_barsSince      := 0
                     bb_locked         := false
                     bb_deepRetrace    := na
@@ -531,19 +482,17 @@ if barstate.isconfirmed
                 else if bb_dir == DIR_DOWN and low < bb_bottom
                     bbLB := true
                     if not na(bb_boxDraw)
-                        box.set_bgcolor(bb_boxDraw, i_bbBrokenColor)
+                        box.set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
                         box.set_border_color(bb_boxDraw, color.new(color.gray, 70))
                     bb_boxDraw := na
                     bb_midLine := na
-                    if i_bbShowLabels
-                        label.new(bar_index, bb_bottom, "LB↓", color=color.new(color.teal, 60), textcolor=color.white, size=size.tiny, style=label.style_label_up)
+                    label.new(bar_index, bb_bottom, "LB↓", color=color.new(color.teal, 60), textcolor=color.white, size=size.tiny, style=label.style_label_up)
                     rP = nz(bb_deepRetrace, high)
                     rI = nz(bb_deepRetraceIdx, time)
                     bb_phase          := PHASE_BUILDING
                     bb_dir            := DIR_DOWN
                     bb_anchor         := rP
                     bb_startIdx       := rI
-                    bb_buildBars      := 0
                     bb_barsSince      := 0
                     bb_locked         := false
                     bb_deepRetrace    := na
@@ -558,22 +507,19 @@ if barstate.isconfirmed
 
                 // Lock-break FALLO: cierre al lado contrario
                 if not bbLB
-                    bbBuf = i_bbBreakoutBuf
-                    if bb_dir == DIR_UP and close < (bb_bottom - bbBuf)
+                    if bb_dir == DIR_UP and close < bb_bottom
                         bbLB := true
                         if not na(bb_boxDraw)
-                            box.set_bgcolor(bb_boxDraw, i_bbBrokenColor)
+                            box.set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
                             box.set_border_color(bb_boxDraw, color.new(color.gray, 70))
                         bb_boxDraw := na
                         bb_midLine := na
-                        if i_bbShowLabels
-                            label.new(bar_index, bb_bottom, "LBF↓", color=color.new(color.orange, 60), textcolor=color.white, size=size.tiny, style=label.style_label_up)
+                        label.new(bar_index, bb_bottom, "LBF↓", color=color.new(color.orange, 60), textcolor=color.white, size=size.tiny, style=label.style_label_up)
                         eI = nz(bb_extremeIdx, time)
                         bb_phase          := PHASE_BUILDING
                         bb_dir            := DIR_DOWN
                         bb_anchor         := bb_top
                         bb_startIdx       := eI
-                        bb_buildBars      := 0
                         bb_barsSince      := 0
                         bb_locked         := false
                         bb_deepRetrace    := na
@@ -586,21 +532,19 @@ if barstate.isconfirmed
                         bb_extremeIdx     := time
                         bb_confirmLvl     := calcConfirmLevel(bb_top, low, DIR_DOWN, i_bbConfirmRatio)
 
-                    else if bb_dir == DIR_DOWN and close > (bb_top + bbBuf)
+                    else if bb_dir == DIR_DOWN and close > bb_top
                         bbLB := true
                         if not na(bb_boxDraw)
-                            box.set_bgcolor(bb_boxDraw, i_bbBrokenColor)
+                            box.set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
                             box.set_border_color(bb_boxDraw, color.new(color.gray, 70))
                         bb_boxDraw := na
                         bb_midLine := na
-                        if i_bbShowLabels
-                            label.new(bar_index, bb_top, "LBF↑", color=color.new(color.orange, 60), textcolor=color.white, size=size.tiny, style=label.style_label_down)
+                        label.new(bar_index, bb_top, "LBF↑", color=color.new(color.orange, 60), textcolor=color.white, size=size.tiny, style=label.style_label_down)
                         eI = nz(bb_extremeIdx, time)
                         bb_phase          := PHASE_BUILDING
                         bb_dir            := DIR_UP
                         bb_anchor         := bb_bottom
                         bb_startIdx       := eI
-                        bb_buildBars      := 0
                         bb_barsSince      := 0
                         bb_locked         := false
                         bb_deepRetrace    := na
@@ -615,39 +559,25 @@ if barstate.isconfirmed
 
                 // Confirmación normal (solo si no hubo lock-break)
                 if not bbLB
-                    bbBoxH = bb_top - bb_bottom
-                    if bbBoxH >= i_bbMinHeight
-                        bbConf = false
+                    bbConf = false
+                    if bb_dir == DIR_UP
+                        bbRetLvl = nz(bb_deepRetrace, low)
+                        bbConf := bbRetLvl <= bb_confirmLvl
+                    else
+                        bbRetLvl = nz(bb_deepRetrace, high)
+                        bbConf := bbRetLvl >= bb_confirmLvl
+                    if bbConf
+                        bb_phase := PHASE_CONFIRMED
                         if bb_dir == DIR_UP
-                            bbRetLvl = nz(bb_deepRetrace, low)
-                            bbConf := bbRetLvl <= bb_confirmLvl
+                            bb_retrace    := nz(bb_deepRetrace, low)
+                            bb_retraceIdx := nz(bb_deepRetraceIdx, time)
                         else
-                            bbRetLvl = nz(bb_deepRetrace, high)
-                            bbConf := bbRetLvl >= bb_confirmLvl
-                        if bbConf
-                            bb_phase := PHASE_CONFIRMED
-                            if bb_dir == DIR_UP
-                                bb_retrace    := nz(bb_deepRetrace, low)
-                                bb_retraceIdx := nz(bb_deepRetraceIdx, time)
-                            else
-                                bb_retrace    := nz(bb_deepRetrace, high)
-                                bb_retraceIdx := nz(bb_deepRetraceIdx, time)
-
-            // Auto-confirm safety
-            if i_bbAutoConfirm and bb_buildBars > i_bbMaxBuildBars and bb_phase == PHASE_BUILDING
-                bb_phase := PHASE_CONFIRMED
-                if bb_dir == DIR_UP
-                    bb_retrace    := nz(bb_deepRetrace, low)
-                    bb_retraceIdx := nz(bb_deepRetraceIdx, time)
-                else
-                    bb_retrace    := nz(bb_deepRetrace, high)
-                    bb_retraceIdx := nz(bb_deepRetraceIdx, time)
-                if i_bbShowLabels
-                    label.new(bar_index, bb_dir == DIR_UP ? bb_top : bb_bottom, "AUTO", color=color.new(color.orange, 60), textcolor=color.white, size=size.tiny, style=bb_dir == DIR_UP ? label.style_label_down : label.style_label_up)
+                            bb_retrace    := nz(bb_deepRetrace, high)
+                            bb_retraceIdx := nz(bb_deepRetraceIdx, time)
 
             // Draw bubble
             if bb_phase != PHASE_NONE
-                bbCol = bb_phase == PHASE_BUILDING ? i_bbBuildColor : i_bbConfirmColor
+                bbCol = bb_phase == PHASE_BUILDING ? BB_BUILD_COLOR : BB_CONFIRM_COLOR
                 bbBrd = bb_phase == PHASE_BUILDING ? color.new(color.purple, 50) : color.new(color.blue, 40)
                 if not na(bb_boxDraw)
                     box.set_right(bb_boxDraw, time)
@@ -657,13 +587,12 @@ if barstate.isconfirmed
                     box.set_border_color(bb_boxDraw, bbBrd)
                 else
                     bb_boxDraw := box.new(bb_startIdx, bb_top, time, bb_bottom, border_color=bbBrd, bgcolor=bbCol, border_width=1, border_style=line.style_dotted, xloc=xloc.bar_time)
-                if i_bbShow50
-                    bbMid = bb_bottom + (bb_top - bb_bottom) * 0.5
-                    if not na(bb_midLine)
-                        line.set_xy1(bb_midLine, bb_startIdx, bbMid)
-                        line.set_xy2(bb_midLine, time, bbMid)
-                    else
-                        bb_midLine := line.new(bb_startIdx, bbMid, time, bbMid, color=i_bb50Color, style=bb50style, width=1, xloc=xloc.bar_time)
+                bbMid = bb_bottom + (bb_top - bb_bottom) * 0.5
+                if not na(bb_midLine)
+                    line.set_xy1(bb_midLine, bb_startIdx, bbMid)
+                    line.set_xy2(bb_midLine, time, bbMid)
+                else
+                    bb_midLine := line.new(bb_startIdx, bbMid, time, bbMid, color=BB_50_COLOR, style=BB_50_STYLE, width=1, xloc=xloc.bar_time)
 
         // ── C) CONFIRMED ──
         else if bb_phase == PHASE_CONFIRMED
@@ -679,21 +608,20 @@ if barstate.isconfirmed
             // Breakout por mechas (high/low), no por close.
             // Coherente con lock-break: agresivo y micro.
             bbBreak = 0
-            bbBuf2  = i_bbBreakoutBuf
             if bb_dir == DIR_UP
-                if high > (bb_top + bbBuf2)
+                if high > bb_top
                     bbBreak := 1
-                else if low < (bb_bottom - bbBuf2)
+                else if low < bb_bottom
                     bbBreak := -1
             else
-                if low < (bb_bottom - bbBuf2)
+                if low < bb_bottom
                     bbBreak := 1
-                else if high > (bb_top + bbBuf2)
+                else if high > bb_top
                     bbBreak := -1
 
             if bbBreak != 0
                 if not na(bb_boxDraw)
-                    box.set_bgcolor(bb_boxDraw, i_bbBrokenColor)
+                    box.set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
                     box.set_border_color(bb_boxDraw, color.new(color.gray, 70))
                 bb_boxDraw := na
                 bb_midLine := na
@@ -706,7 +634,6 @@ if barstate.isconfirmed
                         bb_dir            := DIR_UP
                         bb_anchor         := rP
                         bb_startIdx       := rI
-                        bb_buildBars      := 0
                         bb_barsSince      := 0
                         bb_locked         := false
                         bb_deepRetrace    := na
@@ -724,7 +651,6 @@ if barstate.isconfirmed
                         bb_dir            := DIR_DOWN
                         bb_anchor         := rP
                         bb_startIdx       := rI
-                        bb_buildBars      := 0
                         bb_barsSince      := 0
                         bb_locked         := false
                         bb_deepRetrace    := na
@@ -742,7 +668,6 @@ if barstate.isconfirmed
                         bb_dir            := DIR_DOWN
                         bb_anchor         := bb_top
                         bb_startIdx       := eI
-                        bb_buildBars      := 0
                         bb_barsSince      := 0
                         bb_locked         := false
                         bb_deepRetrace    := na
@@ -759,7 +684,6 @@ if barstate.isconfirmed
                         bb_dir            := DIR_UP
                         bb_anchor         := bb_bottom
                         bb_startIdx       := eI
-                        bb_buildBars      := 0
                         bb_barsSince      := 0
                         bb_locked         := false
                         bb_deepRetrace    := na
@@ -774,7 +698,7 @@ if barstate.isconfirmed
                 bb_confirmLvl := calcConfirmLevel(bb_top, bb_bottom, bb_dir, i_bbConfirmRatio)
 
             // Draw bubble
-            bbCol2 = bb_phase == PHASE_BUILDING ? i_bbBuildColor : i_bbConfirmColor
+            bbCol2 = bb_phase == PHASE_BUILDING ? BB_BUILD_COLOR : BB_CONFIRM_COLOR
             bbBrd2 = bb_phase == PHASE_BUILDING ? color.new(color.purple, 50) : color.new(color.blue, 40)
             if not na(bb_boxDraw)
                 box.set_right(bb_boxDraw, time)
@@ -784,13 +708,12 @@ if barstate.isconfirmed
                 box.set_border_color(bb_boxDraw, bbBrd2)
             else
                 bb_boxDraw := box.new(bb_startIdx, bb_top, time, bb_bottom, border_color=bbBrd2, bgcolor=bbCol2, border_width=1, border_style=line.style_dotted, xloc=xloc.bar_time)
-            if i_bbShow50
-                bbMid2 = bb_bottom + (bb_top - bb_bottom) * 0.5
-                if not na(bb_midLine)
-                    line.set_xy1(bb_midLine, bb_startIdx, bbMid2)
-                    line.set_xy2(bb_midLine, time, bbMid2)
-                else
-                    bb_midLine := line.new(bb_startIdx, bbMid2, time, bbMid2, color=i_bb50Color, style=bb50style, width=1, xloc=xloc.bar_time)
+            bbMid2 = bb_bottom + (bb_top - bb_bottom) * 0.5
+            if not na(bb_midLine)
+                line.set_xy1(bb_midLine, bb_startIdx, bbMid2)
+                line.set_xy2(bb_midLine, time, bbMid2)
+            else
+                bb_midLine := line.new(bb_startIdx, bbMid2, time, bbMid2, color=BB_50_COLOR, style=BB_50_STYLE, width=1, xloc=xloc.bar_time)
 
 // ============================================================================
 // LIVE UPDATE
@@ -802,7 +725,7 @@ if i_bxEnabled and bx_phase != PHASE_NONE and not na(bx_boxDraw)
     box.set_right(bx_boxDraw, time)
     box.set_top(bx_boxDraw, bxLiveTop)
     box.set_bottom(bx_boxDraw, bxLiveBottom)
-    if i_bxShow50 and not na(bx_midLine)
+    if not na(bx_midLine)
         bxLiveMid = bxLiveBottom + (bxLiveTop - bxLiveBottom) * 0.5
         line.set_xy1(bx_midLine, bx_startIdx, bxLiveMid)
         line.set_xy2(bx_midLine, time, bxLiveMid)
@@ -819,7 +742,7 @@ if i_bbEnabled and bb_phase != PHASE_NONE and not na(bb_boxDraw)
     box.set_right(bb_boxDraw, time)
     box.set_top(bb_boxDraw, bbLiveTop)
     box.set_bottom(bb_boxDraw, bbLiveBottom)
-    if i_bbShow50 and not na(bb_midLine)
+    if not na(bb_midLine)
         bbLiveMid = bbLiveBottom + (bbLiveTop - bbLiveBottom) * 0.5
         line.set_xy1(bb_midLine, bb_startIdx, bbLiveMid)
         line.set_xy2(bb_midLine, time, bbLiveMid)
@@ -828,4 +751,4 @@ if i_bbEnabled and bb_phase != PHASE_NONE and not na(bb_boxDraw)
 // MA 500
 // ============================================================================
 ma500 = ta.sma(close, 500)
-plot(i_showMA500 ? ma500 : na, "MA500", color=color.new(color.orange, 20), linewidth=2)
+plot(ma500, "MA500", color=color.new(#ffffff, 0), linewidth=4)
