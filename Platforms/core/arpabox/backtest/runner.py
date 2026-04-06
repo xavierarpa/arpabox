@@ -52,6 +52,33 @@ def _save_candles_for_viz(candles: list[Candle], symbol_dir: Path) -> None:
         json.dump(data, f)
 
 
+def _save_indicator_data(result: Any, symbol_dir: Path, ma_period: int) -> None:
+    """Persist boxes and MA500 for chart overlay."""
+    from ..strategy.box_engine import Box
+    symbol_dir.mkdir(parents=True, exist_ok=True)
+
+    # Boxes
+    boxes_data = []
+    for b in result.boxes:
+        boxes_data.append({
+            "id": b.id,
+            "start": b.start_index,
+            "end": b.end_index if b.end_index is not None else -1,
+            "dir": b.direction.value,
+            "phase": b.phase.value,
+            "top": b.top,
+            "bottom": b.bottom,
+            "mid50": b.mid50,
+        })
+    with open(symbol_dir / "boxes.json", "w") as f:
+        json.dump(boxes_data, f)
+
+    # MA500 — aligned to candle index (first ma_period values are None)
+    ma_data = [None] * ma_period + list(result.ma500)
+    with open(symbol_dir / "ma500.json", "w") as f:
+        json.dump(ma_data, f)
+
+
 async def run_backtest_pipeline(
     *,
     instruments_candles: dict[str, list[Candle]],
@@ -122,6 +149,7 @@ async def run_backtest_pipeline(
         result = engine.run(candles)
         all_results[symbol] = result
         out = run_dir / symbol
+        _save_indicator_data(result, out, engine.ma_period)
         report = generate_report(result, out, backtest.monte_carlo_iterations)
         print(f"  [{symbol}] {len(result.trades)} trades, P&L: {sum(t.pnl for t in result.trades):+.2f}")
 

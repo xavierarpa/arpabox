@@ -1,0 +1,33 @@
+"""Clean cached candle data."""
+import sys
+from pathlib import Path
+
+LOGS = Path(__file__).resolve().parent.parent / "Logs"
+
+TARGETS = {
+    "Etoro": LOGS / "Etoro" / "cache" / "candles",
+    "MetaTrader5": LOGS / "MetaTrader5" / "cache" / "candles",
+}
+
+
+def clean(name: str, path: Path) -> None:
+    count = 0
+    if path.exists():
+        for f in path.glob("*.json"):
+            f.unlink()
+            count += 1
+    print(f"  {name}: {count} archivos eliminados")
+
+
+target = sys.argv[1] if len(sys.argv) > 1 else "All"
+
+print(f"Limpiando cache: {target}\n")
+if target == "All":
+    for name, path in TARGETS.items():
+        clean(name, path)
+elif target in TARGETS:
+    clean(target, TARGETS[target])
+else:
+    print(f"Target desconocido: {target}")
+
+print("\nDone.")

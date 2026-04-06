@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Sequence
 
-from ..strategy.box_engine import BoxConfig, BoxEngine, BoxPhase, Candle
+from ..strategy.box_engine import Box, BoxConfig, BoxEngine, BoxPhase, Candle
 from ..strategy.bubble_engine import BubbleBoxEngine, BubbleConfig
 from ..strategy.structure_engine import StructureBoxEngine, StructConfig
 from ..strategy.ma500 import calculate_ma500
@@ -44,6 +44,8 @@ class BacktestResult:
     trades: list[Trade] = field(default_factory=list)
     equity_curve: list[float] = field(default_factory=list)
     initial_capital: float = 10_000.0
+    boxes: list[Box] = field(default_factory=list)
+    ma500: list[float] = field(default_factory=list)
 
 
 class BacktestEngine:
@@ -94,7 +96,6 @@ class BacktestEngine:
 
         engine = self._create_engine()
         open_trade: Trade | None = None
-        trail_lookback = self.box_cfg.swing_lookback + 2  # swing confirmation window
 
         for i in range(self.ma_period, len(candles)):
             c = candles[i]
@@ -150,38 +151,15 @@ class BacktestEngine:
                             open_trade.sl_price = open_trade.entry_price
                             open_trade.sl_moved_be = True
 
-                    # Trail SL with new boxes (CONFIRMED or locked BUILDING)
+                    # Trail SL only with CONFIRMED boxes (ArpaBox rules)
                     ab = engine.active_box
-                    if ab is not None:
-                        can_trail = (
-                            ab.phase == BoxPhase.CONFIRMED
-                            or (ab.phase == BoxPhase.BUILDING and ab.is_locked)
-                        )
-                        if can_trail:
-                            if open_trade.direction == Trend.BULLISH and ab.bottom > open_trade.sl_price:
-                                open_trade.sl_price = ab.bottom
-                                open_trade.sl_trailed = True
-                            elif open_trade.direction == Trend.BEARISH and ab.top < open_trade.sl_price:
-                                open_trade.sl_price = ab.top
-                                open_trade.sl_trailed = True
-
-                    # Swing-based trailing: buscar swing lows/highs confirmados
-                    # para cubrir periodos donde la caja está en BUILDING y expandiéndose
-                    lb = trail_lookback
-                    pivot_i = i - lb
-                    if pivot_i > open_trade.entry_bar and pivot_i >= lb:
-                        if open_trade.direction == Trend.BULLISH:
-                            piv_low = lows[pivot_i]
-                            is_swing = all(piv_low <= lows[k] for k in range(pivot_i - lb, pivot_i + lb + 1))
-                            if is_swing and piv_low > open_trade.sl_price:
-                                open_trade.sl_price = piv_low
-                                open_trade.sl_trailed = True
-                        else:
-                            piv_high = highs[pivot_i]
-                            is_swing = all(piv_high >= highs[k] for k in range(pivot_i - lb, pivot_i + lb + 1))
-                            if is_swing and piv_high < open_trade.sl_price:
-                                open_trade.sl_price = piv_high
-                                open_trade.sl_trailed = True
+                    if ab is not None and ab.phase == BoxPhase.CONFIRMED:
+                        if open_trade.direction == Trend.BULLISH and ab.bottom > open_trade.sl_price:
+                            open_trade.sl_price = ab.bottom
+                            open_trade.sl_trailed = True
+                        elif open_trade.direction == Trend.BEARISH and ab.top < open_trade.sl_price:
+                            open_trade.sl_price = ab.top
+                            open_trade.sl_trailed = True
 
                 result.equity_curve.append(equity)
                 continue
@@ -256,4 +234,13 @@ class BacktestEngine:
             result.trades.append(open_trade)
 
         result.equity_curve.append(equity)
+
+        # Export indicator state for visualization
+        # Finalize active box if still open
+        if engine._active is not None:
+            engine._active.end_index = len(candles) - 1
+            engine.boxes.append(engine._active)
+        result.boxes = list(engine.boxes)
+        result.ma500 = list(ma_vals)
+
         return result
