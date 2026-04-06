@@ -123,6 +123,12 @@ bool bx_hasRetrace    = false;
 bool bx_hasExtreme    = false;
 bool bb_hasRetrace    = false;
 
+// Pre-calculated colors (set in OnInit)
+color g_bxBuildBg, g_bxBuildBrd, g_bxConfBg, g_bxConfBrd;
+color g_bxBrokenBg, g_bxBrokenBrd, g_bxDiscBg, g_bxDiscBrd;
+color g_bbBuildBg, g_bbBuildBrd, g_bbConfBg, g_bbConfBrd;
+color g_bbBrokenBg, g_bbBrokenBrd;
+
 // ============================================================================
 // INITIALIZATION
 // ============================================================================
@@ -136,6 +142,22 @@ int OnInit()
 
    IndicatorSetString(INDICATOR_SHORTNAME, "ArpaBox v1");
    IndicatorSetInteger(INDICATOR_DIGITS, _Digits);
+
+   // Pre-calculate colors
+   g_bxBuildBg  = g_bxBuildBg;
+   g_bxBuildBrd = g_bxBuildBrd;
+   g_bxConfBg   = g_bxConfBg;
+   g_bxConfBrd  = g_bxConfBrd;
+   g_bxBrokenBg = g_bxBrokenBg;
+   g_bxBrokenBrd= g_bxBrokenBrd;
+   g_bxDiscBg   = g_bxDiscBg;
+   g_bxDiscBrd  = g_bxDiscBrd;
+   g_bbBuildBg  = g_bbBuildBg;
+   g_bbBuildBrd = g_bbBuildBrd;
+   g_bbConfBg   = g_bbConfBg;
+   g_bbConfBrd  = g_bbConfBrd;
+   g_bbBrokenBg = g_bbBrokenBg;
+   g_bbBrokenBrd= g_bbBrokenBrd;
 
    return(INIT_SUCCEEDED);
 }
@@ -210,20 +232,17 @@ void CreateOrUpdateBox(string name, datetime t1, double price1,
       ObjectSetInteger(0, name, OBJPROP_FILL, true);
       ObjectSetInteger(0, name, OBJPROP_BACK, true);
       ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
+      ObjectSetInteger(0, name, OBJPROP_STYLE, STYLE_SOLID);
+      ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+      ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
+      ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
+      return;
    }
    ObjectSetInteger(0, name, OBJPROP_TIME, 0, t1);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 0, price1);
    ObjectSetInteger(0, name, OBJPROP_TIME, 1, t2);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 1, price2);
    ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
-   ObjectSetInteger(0, name, OBJPROP_STYLE, STYLE_SOLID);
-   ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
-
-   // Background fill color
-   uchar r1, g1, b1;
-   r1 = (uchar)(bgCol & 0xFF);
-   g1 = (uchar)((bgCol >> 8) & 0xFF);
-   b1 = (uchar)((bgCol >> 16) & 0xFF);
    ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
 }
 
@@ -238,14 +257,15 @@ void CreateOrUpdateLine(string name, datetime t1, double price1,
       ObjectSetInteger(0, name, OBJPROP_RAY_LEFT, false);
       ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
       ObjectSetInteger(0, name, OBJPROP_BACK, true);
+      ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
+      ObjectSetInteger(0, name, OBJPROP_STYLE, style);
+      ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+      return;
    }
    ObjectSetInteger(0, name, OBJPROP_TIME, 0, t1);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 0, price1);
    ObjectSetInteger(0, name, OBJPROP_TIME, 1, t2);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 1, price2);
-   ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
-   ObjectSetInteger(0, name, OBJPROP_STYLE, style);
-   ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
 }
 
 void CreateLabel(string name, datetime t, double price, string text,
@@ -282,21 +302,30 @@ int OnCalculate(const int rates_total,
 {
    if(rates_total < 500) return 0;
 
-   // --- MA 500 ---
+   // --- MA 500 (running sum — O(1) per bar) ---
    if(InpShowMA500)
    {
-      int start = (prev_calculated > 0) ? prev_calculated - 1 : 499;
-      for(int i = start; i < rates_total; i++)
+      if(prev_calculated <= 500)
       {
-         double sum = 0;
-         for(int j = i - 499; j <= i; j++)
-            sum += close[j];
-         MA500Buffer[i] = sum / 500.0;
+         ArrayInitialize(MA500Buffer, EMPTY_VALUE);
+         if(rates_total >= 500)
+         {
+            double sum = 0;
+            for(int j = 0; j < 500; j++) sum += close[j];
+            MA500Buffer[499] = sum / 500.0;
+            for(int i = 500; i < rates_total; i++)
+               MA500Buffer[i] = MA500Buffer[i-1] + (close[i] - close[i-500]) / 500.0;
+         }
+      }
+      else
+      {
+         for(int i = prev_calculated - 1; i < rates_total; i++)
+            MA500Buffer[i] = MA500Buffer[i-1] + (close[i] - close[i-500]) / 500.0;
       }
    }
    else
    {
-      ArrayInitialize(MA500Buffer, EMPTY_VALUE);
+      if(prev_calculated == 0) ArrayInitialize(MA500Buffer, EMPTY_VALUE);
    }
 
    // --- Determine processing range ---
@@ -455,8 +484,8 @@ int OnCalculate(const int rates_total,
                   {
                      CreateOrUpdateBox(bx_boxName, (datetime)bx_startIdx, bx_top,
                                        barTime, bx_bottom,
-                                       ApplyAlpha(InpBxDiscardColor, 85),
-                                       ApplyAlpha(clrRed, 50));
+                                       g_bxDiscBg,
+                                       g_bxDiscBrd);
                      if(InpBxShowLabels)
                      {
                         bx_boxCount++;
@@ -482,8 +511,8 @@ int OnCalculate(const int rates_total,
             // Draw
             if(bx_phase != PHASE_NONE)
             {
-               color bxCol = (bx_phase == PHASE_BUILDING) ? ApplyAlpha(InpBxBuildColor, 75) : ApplyAlpha(InpBxConfirmColor, 70);
-               color bxBrd = (bx_phase == PHASE_BUILDING) ? ApplyAlpha(InpBxBuildColor, 30) : ApplyAlpha(InpBxConfirmColor, 20);
+               color bxCol = (bx_phase == PHASE_BUILDING) ? g_bxBuildBg : g_bxConfBg;
+               color bxBrd = (bx_phase == PHASE_BUILDING) ? g_bxBuildBrd : g_bxConfBrd;
 
                if(bx_boxName == "")
                {
@@ -549,8 +578,8 @@ int OnCalculate(const int rates_total,
                {
                   CreateOrUpdateBox(bx_boxName, (datetime)bx_startIdx, bx_top,
                                     barTime, bx_bottom,
-                                    ApplyAlpha(InpBxBrokenColor, 80),
-                                    ApplyAlpha(clrGray, 40));
+                                    g_bxBrokenBg,
+                                    g_bxBrokenBrd);
                }
 
                if(InpBxShowLabels && bx_boxName != "")
@@ -645,8 +674,8 @@ int OnCalculate(const int rates_total,
             }
 
             // Draw confirmed/building box
-            color bxCol2 = (bx_phase == PHASE_BUILDING) ? ApplyAlpha(InpBxBuildColor, 75) : ApplyAlpha(InpBxConfirmColor, 70);
-            color bxBrd2 = (bx_phase == PHASE_BUILDING) ? ApplyAlpha(InpBxBuildColor, 30) : ApplyAlpha(InpBxConfirmColor, 20);
+            color bxCol2 = (bx_phase == PHASE_BUILDING) ? g_bxBuildBg : g_bxConfBg;
+            color bxBrd2 = (bx_phase == PHASE_BUILDING) ? g_bxBuildBrd : g_bxConfBrd;
 
             if(bx_boxName == "")
             {
@@ -818,8 +847,8 @@ int OnCalculate(const int rates_total,
                   {
                      CreateOrUpdateBox(bb_boxName, (datetime)bb_startIdx, bb_top,
                                        barTime, bb_bottom,
-                                       ApplyAlpha(InpBbBrokenColor, 90),
-                                       ApplyAlpha(clrGray, 70));
+                                       g_bbBrokenBg,
+                                       g_bbBrokenBrd);
                   }
                   bb_boxName = "";
                   bb_midName = "";
@@ -855,8 +884,8 @@ int OnCalculate(const int rates_total,
                   {
                      CreateOrUpdateBox(bb_boxName, (datetime)bb_startIdx, bb_top,
                                        barTime, bb_bottom,
-                                       ApplyAlpha(InpBbBrokenColor, 90),
-                                       ApplyAlpha(clrGray, 70));
+                                       g_bbBrokenBg,
+                                       g_bbBrokenBrd);
                   }
                   bb_boxName = "";
                   bb_midName = "";
@@ -897,8 +926,8 @@ int OnCalculate(const int rates_total,
                      {
                         CreateOrUpdateBox(bb_boxName, (datetime)bb_startIdx, bb_top,
                                           barTime, bb_bottom,
-                                          ApplyAlpha(InpBbBrokenColor, 90),
-                                          ApplyAlpha(clrGray, 70));
+                                          g_bbBrokenBg,
+                                          g_bbBrokenBrd);
                      }
                      bb_boxName = "";
                      bb_midName = "";
@@ -932,8 +961,8 @@ int OnCalculate(const int rates_total,
                      {
                         CreateOrUpdateBox(bb_boxName, (datetime)bb_startIdx, bb_top,
                                           barTime, bb_bottom,
-                                          ApplyAlpha(InpBbBrokenColor, 90),
-                                          ApplyAlpha(clrGray, 70));
+                                          g_bbBrokenBg,
+                                          g_bbBrokenBrd);
                      }
                      bb_boxName = "";
                      bb_midName = "";
@@ -1013,8 +1042,8 @@ int OnCalculate(const int rates_total,
             // Draw
             if(bb_phase != PHASE_NONE)
             {
-               color bbCol = (bb_phase == PHASE_BUILDING) ? ApplyAlpha(InpBbBuildColor, 85) : ApplyAlpha(InpBbConfirmColor, 80);
-               color bbBrd = (bb_phase == PHASE_BUILDING) ? ApplyAlpha(InpBbBuildColor, 50) : ApplyAlpha(InpBbConfirmColor, 40);
+               color bbCol = (bb_phase == PHASE_BUILDING) ? g_bbBuildBg : g_bbConfBg;
+               color bbBrd = (bb_phase == PHASE_BUILDING) ? g_bbBuildBrd : g_bbConfBrd;
 
                if(bb_boxName == "")
                {
@@ -1082,8 +1111,8 @@ int OnCalculate(const int rates_total,
                {
                   CreateOrUpdateBox(bb_boxName, (datetime)bb_startIdx, bb_top,
                                     barTime, bb_bottom,
-                                    ApplyAlpha(InpBbBrokenColor, 90),
-                                    ApplyAlpha(clrGray, 70));
+                                    g_bbBrokenBg,
+                                    g_bbBrokenBrd);
                }
                bb_boxName = "";
                bb_midName = "";
@@ -1137,8 +1166,8 @@ int OnCalculate(const int rates_total,
             }
 
             // Draw confirmed or new building bubble
-            color bbCol2 = (bb_phase == PHASE_BUILDING) ? ApplyAlpha(InpBbBuildColor, 85) : ApplyAlpha(InpBbConfirmColor, 80);
-            color bbBrd2 = (bb_phase == PHASE_BUILDING) ? ApplyAlpha(InpBbBuildColor, 50) : ApplyAlpha(InpBbConfirmColor, 40);
+            color bbCol2 = (bb_phase == PHASE_BUILDING) ? g_bbBuildBg : g_bbConfBg;
+            color bbBrd2 = (bb_phase == PHASE_BUILDING) ? g_bbBuildBrd : g_bbConfBrd;
 
             if(bb_boxName == "")
             {

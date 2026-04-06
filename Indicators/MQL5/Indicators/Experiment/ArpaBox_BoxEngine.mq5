@@ -63,6 +63,16 @@ int    bx_boxCount   = 0;
 bool   bx_hasRetrace = false;
 bool   bx_hasExtreme = false;
 
+// Cached colors
+color g_bxBuildBg   = 0;
+color g_bxBuildBrd  = 0;
+color g_bxConfBg    = 0;
+color g_bxConfBrd   = 0;
+color g_bxBrokenBg  = 0;
+color g_bxBrokenBrd = 0;
+color g_bxDiscBg    = 0;
+color g_bxDiscBrd   = 0;
+
 // ============================================================================
 // INITIALIZATION
 // ============================================================================
@@ -70,6 +80,16 @@ int OnInit()
 {
    IndicatorSetString(INDICATOR_SHORTNAME, "ArpaBox BoxEngine");
    IndicatorSetInteger(INDICATOR_DIGITS, _Digits);
+
+   g_bxBuildBg   = ApplyAlpha(InpBxBuildColor, 75);
+   g_bxBuildBrd  = ApplyAlpha(InpBxBuildColor, 30);
+   g_bxConfBg    = ApplyAlpha(InpBxConfirmColor, 70);
+   g_bxConfBrd   = ApplyAlpha(InpBxConfirmColor, 20);
+   g_bxBrokenBg  = ApplyAlpha(InpBxBrokenColor, 80);
+   g_bxBrokenBrd = ApplyAlpha(clrGray, 40);
+   g_bxDiscBg    = ApplyAlpha(InpBxDiscardColor, 85);
+   g_bxDiscBrd   = ApplyAlpha(clrRed, 50);
+
    return(INIT_SUCCEEDED);
 }
 
@@ -132,14 +152,17 @@ void CreateOrUpdateBox(string name, datetime t1, double price1,
       ObjectSetInteger(0, name, OBJPROP_FILL, true);
       ObjectSetInteger(0, name, OBJPROP_BACK, true);
       ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
+      ObjectSetInteger(0, name, OBJPROP_STYLE, STYLE_SOLID);
+      ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+      ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
+      ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
+      return;
    }
    ObjectSetInteger(0, name, OBJPROP_TIME, 0, t1);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 0, price1);
    ObjectSetInteger(0, name, OBJPROP_TIME, 1, t2);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 1, price2);
    ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
-   ObjectSetInteger(0, name, OBJPROP_STYLE, STYLE_SOLID);
-   ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
    ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
 }
 
@@ -154,14 +177,16 @@ void CreateOrUpdateLine(string name, datetime t1, double price1,
       ObjectSetInteger(0, name, OBJPROP_RAY_LEFT, false);
       ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
       ObjectSetInteger(0, name, OBJPROP_BACK, true);
+      ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
+      ObjectSetInteger(0, name, OBJPROP_STYLE, style);
+      ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+      return;
    }
    ObjectSetInteger(0, name, OBJPROP_TIME, 0, t1);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 0, price1);
    ObjectSetInteger(0, name, OBJPROP_TIME, 1, t2);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 1, price2);
    ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
-   ObjectSetInteger(0, name, OBJPROP_STYLE, style);
-   ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
 }
 
 void CreateLabel(string name, datetime t, double price, string text,

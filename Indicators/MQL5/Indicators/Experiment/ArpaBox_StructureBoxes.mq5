@@ -109,6 +109,10 @@ int g_lblCount = 0;
 string g_lastLblName = "";
 string g_lastZZName  = "";
 
+// Cached colors
+color g_upBoxBg = 0;
+color g_dnBoxBg = 0;
+
 // ============================================================================
 // INIT / DEINIT
 // ============================================================================
@@ -128,6 +132,9 @@ int OnInit()
 
    ResetRetState(g_retHL);
    ResetRetState(g_retLH);
+
+   g_upBoxBg = ApplyAlpha(InpUpBoxCol, 85);
+   g_dnBoxBg = ApplyAlpha(InpDnBoxCol, 85);
 
    return(INIT_SUCCEEDED);
 }
@@ -242,14 +249,17 @@ void DrawBox(string name, datetime t1, double top, datetime t2, double bot,
       ObjectSetInteger(0, name, OBJPROP_FILL, true);
       ObjectSetInteger(0, name, OBJPROP_BACK, true);
       ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
+      ObjectSetInteger(0, name, OBJPROP_STYLE, style);
+      ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+      ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
+      ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
+      return;
    }
    ObjectSetInteger(0, name, OBJPROP_TIME, 0, t1);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 0, top);
    ObjectSetInteger(0, name, OBJPROP_TIME, 1, t2);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 1, bot);
    ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
-   ObjectSetInteger(0, name, OBJPROP_STYLE, style);
-   ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
    ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
 }
 
@@ -263,14 +273,16 @@ void DrawLine(string name, datetime t1, double p1, datetime t2, double p2,
       ObjectSetInteger(0, name, OBJPROP_RAY_LEFT, false);
       ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
       ObjectSetInteger(0, name, OBJPROP_BACK, true);
+      ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
+      ObjectSetInteger(0, name, OBJPROP_STYLE, style);
+      ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+      return;
    }
    ObjectSetInteger(0, name, OBJPROP_TIME, 0, t1);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 0, p1);
    ObjectSetInteger(0, name, OBJPROP_TIME, 1, t2);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 1, p2);
    ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
-   ObjectSetInteger(0, name, OBJPROP_STYLE, style);
-   ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
 }
 
 void DrawLabel(string name, datetime t, double price, string text, color clr,
@@ -348,7 +360,7 @@ void CreateNewBox(datetime left, double top, datetime right, double bot, bool is
    outMidN = "ABS_mid_" + IntegerToString(g_objCount);
 
    color brdCol = isBull ? InpUpBrdCol : InpDnBrdCol;
-   color bgCol  = isBull ? ApplyAlpha(InpUpBoxCol, 85) : ApplyAlpha(InpDnBoxCol, 85);
+   color bgCol  = isBull ? g_upBoxBg : g_dnBoxBg;
    DrawBox(outBoxN, left, top, right, bot, bgCol, brdCol);
 
    if(InpShow50)

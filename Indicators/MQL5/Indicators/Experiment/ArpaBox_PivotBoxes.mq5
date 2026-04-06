@@ -46,6 +46,10 @@ bool     g_pbIsHigh = false;
 double   g_pbVal1   = 0;
 datetime g_pbT1     = 0;
 
+// Cached colors
+color g_pbBoxBg  = 0;
+color g_pbBoxBrd = 0;
+
 // ============================================================================
 // INIT / DEINIT
 // ============================================================================
@@ -57,6 +61,10 @@ int OnInit()
    SetIndexBuffer(3, Buf4, INDICATOR_CALCULATIONS);
    IndicatorSetString(INDICATOR_SHORTNAME, "ArpaPB v1");
    IndicatorSetInteger(INDICATOR_DIGITS, _Digits);
+
+   g_pbBoxBg  = ApplyAlpha(InpPbCol, 90);
+   g_pbBoxBrd = ApplyAlpha(InpPbCol, 30);
+
    return(INIT_SUCCEEDED);
 }
 
@@ -85,14 +93,17 @@ void DrawBox(string name, datetime t1, double top, datetime t2, double bot,
       ObjectSetInteger(0, name, OBJPROP_FILL, true);
       ObjectSetInteger(0, name, OBJPROP_BACK, true);
       ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
+      ObjectSetInteger(0, name, OBJPROP_STYLE, style);
+      ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+      ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
+      ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
+      return;
    }
    ObjectSetInteger(0, name, OBJPROP_TIME, 0, t1);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 0, top);
    ObjectSetInteger(0, name, OBJPROP_TIME, 1, t2);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 1, bot);
    ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
-   ObjectSetInteger(0, name, OBJPROP_STYLE, style);
-   ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
    ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
 }
 
@@ -186,7 +197,7 @@ int OnCalculate(const int rates_total,
             g_pbCount++;
             string pbN = "ABPB_" + IntegerToString(g_pbCount);
             DrawBox(pbN, g_pbT1, _top, barTime, _bot,
-                    ApplyAlpha(InpPbCol, 90), ApplyAlpha(InpPbCol, 30), 1, STYLE_DOT);
+                    g_pbBoxBg, g_pbBoxBrd, 1, STYLE_DOT);
             g_pbNames[g_pbSize] = pbN;
             g_pbTops[g_pbSize] = _top;
             g_pbBots[g_pbSize] = _bot;
@@ -214,7 +225,7 @@ int OnCalculate(const int rates_total,
             g_pbCount++;
             string pbN = "ABPB_" + IntegerToString(g_pbCount);
             DrawBox(pbN, g_pbT1, _top, barTime, _bot,
-                    ApplyAlpha(InpPbCol, 90), ApplyAlpha(InpPbCol, 30), 1, STYLE_DOT);
+                    g_pbBoxBg, g_pbBoxBrd, 1, STYLE_DOT);
             g_pbNames[g_pbSize] = pbN;
             g_pbTops[g_pbSize] = _top;
             g_pbBots[g_pbSize] = _bot;
@@ -226,25 +237,20 @@ int OnCalculate(const int rates_total,
       // ============================================================
       // EXTEND / FREEZE PB BOXES
       // ============================================================
-      int k = g_pbSize - 1;
-      while(k >= 0)
+      for(int k = g_pbSize - 1; k >= 0; k--)
       {
-         if(ObjectFind(0, g_pbNames[k]) >= 0)
+         ObjectSetInteger(0, g_pbNames[k], OBJPROP_TIME, 1, barTime);
+         if(high[i] > g_pbTops[k] || low[i] < g_pbBots[k])
          {
-            ObjectSetInteger(0, g_pbNames[k], OBJPROP_TIME, 1, barTime);
-            if(high[i] > g_pbTops[k] || low[i] < g_pbBots[k])
+            // Swap-with-last removal O(1)
+            g_pbSize--;
+            if(k < g_pbSize)
             {
-               // Freeze and remove from tracking
-               for(int m = k; m < g_pbSize - 1; m++)
-               {
-                  g_pbNames[m] = g_pbNames[m+1];
-                  g_pbTops[m] = g_pbTops[m+1];
-                  g_pbBots[m] = g_pbBots[m+1];
-               }
-               g_pbSize--;
+               g_pbNames[k] = g_pbNames[g_pbSize];
+               g_pbTops[k]  = g_pbTops[g_pbSize];
+               g_pbBots[k]  = g_pbBots[g_pbSize];
             }
          }
-         k--;
       }
 
    } // end bar loop

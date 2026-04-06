@@ -64,12 +64,20 @@ int OnCalculate(const int rates_total,
 
    int start = (prev_calculated > 0) ? prev_calculated - 1 : InpMAPeriod - 1;
 
-   for(int i = start; i < rates_total; i++)
+   // First bar or full recalc: build initial sum
+   if(prev_calculated <= InpMAPeriod)
    {
       double sum = 0;
-      for(int j = i - InpMAPeriod + 1; j <= i; j++)
+      for(int j = 0; j < InpMAPeriod; j++)
          sum += close[j];
-      MA500Buffer[i] = sum / (double)InpMAPeriod;
+      MA500Buffer[InpMAPeriod - 1] = sum / (double)InpMAPeriod;
+      start = InpMAPeriod;
+   }
+
+   // Incremental: running sum O(1) per bar
+   for(int i = start; i < rates_total; i++)
+   {
+      MA500Buffer[i] = MA500Buffer[i - 1] + (close[i] - close[i - InpMAPeriod]) / (double)InpMAPeriod;
    }
 
    return(rates_total);

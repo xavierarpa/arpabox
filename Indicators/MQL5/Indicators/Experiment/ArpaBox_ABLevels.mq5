@@ -73,14 +73,16 @@ void DrawLine(string name, datetime t1, double p1, datetime t2, double p2,
       ObjectSetInteger(0, name, OBJPROP_RAY_LEFT, false);
       ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
       ObjectSetInteger(0, name, OBJPROP_BACK, true);
+      ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
+      ObjectSetInteger(0, name, OBJPROP_STYLE, style);
+      ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+      return;
    }
    ObjectSetInteger(0, name, OBJPROP_TIME, 0, t1);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 0, p1);
    ObjectSetInteger(0, name, OBJPROP_TIME, 1, t2);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 1, p2);
    ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
-   ObjectSetInteger(0, name, OBJPROP_STYLE, style);
-   ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
 }
 
 // ============================================================================
@@ -179,29 +181,23 @@ int OnCalculate(const int rates_total,
       // ============================================================
       // EXTEND / BREAK AB LINES (skip newly-created)
       // ============================================================
-      int k = abSizeBefore - 1;
-      while(k >= 0)
+      for(int k = abSizeBefore - 1; k >= 0; k--)
       {
-         if(ObjectFind(0, g_abNames[k]) >= 0)
-         {
-            ObjectSetInteger(0, g_abNames[k], OBJPROP_TIME, 1, barTime);
+         ObjectSetInteger(0, g_abNames[k], OBJPROP_TIME, 1, barTime);
 
-            bool broken = g_abIsSupp[k] ? (low[i] < g_abLevels[k]) : (high[i] > g_abLevels[k]);
-            if(broken)
+         bool broken = g_abIsSupp[k] ? (low[i] < g_abLevels[k]) : (high[i] > g_abLevels[k]);
+         if(broken)
+         {
+            ObjectSetInteger(0, g_abNames[k], OBJPROP_COLOR, InpAbBrokenCol);
+            // Swap-with-last removal O(1)
+            g_abSize--;
+            if(k < g_abSize)
             {
-               ObjectSetInteger(0, g_abNames[k], OBJPROP_COLOR, InpAbBrokenCol);
-               ObjectSetInteger(0, g_abNames[k], OBJPROP_STYLE, STYLE_DOT);
-               // Remove from tracking
-               for(int m = k; m < g_abSize - 1; m++)
-               {
-                  g_abNames[m] = g_abNames[m+1];
-                  g_abLevels[m] = g_abLevels[m+1];
-                  g_abIsSupp[m] = g_abIsSupp[m+1];
-               }
-               g_abSize--;
+               g_abNames[k]  = g_abNames[g_abSize];
+               g_abLevels[k] = g_abLevels[g_abSize];
+               g_abIsSupp[k] = g_abIsSupp[g_abSize];
             }
          }
-         k--;
       }
 
    } // end bar loop
