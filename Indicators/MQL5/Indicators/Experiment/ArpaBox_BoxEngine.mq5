@@ -81,14 +81,14 @@ int OnInit()
    IndicatorSetString(INDICATOR_SHORTNAME, "ArpaBox BoxEngine");
    IndicatorSetInteger(INDICATOR_DIGITS, _Digits);
 
-   g_bxBuildBg   = ApplyAlpha(InpBxBuildColor, 75);
-   g_bxBuildBrd  = ApplyAlpha(InpBxBuildColor, 30);
-   g_bxConfBg    = ApplyAlpha(InpBxConfirmColor, 70);
-   g_bxConfBrd   = ApplyAlpha(InpBxConfirmColor, 20);
-   g_bxBrokenBg  = ApplyAlpha(InpBxBrokenColor, 80);
-   g_bxBrokenBrd = ApplyAlpha(clrGray, 40);
-   g_bxDiscBg    = ApplyAlpha(InpBxDiscardColor, 85);
-   g_bxDiscBrd   = ApplyAlpha(clrRed, 50);
+   g_bxBuildBg   = g_bxBuildBg;
+   g_bxBuildBrd  = g_bxBuildBrd;
+   g_bxConfBg    = g_bxConfBg;
+   g_bxConfBrd   = g_bxConfBrd;
+   g_bxBrokenBg  = g_bxBrokenBg;
+   g_bxBrokenBrd = g_bxBrokenBrd;
+   g_bxDiscBg    = g_bxDiscBg;
+   g_bxDiscBrd   = g_bxDiscBrd;
 
    return(INIT_SUCCEEDED);
 }
@@ -363,8 +363,8 @@ int OnCalculate(const int rates_total,
                {
                   CreateOrUpdateBox(bx_boxName, (datetime)bx_startIdx, bx_top,
                                     barTime, bx_bottom,
-                                    ApplyAlpha(InpBxDiscardColor, 85),
-                                    ApplyAlpha(clrRed, 50));
+                                    g_bxDiscBg,
+                                    g_bxDiscBrd);
                   if(InpBxShowLabels)
                   {
                      bx_boxCount++;
@@ -390,8 +390,8 @@ int OnCalculate(const int rates_total,
          // Draw
          if(bx_phase != PHASE_NONE)
          {
-            color bxCol = (bx_phase == PHASE_BUILDING) ? ApplyAlpha(InpBxBuildColor, 75) : ApplyAlpha(InpBxConfirmColor, 70);
-            color bxBrd = (bx_phase == PHASE_BUILDING) ? ApplyAlpha(InpBxBuildColor, 30) : ApplyAlpha(InpBxConfirmColor, 20);
+            color bxCol = (bx_phase == PHASE_BUILDING) ? g_bxBuildBg : g_bxConfBg;
+            color bxBrd = (bx_phase == PHASE_BUILDING) ? g_bxBuildBrd : g_bxConfBrd;
 
             if(bx_boxName == "")
             {
@@ -456,8 +456,8 @@ int OnCalculate(const int rates_total,
             {
                CreateOrUpdateBox(bx_boxName, (datetime)bx_startIdx, bx_top,
                                  barTime, bx_bottom,
-                                 ApplyAlpha(InpBxBrokenColor, 80),
-                                 ApplyAlpha(clrGray, 40));
+                                 g_bxBrokenBg,
+                                 g_bxBrokenBrd);
             }
 
             if(InpBxShowLabels && bx_boxName != "")
@@ -551,8 +551,8 @@ int OnCalculate(const int rates_total,
          }
 
          // Draw
-         color bxCol2 = (bx_phase == PHASE_BUILDING) ? ApplyAlpha(InpBxBuildColor, 75) : ApplyAlpha(InpBxConfirmColor, 70);
-         color bxBrd2 = (bx_phase == PHASE_BUILDING) ? ApplyAlpha(InpBxBuildColor, 30) : ApplyAlpha(InpBxConfirmColor, 20);
+         color bxCol2 = (bx_phase == PHASE_BUILDING) ? g_bxBuildBg : g_bxConfBg;
+         color bxBrd2 = (bx_phase == PHASE_BUILDING) ? g_bxBuildBrd : g_bxConfBrd;
 
          if(bx_boxName == "")
          {
