@@ -6,7 +6,6 @@
 #property copyright "ArpaBox"
 #property link      ""
 #property version   "1.00"
-#property strict
 
 // ============================================================================
 // INPUTS
@@ -20,8 +19,8 @@ input double InpBreakoutBuf     = 0.0;   // Breakout Buffer (pts)
 input int    InpMaxBuildBars    = 200;   // Max Build Bars
 input double InpMinBoxHeight    = 0.0;   // Min Box Height (pts)
 input int    InpMAPeriod        = 500;   // MA Period (trend filter)
-input ENUM_TIMEFRAME InpHTF     = PERIOD_H4; // Higher TF for MA
-input ENUM_TIMEFRAME InpLTF     = PERIOD_H1; // Lower TF for boxes
+input ENUM_TIMEFRAMES InpHTF    = PERIOD_H4; // Higher TF for MA
+input ENUM_TIMEFRAMES InpLTF    = PERIOD_H1; // Lower TF for boxes
 
 // ── Risk Management ─────────────────────────────────────────────────────────
 input group "▸ Risk"

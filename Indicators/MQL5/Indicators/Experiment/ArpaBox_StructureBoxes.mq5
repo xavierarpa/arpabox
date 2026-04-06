@@ -1,7 +1,8 @@
 //+------------------------------------------------------------------+
-//| ArpaBox_StructureBoxes_v1.mq5                                    |
-//| Arpa Structure Boxes v1 — ZigZag + HH/HL/LH/LL + Structure Boxes|
-//| Translated from Pine Script ArpaBox_StructureBoxes_v1.pine       |
+//| ArpaBox_StructureBoxes.mq5                                       |
+//| Arpa Structure Boxes — Standalone                                |
+//| ZigZag + HH/HL/LH/LL + Structure Boxes                          |
+//| Split from ArpaBox_StructureBoxes_v1.mq5                         |
 //+------------------------------------------------------------------+
 #property copyright "ArpaBox"
 #property link      ""
@@ -10,11 +11,9 @@
 #property indicator_buffers 4
 #property indicator_plots   2
 
-// ZigZag line up
 #property indicator_label1  "ZZ Up"
 #property indicator_type1   DRAW_NONE
 
-// ZigZag line down
 #property indicator_label2  "ZZ Down"
 #property indicator_type2   DRAW_NONE
 
@@ -22,14 +21,13 @@
 // INPUTS
 // ============================================================================
 input group "▸ Structure"
-input int    InpLb          = 10;           // Swing Lookback
+input int    InpLb          = 1;            // Swing Lookback
 input bool   InpShowZZ      = true;         // ZigZag
+input bool   InpShowLabels  = true;         // HH/HL/LH/LL Labels
 input bool   InpShowBoxes   = true;         // Boxes
 input bool   InpShow50      = true;         // Línea 50%
 input string InpRetMode_    = "Último";     // Retrace para caja (Primero/Último/Más profundo)
 input bool   InpShowRaw     = false;        // Raw pivots (debug)
-input bool   InpShowAB      = false;        // AB levels (debug)
-input bool   InpShowPB      = false;        // Pivot boxes (debug)
 
 input group "▸ Style"
 input color  InpZZUpCol     = clrTeal;      // ZigZag Up
@@ -42,10 +40,6 @@ input color  InpBullLblCol  = clrTeal;      // HH/HL label
 input color  InpBearLblCol  = clrRed;       // LH/LL label
 input color  InpCol50       = clrWhite;     // Color 50%
 
-input group "▸ Debug Style"
-input color  InpAbActiveCol = clrOrange;    // AB activo
-input color  InpAbBrokenCol = clrGray;      // AB roto
-
 // ============================================================================
 // RETRACE MODE ENUM
 // ============================================================================
@@ -54,7 +48,7 @@ enum ENUM_RET_MODE { RET_FIRST, RET_LAST, RET_DEEPEST };
 ENUM_RET_MODE RetMode;
 
 // ============================================================================
-// BUFFERS (placeholder — we draw objects instead)
+// BUFFERS
 // ============================================================================
 double ZZUpBuf[];
 double ZZDnBuf[];
@@ -80,8 +74,7 @@ struct RetState
 // ============================================================================
 // GLOBAL STATE
 // ============================================================================
-// ZigZag
-int    g_dir     = 0;     // 0=init, 1=high, -1=low
+int    g_dir     = 0;
 double g_swH     = 0;
 datetime g_swHt  = 0;
 int    g_swHbi   = 0;
@@ -91,7 +84,6 @@ int    g_swLbi   = 0;
 double g_swHprev = 0;
 double g_swLprev = 0;
 
-// Active box
 string g_activeBoxName = "";
 string g_activeMidName = "";
 double g_activeTop     = 0;
@@ -100,7 +92,6 @@ bool   g_boxFrozen     = true;
 double g_boxBaseVal    = 0;
 datetime g_boxBaseT    = 0;
 
-// Structure memory
 double   g_prevHH  = 0;
 datetime g_prevHHt = 0;
 double   g_prevLL  = 0;
@@ -108,36 +99,13 @@ datetime g_prevLLt = 0;
 bool     g_hasPrevHH = false;
 bool     g_hasPrevLL = false;
 
-// Retrace tracking
-RetState g_retHL;  // pivot lows → bull box bottom
-RetState g_retLH;  // pivot highs → bear box top
+RetState g_retHL;
+RetState g_retLH;
 
-// Counters
 int g_objCount = 0;
 int g_zzCount  = 0;
 int g_lblCount = 0;
-int g_abCount  = 0;
-int g_pbCount  = 0;
 
-// Debug AB arrays (simple tracking)
-#define MAX_AB_LINES 500
-string g_abNames[MAX_AB_LINES];
-double g_abLevels[MAX_AB_LINES];
-bool   g_abIsSupp[MAX_AB_LINES];
-int    g_abSize = 0;
-
-// Debug PB arrays
-#define MAX_PB_BOXES 200
-string g_pbNames[MAX_PB_BOXES];
-double g_pbTops[MAX_PB_BOXES];
-double g_pbBots[MAX_PB_BOXES];
-int    g_pbSize = 0;
-int    g_pbStep = 0;
-bool   g_pbIsHigh = false;
-double g_pbVal1 = 0;
-datetime g_pbT1 = 0;
-
-// Last label/zz line names for update
 string g_lastLblName = "";
 string g_lastZZName  = "";
 
@@ -154,7 +122,6 @@ int OnInit()
    IndicatorSetString(INDICATOR_SHORTNAME, "ArpaStruct v1");
    IndicatorSetInteger(INDICATOR_DIGITS, _Digits);
 
-   // Parse retrace mode
    if(InpRetMode_ == "Primero") RetMode = RET_FIRST;
    else if(InpRetMode_ == "Más profundo") RetMode = RET_DEEPEST;
    else RetMode = RET_LAST;
@@ -173,7 +140,6 @@ void OnDeinit(const int reason)
 // ============================================================================
 // HELPERS
 // ============================================================================
-
 void ResetRetState(RetState &ret)
 {
    ret.firstVal = 0; ret.deepVal = 0; ret.lastVal = 0;
@@ -231,7 +197,6 @@ double ClampBear(double val, double ceil_)
    return (ceil_ == 0) ? val : MathMin(val, ceil_);
 }
 
-// Classification
 string ClsHigh(double ph, double ref_)
 {
    if(ref_ == 0) return "High";
@@ -353,29 +318,20 @@ void DrawLowLabel(int bi, datetime t, double price, string cls)
 // ============================================================================
 // BOX LIFECYCLE
 // ============================================================================
-
 void FreezeBox(string boxN, string midN, datetime rightT)
 {
    if(boxN != "" && ObjectFind(0, boxN) >= 0)
-   {
       ObjectSetInteger(0, boxN, OBJPROP_TIME, 1, rightT);
-   }
    if(midN != "" && ObjectFind(0, midN) >= 0)
-   {
       ObjectSetInteger(0, midN, OBJPROP_TIME, 1, rightT);
-   }
 }
 
 void ExtendBox(string boxN, string midN, datetime rightT)
 {
    if(boxN != "" && ObjectFind(0, boxN) >= 0)
-   {
       ObjectSetInteger(0, boxN, OBJPROP_TIME, 1, rightT);
-   }
    if(midN != "" && ObjectFind(0, midN) >= 0)
-   {
       ObjectSetInteger(0, midN, OBJPROP_TIME, 1, rightT);
-   }
 }
 
 void DeleteBox(string boxN, string midN)
@@ -442,7 +398,6 @@ int OnCalculate(const int rates_total,
    int begin = 0;
    if(prev_calculated == 0)
    {
-      // Reset all state
       g_dir = 0; g_swH = 0; g_swHt = 0; g_swHbi = 0;
       g_swL = 0; g_swLt = 0; g_swLbi = 0;
       g_swHprev = 0; g_swLprev = 0;
@@ -452,8 +407,7 @@ int OnCalculate(const int rates_total,
       g_hasPrevHH = false; g_hasPrevLL = false;
       g_prevHH = 0; g_prevHHt = 0; g_prevLL = 0; g_prevLLt = 0;
       ResetRetState(g_retHL); ResetRetState(g_retLH);
-      g_objCount = 0; g_zzCount = 0; g_lblCount = 0; g_abCount = 0; g_pbCount = 0;
-      g_abSize = 0; g_pbSize = 0; g_pbStep = 0;
+      g_objCount = 0; g_zzCount = 0; g_lblCount = 0;
       g_lastLblName = ""; g_lastZZName = "";
       ObjectsDeleteAll(0, "ABS_");
       begin = InpLb;
@@ -465,7 +419,6 @@ int OnCalculate(const int rates_total,
 
    for(int i = begin; i < rates_total; i++)
    {
-      // Skip forming bar
       if(i == rates_total - 1 && prev_calculated > 0) break;
 
       datetime barTime = time[i];
@@ -478,7 +431,6 @@ int OnCalculate(const int rates_total,
       bool hasPH = false;
       bool hasPL = false;
 
-      // Check pivot high at [idx]
       if(idx >= InpLb && idx + InpLb < rates_total)
       {
          double pivH = high[idx];
@@ -491,7 +443,6 @@ int OnCalculate(const int rates_total,
          if(isHighest) { ph = pivH; hasPH = true; }
       }
 
-      // Check pivot low at [idx]
       if(idx >= InpLb && idx + InpLb < rates_total)
       {
          double pivL = low[idx];
@@ -531,19 +482,17 @@ int OnCalculate(const int rates_total,
       {
          if(g_dir == 0)
          {
-            // Init
             g_swH = ph; g_swHt = pivT; g_swHbi = pivBI;
             g_dir = 1;
             if(g_lastLblName != "") { ObjectDelete(0, g_lastLblName); g_lastLblName = ""; }
             if(g_lastZZName != "")  { ObjectDelete(0, g_lastZZName); g_lastZZName = ""; }
-            DrawHighLabel(pivBI, pivT, ph, "High");
+            if(InpShowLabels) DrawHighLabel(pivBI, pivT, ph, "High");
          }
          else if(g_dir == -1)
          {
-            // Alternante: LOW → HIGH
             string cls = ClsHigh(ph, g_swH);
             bool isHH_ = IsHH(cls);
-            DrawHighLabel(pivBI, pivT, ph, cls);
+            if(InpShowLabels) DrawHighLabel(pivBI, pivT, ph, cls);
             DrawZZLine(g_swLt, g_swL, pivT, ph, true);
 
             if(isHH_)
@@ -581,16 +530,15 @@ int OnCalculate(const int rates_total,
             g_swH = ph; g_swHt = pivT; g_swHbi = pivBI;
             g_dir = 1;
          }
-         else // dir == 1, consecutive high
+         else
          {
             if(ph >= g_swH)
             {
                string cls = ClsHigh(ph, g_swHprev);
                bool isHH_ = IsHH(cls);
-               // Delete previous label/ZZ
                if(g_lastLblName != "") { ObjectDelete(0, g_lastLblName); g_lastLblName = ""; }
                if(g_lastZZName != "")  { ObjectDelete(0, g_lastZZName); g_lastZZName = ""; }
-               DrawHighLabel(pivBI, pivT, ph, cls);
+               if(InpShowLabels) DrawHighLabel(pivBI, pivT, ph, cls);
                DrawZZLine(g_swLt, g_swL, pivT, ph, true);
 
                if(isHH_)
@@ -600,7 +548,6 @@ int OnCalculate(const int rates_total,
                   {
                      if(g_activeBoxName != "" && g_boxBaseT != 0)
                      {
-                        // REPLACE: same base, new top
                         DeleteBox(g_activeBoxName, g_activeMidName);
                         CreateNewBox(g_boxBaseT, ph, pivT, g_boxBaseVal, true,
                                      g_activeBoxName, g_activeMidName);
@@ -656,14 +603,13 @@ int OnCalculate(const int rates_total,
             g_dir = -1;
             if(g_lastLblName != "") { ObjectDelete(0, g_lastLblName); g_lastLblName = ""; }
             if(g_lastZZName != "")  { ObjectDelete(0, g_lastZZName); g_lastZZName = ""; }
-            DrawLowLabel(pivBI, pivT, pl, "Low");
+            if(InpShowLabels) DrawLowLabel(pivBI, pivT, pl, "Low");
          }
          else if(g_dir == 1)
          {
-            // Alternante: HIGH → LOW
             string cls = ClsLow(pl, g_swL);
             bool isLL_ = IsLL(cls);
-            DrawLowLabel(pivBI, pivT, pl, cls);
+            if(InpShowLabels) DrawLowLabel(pivBI, pivT, pl, cls);
             DrawZZLine(g_swHt, g_swH, pivT, pl, false);
 
             if(isLL_)
@@ -702,7 +648,7 @@ int OnCalculate(const int rates_total,
             g_swL = pl; g_swLt = pivT; g_swLbi = pivBI;
             g_dir = -1;
          }
-         else // dir == -1, consecutive low
+         else
          {
             if(pl <= g_swL)
             {
@@ -710,7 +656,7 @@ int OnCalculate(const int rates_total,
                bool isLL_ = IsLL(cls);
                if(g_lastLblName != "") { ObjectDelete(0, g_lastLblName); g_lastLblName = ""; }
                if(g_lastZZName != "")  { ObjectDelete(0, g_lastZZName); g_lastZZName = ""; }
-               DrawLowLabel(pivBI, pivT, pl, cls);
+               if(InpShowLabels) DrawLowLabel(pivBI, pivT, pl, cls);
                DrawZZLine(g_swHt, g_swH, pivT, pl, false);
 
                if(isLL_)
@@ -773,138 +719,6 @@ int OnCalculate(const int rates_total,
          if(high[i] > g_activeTop || low[i] < g_activeBot)
          {
             g_boxFrozen = true;
-         }
-      }
-
-      // ============================================================
-      // DEBUG: AB Lines
-      // ============================================================
-      if(InpShowAB)
-      {
-         if(hasPH && g_abSize < MAX_AB_LINES)
-         {
-            g_abCount++;
-            string abN = "ABS_ab_" + IntegerToString(g_abCount);
-            DrawLine(abN, pivT, ph, barTime, ph, InpAbActiveCol, STYLE_DOT, 1);
-            g_abNames[g_abSize] = abN;
-            g_abLevels[g_abSize] = ph;
-            g_abIsSupp[g_abSize] = false;
-            g_abSize++;
-         }
-         if(hasPL && g_abSize < MAX_AB_LINES)
-         {
-            g_abCount++;
-            string abN = "ABS_ab_" + IntegerToString(g_abCount);
-            DrawLine(abN, pivT, pl, barTime, pl, InpAbActiveCol, STYLE_DOT, 1);
-            g_abNames[g_abSize] = abN;
-            g_abLevels[g_abSize] = pl;
-            g_abIsSupp[g_abSize] = true;
-            g_abSize++;
-         }
-
-         // Extend / break AB lines
-         int k = g_abSize - 1;
-         while(k >= 0)
-         {
-            if(ObjectFind(0, g_abNames[k]) >= 0)
-            {
-               ObjectSetInteger(0, g_abNames[k], OBJPROP_TIME, 1, barTime);
-
-               bool broken = g_abIsSupp[k] ? (low[i] < g_abLevels[k]) : (high[i] > g_abLevels[k]);
-               if(broken)
-               {
-                  ObjectSetInteger(0, g_abNames[k], OBJPROP_COLOR, InpAbBrokenCol);
-                  ObjectSetInteger(0, g_abNames[k], OBJPROP_STYLE, STYLE_DOT);
-                  // Remove from tracking
-                  for(int m = k; m < g_abSize - 1; m++)
-                  {
-                     g_abNames[m] = g_abNames[m+1];
-                     g_abLevels[m] = g_abLevels[m+1];
-                     g_abIsSupp[m] = g_abIsSupp[m+1];
-                  }
-                  g_abSize--;
-               }
-            }
-            k--;
-         }
-      }
-
-      // ============================================================
-      // DEBUG: Pivot Boxes
-      // ============================================================
-      if(InpShowPB)
-      {
-         if(hasPH)
-         {
-            if(g_pbStep == 0)
-            {
-               g_pbVal1 = ph; g_pbT1 = pivT; g_pbIsHigh = true; g_pbStep = 1;
-            }
-            else if(g_pbIsHigh)
-            {
-               g_pbVal1 = ph; g_pbT1 = pivT;
-            }
-            else if(g_pbSize < MAX_PB_BOXES)
-            {
-               double _top = MathMax(g_pbVal1, ph);
-               double _bot = MathMin(g_pbVal1, ph);
-               g_pbCount++;
-               string pbN = "ABS_pb_" + IntegerToString(g_pbCount);
-               DrawBox(pbN, g_pbT1, _top, barTime, _bot,
-                       ApplyAlpha(clrYellow, 90), ApplyAlpha(clrYellow, 30), 1, STYLE_DOT);
-               g_pbNames[g_pbSize] = pbN;
-               g_pbTops[g_pbSize] = _top;
-               g_pbBots[g_pbSize] = _bot;
-               g_pbSize++;
-               g_pbVal1 = ph; g_pbT1 = pivT; g_pbIsHigh = true;
-            }
-         }
-         if(hasPL)
-         {
-            if(g_pbStep == 0)
-            {
-               g_pbVal1 = pl; g_pbT1 = pivT; g_pbIsHigh = false; g_pbStep = 1;
-            }
-            else if(!g_pbIsHigh)
-            {
-               g_pbVal1 = pl; g_pbT1 = pivT;
-            }
-            else if(g_pbSize < MAX_PB_BOXES)
-            {
-               double _top = MathMax(g_pbVal1, pl);
-               double _bot = MathMin(g_pbVal1, pl);
-               g_pbCount++;
-               string pbN = "ABS_pb_" + IntegerToString(g_pbCount);
-               DrawBox(pbN, g_pbT1, _top, barTime, _bot,
-                       ApplyAlpha(clrYellow, 90), ApplyAlpha(clrYellow, 30), 1, STYLE_DOT);
-               g_pbNames[g_pbSize] = pbN;
-               g_pbTops[g_pbSize] = _top;
-               g_pbBots[g_pbSize] = _bot;
-               g_pbSize++;
-               g_pbVal1 = pl; g_pbT1 = pivT; g_pbIsHigh = false;
-            }
-         }
-
-         // Extend / freeze PB boxes
-         int k = g_pbSize - 1;
-         while(k >= 0)
-         {
-            if(ObjectFind(0, g_pbNames[k]) >= 0)
-            {
-               ObjectSetInteger(0, g_pbNames[k], OBJPROP_TIME, 1, barTime);
-               if(high[i] > g_pbTops[k] || low[i] < g_pbBots[k])
-               {
-                  // Freeze and remove
-                  for(int m = k; m < g_pbSize - 1; m++)
-                  {
-                     g_pbNames[m] = g_pbNames[m+1];
-                     g_pbTops[m] = g_pbTops[m+1];
-                     g_pbBots[m] = g_pbBots[m+1];
-                  }
-                  g_pbSize--;
-               }
-            }
-            k--;
          }
       }
 

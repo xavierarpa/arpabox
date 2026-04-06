@@ -122,6 +122,45 @@ def _build_html(
             })
     gantt_height = max(200, len(gantt_entries) * 36 + 60)
 
+    # Average trade duration (human-readable)
+    _durations_secs: list[float] = []
+    for t in trades:
+        _e, _x = _parse_time(t.get("entry_time", "")), _parse_time(t.get("exit_time", ""))
+        if _e and _x:
+            _durations_secs.append(abs((_x - _e).total_seconds()))
+    avg_duration_str = _fmt_seconds(sum(_durations_secs) / len(_durations_secs)) if _durations_secs else "-"
+
+    # Gantt adaptive time unit
+    if gantt_entries:
+        _all_times = []
+        for g in gantt_entries:
+            _et, _xt = _parse_time(g["entry"]), _parse_time(g["exit"])
+            if _et: _all_times.append(_et)
+            if _xt: _all_times.append(_xt)
+        if _all_times:
+            _span_secs = (max(_all_times) - min(_all_times)).total_seconds()
+            if _span_secs < 7200:          # < 2h
+                gantt_time_unit = 'minute'
+                gantt_time_fmt = 'HH:mm'
+            elif _span_secs < 172800:      # < 2d
+                gantt_time_unit = 'hour'
+                gantt_time_fmt = 'MMM dd HH:mm'
+            elif _span_secs < 5184000:     # < 60d
+                gantt_time_unit = 'day'
+                gantt_time_fmt = 'MMM dd'
+            elif _span_secs < 63072000:    # < 2y
+                gantt_time_unit = 'month'
+                gantt_time_fmt = 'MMM yyyy'
+            else:
+                gantt_time_unit = 'year'
+                gantt_time_fmt = 'yyyy'
+        else:
+            gantt_time_unit = 'day'
+            gantt_time_fmt = 'MMM dd HH:mm'
+    else:
+        gantt_time_unit = 'day'
+        gantt_time_fmt = 'MMM dd HH:mm'
+
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -148,7 +187,11 @@ def _build_html(
   canvas {{ max-height: 320px; }}
   .wide {{ grid-column: 1 / -1; }}
   .trade-table {{ width: 100%; border-collapse: collapse; font-size: 0.8rem; }}
-  .trade-table th {{ text-align: left; padding: 10px 8px; color: #94a3b8; border-bottom: 2px solid #334155; font-weight: 600; text-transform: uppercase; font-size: 0.68rem; position: sticky; top: 0; background: #1e293b; z-index: 5; }}
+  .trade-table th {{ text-align: left; padding: 10px 8px; color: #94a3b8; border-bottom: 2px solid #334155; font-weight: 600; text-transform: uppercase; font-size: 0.68rem; position: sticky; top: 0; background: #1e293b; z-index: 5; cursor: pointer; user-select: none; white-space: nowrap; }}
+  .trade-table th:hover {{ color: #e2e8f0; }}
+  .trade-table th .sort-arrow {{ font-size: 0.6rem; margin-left: 4px; opacity: 0.4; }}
+  .trade-table th.sort-asc .sort-arrow {{ opacity: 1; }}
+  .trade-table th.sort-desc .sort-arrow {{ opacity: 1; }}
   .trade-table td {{ padding: 8px; border-bottom: 1px solid #1e293b44; }}
   .trade-table tbody tr:nth-child(even) {{ background: #1e293b88; }}
   .trade-table tbody tr:hover {{ background: #334155; }}
@@ -212,6 +255,10 @@ def _build_html(
   <div class="stat">
     <div class="value">{avg_bars}</div>
     <div class="label"><span class="tip" data-tip="Average candles each trade was held open">Avg Bars</span></div>
+  </div>
+  <div class="stat">
+    <div class="value">{avg_duration_str}</div>
+    <div class="label"><span class="tip" data-tip="Average wall-clock time a trade was held open">Avg Duration</span></div>
   </div>
   <div class="stat">
     <div class="value">{be_count}</div>
@@ -289,7 +336,7 @@ def _build_html(
   <h2>All Trades</h2>
   <table class="trade-table">
     <thead>
-      <tr><th>#</th><th>Symbol</th><th>Dir</th><th>Entry</th><th>SL</th><th>Exit</th><th>Lot</th><th><span class="tip" data-tip="Profit or loss in currency">P&amp;L</span></th><th><span class="tip" data-tip="P&amp;L in units of initial risk">R</span></th><th>Bars</th><th><span class="tip" data-tip="Time elapsed between entry and exit">Duration</span></th><th><span class="tip" data-tip="Max Adverse Excursion: worst unrealized P&amp;L during the trade">MAE</span></th><th><span class="tip" data-tip="Max Favorable Excursion: best unrealized P&amp;L during the trade">MFE</span></th><th><span class="tip" data-tip="SL moved to breakeven">BE</span></th><th><span class="tip" data-tip="SL trailed with new boxes">Trail</span></th><th>Time</th><th>Reason</th></tr>
+      <tr><th data-col="0"># <span class="sort-arrow">&#x25B2;&#x25BC;</span></th><th data-col="1">Symbol <span class="sort-arrow">&#x25B2;&#x25BC;</span></th><th data-col="2">Dir <span class="sort-arrow">&#x25B2;&#x25BC;</span></th><th data-col="3">Entry <span class="sort-arrow">&#x25B2;&#x25BC;</span></th><th data-col="4">SL <span class="sort-arrow">&#x25B2;&#x25BC;</span></th><th data-col="5">Exit <span class="sort-arrow">&#x25B2;&#x25BC;</span></th><th data-col="6">Lot <span class="sort-arrow">&#x25B2;&#x25BC;</span></th><th data-col="7"><span class="tip" data-tip="Profit or loss in currency">P&amp;L</span> <span class="sort-arrow">&#x25B2;&#x25BC;</span></th><th data-col="8"><span class="tip" data-tip="P&amp;L in units of initial risk">R</span> <span class="sort-arrow">&#x25B2;&#x25BC;</span></th><th data-col="9">Bars <span class="sort-arrow">&#x25B2;&#x25BC;</span></th><th data-col="10"><span class="tip" data-tip="Time elapsed between entry and exit">Duration</span> <span class="sort-arrow">&#x25B2;&#x25BC;</span></th><th data-col="11"><span class="tip" data-tip="Max Adverse Excursion: worst unrealized P&amp;L during the trade">MAE</span> <span class="sort-arrow">&#x25B2;&#x25BC;</span></th><th data-col="12"><span class="tip" data-tip="Max Favorable Excursion: best unrealized P&amp;L during the trade">MFE</span> <span class="sort-arrow">&#x25B2;&#x25BC;</span></th><th data-col="13"><span class="tip" data-tip="SL moved to breakeven">BE</span> <span class="sort-arrow">&#x25B2;&#x25BC;</span></th><th data-col="14"><span class="tip" data-tip="SL trailed with new boxes">Trail</span> <span class="sort-arrow">&#x25B2;&#x25BC;</span></th><th data-col="15">Time <span class="sort-arrow">&#x25B2;&#x25BC;</span></th><th data-col="16">Reason <span class="sort-arrow">&#x25B2;&#x25BC;</span></th></tr>
     </thead>
     <tbody>
       {_build_trade_rows(trades)}
@@ -490,6 +537,10 @@ new Chart(document.getElementById('maeMfeChart'), {{
     return [Math.min(e, x), Math.max(e, x)];
   }});
   const colors = gd.map(d => d.pnl > 0 ? '#22c55e' : d.pnl < 0 ? '#ef4444' : '#64748b');
+  const allTs = bars.flat();
+  const pad = (Math.max(...allTs) - Math.min(...allTs)) * 0.03 || 3600000;
+  const xMin = Math.min(...allTs) - pad;
+  const xMax = Math.max(...allTs) + pad;
   new Chart(document.getElementById('ganttChart'), {{
     type: 'bar',
     data: {{ labels, datasets: [{{ data: bars, backgroundColor: colors, borderRadius: 6, barPercentage: 0.55 }}] }},
@@ -505,10 +556,59 @@ new Chart(document.getElementById('maeMfeChart'), {{
         }} }}
       }},
       scales: {{
-        x: {{ type: 'time', time: {{ tooltipFormat: 'MMM dd HH:mm' }}, grid: {{ color: gridColor }} }},
+        x: {{ type: 'time', min: xMin, max: xMax, time: {{ unit: '{gantt_time_unit}', displayFormats: {{ '{gantt_time_unit}': '{gantt_time_fmt}' }}, tooltipFormat: 'MMM dd HH:mm' }}, grid: {{ color: gridColor }} }},
         y: {{ grid: {{ display: false }} }}
       }}
     }}
+  }});
+}})();
+
+// Sortable table
+(function() {{
+  const table = document.querySelector('.trade-table');
+  if (!table) return;
+  const thead = table.querySelector('thead');
+  const tbody = table.querySelector('tbody');
+  const ths = thead.querySelectorAll('th');
+  const originalRows = Array.from(tbody.querySelectorAll('tr'));
+  let sortCol = -1, sortDir = 0; // 0=none, 1=asc, 2=desc
+
+  function parseCellValue(row, col) {{
+    const cell = row.children[col];
+    if (!cell) return '';
+    const txt = cell.textContent.trim().replace(/[^\d.\-eE+]/g, '');
+    const num = parseFloat(txt);
+    return isNaN(num) ? cell.textContent.trim().toLowerCase() : num;
+  }}
+
+  ths.forEach(th => {{
+    th.addEventListener('click', function() {{
+      const col = parseInt(this.dataset.col);
+      if (col === sortCol) {{
+        sortDir = (sortDir + 1) % 3;
+      }} else {{
+        sortCol = col;
+        sortDir = 1;
+      }}
+      ths.forEach(h => h.classList.remove('sort-asc', 'sort-desc'));
+      if (sortDir === 1) this.classList.add('sort-asc');
+      else if (sortDir === 2) this.classList.add('sort-desc');
+
+      let rows;
+      if (sortDir === 0) {{
+        rows = originalRows.slice();
+      }} else {{
+        rows = originalRows.slice().sort((a, b) => {{
+          const va = parseCellValue(a, col), vb = parseCellValue(b, col);
+          let cmp = 0;
+          if (typeof va === 'number' && typeof vb === 'number') cmp = va - vb;
+          else cmp = String(va).localeCompare(String(vb));
+          return sortDir === 1 ? cmp : -cmp;
+        }});
+      }}
+      tbody.innerHTML = '';
+      rows.forEach(r => tbody.appendChild(r));
+    }});
   }});
 }})();
 </script>
@@ -523,6 +623,19 @@ def _parse_time(iso: str) -> datetime | None:
         return datetime.fromisoformat(iso.replace("Z", "+00:00"))
     except (ValueError, TypeError):
         return None
+
+
+def _fmt_seconds(secs: float) -> str:
+    total_mins = int(secs // 60)
+    if total_mins < 1:
+        return f"{int(secs)}s"
+    if total_mins < 60:
+        return f"{total_mins}m"
+    hours, mins = divmod(total_mins, 60)
+    if hours < 24:
+        return f"{hours}h {mins}m" if mins else f"{hours}h"
+    days, hours = divmod(hours, 24)
+    return f"{days}d {hours}h" if hours else f"{days}d"
 
 
 def _fmt_duration(entry_iso: str, exit_iso: str) -> str:
