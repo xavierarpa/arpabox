@@ -121,6 +121,17 @@ def _build_html(
     mae_values = [round(t.get("mae", 0), 2) for t in trades]
     mfe_values = [round(t.get("mfe", 0), 2) for t in trades]
 
+    # MAE vs MFE scatter data
+    scatter_data = []
+    for t in trades:
+        mae_abs = abs(round(t.get("mae", 0), 2))
+        mfe_abs = round(t.get("mfe", 0), 2)
+        pnl = t.get("pnl", 0)
+        color = "#22c55e" if pnl > 0 else "#ef4444" if pnl < 0 else "#666666"
+        sym = t.get("symbol", "?")
+        r_mult = round(t.get("r_multiple", 0), 2)
+        scatter_data.append({"x": mae_abs, "y": mfe_abs, "color": color, "label": f"#{len(scatter_data)+1} {sym} R:{r_mult}"})
+
     # BE / Trail counts
     be_count = sum(1 for t in trades if t.get("sl_moved_be"))
     trail_count = sum(1 for t in trades if t.get("sl_trailed"))
@@ -208,6 +219,8 @@ def _build_html(
       <div class="tv-draw-sep"></div>
       <button class="tv-draw-btn tv-draw-undo" onclick="tvUndoDrawing()" title="Undo last">↩ Undo</button>
       <button class="tv-draw-btn tv-draw-danger" onclick="tvClearDrawings()" title="Clear all">✕ Clear</button>
+      <div class="tv-draw-sep"></div>
+      <button class="tv-draw-btn" onclick="tvScreenshot()" title="Export chart as PNG">📷 Screenshot</button>
     </div>
   </div>
   <div class="tv-info" id="tvInfo"></div>
@@ -327,6 +340,17 @@ function tvFitTrade() {{
 function tvFitAll() {{
   if (!tvChart) return;
   tvChart.timeScale().fitContent();
+}}
+
+function tvScreenshot() {{
+  if (!tvChart) return;
+  const canvas = tvChart.takeScreenshot();
+  const link = document.createElement('a');
+  const sel = document.getElementById('tvSelect');
+  const tradeName = sel.options[sel.selectedIndex].text.replace(/[^a-zA-Z0-9_-]/g, '_');
+  link.download = 'ArpaBox_' + tradeName + '.png';
+  link.href = canvas.toDataURL('image/png');
+  link.click();
 }}
 
 // --- Keyboard shortcuts ---
@@ -1101,6 +1125,12 @@ function tvClearDrawings() {{
     <canvas id="maeMfeChart"></canvas>
   </div>
 
+  <!-- MAE vs MFE Scatter (experimental) -->
+  <div class="card wide">
+    <h2><span class="tip" data-tip="Each dot is a trade. X = MAE (how much it went against you). Y = MFE (how much it went in your favor). Dots above the diagonal = good R:R.">Risk / Reward Scatter (MAE vs MFE)</span></h2>
+    <canvas id="maeVsMfeScatter" style="max-height: 400px;"></canvas>
+  </div>
+
 </div>
 
 {trade_viewer_html}
@@ -1324,6 +1354,57 @@ new Chart(document.getElementById('maeMfeChart'), {{
     }}
   }}
 }});
+
+// MAE vs MFE Scatter (experimental)
+(function() {{
+  const sd = {json.dumps(scatter_data)};
+  if (!sd.length) return;
+  const points = sd.map(d => ({{ x: d.x, y: d.y }}));
+  const colors = sd.map(d => d.color);
+  const labels = sd.map(d => d.label);
+  const maxVal = Math.max(...sd.map(d => Math.max(d.x, d.y)), 1);
+  new Chart(document.getElementById('maeVsMfeScatter'), {{
+    type: 'scatter',
+    data: {{
+      datasets: [{{
+        label: 'Trades',
+        data: points,
+        backgroundColor: colors,
+        pointRadius: 7,
+        pointHoverRadius: 10,
+      }},
+      {{
+        label: '1:1 line',
+        data: [{{ x: 0, y: 0 }}, {{ x: maxVal * 1.1, y: maxVal * 1.1 }}],
+        type: 'line',
+        borderColor: 'rgba(255,255,255,0.15)',
+        borderDash: [6, 4],
+        borderWidth: 1,
+        pointRadius: 0,
+        fill: false,
+      }}]
+    }},
+    options: {{
+      responsive: true,
+      plugins: {{
+        legend: {{ display: false }},
+        tooltip: {{
+          callbacks: {{
+            label: function(ctx) {{
+              if (ctx.datasetIndex !== 0) return null;
+              const d = sd[ctx.dataIndex];
+              return d.label + ' — MAE: ' + d.x + ', MFE: ' + d.y;
+            }}
+          }}
+        }}
+      }},
+      scales: {{
+        x: {{ title: {{ display: true, text: 'MAE (risk taken)' }}, grid: {{ color: gridColor }}, min: 0 }},
+        y: {{ title: {{ display: true, text: 'MFE (reward reached)' }}, grid: {{ color: gridColor }}, min: 0 }}
+      }}
+    }}
+  }});
+}})();
 
 // Gantt Timeline
 let ganttChart = null;
