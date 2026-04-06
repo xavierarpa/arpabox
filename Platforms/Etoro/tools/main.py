@@ -181,7 +181,9 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
             raw = await download_candles(client, iid, period=period, count=count)
             candle_cache.put(symbol, period, raw)
             print(f"[DOWNLOAD] {symbol} ({period} ×{count}) — cached")
-        instruments_candles[symbol] = parse_candles(raw)
+        # eToro API devuelve velas en orden descendente (más reciente primero).
+        # El engine requiere orden ascendente (más antiguo primero).
+        instruments_candles[symbol] = list(reversed(parse_candles(raw)))
         instruments_config[symbol] = instr
 
     await client.close()

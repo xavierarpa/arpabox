@@ -94,6 +94,7 @@ class BacktestEngine:
 
         engine = self._create_engine()
         open_trade: Trade | None = None
+        trail_lookback = self.box_cfg.swing_lookback + 2  # swing confirmation window
 
         for i in range(self.ma_period, len(candles)):
             c = candles[i]
@@ -149,15 +150,38 @@ class BacktestEngine:
                             open_trade.sl_price = open_trade.entry_price
                             open_trade.sl_moved_be = True
 
-                    # Trail SL with new boxes
+                    # Trail SL with new boxes (CONFIRMED or locked BUILDING)
                     ab = engine.active_box
-                    if ab is not None and ab.phase == BoxPhase.CONFIRMED:
-                        if open_trade.direction == Trend.BULLISH and ab.bottom > open_trade.sl_price:
-                            open_trade.sl_price = ab.bottom
-                            open_trade.sl_trailed = True
-                        elif open_trade.direction == Trend.BEARISH and ab.top < open_trade.sl_price:
-                            open_trade.sl_price = ab.top
-                            open_trade.sl_trailed = True
+                    if ab is not None:
+                        can_trail = (
+                            ab.phase == BoxPhase.CONFIRMED
+                            or (ab.phase == BoxPhase.BUILDING and ab.is_locked)
+                        )
+                        if can_trail:
+                            if open_trade.direction == Trend.BULLISH and ab.bottom > open_trade.sl_price:
+                                open_trade.sl_price = ab.bottom
+                                open_trade.sl_trailed = True
+                            elif open_trade.direction == Trend.BEARISH and ab.top < open_trade.sl_price:
+                                open_trade.sl_price = ab.top
+                                open_trade.sl_trailed = True
+
+                    # Swing-based trailing: buscar swing lows/highs confirmados
+                    # para cubrir periodos donde la caja está en BUILDING y expandiéndose
+                    lb = trail_lookback
+                    pivot_i = i - lb
+                    if pivot_i > open_trade.entry_bar and pivot_i >= lb:
+                        if open_trade.direction == Trend.BULLISH:
+                            piv_low = lows[pivot_i]
+                            is_swing = all(piv_low <= lows[k] for k in range(pivot_i - lb, pivot_i + lb + 1))
+                            if is_swing and piv_low > open_trade.sl_price:
+                                open_trade.sl_price = piv_low
+                                open_trade.sl_trailed = True
+                        else:
+                            piv_high = highs[pivot_i]
+                            is_swing = all(piv_high >= highs[k] for k in range(pivot_i - lb, pivot_i + lb + 1))
+                            if is_swing and piv_high < open_trade.sl_price:
+                                open_trade.sl_price = piv_high
+                                open_trade.sl_trailed = True
 
                 result.equity_curve.append(equity)
                 continue

@@ -152,6 +152,8 @@ def _build_html(
             "exit": t["exit"],
             "entry_bar": t.get("entry_bar", 0),
             "exit_bar": t.get("exit_bar", 0),
+            "entry_time": t.get("entry_time", ""),
+            "exit_time": t.get("exit_time", ""),
             "box_top": t.get("box_top", 0),
             "box_bottom": t.get("box_bottom", 0),
             "pnl": pnl_val,
@@ -177,6 +179,14 @@ def _build_html(
     <select class="tv-select" id="tvSelect" onchange="tvShowTrade(this.value)">
       {options_html}
     </select>
+    <div class="tv-draw-toolbar" id="tvDrawToolbar" style="display:none;">
+      <button class="tv-draw-btn" data-tool="hline" onclick="tvSetDrawTool('hline')" title="Horizontal Line">― H-Line</button>
+      <button class="tv-draw-btn" data-tool="box" onclick="tvSetDrawTool('box')" title="Draw Box">☐ Box</button>
+      <button class="tv-draw-btn" data-tool="trendline" onclick="tvSetDrawTool('trendline')" title="Trendline">⟋ Line</button>
+      <div class="tv-draw-sep"></div>
+      <button class="tv-draw-btn tv-draw-undo" onclick="tvUndoDrawing()" title="Undo last">↩ Undo</button>
+      <button class="tv-draw-btn tv-draw-danger" onclick="tvClearDrawings()" title="Clear all">✕ Clear</button>
+    </div>
     <div class="tv-info" id="tvInfo"></div>
   </div>
   <div id="tradeViewerChart">
@@ -190,10 +200,42 @@ const tvCandles = {candles_json};
 const tvTrades = {tv_trades_json};
 let tvChart = null;
 let tvSeries = null;
+let tvResizeObs = null;
 
-function isoToUnix(iso) {{
-  if (!iso) return 0;
-  return Math.floor(new Date(iso).getTime() / 1000);
+// Convertir ISO a 'YYYY-MM-DD' (formato nativo lightweight-charts para velas diarias)
+function isoToDay(iso) {{
+  if (!iso) return '';
+  return iso.substring(0, 10);
+}}
+
+// Pre-procesar velas por símbolo: convertir a formato chart, ordenar ascendente, eliminar duplicados
+const tvCandlesSorted = {{}};
+for (const sym of Object.keys(tvCandles)) {{
+  const mapped = tvCandles[sym]
+    .map(c => ({{ time: isoToDay(c.t), open: c.o, high: c.h, low: c.l, close: c.c }}))
+    .filter(c => c.time && c.open != null && c.high != null && c.low != null && c.close != null);
+  mapped.sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
+  const seen = new Set();
+  tvCandlesSorted[sym] = mapped.filter(c => {{
+    if (seen.has(c.time)) return false;
+    seen.add(c.time);
+    return true;
+  }});
+}}
+
+function tvFindBarIndex(data, isoTime) {{
+  const day = isoToDay(isoTime);
+  if (!day) return -1;
+  for (let i = 0; i < data.length; i++) {{
+    if (data[i].time === day) return i;
+  }}
+  // Fallback: vela más cercana
+  let best = -1, bestDiff = Infinity;
+  for (let i = 0; i < data.length; i++) {{
+    const diff = Math.abs(new Date(data[i].time).getTime() - new Date(day).getTime());
+    if (diff < bestDiff) {{ bestDiff = diff; best = i; }}
+  }}
+  return best;
 }}
 
 function tvShowTrade(idx) {{
@@ -203,17 +245,40 @@ function tvShowTrade(idx) {{
 
   if (idx < 0 || idx >= tvTrades.length) {{
     if (tvChart) {{ tvChart.remove(); tvChart = null; tvSeries = null; }}
+    if (tvResizeObs) {{ tvResizeObs.disconnect(); tvResizeObs = null; }}
+    tvDrawings = []; tvCustomPriceLines = []; tvDrawTool = null; tvDrawStart = null;
     container.innerHTML = '<div class="tv-empty">Select a trade from the dropdown to view its candlestick chart.</div>';
     infoEl.innerHTML = '';
+    var dtb = document.getElementById('tvDrawToolbar'); if (dtb) dtb.style.display = 'none';
     return;
   }}
 
   const trade = tvTrades[idx];
-  const candles = tvCandles[trade.symbol];
-  if (!candles || !candles.length) {{
+  const allCandles = tvCandlesSorted[trade.symbol];
+  if (!allCandles || !allCandles.length) {{
     container.innerHTML = '<div class="tv-empty">No candle data available for ' + trade.symbol + '.</div>';
     return;
   }}
+
+  // Encontrar posiciones de entry y exit por timestamp (en el array ya ordenado asc)
+  const entryIdx = tvFindBarIndex(allCandles, trade.entry_time);
+  const exitIdx = tvFindBarIndex(allCandles, trade.exit_time);
+  if (entryIdx < 0 && exitIdx < 0) {{
+    container.innerHTML = '<div class="tv-empty">Could not locate trade candles for ' + trade.symbol + '.</div>';
+    return;
+  }}
+
+  const tradeStart = Math.min(entryIdx >= 0 ? entryIdx : exitIdx, exitIdx >= 0 ? exitIdx : entryIdx);
+  const tradeEnd = Math.max(entryIdx >= 0 ? entryIdx : exitIdx, exitIdx >= 0 ? exitIdx : entryIdx);
+
+  // Cortar con margen
+  const margin = 40;
+  const tailMargin = Math.max(15, Math.round(margin / 3));
+  const start = Math.max(0, tradeStart - margin);
+  const end = Math.min(allCandles.length - 1, tradeEnd + tailMargin);
+  const sliceData = allCandles.slice(start, end + 1);
+
+  if (!sliceData.length) return;
 
   // Mostrar info del trade
   const dirBadge = trade.direction === 'BULLISH'
@@ -222,38 +287,26 @@ function tvShowTrade(idx) {{
   const pnlCls = trade.pnl > 0 ? 'positive' : trade.pnl < 0 ? 'negative' : 'neutral';
   infoEl.innerHTML =
     dirBadge +
-    ' <span class="tv-tag">Entry: ' + trade.entry.toFixed(2) + '</span>' +
-    ' <span class="tv-tag">SL: ' + trade.sl.toFixed(2) + '</span>' +
-    ' <span class="tv-tag">Exit: ' + trade.exit.toFixed(2) + '</span>' +
+    ' <span class="tv-tag">Entry: ' + trade.entry.toFixed(5) + '</span>' +
+    ' <span class="tv-tag">SL: ' + trade.sl.toFixed(5) + '</span>' +
+    ' <span class="tv-tag">Exit: ' + trade.exit.toFixed(5) + '</span>' +
     ' <span class="tv-tag ' + pnlCls + '">P&L: ' + trade.pnl.toFixed(2) + '</span>' +
     ' <span class="tv-tag">R: ' + trade.r_multiple.toFixed(2) + '</span>' +
-    ' <span class="tv-tag">Bars: ' + (trade.exit_bar - trade.entry_bar) + '</span>';
-
-  // Preparar datos de velas
-  const margin = 40;
-  const start = Math.max(0, trade.entry_bar - margin);
-  const end = Math.min(candles.length - 1, trade.exit_bar + Math.max(15, Math.round(margin / 3)));
-  const sliceData = candles.slice(start, end + 1).map(c => ({{
-    time: isoToUnix(c.t),
-    open: c.o,
-    high: c.h,
-    low: c.l,
-    close: c.c,
-  }}));
-
-  if (!sliceData.length) return;
+    ' <span class="tv-tag">Bars: ' + (tradeEnd - tradeStart) + '</span>';
 
   // Crear/recrear chart
   if (tvChart) {{ tvChart.remove(); tvChart = null; tvSeries = null; }}
+  if (tvResizeObs) {{ tvResizeObs.disconnect(); tvResizeObs = null; }}
+  tvDrawings = []; tvCustomPriceLines = []; tvDrawTool = null; tvDrawStart = null;
+  document.querySelectorAll('.tv-draw-btn[data-tool]').forEach(function(b) {{ b.classList.remove('active'); }});
   container.innerHTML = '';
 
   tvChart = LightweightCharts.createChart(container, {{
-    width: container.clientWidth,
-    height: 420,
+    autoSize: true,
     layout: {{ background: {{ color: '#0a0a0a' }}, textColor: '#cccccc' }},
     grid: {{ vertLines: {{ color: '#1a1a1a' }}, horzLines: {{ color: '#1a1a1a' }} }},
     crosshair: {{ mode: LightweightCharts.CrosshairMode.Normal }},
-    timeScale: {{ borderColor: '#333333', timeVisible: true }},
+    timeScale: {{ borderColor: '#333333' }},
     rightPriceScale: {{ borderColor: '#333333' }},
   }});
 
@@ -280,39 +333,240 @@ function tvShowTrade(idx) {{
     tvSeries.createPriceLine({{ price: trade.box_bottom, color: '#3b82f6', lineWidth: 1, lineStyle: 1, title: 'Box Bot' }});
   }}
 
-  // Marcadores de entrada y salida
-  const entryBar = trade.entry_bar - start;
-  const exitBar = trade.exit_bar - start;
+  // Marcadores de entrada y salida por timestamp
+  const entryDay = isoToDay(trade.entry_time);
+  const exitDay = isoToDay(trade.exit_time);
   const markers = [];
-  if (entryBar >= 0 && entryBar < sliceData.length) {{
+  if (entryDay) {{
     markers.push({{
-      time: sliceData[entryBar].time,
+      time: entryDay,
       position: trade.direction === 'BULLISH' ? 'belowBar' : 'aboveBar',
       color: '#3b82f6',
       shape: trade.direction === 'BULLISH' ? 'arrowUp' : 'arrowDown',
-      text: 'Entry ' + trade.entry.toFixed(2),
+      text: 'Entry ' + trade.entry.toFixed(5),
     }});
   }}
-  if (exitBar >= 0 && exitBar < sliceData.length) {{
+  if (exitDay) {{
     const exitColor = trade.pnl > 0 ? '#22c55e' : trade.pnl < 0 ? '#ef4444' : '#666666';
     markers.push({{
-      time: sliceData[exitBar].time,
+      time: exitDay,
       position: trade.direction === 'BULLISH' ? 'aboveBar' : 'belowBar',
       color: exitColor,
       shape: trade.direction === 'BULLISH' ? 'arrowDown' : 'arrowUp',
-      text: 'Exit ' + trade.exit.toFixed(2),
+      text: 'Exit ' + trade.exit.toFixed(5),
     }});
   }}
-  markers.sort((a, b) => a.time - b.time);
+  markers.sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
   tvSeries.setMarkers(markers);
 
-  // Ajustar vista al rango visible
+  // Ajustar vista al rango de datos
   tvChart.timeScale().fitContent();
 
-  // Responsive
-  new ResizeObserver(() => {{
-    if (tvChart) tvChart.applyOptions({{ width: container.clientWidth }});
-  }}).observe(container);
+  // Responsive (autoSize handles chart dimensions; observer only redraws our canvas overlay)
+  tvResizeObs = new ResizeObserver(() => {{
+    tvRedrawAll();
+  }});
+  tvResizeObs.observe(container);
+
+  // Init drawing tools
+  tvInitDrawTools();
+}}
+
+// --- Drawing Tools ---
+let tvDrawTool = null;
+let tvDrawings = [];
+let tvCustomPriceLines = [];
+let tvDrawCanvas = null;
+let tvDrawCtx = null;
+let tvDrawStart = null;
+let tvDrawPreview = null;
+let tvRightClickBound = false;
+
+function tvInitDrawTools() {{
+  const container = document.getElementById('tradeViewerChart');
+  const oldCanvas = document.getElementById('tvDrawCanvas');
+  if (oldCanvas) oldCanvas.remove();
+
+  tvDrawCanvas = document.createElement('canvas');
+  tvDrawCanvas.id = 'tvDrawCanvas';
+  container.appendChild(tvDrawCanvas);
+
+  tvSizeDrawCanvas();
+  tvDrawCtx = tvDrawCanvas.getContext('2d');
+
+  document.getElementById('tvDrawToolbar').style.display = 'flex';
+
+  tvChart.subscribeClick(tvHandleDrawClick);
+  tvChart.subscribeCrosshairMove(tvHandleDrawMove);
+  tvChart.timeScale().subscribeVisibleLogicalRangeChange(tvRedrawAll);
+
+  if (!tvRightClickBound) {{
+    container.addEventListener('contextmenu', function(e) {{
+      if (tvDrawTool) {{
+        e.preventDefault();
+        if (tvDrawStart) {{
+          tvDrawStart = null;
+          tvDrawPreview = null;
+          tvChart.applyOptions({{ handleScroll: true, handleScale: true }});
+          tvRedrawAll();
+        }} else {{
+          tvSetDrawTool(null);
+        }}
+      }}
+    }});
+    tvRightClickBound = true;
+  }}
+}}
+
+function tvSizeDrawCanvas() {{
+  if (!tvDrawCanvas) return;
+  const container = document.getElementById('tradeViewerChart');
+  const rect = container.getBoundingClientRect();
+  tvDrawCanvas.width = rect.width * devicePixelRatio;
+  tvDrawCanvas.height = rect.height * devicePixelRatio;
+  tvDrawCanvas.style.width = rect.width + 'px';
+  tvDrawCanvas.style.height = rect.height + 'px';
+  if (tvDrawCtx) {{
+    tvDrawCtx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  }}
+}}
+
+function tvSetDrawTool(tool) {{
+  tvDrawTool = tvDrawTool === tool ? null : tool;
+  tvDrawStart = null;
+  tvDrawPreview = null;
+  document.querySelectorAll('.tv-draw-btn[data-tool]').forEach(function(b) {{
+    b.classList.toggle('active', b.dataset.tool === tvDrawTool);
+  }});
+  var container = document.getElementById('tradeViewerChart');
+  container.style.cursor = tvDrawTool ? 'crosshair' : '';
+  if (tvChart) {{
+    tvChart.applyOptions({{ handleScroll: true, handleScale: true }});
+  }}
+  tvRedrawAll();
+}}
+
+function tvHandleDrawClick(param) {{
+  if (!tvDrawTool || !param.time || !param.point) return;
+  var clickPrice = tvSeries.coordinateToPrice(param.point.y);
+  if (clickPrice == null) return;
+  var clickTime = param.time;
+
+  if (tvDrawTool === 'hline') {{
+    var pl = tvSeries.createPriceLine({{
+      price: clickPrice,
+      color: '#f59e0b',
+      lineWidth: 1,
+      lineStyle: 2,
+      title: clickPrice.toFixed(5),
+      axisLabelVisible: true,
+    }});
+    tvCustomPriceLines.push(pl);
+    tvDrawings.push({{ type: 'hline', price: clickPrice, priceLine: pl }});
+  }} else if (tvDrawTool === 'box' || tvDrawTool === 'trendline') {{
+    if (!tvDrawStart) {{
+      tvDrawStart = {{ time: clickTime, price: clickPrice }};
+      tvChart.applyOptions({{ handleScroll: false, handleScale: false }});
+    }} else {{
+      tvDrawings.push({{
+        type: tvDrawTool,
+        time1: tvDrawStart.time, price1: tvDrawStart.price,
+        time2: clickTime, price2: clickPrice,
+      }});
+      tvDrawStart = null;
+      tvDrawPreview = null;
+      tvChart.applyOptions({{ handleScroll: true, handleScale: true }});
+      tvRedrawAll();
+    }}
+  }}
+}}
+
+function tvHandleDrawMove(param) {{
+  if (!tvDrawTool || !tvDrawStart || !param.time || !param.point) return;
+  var price = tvSeries.coordinateToPrice(param.point.y);
+  if (price == null) return;
+  tvDrawPreview = {{ time: param.time, price: price }};
+  tvRedrawAll();
+}}
+
+function tvRedrawAll() {{
+  if (!tvDrawCtx || !tvDrawCanvas || !tvChart || !tvSeries) return;
+  tvSizeDrawCanvas();
+  var w = tvDrawCanvas.width / devicePixelRatio;
+  var h = tvDrawCanvas.height / devicePixelRatio;
+  tvDrawCtx.clearRect(0, 0, w, h);
+
+  for (var i = 0; i < tvDrawings.length; i++) {{
+    var d = tvDrawings[i];
+    if (d.type === 'box') tvDrawBox(d.time1, d.price1, d.time2, d.price2, false);
+    else if (d.type === 'trendline') tvDrawLine(d.time1, d.price1, d.time2, d.price2, false);
+  }}
+
+  if (tvDrawStart && tvDrawPreview) {{
+    if (tvDrawTool === 'box') tvDrawBox(tvDrawStart.time, tvDrawStart.price, tvDrawPreview.time, tvDrawPreview.price, true);
+    else if (tvDrawTool === 'trendline') tvDrawLine(tvDrawStart.time, tvDrawStart.price, tvDrawPreview.time, tvDrawPreview.price, true);
+  }}
+}}
+
+function tvDrawBox(t1, p1, t2, p2, preview) {{
+  var x1 = tvChart.timeScale().timeToCoordinate(t1);
+  var y1 = tvSeries.priceToCoordinate(p1);
+  var x2 = tvChart.timeScale().timeToCoordinate(t2);
+  var y2 = tvSeries.priceToCoordinate(p2);
+  if (x1 == null || y1 == null || x2 == null || y2 == null) return;
+  var ctx = tvDrawCtx;
+  ctx.save();
+  ctx.fillStyle = preview ? 'rgba(59,130,246,0.1)' : 'rgba(59,130,246,0.15)';
+  ctx.fillRect(Math.min(x1,x2), Math.min(y1,y2), Math.abs(x2-x1), Math.abs(y2-y1));
+  ctx.strokeStyle = preview ? 'rgba(59,130,246,0.5)' : '#3b82f6';
+  ctx.lineWidth = preview ? 1 : 1.5;
+  if (preview) ctx.setLineDash([4,4]);
+  ctx.strokeRect(Math.min(x1,x2), Math.min(y1,y2), Math.abs(x2-x1), Math.abs(y2-y1));
+  ctx.restore();
+}}
+
+function tvDrawLine(t1, p1, t2, p2, preview) {{
+  var x1 = tvChart.timeScale().timeToCoordinate(t1);
+  var y1 = tvSeries.priceToCoordinate(p1);
+  var x2 = tvChart.timeScale().timeToCoordinate(t2);
+  var y2 = tvSeries.priceToCoordinate(p2);
+  if (x1 == null || y1 == null || x2 == null || y2 == null) return;
+  var ctx = tvDrawCtx;
+  ctx.save();
+  ctx.strokeStyle = preview ? 'rgba(245,158,11,0.6)' : '#f59e0b';
+  ctx.lineWidth = preview ? 1 : 2;
+  if (preview) ctx.setLineDash([6,4]);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  if (!preview) {{
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath(); ctx.arc(x1, y1, 3, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x2, y2, 3, 0, Math.PI*2); ctx.fill();
+  }}
+  ctx.restore();
+}}
+
+function tvUndoDrawing() {{
+  if (!tvDrawings.length) return;
+  var last = tvDrawings.pop();
+  if (last.type === 'hline' && last.priceLine && tvSeries) {{
+    tvSeries.removePriceLine(last.priceLine);
+  }}
+  tvRedrawAll();
+}}
+
+function tvClearDrawings() {{
+  for (var i = 0; i < tvDrawings.length; i++) {{
+    var d = tvDrawings[i];
+    if (d.type === 'hline' && d.priceLine && tvSeries) {{
+      tvSeries.removePriceLine(d.priceLine);
+    }}
+  }}
+  tvDrawings = [];
+  tvCustomPriceLines = [];
+  tvRedrawAll();
 }}
 """
 
@@ -376,8 +630,20 @@ function tvShowTrade(idx) {{
   .tv-info {{ display: flex; gap: 16px; font-size: 0.78rem; color: #cccccc; flex-wrap: wrap; }}
   .tv-info span {{ white-space: nowrap; }}
   .tv-info .tv-tag {{ background: #111111; border: 1px solid #333333; border-radius: 4px; padding: 2px 8px; }}
-  #tradeViewerChart {{ width: 100%; height: 420px; border-radius: 8px; overflow: hidden; }}
+  #tradeViewerChart {{ width: 100%; height: 420px; border-radius: 8px; overflow: hidden; position: relative; }}
+  #tradeViewerChart * {{ box-sizing: content-box; }}
+  #tvDrawCanvas {{ box-sizing: border-box; }}
   .tv-empty {{ color: #666666; text-align: center; padding: 60px 0; font-size: 0.9rem; }}
+  /* Drawing Tools */
+  .tv-draw-toolbar {{ display: flex; align-items: center; gap: 4px; }}
+  .tv-draw-btn {{ background: #111111; color: #cccccc; border: 1px solid #333333; border-radius: 4px; padding: 4px 10px; font-size: 0.72rem; cursor: pointer; transition: all 0.15s; font-weight: 600; }}
+  .tv-draw-btn:hover {{ background: #222222; border-color: #888888; color: #ffffff; }}
+  .tv-draw-btn.active {{ background: #3b82f6; color: #ffffff; border-color: #3b82f6; }}
+  .tv-draw-undo {{ color: #cccccc; }}
+  .tv-draw-danger {{ color: #ef4444; }}
+  .tv-draw-danger:hover {{ border-color: #ef4444; }}
+  .tv-draw-sep {{ width: 1px; height: 16px; background: #333333; margin: 0 4px; }}
+  #tvDrawCanvas {{ position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }}
 </style>
 </head>
 <body>
@@ -878,9 +1144,9 @@ def _build_trade_rows(trades: list[dict[str, Any]]) -> str:
             f'<td class="mono">{i}</td>'
             f'<td><b>{t["symbol"]}</b></td>'
             f'<td><span class="badge {dir_cls}">{dir_label}</span></td>'
-            f'<td class="mono">{t["entry"]:.2f}</td>'
-            f'<td class="mono">{sl:.2f}</td>'
-            f'<td class="mono">{t["exit"]:.2f}</td>'
+            f'<td class="mono">{t["entry"]:.5f}</td>'
+            f'<td class="mono">{sl:.5f}</td>'
+            f'<td class="mono">{t["exit"]:.5f}</td>'
             f'<td class="mono">{t["lot"]}</td>'
             f'<td class="mono {cls}">{pnl:+.2f}</td>'
             f'<td class="mono {r_cls}">{r_mult:+.2f}</td>'
