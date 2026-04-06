@@ -591,14 +591,14 @@ function tvShowTrade(idx) {{
     rightPriceScale: {{ borderColor: '#333333' }},
   }});
 
-  // Candlestick series
+  // Candlestick series (B&W style)
   tvSeries = tvChart.addCandlestickSeries({{
-    upColor: '#22c55e',
-    downColor: '#ef4444',
-    borderDownColor: '#ef4444',
-    borderUpColor: '#22c55e',
-    wickDownColor: '#ef4444',
-    wickUpColor: '#22c55e',
+    upColor: '#ffffff',
+    downColor: '#000000',
+    borderDownColor: '#ffffff',
+    borderUpColor: '#ffffff',
+    wickDownColor: '#ffffff',
+    wickUpColor: '#ffffff',
   }});
   tvSeries.setData(allCandles);
 

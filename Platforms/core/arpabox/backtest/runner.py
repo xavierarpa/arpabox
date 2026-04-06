@@ -128,6 +128,8 @@ async def run_backtest_pipeline(
     print(f"[RUN] {run_dir.name}  |  mode={mode_label}  engine={etype}  period={period}  count={count}")
 
     all_results: dict[str, Any] = {}
+    num_instruments = len(instruments_candles)
+    capital_per_instrument = round(backtest.initial_capital / num_instruments, 2) if num_instruments else backtest.initial_capital
     for symbol, candles in instruments_candles.items():
         instr_cfg = instruments_config.get(symbol, {})
         pv = instr_cfg.get("point_value", 1.0)
@@ -137,7 +139,7 @@ async def run_backtest_pipeline(
 
         print(f"[BACKTEST] {symbol} ...")
         engine = BacktestEngine(
-            capital=backtest.initial_capital,
+            capital=capital_per_instrument,
             risk_pct=strategy.risk_pct,
             point_value=pv,
             box_cfg=box_cfg,
