@@ -57,6 +57,7 @@ input color  InpBb50Color       = clrWhite;       // Color línea 50%
 // ── General ─────────────────────────────────────────────────────────────────
 input group "▸ General"
 input bool   InpShowMA500       = true;           // MA 500
+input int    InpMaxBars          = 5000;           // Max barras a procesar (0 = todas)
 
 // ============================================================================
 // CONSTANTS
@@ -144,20 +145,20 @@ int OnInit()
    IndicatorSetInteger(INDICATOR_DIGITS, _Digits);
 
    // Pre-calculate colors
-   g_bxBuildBg  = g_bxBuildBg;
-   g_bxBuildBrd = g_bxBuildBrd;
-   g_bxConfBg   = g_bxConfBg;
-   g_bxConfBrd  = g_bxConfBrd;
-   g_bxBrokenBg = g_bxBrokenBg;
-   g_bxBrokenBrd= g_bxBrokenBrd;
-   g_bxDiscBg   = g_bxDiscBg;
-   g_bxDiscBrd  = g_bxDiscBrd;
-   g_bbBuildBg  = g_bbBuildBg;
-   g_bbBuildBrd = g_bbBuildBrd;
-   g_bbConfBg   = g_bbConfBg;
-   g_bbConfBrd  = g_bbConfBrd;
-   g_bbBrokenBg = g_bbBrokenBg;
-   g_bbBrokenBrd= g_bbBrokenBrd;
+   g_bxBuildBg   = ApplyAlpha(InpBxBuildColor, 75);
+   g_bxBuildBrd  = ApplyAlpha(InpBxBuildColor, 30);
+   g_bxConfBg    = ApplyAlpha(InpBxConfirmColor, 70);
+   g_bxConfBrd   = ApplyAlpha(InpBxConfirmColor, 20);
+   g_bxBrokenBg  = ApplyAlpha(InpBxBrokenColor, 80);
+   g_bxBrokenBrd = ApplyAlpha(clrGray, 40);
+   g_bxDiscBg    = ApplyAlpha(InpBxDiscardColor, 85);
+   g_bxDiscBrd   = ApplyAlpha(clrRed, 50);
+   g_bbBuildBg   = ApplyAlpha(InpBbBuildColor, 85);
+   g_bbBuildBrd  = ApplyAlpha(InpBbBuildColor, 50);
+   g_bbConfBg    = ApplyAlpha(InpBbConfirmColor, 80);
+   g_bbConfBrd   = ApplyAlpha(InpBbConfirmColor, 40);
+   g_bbBrokenBg  = ApplyAlpha(InpBbBrokenColor, 90);
+   g_bbBrokenBrd = ApplyAlpha(clrGray, 70);
 
    return(INIT_SUCCEEDED);
 }
@@ -330,7 +331,7 @@ int OnCalculate(const int rates_total,
 
    // --- Determine processing range ---
    int begin = (prev_calculated > 0) ? prev_calculated - 1 : 0;
-   // On first run, reset state and start from beginning
+   // On first run, reset state and limit to recent bars
    if(prev_calculated == 0)
    {
       bx_phase = PHASE_NONE;
@@ -341,9 +342,10 @@ int OnCalculate(const int rates_total,
       bx_hasExtreme = false;
       bb_hasRetrace = false;
       bb_hasDeepRetrace = false;
-      // Clear all objects
       ObjectsDeleteAll(0, "ABX_");
       ObjectsDeleteAll(0, "ABB_");
+      if(InpMaxBars > 0 && rates_total > InpMaxBars)
+         begin = rates_total - InpMaxBars;
    }
 
    for(int i = begin; i < rates_total; i++)

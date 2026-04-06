@@ -31,6 +31,9 @@ input color  InpBxBrokenColor   = clrGray;        // BROKEN
 input color  InpBxDiscardColor  = clrRed;         // DISCARDED
 input color  InpBx50Color       = clrYellow;      // Color línea 50%
 
+input group "▸ Performance"
+input int    InpMaxBars          = 5000;           // Max barras a procesar (0 = todas)
+
 // ============================================================================
 // CONSTANTS
 // ============================================================================
@@ -81,14 +84,14 @@ int OnInit()
    IndicatorSetString(INDICATOR_SHORTNAME, "ArpaBox BoxEngine");
    IndicatorSetInteger(INDICATOR_DIGITS, _Digits);
 
-   g_bxBuildBg   = g_bxBuildBg;
-   g_bxBuildBrd  = g_bxBuildBrd;
-   g_bxConfBg    = g_bxConfBg;
-   g_bxConfBrd   = g_bxConfBrd;
-   g_bxBrokenBg  = g_bxBrokenBg;
-   g_bxBrokenBrd = g_bxBrokenBrd;
-   g_bxDiscBg    = g_bxDiscBg;
-   g_bxDiscBrd   = g_bxDiscBrd;
+   g_bxBuildBg   = ApplyAlpha(InpBxBuildColor, 75);
+   g_bxBuildBrd  = ApplyAlpha(InpBxBuildColor, 30);
+   g_bxConfBg    = ApplyAlpha(InpBxConfirmColor, 70);
+   g_bxConfBrd   = ApplyAlpha(InpBxConfirmColor, 20);
+   g_bxBrokenBg  = ApplyAlpha(InpBxBrokenColor, 80);
+   g_bxBrokenBrd = ApplyAlpha(clrGray, 40);
+   g_bxDiscBg    = ApplyAlpha(InpBxDiscardColor, 85);
+   g_bxDiscBrd   = ApplyAlpha(clrRed, 50);
 
    return(INIT_SUCCEEDED);
 }
@@ -231,6 +234,8 @@ int OnCalculate(const int rates_total,
       bx_hasRetrace = false;
       bx_hasExtreme = false;
       ObjectsDeleteAll(0, "ABX_");
+      if(InpMaxBars > 0 && rates_total > InpMaxBars)
+         begin = rates_total - InpMaxBars;
    }
 
    int lb = InpBxLookback;

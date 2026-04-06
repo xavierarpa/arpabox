@@ -29,6 +29,9 @@ input color  InpBbConfirmColor  = C'0,0,200';     // CONFIRMED
 input color  InpBbBrokenColor   = clrGray;        // BROKEN
 input color  InpBb50Color       = clrWhite;       // Color línea 50%
 
+input group "▸ Performance"
+input int    InpMaxBars          = 5000;           // Max barras a procesar (0 = todas)
+
 // ============================================================================
 // CONSTANTS
 // ============================================================================
@@ -79,12 +82,12 @@ int OnInit()
    IndicatorSetString(INDICATOR_SHORTNAME, "ArpaBox BubbleEngine");
    IndicatorSetInteger(INDICATOR_DIGITS, _Digits);
 
-   g_bbBuildBg   = g_bbBuildBg;
-   g_bbBuildBrd  = g_bbBuildBrd;
-   g_bbConfBg    = g_bbConfBg;
-   g_bbConfBrd   = g_bbConfBrd;
-   g_bbBrokenBg  = g_bbBrokenBg;
-   g_bbBrokenBrd = g_bbBrokenBrd;
+   g_bbBuildBg   = ApplyAlpha(InpBbBuildColor, 85);
+   g_bbBuildBrd  = ApplyAlpha(InpBbBuildColor, 50);
+   g_bbConfBg    = ApplyAlpha(InpBbConfirmColor, 80);
+   g_bbConfBrd   = ApplyAlpha(InpBbConfirmColor, 40);
+   g_bbBrokenBg  = ApplyAlpha(InpBbBrokenColor, 90);
+   g_bbBrokenBrd = ApplyAlpha(clrGray, 70);
 
    return(INIT_SUCCEEDED);
 }
@@ -221,6 +224,8 @@ int OnCalculate(const int rates_total,
       bb_hasRetrace = false;
       bb_hasDeepRetrace = false;
       ObjectsDeleteAll(0, "ABB_");
+      if(InpMaxBars > 0 && rates_total > InpMaxBars)
+         begin = rates_total - InpMaxBars;
    }
 
    int lb = InpBbLookback;

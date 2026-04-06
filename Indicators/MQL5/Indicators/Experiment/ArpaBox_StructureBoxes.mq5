@@ -40,6 +40,9 @@ input color  InpBullLblCol  = clrTeal;      // HH/HL label
 input color  InpBearLblCol  = clrRed;       // LH/LL label
 input color  InpCol50       = clrWhite;     // Color 50%
 
+input group "▸ Performance"
+input int    InpMaxBars      = 5000;        // Max barras a procesar (0 = todas)
+
 // ============================================================================
 // RETRACE MODE ENUM
 // ============================================================================
@@ -423,6 +426,8 @@ int OnCalculate(const int rates_total,
       g_lastLblName = ""; g_lastZZName = "";
       ObjectsDeleteAll(0, "ABS_");
       begin = InpLb;
+      if(InpMaxBars > 0 && rates_total > InpMaxBars)
+         begin = MathMax(begin, rates_total - InpMaxBars);
    }
    else
    {

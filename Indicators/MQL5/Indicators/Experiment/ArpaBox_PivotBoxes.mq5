@@ -25,6 +25,9 @@ input int    InpLb          = 1;            // Swing Lookback
 input group "▸ Style"
 input color  InpPbCol       = clrYellow;    // Pivot Box color
 
+input group "▸ Performance"
+input int    InpMaxBars      = 5000;        // Max barras a procesar (0 = todas)
+
 // ============================================================================
 // BUFFERS
 // ============================================================================
@@ -131,6 +134,8 @@ int OnCalculate(const int rates_total,
       g_pbVal1 = 0; g_pbT1 = 0;
       ObjectsDeleteAll(0, "ABPB_");
       begin = InpLb;
+      if(InpMaxBars > 0 && rates_total > InpMaxBars)
+         begin = MathMax(begin, rates_total - InpMaxBars);
    }
    else
    {

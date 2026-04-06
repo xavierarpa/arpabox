@@ -5,6 +5,42 @@
 
 ---
 
+## 0. Resumen Rápido — ¿Qué hace el bot?
+
+### ¿Cómo decide entrar?
+
+1. Espera a que se forme una **caja** (zona donde el precio se quedó atrapado un rato)
+2. Mira si el mercado tiene **tendencia** (precio por encima de la media de 500 velas + máximos/mínimos crecientes)
+3. Cuando el precio **retrocede al centro de la caja** y muestra rechazo (mecha larga, vela envolvente…) → **entra** en la dirección de la tendencia
+4. El **stop loss** se pone en el extremo opuesto de la caja
+
+### ¿Cómo gestiona el trade?
+
+5. Si el precio se mueve **a favor un 50% de la distancia al SL** → mueve el SL a la entrada (breakeven)
+6. Si se forma una **nueva caja confirmada** más arriba/abajo → arrastra el SL a esa caja
+7. No tiene take profit fijo — depende de que el SL se vaya moviendo
+
+### ¿Cómo sale?
+
+8. **SL tocado** → cierra al precio del SL
+9. **Se acaban las velas** (fin del backtest) → cierra al último precio
+
+### ¿Por qué hay tantos trades en $0.00?
+
+10. El SL se mueve a breakeven **demasiado rápido** (basta un movimiento pequeño a favor)
+11. Después de mover a BE, el SL se queda **estancado en la entrada** — no sigue subiendo
+12. El precio va a favor, vuelve, y toca el SL en la entrada → **$0.00**
+13. Los MFE (mejor momento del trade) muestran que el profit SÍ estuvo ahí, pero no se capturó
+
+### ¿Qué habría que tocar para mejorar?
+
+14. **Mover BE más tarde** — que necesite más ganancia antes de proteger (ej: que llegue a 1R, no 0.5R)
+15. **Trailing de profit** — que después de BE, el SL siga subiendo con el precio (ej: escalonado cada 0.5R)
+16. **Take profit parcial** — cerrar parte del trade cuando va bien, dejar correr el resto
+17. **Trend más estricto** — pedir más evidencia de tendencia para evitar entrar en rangos
+
+---
+
 ## 1. Flujo General (`backtest/engine.py` → `BacktestEngine.run()`)
 
 ```

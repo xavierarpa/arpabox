@@ -134,6 +134,13 @@ BoxState g_box;
 int g_trend = TREND_UNDEFINED;
 double g_ma500Value = 0;
 
+// Cached colors (set in OnInit)
+color g_eaBuildBg   = 0;
+color g_eaBuildBrd  = 0;
+color g_eaConfBg    = 0;
+color g_eaConfBrd   = 0;
+color g_eaBrokenBg  = 0;
+
 // ============================================================================
 // INIT / DEINIT
 // ============================================================================
@@ -145,6 +152,12 @@ int OnInit()
    g_dailyPnL = 0;
    g_lastDay = 0;
    g_pauseUntil = 0;
+
+   g_eaBuildBg  = ApplyAlpha(InpBuildCol, 75);
+   g_eaBuildBrd = ApplyAlpha(InpBuildCol, 30);
+   g_eaConfBg   = ApplyAlpha(InpConfirmCol, 70);
+   g_eaConfBrd  = ApplyAlpha(InpConfirmCol, 20);
+   g_eaBrokenBg = ApplyAlpha(InpBrokenCol, 80);
 
    Print("[ArpaBox EA] Initialized | Symbol=", _Symbol,
          " | Risk=", InpRiskPct, "% | MaxTrades=", InpMaxTradesPerDay);
@@ -501,7 +514,7 @@ void ProcessBoxEngine()
          {
             DrawEABox(g_box.boxName, g_box.startTime, g_box.top,
                       barTime, g_box.bottom,
-                      ApplyAlpha(InpBrokenCol, 80), clrGray);
+                      g_eaBrokenBg, clrGray);
          }
          g_box.boxName = "";
          g_box.midName = "";
@@ -511,8 +524,8 @@ void ProcessBoxEngine()
       // Draw
       if(InpShowBoxes && g_box.phase != PHASE_NONE)
       {
-         color bgCol = (g_box.phase == PHASE_BUILDING) ? ApplyAlpha(InpBuildCol, 75) : ApplyAlpha(InpConfirmCol, 70);
-         color brdCol = (g_box.phase == PHASE_BUILDING) ? ApplyAlpha(InpBuildCol, 30) : ApplyAlpha(InpConfirmCol, 20);
+         color bgCol = (g_box.phase == PHASE_BUILDING) ? g_eaBuildBg : g_eaConfBg;
+         color brdCol = (g_box.phase == PHASE_BUILDING) ? g_eaBuildBrd : g_eaConfBrd;
 
          if(g_box.boxName == "")
          {
@@ -572,7 +585,7 @@ void ProcessBoxEngine()
          {
             DrawEABox(g_box.boxName, g_box.startTime, g_box.top,
                       barTime, g_box.bottom,
-                      ApplyAlpha(InpBrokenCol, 80), clrGray);
+                      g_eaBrokenBg, clrGray);
          }
 
          string oldBox = g_box.boxName;
@@ -632,8 +645,8 @@ void ProcessBoxEngine()
       // Draw
       if(InpShowBoxes)
       {
-         color bgCol = (g_box.phase == PHASE_BUILDING) ? ApplyAlpha(InpBuildCol, 75) : ApplyAlpha(InpConfirmCol, 70);
-         color brdCol = (g_box.phase == PHASE_BUILDING) ? ApplyAlpha(InpBuildCol, 30) : ApplyAlpha(InpConfirmCol, 20);
+         color bgCol = (g_box.phase == PHASE_BUILDING) ? g_eaBuildBg : g_eaConfBg;
+         color brdCol = (g_box.phase == PHASE_BUILDING) ? g_eaBuildBrd : g_eaConfBrd;
 
          if(g_box.boxName == "")
          {

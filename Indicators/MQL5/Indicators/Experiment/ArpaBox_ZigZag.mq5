@@ -31,6 +31,9 @@ input color  InpZZDnCol     = clrRed;       // ZigZag Down
 input color  InpBullLblCol  = clrTeal;      // HH/HL label
 input color  InpBearLblCol  = clrRed;       // LH/LL label
 
+input group "▸ Performance"
+input int    InpMaxBars      = 5000;        // Max barras a procesar (0 = todas)
+
 // ============================================================================
 // BUFFERS
 // ============================================================================
@@ -181,6 +184,8 @@ int OnCalculate(const int rates_total,
       g_lastLblName = ""; g_lastZZName = "";
       ObjectsDeleteAll(0, "ABZZ_");
       begin = InpLb;
+      if(InpMaxBars > 0 && rates_total > InpMaxBars)
+         begin = MathMax(begin, rates_total - InpMaxBars);
    }
    else
    {
