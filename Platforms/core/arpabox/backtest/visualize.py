@@ -223,6 +223,8 @@ def _build_html(
       <div class="tv-rail-sep"></div>
       <button class="tv-tool-btn" data-tool="box" onclick="tvSetDrawTool('box')" title="Rectangle">▭</button>
       <div class="tv-rail-sep"></div>
+      <button class="tv-tool-btn" data-tool="metric" onclick="tvSetDrawTool('metric')" title="Measure (price, %, bars, time)">📐</button>
+      <div class="tv-rail-sep"></div>
       <button class="tv-tool-btn" onclick="tvUndoDrawing()" title="Undo (Ctrl+Z)">↩</button>
       <button class="tv-tool-btn" onclick="tvRedoDrawing()" title="Redo (Ctrl+Shift+Z)">↪</button>
       <button class="tv-tool-btn tv-tool-danger" onclick="tvClearDrawings()" title="Clear all">✕</button>
@@ -918,6 +920,7 @@ function tvIconForType(type) {{
     case 'hline': return '―';
     case 'box': return '▭';
     case 'trendline': return '／';
+    case 'metric': return '📐';
     default: return '•';
   }}
 }}
@@ -1033,7 +1036,7 @@ function tvHitTest(clickX, clickY) {{
       var y2 = tvSeries.priceToCoordinate(d.points.price2);
       if (x1 == null || y1 == null || x2 == null || y2 == null) continue;
       dist = tvPointToSegmentDist(clickX, clickY, x1, y1, x2, y2);
-    }} else if (d.type === 'box') {{
+    }} else if (d.type === 'box' || d.type === 'metric') {{
       var x1 = tvTimeToCoord(d.points.time1);
       var y1 = tvSeries.priceToCoordinate(d.points.price1);
       var x2 = tvTimeToCoord(d.points.time2);
@@ -1081,7 +1084,7 @@ function tvHitTestHandle(clickX, clickY) {{
     if (x1 != null && y1 != null && x2 != null && y2 != null) {{
       if (tvPointToSegmentDist(clickX, clickY, x1, y1, x2, y2) <= 8) return 'body';
     }}
-  }} else if (d.type === 'box') {{
+  }} else if (d.type === 'box' || d.type === 'metric') {{
     var x1 = tvTimeToCoord(d.points.time1);
     var y1 = tvSeries.priceToCoordinate(d.points.price1);
     var x2 = tvTimeToCoord(d.points.time2);
@@ -1398,15 +1401,17 @@ function tvHandleDrawClick(param) {{
     tvSetDrawTool(null);
     tvSelectDrawing(obj.id);
     tvRenderObjectsPanel();
-  }} else if (tvDrawTool === 'box' || tvDrawTool === 'trendline') {{
+  }} else if (tvDrawTool === 'box' || tvDrawTool === 'trendline' || tvDrawTool === 'metric') {{
     if (!tvDrawStart) {{
       tvDrawStart = {{ time: clickTime, price: clickPrice }};
       tvChart.applyOptions({{ handleScroll: false, handleScale: false }});
     }} else {{
+      var toolColor = tvDrawTool === 'box' ? '#3b82f6' : (tvDrawTool === 'metric' ? (clickPrice >= tvDrawStart.price ? '#ef4444' : '#3b82f6') : '#f59e0b');
+      var toolName = tvDrawTool === 'box' ? 'Box ' : (tvDrawTool === 'metric' ? 'Measure ' : 'Trendline ');
       var obj = {{
         id: 'obj_' + (tvDrawingIdSeq++),
         type: tvDrawTool,
-        name: (tvDrawTool === 'box' ? 'Box ' : 'Trendline ') + tvDrawingIdSeq,
+        name: toolName + tvDrawingIdSeq,
         visible: true,
         locked: false,
         selected: false,
@@ -1416,7 +1421,7 @@ function tvHandleDrawClick(param) {{
           time2: clickTime, price2: clickPrice,
         }},
         style: {{
-          color: tvDrawTool === 'box' ? '#3b82f6' : '#f59e0b',
+          color: toolColor,
           lineWidth: tvDrawTool === 'box' ? 1.5 : 2,
           lineStyle: 'solid',
         }},
@@ -1505,7 +1510,7 @@ function tvHandleDrawMove(param) {{
         if (time) d.points.time2 = time;
         d.points.price2 = price;
       }}
-    }} else if (d.type === 'box') {{
+    }} else if (d.type === 'box' || d.type === 'metric') {{
       if (tvDragHandle === 'p1') {{
         if (time) d.points.time1 = time; d.points.price1 = price;
       }} else if (tvDragHandle === 'p2') {{
@@ -1577,6 +1582,7 @@ function tvFastRedraw() {{
     if (d.visible === false) continue;
     var isSel = (d.id === tvSelectedId);
     if (d.type === 'box') tvDrawBox(d.points.time1, d.points.price1, d.points.time2, d.points.price2, false, isSel);
+    else if (d.type === 'metric') tvDrawMetric(d.points.time1, d.points.price1, d.points.time2, d.points.price2, false, isSel);
     else if (d.type === 'trendline') tvDrawLine(d.points.time1, d.points.price1, d.points.time2, d.points.price2, false, isSel);
     // hline con selección: dibujar línea punteada en canvas para highlight y handles
     if (d.type === 'hline' && isSel) {{
@@ -1599,6 +1605,7 @@ function tvFastRedraw() {{
 
   if (tvDrawStart && tvDrawPreview) {{
     if (tvDrawTool === 'box') tvDrawBox(tvDrawStart.time, tvDrawStart.price, tvDrawPreview.time, tvDrawPreview.price, true, false);
+    else if (tvDrawTool === 'metric') tvDrawMetric(tvDrawStart.time, tvDrawStart.price, tvDrawPreview.time, tvDrawPreview.price, true, false);
     else if (tvDrawTool === 'trendline') tvDrawLine(tvDrawStart.time, tvDrawStart.price, tvDrawPreview.time, tvDrawPreview.price, true, false);
   }}
 
@@ -1661,6 +1668,172 @@ function tvRedrawAll() {{
   if (!tvDrawCtx || !tvDrawCanvas || !tvChart || !tvSeries) return;
   tvSizeDrawCanvas();
   tvFastRedraw();
+}}
+
+// Herramienta de métrica: rectángulo coloreado con estadísticas (precio, %, barras, tiempo)
+function tvDrawMetric(t1, p1, t2, p2, preview, selected) {{
+  var x1 = tvTimeToCoord(t1);
+  var y1 = tvSeries.priceToCoordinate(p1);
+  var x2 = tvTimeToCoord(t2);
+  var y2 = tvSeries.priceToCoordinate(p2);
+  if (x1 == null || y1 == null || x2 == null || y2 == null) return;
+  var ctx = tvDrawCtx;
+  // p1 = inicio (primer click), p2 = destino (segundo click)
+  // Si p2 > p1 → subida → azul; si p2 < p1 → bajada → rojo
+  var isUp = p2 >= p1;
+  var baseColor = isUp ? '59,130,246' : '239,68,68';
+  var solidColor = isUp ? '#3b82f6' : '#ef4444';
+  ctx.save();
+  ctx.fillStyle = preview ? 'rgba(' + baseColor + ',0.12)' : 'rgba(' + baseColor + ',0.18)';
+  ctx.fillRect(Math.min(x1,x2), Math.min(y1,y2), Math.abs(x2-x1), Math.abs(y2-y1));
+  ctx.strokeStyle = preview ? 'rgba(' + baseColor + ',0.5)' : (selected ? '#ffffff' : solidColor);
+  ctx.lineWidth = preview ? 1 : (selected ? 2 : 1.5);
+  if (preview) ctx.setLineDash([4,4]);
+  ctx.strokeRect(Math.min(x1,x2), Math.min(y1,y2), Math.abs(x2-x1), Math.abs(y2-y1));
+  ctx.restore();
+
+  // Línea horizontal centrada dentro de la caja
+  var midY = (y1 + y2) / 2;
+  var leftX = Math.min(x1, x2);
+  var rightX = Math.max(x1, x2);
+  ctx.save();
+  ctx.strokeStyle = solidColor;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(leftX, midY);
+  ctx.lineTo(rightX, midY);
+  ctx.stroke();
+  ctx.restore();
+
+  // Flecha diagonal de esquina a esquina
+  ctx.save();
+  ctx.strokeStyle = solidColor;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  // Punta de flecha
+  var angle = Math.atan2(y2 - y1, x2 - x1);
+  var arrowLen = 10;
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - arrowLen * Math.cos(angle - 0.4), y2 - arrowLen * Math.sin(angle - 0.4));
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - arrowLen * Math.cos(angle + 0.4), y2 - arrowLen * Math.sin(angle + 0.4));
+  ctx.stroke();
+  ctx.restore();
+
+  // Calcular estadísticas
+  var priceDiff = p2 - p1;
+  var pctChange = p1 !== 0 ? ((p2 - p1) / p1 * 100) : 0;
+  var absDiff = Math.abs(priceDiff);
+  var absPct = Math.abs(pctChange);
+
+  // Contar barras entre t1 y t2 y calcular duración
+  var bars = 0;
+  var timeDiffSec = 0;
+  if (tvCurrentAllCandles && tvCurrentAllCandles.length > 0) {{
+    // Comparar con >= <= funciona tanto para strings ("2024-07-01") como para números (epoch)
+    var tMin = t1 < t2 ? t1 : t2;
+    var tMax = t1 < t2 ? t2 : t1;
+    for (var i = 0; i < tvCurrentAllCandles.length; i++) {{
+      var ct = tvCurrentAllCandles[i].time;
+      if (ct >= tMin && ct <= tMax) bars++;
+    }}
+    // Calcular diferencia de tiempo en segundos
+    if (typeof t1 === 'number') {{
+      timeDiffSec = Math.abs(t2 - t1);
+    }} else {{
+      // Tiempos son strings ISO "YYYY-MM-DD" — convertir a epoch para calcular duración
+      var d1 = new Date(t1 + 'T00:00:00Z');
+      var d2 = new Date(t2 + 'T00:00:00Z');
+      timeDiffSec = Math.abs(d2.getTime() - d1.getTime()) / 1000;
+    }}
+  }}
+
+  // Formatear duración adaptativa
+  var durStr = '';
+  if (timeDiffSec > 0) {{
+    var totalSec = timeDiffSec;
+    var years = Math.floor(totalSec / (365.25 * 86400));
+    totalSec -= years * 365.25 * 86400;
+    var months = Math.floor(totalSec / (30.44 * 86400));
+    totalSec -= months * 30.44 * 86400;
+    var days = Math.floor(totalSec / 86400);
+    totalSec -= days * 86400;
+    var hrs = Math.floor(totalSec / 3600);
+    totalSec -= hrs * 3600;
+    var mins = Math.floor(totalSec / 60);
+    var secs = Math.floor(totalSec - mins * 60);
+    var parts = [];
+    if (years > 0) parts.push(years + 'y');
+    if (months > 0) parts.push(months + 'mo');
+    if (days > 0) parts.push(days + 'd');
+    if (hrs > 0) parts.push(hrs + 'h');
+    if (mins > 0) parts.push(mins + 'm');
+    if (secs > 0 && years === 0 && months === 0 && days === 0) parts.push(secs + 's');
+    durStr = parts.join(' ');
+  }}
+
+  // Label con estadísticas
+  var sign = priceDiff >= 0 ? '+' : '';
+  var label1 = sign + absDiff.toFixed(priceDiff >= 1 ? 2 : 5) + ' (' + (priceDiff >= 0 ? '+' : '-') + absPct.toFixed(2) + '%)';
+  var label2 = bars + ' bars' + (durStr ? ', ' + durStr : '');
+
+  // Posicionar etiqueta FUERA del rectángulo para no tapar las velas
+  var cx = (x1 + x2) / 2;
+  var topEdge = Math.min(y1, y2);
+  var bottomEdge = Math.max(y1, y2);
+  var labelH = 36;
+  var labelPad = 6;
+  ctx.save();
+  ctx.font = 'bold 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+
+  var tw1 = ctx.measureText(label1).width;
+  ctx.font = '10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  var tw2 = ctx.measureText(label2).width;
+  var maxW = Math.max(tw1, tw2) + 14;
+
+  // Intentar arriba del rectángulo; si no cabe, abajo
+  var ly;
+  if (topEdge - labelH - labelPad > 0) {{
+    ly = topEdge - labelH - labelPad;
+  }} else {{
+    ly = bottomEdge + labelPad;
+  }}
+
+  var lx = cx - maxW / 2;
+  ctx.fillStyle = 'rgba(0,0,0,0.8)';
+  ctx.beginPath();
+  ctx.roundRect(lx, ly, maxW, labelH, 4);
+  ctx.fill();
+  // Borde sutil del color de la métrica
+  ctx.strokeStyle = solidColor;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.font = 'bold 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = solidColor;
+  ctx.fillText(label1, cx, ly + 5);
+  ctx.fillStyle = '#aaaaaa';
+  ctx.font = '10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.fillText(label2, cx, ly + 20);
+  ctx.restore();
+
+  if (selected && !preview) {{
+    var mx = (x1+x2)/2, my = (y1+y2)/2;
+    tvDrawHandle(x1, y1);
+    tvDrawHandle(x2, y2);
+    tvDrawHandle(x1, y2);
+    tvDrawHandle(x2, y1);
+    tvDrawHandle(x1, my);
+    tvDrawHandle(x2, my);
+    tvDrawHandle(mx, y1);
+    tvDrawHandle(mx, y2);
+  }}
 }}
 
 function tvDrawBox(t1, p1, t2, p2, preview, selected) {{

@@ -1,0 +1,582 @@
+"""Codegen — genera código Python a partir del AST de Pine Script.
+
+Produce código Python que usa el runtime de pine2py para emular
+la ejecución barra-a-barra de Pine Script.
+"""
+
+from __future__ import annotations
+
+from textwrap import indent as _indent
+
+from . import ast_nodes as ast
+
+
+class CodegenError(Exception):
+    pass
+
+
+class PythonGenerator:
+    """Genera código Python desde un AST de Pine Script."""
+
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+        self._indent = 0
+        self._var_names: set[str] = set()        # Variables var (persistent)
+        self._type_names: set[str] = set()        # UDTs
+        self._func_names: set[str] = set()        # Funciones definidas
+        self._imports: set[str] = set()
+
+    # ─── Helpers ─────────────────────────────────────────────────────────
+    def _emit(self, line: str) -> None:
+        prefix = "    " * self._indent
+        self.lines.append(prefix + line)
+
+    def _emit_blank(self) -> None:
+        self.lines.append("")
+
+    # ─── Programa ────────────────────────────────────────────────────────
+    def generate(self, prog: ast.Program) -> str:
+        # Header
+        self.lines = [
+            '"""Auto-generated from Pine Script v{ver} by pine2py."""'.format(ver=prog.version),
+            "",
+            "from __future__ import annotations",
+            "",
+            "import math",
+            "from dataclasses import dataclass, field",
+            "from typing import Any",
+            "",
+            "from tools.pine2py.runtime import (",
+            "    PineRuntime, na, nz, Series,",
+            "    ta, color, line as line_mod, box as box_mod, label as label_mod,",
+            "    array as array_mod, str_ as str_mod, format_ as format_mod,",
+            "    barstate, bar_index_series, time_series,",
+            "    math_ as pine_math,",
+            ")",
+            "",
+            "",
+        ]
+
+        # Primera pasada: recoger type, var, func
+        for stmt in prog.statements:
+            if isinstance(stmt, ast.TypeDecl):
+                self._type_names.add(stmt.name)
+            elif isinstance(stmt, ast.FuncDef):
+                self._func_names.add(stmt.name)
+            elif isinstance(stmt, ast.VarDecl) and stmt.is_var:
+                self._var_names.add(stmt.name)
+
+        # Generar types primero
+        for stmt in prog.statements:
+            if isinstance(stmt, ast.TypeDecl):
+                self._gen_type_decl(stmt)
+
+        # Generar funciones
+        for stmt in prog.statements:
+            if isinstance(stmt, ast.FuncDef):
+                self._gen_func_def(stmt)
+
+        # Generar main — todo lo demás
+        self._emit("def pine_main(rt: PineRuntime) -> None:")
+        self._indent += 1
+        self._emit('"""Ejecuta una barra del indicador."""')
+
+        # Aliases para built-ins de barra
+        self._emit("open = rt.open")
+        self._emit("high = rt.high")
+        self._emit("low = rt.low")
+        self._emit("close = rt.close")
+        self._emit("volume = rt.volume")
+        self._emit("time = rt.time")
+        self._emit("bar_index = rt.bar_index")
+        self._emit_blank()
+
+        # Variables persistentes — leer del state
+        for stmt in prog.statements:
+            if isinstance(stmt, ast.VarDecl) and stmt.is_var:
+                self._gen_var_init(stmt)
+
+        self._emit_blank()
+
+        # Resto del código (no type, no funcdef)
+        for stmt in prog.statements:
+            if isinstance(stmt, (ast.TypeDecl, ast.FuncDef, ast.IndicatorDecl)):
+                continue
+            if isinstance(stmt, ast.VarDecl) and stmt.is_var:
+                continue  # Ya inicializadas arriba
+            self._gen_stmt(stmt)
+
+        self._emit_blank()
+
+        # Guardar variables persistentes de vuelta al state
+        for stmt in prog.statements:
+            if isinstance(stmt, ast.VarDecl) and stmt.is_var:
+                self._emit(f"rt.state['{stmt.name}'] = {self._py_name(stmt.name)}")
+
+        self._indent -= 1
+        self._emit_blank()
+
+        return "\n".join(self.lines)
+
+    # ─── Type declarations ───────────────────────────────────────────────
+    def _gen_type_decl(self, node: ast.TypeDecl) -> None:
+        self._emit("@dataclass")
+        self._emit(f"class {node.name}:")
+        self._indent += 1
+        if not node.fields:
+            self._emit("pass")
+        for f in node.fields:
+            py_type = self._pine_type_to_py(f.type_hint)
+            default = self._gen_expr(f.value) if f.value else "None"
+            if default == "na":
+                default = "None"
+            self._emit(f"{f.name}: {py_type} = {default}")
+        self._indent -= 1
+        self._emit_blank()
+        self._emit_blank()
+
+    # ─── Function definitions ────────────────────────────────────────────
+    def _gen_func_def(self, node: ast.FuncDef) -> None:
+        params = ["rt: PineRuntime"]
+        for pname, ptype in node.params:
+            hint = self._pine_type_to_py(ptype) if ptype else "Any"
+            params.append(f"{self._py_name(pname)}: {hint}")
+        self._emit(f"def {node.name}({', '.join(params)}):")
+        self._indent += 1
+        # Aliases dentro de funciones
+        self._emit("open = rt.open; high = rt.high; low = rt.low; close = rt.close")
+        self._emit("time = rt.time; bar_index = rt.bar_index")
+        for stmt in node.body:
+            self._gen_stmt(stmt)
+        # Si el último statement es una expresión, hacerla return
+        if node.body and isinstance(node.body[-1], ast.ExprStmt):
+            # Ya emitido como expresión, convertir a return
+            last_line = self.lines[-1].strip()
+            self.lines[-1] = "    " * self._indent + f"return {last_line}"
+        self._indent -= 1
+        self._emit_blank()
+        self._emit_blank()
+
+    # ─── var init (persistent) ───────────────────────────────────────────
+    def _gen_var_init(self, node: ast.VarDecl) -> None:
+        name = self._py_name(node.name)
+        default = self._gen_expr(node.value) if node.value else "None"
+        if default == "na":
+            default = "None"
+        self._emit(f"if '{node.name}' not in rt.state:")
+        self._indent += 1
+        self._emit(f"rt.state['{node.name}'] = {default}")
+        self._indent -= 1
+        self._emit(f"{name} = rt.state['{node.name}']")
+
+    # ─── Statements ──────────────────────────────────────────────────────
+    def _gen_stmt(self, node: ast.Node) -> None:
+        if isinstance(node, ast.VarDecl):
+            self._gen_var_decl(node)
+        elif isinstance(node, ast.Assignment):
+            self._gen_assignment(node)
+        elif isinstance(node, ast.IfStmt):
+            self._gen_if(node)
+        elif isinstance(node, ast.ForStmt):
+            self._gen_for(node)
+        elif isinstance(node, ast.WhileStmt):
+            self._gen_while(node)
+        elif isinstance(node, ast.SwitchStmt):
+            self._gen_switch(node)
+        elif isinstance(node, ast.BreakStmt):
+            self._emit("break")
+        elif isinstance(node, ast.ContinueStmt):
+            self._emit("continue")
+        elif isinstance(node, ast.ExprStmt):
+            self._emit(self._gen_expr(node.expr))
+        elif isinstance(node, ast.TupleUnpack):
+            self._gen_tuple_unpack(node)
+        elif isinstance(node, ast.PlotCall):
+            self._gen_plot(node)
+        elif isinstance(node, ast.PlotShapeCall):
+            self._gen_plotshape(node)
+        elif isinstance(node, ast.IndicatorDecl):
+            pass  # Skip
+
+    def _gen_var_decl(self, node: ast.VarDecl) -> None:
+        name = self._py_name(node.name)
+        if node.value:
+            val = self._gen_expr(node.value)
+            self._emit(f"{name} = {val}")
+        else:
+            self._emit(f"{name} = None")
+
+    def _gen_assignment(self, node: ast.Assignment) -> None:
+        target = self._gen_expr(node.target)
+        value = self._gen_expr(node.value)
+        if node.op == ":=":
+            self._emit(f"{target} = {value}")
+        elif node.op == "+=":
+            self._emit(f"{target} += {value}")
+        elif node.op == "-=":
+            self._emit(f"{target} -= {value}")
+        elif node.op == "*=":
+            self._emit(f"{target} *= {value}")
+        elif node.op == "/=":
+            self._emit(f"{target} /= {value}")
+
+    def _gen_if(self, node: ast.IfStmt) -> None:
+        cond = self._gen_expr(node.cond)
+        self._emit(f"if {cond}:")
+        self._indent += 1
+        if node.body:
+            for s in node.body:
+                self._gen_stmt(s)
+        else:
+            self._emit("pass")
+        self._indent -= 1
+
+        for ei_cond, ei_body in node.elseif_clauses:
+            self._emit(f"elif {self._gen_expr(ei_cond)}:")
+            self._indent += 1
+            if ei_body:
+                for s in ei_body:
+                    self._gen_stmt(s)
+            else:
+                self._emit("pass")
+            self._indent -= 1
+
+        if node.else_body:
+            self._emit("else:")
+            self._indent += 1
+            for s in node.else_body:
+                self._gen_stmt(s)
+            self._indent -= 1
+
+    def _gen_for(self, node: ast.ForStmt) -> None:
+        var = self._py_name(node.var)
+        start = self._gen_expr(node.start)
+        end = self._gen_expr(node.end)
+        if node.step:
+            step = self._gen_expr(node.step)
+            self._emit(f"for {var} in range(int({start}), int({end}) + 1, int({step})):")
+        else:
+            self._emit(f"for {var} in range(int({start}), int({end}) + 1):")
+        self._indent += 1
+        if node.body:
+            for s in node.body:
+                self._gen_stmt(s)
+        else:
+            self._emit("pass")
+        self._indent -= 1
+
+    def _gen_while(self, node: ast.WhileStmt) -> None:
+        cond = self._gen_expr(node.cond)
+        self._emit(f"while {cond}:")
+        self._indent += 1
+        if node.body:
+            for s in node.body:
+                self._gen_stmt(s)
+        else:
+            self._emit("pass")
+        self._indent -= 1
+
+    def _gen_switch(self, node: ast.SwitchStmt) -> None:
+        if node.expr:
+            switch_var = self._gen_expr(node.expr)
+            tmp = "_sw_val"
+            self._emit(f"{tmp} = {switch_var}")
+            first = True
+            for cond, body in node.cases:
+                if cond is None:
+                    kw = "else"
+                elif first:
+                    kw = f"if {tmp} == " if not isinstance(cond, ast.StringLit) else f"if {tmp} == "
+                    kw = f"if {tmp} == {self._gen_expr(cond)}"
+                    first = False
+                else:
+                    kw = f"elif {tmp} == {self._gen_expr(cond)}"
+
+                if cond is None:
+                    self._emit(f"else:")
+                else:
+                    self._emit(f"{kw}:")
+                self._indent += 1
+                for s in body:
+                    self._gen_stmt(s)
+                self._indent -= 1
+                if cond is not None:
+                    first = False
+        else:
+            # Switch sin expresión = if/elif chain
+            first = True
+            for cond, body in node.cases:
+                if cond is None:
+                    self._emit("else:")
+                elif first:
+                    self._emit(f"if {self._gen_expr(cond)}:")
+                    first = False
+                else:
+                    self._emit(f"elif {self._gen_expr(cond)}:")
+                self._indent += 1
+                for s in body:
+                    self._gen_stmt(s)
+                self._indent -= 1
+
+    def _gen_tuple_unpack(self, node: ast.TupleUnpack) -> None:
+        names = ", ".join(self._py_name(n) for n in node.names)
+        val = self._gen_expr(node.value)
+        self._emit(f"{names} = {val}")
+
+    def _gen_plot(self, node: ast.PlotCall) -> None:
+        args = ", ".join(self._gen_expr(a) for a in node.args)
+        kwargs = ", ".join(f"{k}={self._gen_expr(v)}" for k, v in node.kwargs.items())
+        all_args = ", ".join(filter(None, [args, kwargs]))
+        self._emit(f"rt.{node.func_name}({all_args})")
+
+    def _gen_plotshape(self, node: ast.PlotShapeCall) -> None:
+        args = ", ".join(self._gen_expr(a) for a in node.args)
+        kwargs = ", ".join(f"{k}={self._gen_expr(v)}" for k, v in node.kwargs.items())
+        all_args = ", ".join(filter(None, [args, kwargs]))
+        self._emit(f"rt.plotshape({all_args})")
+
+    # ─── Expresiones ─────────────────────────────────────────────────────
+    def _gen_expr(self, node: ast.Node) -> str:
+        if isinstance(node, ast.NumberLit):
+            return str(int(node.value)) if node.is_int else str(node.value)
+
+        if isinstance(node, ast.StringLit):
+            return repr(node.value)
+
+        if isinstance(node, ast.BoolLit):
+            return "True" if node.value else "False"
+
+        if isinstance(node, ast.NaLit):
+            return "None"
+
+        if isinstance(node, ast.ArrayLit):
+            elements = ", ".join(self._gen_expr(e) for e in node.elements)
+            return f"[{elements}]"
+
+        if isinstance(node, ast.Identifier):
+            return self._py_name(node.name)
+
+        if isinstance(node, ast.DotAccess):
+            obj = self._gen_expr(node.obj)
+            return self._translate_dot_access(obj, node.member)
+
+        if isinstance(node, ast.IndexAccess):
+            obj = self._gen_expr(node.obj)
+            idx = self._gen_expr(node.index)
+            # En Pine, series[n] accede a n barras atrás
+            return f"rt.series_get({obj}, {idx})"
+
+        if isinstance(node, ast.FuncCall):
+            return self._gen_func_call(node)
+
+        if isinstance(node, ast.MethodCall):
+            return self._gen_method_call(node)
+
+        if isinstance(node, ast.UnaryOp):
+            operand = self._gen_expr(node.operand)
+            if node.op == "not":
+                return f"(not {operand})"
+            return f"({node.op}{operand})"
+
+        if isinstance(node, ast.BinOp):
+            left = self._gen_expr(node.left)
+            right = self._gen_expr(node.right)
+            op = node.op
+            return f"({left} {op} {right})"
+
+        if isinstance(node, ast.TernaryOp):
+            cond = self._gen_expr(node.cond)
+            then_v = self._gen_expr(node.then_val)
+            else_v = self._gen_expr(node.else_val)
+            return f"({then_v} if {cond} else {else_v})"
+
+        # SwitchStmt/IfStmt como expresión — generar como inline
+        if isinstance(node, ast.SwitchStmt):
+            return self._gen_switch_expr(node)
+
+        if isinstance(node, ast.IfStmt):
+            return self._gen_if_expr(node)
+
+        return f"# UNKNOWN: {type(node).__name__}"
+
+    # ─── Traducción de accesos con punto ─────────────────────────────────
+    def _translate_dot_access(self, obj: str, member: str) -> str:
+        # Mapeo de namespaces Pine → Python
+        mapping = {
+            "color": "color",
+            "line": "line_mod",
+            "box": "box_mod",
+            "label": "label_mod",
+            "array": "array_mod",
+            "str": "str_mod",
+            "math": "pine_math",
+            "format": "format_mod",
+            "barstate": "barstate",
+            "strategy": "strategy",
+            "ta": "ta",
+            "input": "rt.input",
+            "size": "rt.size",
+            "shape": "rt.shape",
+            "location": "rt.location",
+            "xloc": "rt.xloc",
+        }
+
+        if obj in mapping:
+            return f"{mapping[obj]}.{member}"
+
+        return f"{obj}.{member}"
+
+    # ─── Function calls ──────────────────────────────────────────────────
+    def _gen_func_call(self, node: ast.FuncCall) -> str:
+        func = self._gen_expr(node.func)
+        args = ", ".join(self._gen_expr(a) for a in node.args)
+        kwargs = ", ".join(f"{k}={self._gen_expr(v)}" for k, v in node.kwargs.items())
+        all_args = ", ".join(filter(None, [args, kwargs]))
+
+        # Traducir funciones built-in de Pine
+        func = self._translate_func(func)
+
+        # Funciones definidas por usuario necesitan rt como primer arg
+        base_name = func.split("(")[0].split(".")[-1]
+        if base_name in self._func_names:
+            all_args = f"rt, {all_args}" if all_args else "rt"
+
+        return f"{func}({all_args})"
+
+    def _gen_method_call(self, node: ast.MethodCall) -> str:
+        obj = self._gen_expr(node.obj)
+        args = ", ".join(self._gen_expr(a) for a in node.args)
+        kwargs = ", ".join(f"{k}={self._gen_expr(v)}" for k, v in node.kwargs.items())
+        all_args = ", ".join(filter(None, [args, kwargs]))
+
+        # UDT.new() → Type()
+        if node.method == "new" and obj in self._type_names:
+            return f"{obj}({all_args})"
+
+        return f"{obj}.{node.method}({all_args})"
+
+    def _translate_func(self, func: str) -> str:
+        """Traduce nombres de funciones Pine → Python."""
+        translations = {
+            # ta namespace
+            "ta.pivothigh": "ta.pivothigh",
+            "ta.pivotlow": "ta.pivotlow",
+            "ta.sma": "ta.sma",
+            # nz/na como funciones
+            "nz": "nz",
+            "na": "na",
+            # Box/Line/Label
+            "box_mod.new": "rt.box_new",
+            "box_mod.set_right": "rt.box_set_right",
+            "box_mod.set_top": "rt.box_set_top",
+            "box_mod.set_bottom": "rt.box_set_bottom",
+            "box_mod.set_bgcolor": "rt.box_set_bgcolor",
+            "box_mod.set_border_color": "rt.box_set_border_color",
+            "box_mod.delete": "rt.box_delete",
+            "line_mod.new": "rt.line_new",
+            "line_mod.set_xy1": "rt.line_set_xy1",
+            "line_mod.set_xy2": "rt.line_set_xy2",
+            "line_mod.set_x2": "rt.line_set_x2",
+            "line_mod.set_color": "rt.line_set_color",
+            "line_mod.set_style": "rt.line_set_style",
+            "line_mod.delete": "rt.line_delete",
+            "label_mod.new": "rt.label_new",
+            "label_mod.delete": "rt.label_delete",
+            # array
+            "array_mod.new_line": "rt.array_new",
+            "array_mod.new_float": "rt.array_new",
+            "array_mod.new_bool": "rt.array_new",
+            "array_mod.new_box": "rt.array_new",
+            "array_mod.push": "rt.array_push",
+            "array_mod.get": "rt.array_get",
+            "array_mod.remove": "rt.array_remove",
+            "array_mod.size": "rt.array_size",
+            # str
+            "str_mod.tostring": "str",
+            # input
+            "rt.input.bool": "rt.input_bool",
+            "rt.input.int": "rt.input_int",
+            "rt.input.float": "rt.input_float",
+            "rt.input.string": "rt.input_string",
+            "rt.input.source": "rt.input_source",
+            # color
+            "color.new": "color.new",
+        }
+        return translations.get(func, func)
+
+    # ─── Switch/If como expresión ────────────────────────────────────────
+    def _gen_switch_expr(self, node: ast.SwitchStmt) -> str:
+        """Genera switch como expresión encadenada de ternarios."""
+        if not node.cases:
+            return "None"
+
+        def case_expr(idx: int) -> str:
+            if idx >= len(node.cases):
+                return "None"
+            cond, body = node.cases[idx]
+            # Valor del caso: última expresión del body
+            val = "None"
+            if body:
+                last = body[-1]
+                if isinstance(last, ast.ExprStmt):
+                    val = self._gen_expr(last.expr)
+                else:
+                    val = self._gen_expr(last) if isinstance(last, ast.Node) else "None"
+            if cond is None:
+                return val  # default/else
+            rest = case_expr(idx + 1)
+            if node.expr:
+                cond_str = f"{self._gen_expr(node.expr)} == {self._gen_expr(cond)}"
+            else:
+                cond_str = self._gen_expr(cond)
+            return f"({val} if {cond_str} else {rest})"
+
+        return case_expr(0)
+
+    def _gen_if_expr(self, node: ast.IfStmt) -> str:
+        """Genera if como expresión ternaria."""
+        cond = self._gen_expr(node.cond)
+        then_val = "None"
+        if node.body:
+            last = node.body[-1]
+            then_val = self._gen_expr(last.expr) if isinstance(last, ast.ExprStmt) else "None"
+        else_val = "None"
+        if node.else_body:
+            last = node.else_body[-1]
+            else_val = self._gen_expr(last.expr) if isinstance(last, ast.ExprStmt) else "None"
+        return f"({then_val} if {cond} else {else_val})"
+
+    # ─── Utilidades ──────────────────────────────────────────────────────
+    def _py_name(self, name: str) -> str:
+        """Convierte un nombre Pine a uno válido en Python."""
+        # Evitar colisiones con keywords Python
+        # NOT line/box/label — esos se manejan vía _translate_dot_access
+        py_reserved = {"type", "input", "format"}
+        if name in py_reserved:
+            return f"_{name}"
+        return name
+
+    def _pine_type_to_py(self, pine_type: str | None) -> str:
+        if not pine_type:
+            return "Any"
+        mapping = {
+            "int": "int | None",
+            "float": "float | None",
+            "bool": "bool",
+            "string": "str | None",
+            "color": "str | None",
+            "line": "int | None",
+            "box": "int | None",
+            "label": "int | None",
+            "int[]": "list",
+            "float[]": "list",
+            "bool[]": "list",
+            "line[]": "list",
+            "box[]": "list",
+        }
+        return mapping.get(pine_type, "Any")
+
+
+def generate(prog: ast.Program) -> str:
+    """Convenience function."""
+    return PythonGenerator().generate(prog)
