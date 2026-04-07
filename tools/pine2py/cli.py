@@ -25,9 +25,18 @@ def convert(input_path: str, output_path: str | None = None) -> str:
     program = parse(tokens)
     python_code = generate(program)
 
-    # Guardar
+    # Guardar — por defecto en Indicators/Python/ manteniendo el nombre
     if output_path is None:
-        output_path = str(Path(input_path).with_suffix(".py"))
+        src = Path(input_path)
+        out_dir = src.parents[0]
+        # Si está dentro de Indicators/Pines, redirigir a Indicators/Python
+        try:
+            rel = src.relative_to(Path("Indicators"))
+            out_dir = Path("Indicators") / "Python"
+        except ValueError:
+            pass
+        out_dir.mkdir(parents=True, exist_ok=True)
+        output_path = str(out_dir / src.with_suffix(".py").name)
 
     Path(output_path).write_text(python_code, encoding="utf-8")
     return output_path
