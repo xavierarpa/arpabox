@@ -261,7 +261,7 @@ class Parser:
             is_varip = self._match(TT.KW, "varip") is not None
 
         type_hint = None
-        # Tipo opcional
+        # Tipo opcional — built-in types (keywords)
         if self._cur().type == TT.KW and self._cur().value in (
             "int", "float", "bool", "string", "color", "line", "box", "label", "array"
         ):
@@ -270,6 +270,9 @@ class Parser:
             if self._match(TT.LBRACKET):
                 self._expect(TT.RBRACKET)
                 type_hint += "[]"
+        # UDT type hint: IDENT seguido de otro IDENT → el primero es el tipo
+        elif self._cur().type == TT.IDENT and self._peek(1).type == TT.IDENT:
+            type_hint = self._advance().value
 
         name = self._expect(TT.IDENT).value
         value = None

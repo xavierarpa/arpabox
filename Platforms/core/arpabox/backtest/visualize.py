@@ -38,6 +38,8 @@ def generate_visual_report(run_dir: Path) -> Path | None:
     candles_by_symbol: dict[str, list[dict[str, Any]]] = {}
     boxes_by_symbol: dict[str, list[dict[str, Any]]] = {}
     ma500_by_symbol: dict[str, list[float | None]] = {}
+    pine_by_symbol: dict[str, dict[str, Any]] = {}
+    pine_settings: dict[str, Any] = {}
     for child in sorted(run_dir.iterdir()):
         if child.is_dir():
             candles_file = child / "candles.json"
@@ -52,9 +54,20 @@ def generate_visual_report(run_dir: Path) -> Path | None:
             if ma500_file.exists():
                 with open(ma500_file) as f:
                     ma500_by_symbol[child.name] = json.load(f)
+            pine_file = child / "pine_artifacts.json"
+            if pine_file.exists():
+                with open(pine_file) as f:
+                    pine_by_symbol[child.name] = json.load(f)
+            # Settings compartido — leer una sola vez
+            if not pine_settings:
+                settings_file = child / "pine_settings.json"
+                if settings_file.exists():
+                    with open(settings_file) as f:
+                        pine_settings = json.load(f)
 
     html = _build_html(trades, summary, run_dir.name, candles_by_symbol,
-                       boxes_by_symbol, ma500_by_symbol)
+                       boxes_by_symbol, ma500_by_symbol, pine_by_symbol,
+                       pine_settings)
     out = run_dir / "charts.html"
     with open(out, "w", encoding="utf-8") as f:
         f.write(html)
@@ -69,6 +82,8 @@ def _build_html(
     candles_by_symbol: dict[str, list[dict[str, Any]]] | None = None,
     boxes_by_symbol: dict[str, list[dict[str, Any]]] | None = None,
     ma500_by_symbol: dict[str, list[float | None]] | None = None,
+    pine_by_symbol: dict[str, dict[str, Any]] | None = None,
+    pine_settings: dict[str, Any] | None = None,
 ) -> str:
     """Build self-contained HTML with Chart.js charts."""
 
@@ -161,6 +176,8 @@ def _build_html(
     candles_json = json.dumps(candles_by_symbol) if has_candles else "{}"
     boxes_json = json.dumps(boxes_by_symbol or {})
     ma500_json = json.dumps(ma500_by_symbol or {})
+    pine_json = json.dumps(pine_by_symbol or {})
+    pine_settings_json = json.dumps(pine_settings or {})
     # Datos de trades enriquecidos para el visor
     tv_trades = []
     for i, t in enumerate(trades):
@@ -210,6 +227,9 @@ def _build_html(
       <div class="tv-draw-sep"></div>
       <button class="tv-draw-btn" onclick="tvFitTrade()" title="Zoom to trade area">⊞ Fit Trade</button>
       <button class="tv-draw-btn" onclick="tvFitAll()" title="Show all candles">⊟ Fit All</button>
+      <div class="tv-draw-sep tv-pine-only" style="display:none"></div>
+      <button class="tv-draw-btn tv-pine-toggle tv-pine-only" id="tvPineToggle" onclick="tvTogglePine()" title="Toggle Pine indicator overlay" style="display:none">🔵 Pine</button>
+      <button class="tv-draw-btn tv-pine-only" id="tvPineSettingsBtn" onclick="tvOpenPineSettings()" title="Pine indicator settings" style="display:none">⚙</button>
     </div>
   </div>
   <div class="tv-info" id="tvInfo"></div>
@@ -250,6 +270,23 @@ def _build_html(
     </aside>
   </div>
 </div>
+<!-- Pine Settings Modal -->
+<div class="pine-modal-overlay" id="pineModalOverlay" onclick="tvClosePineSettings(event)">
+  <div class="pine-modal" onclick="event.stopPropagation()">
+    <div class="pine-modal-header">
+      <span class="pine-modal-title" id="pineModalTitle">Pine Settings</span>
+      <button class="pine-modal-close" onclick="tvClosePineSettings()">&times;</button>
+    </div>
+    <div class="pine-modal-tabs">
+      <button class="pine-tab active" onclick="tvPineTab('inputs',this)">Inputs</button>
+      <button class="pine-tab" onclick="tvPineTab('styles',this)">Styles</button>
+    </div>
+    <div class="pine-modal-body" id="pineModalBody"></div>
+    <div class="pine-modal-footer">
+      <span class="pine-modal-hint">Read-only — re-run backtest to apply changes</span>
+    </div>
+  </div>
+</div>
 """
         trade_viewer_js = f"""
 // --- Trade Viewer (lightweight-charts) ---
@@ -257,6 +294,10 @@ const tvCandles = {candles_json};
 const tvTrades = {tv_trades_json};
 const tvBoxes = {boxes_json};
 const tvMA500 = {ma500_json};
+const tvPine = {pine_json};
+const tvPineSettings = {pine_settings_json};
+let tvPineVisible = Object.keys(tvPine).length > 0;
+let tvPinePrimitives = [];  // refs para toggle
 let tvChart = null;
 let tvSeries = null;
 let tvVolSeries = null;
@@ -381,6 +422,87 @@ function tvScreenshot() {{
   link.href = out.toDataURL('image/png');
   link.click();
 }}
+
+// --- Pine indicator toggle ---
+function tvTogglePine() {{
+  tvPineVisible = !tvPineVisible;
+  const btn = document.getElementById('tvPineToggle');
+  if (btn) {{ btn.classList.toggle('tv-pine-off', !tvPineVisible); btn.textContent = tvPineVisible ? '🔵 Pine' : '⚫ Pine'; }}
+  // Re-render current trade to attach/detach primitives
+  if (tvCurrentIdx >= 0) tvShowTrade(tvCurrentIdx);
+}}
+
+// --- Pine Settings Modal ---
+function tvOpenPineSettings() {{
+  const overlay = document.getElementById('pineModalOverlay');
+  if (!overlay) return;
+  const title = document.getElementById('pineModalTitle');
+  if (title) title.textContent = (tvPineSettings.indicator || 'Pine') + ' — Settings';
+  tvPineTab('inputs', document.querySelector('.pine-tab'));
+  overlay.classList.add('open');
+}}
+
+function tvClosePineSettings(evt) {{
+  if (evt && evt.target !== evt.currentTarget) return;
+  const overlay = document.getElementById('pineModalOverlay');
+  if (overlay) overlay.classList.remove('open');
+}}
+
+function tvPineTab(tab, btnEl) {{
+  document.querySelectorAll('.pine-tab').forEach(t => t.classList.remove('active'));
+  if (btnEl) btnEl.classList.add('active');
+  const body = document.getElementById('pineModalBody');
+  if (!body) return;
+
+  if (tab === 'inputs') {{
+    const inputs = tvPineSettings.inputs || [];
+    if (!inputs.length) {{ body.innerHTML = '<div style="color:#666;padding:20px;text-align:center;">No inputs defined</div>'; return; }}
+    // Agrupar por group
+    const groups = {{}};
+    inputs.forEach(inp => {{
+      const g = inp.group || 'General';
+      if (!groups[g]) groups[g] = [];
+      groups[g].push(inp);
+    }});
+    let html = '';
+    for (const [gname, items] of Object.entries(groups)) {{
+      html += '<div class="pine-group"><div class="pine-group-title">' + tvEscHtml(gname) + '</div>';
+      items.forEach(inp => {{
+        html += '<div class="pine-row"><span class="pine-row-label">' + tvEscHtml(inp.title || inp.var) + '</span><span class="pine-row-value">';
+        if (inp.type === 'bool') {{
+          html += '<input type="checkbox"' + (inp.value ? ' checked' : '') + ' disabled>';
+        }} else if (inp.type === 'int' || inp.type === 'float') {{
+          html += '<input type="number" value="' + inp.value + '"' + (inp.min != null ? ' min="'+inp.min+'"' : '') + (inp.max != null ? ' max="'+inp.max+'"' : '') + (inp.step != null ? ' step="'+inp.step+'"' : '') + ' readonly>';
+        }} else if (inp.type === 'string') {{
+          html += '<input type="text" value="' + tvEscHtml(String(inp.value)) + '" readonly>';
+        }} else {{
+          html += tvEscHtml(String(inp.value));
+        }}
+        html += '</span></div>';
+      }});
+      html += '</div>';
+    }}
+    body.innerHTML = html;
+  }} else {{
+    // Styles tab
+    const styles = tvPineSettings.styles || [];
+    if (!styles.length) {{ body.innerHTML = '<div style="color:#666;padding:20px;text-align:center;">No styles defined</div>'; return; }}
+    let html = '<div class="pine-group"><div class="pine-group-title">Styles</div>';
+    styles.forEach(st => {{
+      html += '<div class="pine-row"><span class="pine-row-label">' + tvEscHtml(st.name || st.key) + '</span><span class="pine-row-value">';
+      if (st.type === 'color') {{
+        html += '<span class="pine-color-swatch" style="background:' + tvEscHtml(st.value) + ';"></span><span class="pine-color-hex">' + tvEscHtml(st.value) + '</span>';
+      }} else {{
+        html += tvEscHtml(String(st.value));
+      }}
+      html += '</span></div>';
+    }});
+    html += '</div>';
+    body.innerHTML = html;
+  }}
+}}
+
+function tvEscHtml(s) {{ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }}
 
 // --- Magnet: snap cursor a OHLC de la vela más cercana ---
 function tvSnapToCandle(time, cursorPrice) {{
@@ -592,6 +714,174 @@ class ArpaBoxPrimitive {{
   }}
 }}
 
+// ─── Pine Indicator Primitives (dibuja artefactos del PineEngine) ────────────
+class PineBoxRenderer {{
+  constructor(data) {{ this._data = data; }}
+  draw(target) {{
+    target.useBitmapCoordinateSpace(scope => {{
+      const ctx = scope.context;
+      const hr = scope.horizontalPixelRatio;
+      const vr = scope.verticalPixelRatio;
+      for (const bx of this._data.items) {{
+        const lx = Math.round(Math.min(bx.x1, bx.x2) * hr);
+        const rx = Math.round(Math.max(bx.x1, bx.x2) * hr);
+        const ty = Math.round(Math.min(bx.y1, bx.y2) * vr);
+        const by = Math.round(Math.max(bx.y1, bx.y2) * vr);
+        if (rx - lx <= 0 || by - ty <= 0) continue;
+        ctx.fillStyle = bx.bgColor;
+        ctx.fillRect(lx, ty, rx - lx, by - ty);
+        ctx.strokeStyle = bx.borderColor;
+        ctx.lineWidth = Math.max(1, Math.round(bx.borderWidth * hr));
+        ctx.setLineDash([]);
+        ctx.strokeRect(lx, ty, rx - lx, by - ty);
+      }}
+    }});
+  }}
+}}
+
+class PineBoxView {{
+  constructor(source) {{ this._source = source; this._data = {{ items: [] }}; }}
+  update() {{
+    const ts = this._source._chart?.timeScale();
+    const s = this._source._series;
+    if (!ts || !s) return;
+    this._data.items = this._source._items.map(bx => ({{
+      x1: ts.timeToCoordinate(bx.t1) || 0,
+      x2: ts.timeToCoordinate(bx.t2) || 0,
+      y1: s.priceToCoordinate(bx.top) || 0,
+      y2: s.priceToCoordinate(bx.bottom) || 0,
+      bgColor: bx.bgColor,
+      borderColor: bx.borderColor,
+      borderWidth: bx.borderWidth || 1,
+    }})).filter(b => b.x1 !== 0 || b.x2 !== 0);
+  }}
+  renderer() {{ return new PineBoxRenderer(this._data); }}
+  zOrder() {{ return 'bottom'; }}
+}}
+
+class PineBoxPrimitive {{
+  constructor(items) {{
+    this._items = items;
+    this._chart = null; this._series = null;
+    this._paneViews = [new PineBoxView(this)];
+  }}
+  attached(p) {{ this._chart = p.chart; this._series = p.series; }}
+  detached() {{ this._chart = null; this._series = null; }}
+  updateAllViews() {{ this._paneViews.forEach(v => v.update()); }}
+  paneViews() {{ return this._paneViews; }}
+}}
+
+class PineLineRenderer {{
+  constructor(data) {{ this._data = data; }}
+  draw(target) {{
+    target.useBitmapCoordinateSpace(scope => {{
+      const ctx = scope.context;
+      const hr = scope.horizontalPixelRatio;
+      const vr = scope.verticalPixelRatio;
+      for (const ln of this._data.items) {{
+        ctx.beginPath();
+        ctx.strokeStyle = ln.color;
+        ctx.lineWidth = Math.max(1, Math.round(ln.width * hr));
+        if (ln.style === 'dashed') ctx.setLineDash([6 * hr, 3 * hr]);
+        else if (ln.style === 'dotted') ctx.setLineDash([2 * hr, 2 * hr]);
+        else ctx.setLineDash([]);
+        ctx.moveTo(Math.round(ln.x1 * hr), Math.round(ln.y1 * vr));
+        ctx.lineTo(Math.round(ln.x2 * hr), Math.round(ln.y2 * vr));
+        ctx.stroke();
+      }}
+      ctx.setLineDash([]);
+    }});
+  }}
+}}
+
+class PineLineView {{
+  constructor(source) {{ this._source = source; this._data = {{ items: [] }}; }}
+  update() {{
+    const ts = this._source._chart?.timeScale();
+    const s = this._source._series;
+    if (!ts || !s) return;
+    this._data.items = this._source._items.map(ln => ({{
+      x1: ts.timeToCoordinate(ln.t1) || 0,
+      y1: s.priceToCoordinate(ln.y1) || 0,
+      x2: ts.timeToCoordinate(ln.t2) || 0,
+      y2: s.priceToCoordinate(ln.y2) || 0,
+      color: ln.color,
+      style: ln.style,
+      width: ln.width || 1,
+    }})).filter(l => l.x1 !== 0 || l.x2 !== 0);
+  }}
+  renderer() {{ return new PineLineRenderer(this._data); }}
+  zOrder() {{ return 'normal'; }}
+}}
+
+class PineLinePrimitive {{
+  constructor(items) {{
+    this._items = items;
+    this._chart = null; this._series = null;
+    this._paneViews = [new PineLineView(this)];
+  }}
+  attached(p) {{ this._chart = p.chart; this._series = p.series; }}
+  detached() {{ this._chart = null; this._series = null; }}
+  updateAllViews() {{ this._paneViews.forEach(v => v.update()); }}
+  paneViews() {{ return this._paneViews; }}
+}}
+
+class PineLabelRenderer {{
+  constructor(data) {{ this._data = data; }}
+  draw(target) {{
+    target.useBitmapCoordinateSpace(scope => {{
+      const ctx = scope.context;
+      const hr = scope.horizontalPixelRatio;
+      const vr = scope.verticalPixelRatio;
+      ctx.textAlign = 'center';
+      for (const lb of this._data.items) {{
+        if (lb.x === 0) continue;
+        const x = Math.round(lb.x * hr);
+        const y = Math.round(lb.y * vr);
+        const yOff = Math.round((lb.style === 'label_up' ? 12 : -6) * vr);
+        ctx.font = 'bold ' + Math.round(9 * vr) + 'px sans-serif';
+        ctx.fillStyle = lb.textcolor;
+        ctx.fillText(lb.text, x, y + yOff);
+        ctx.beginPath();
+        ctx.arc(x, y, Math.round(2 * hr), 0, Math.PI * 2);
+        ctx.fillStyle = lb.color;
+        ctx.fill();
+      }}
+    }});
+  }}
+}}
+
+class PineLabelView {{
+  constructor(source) {{ this._source = source; this._data = {{ items: [] }}; }}
+  update() {{
+    const ts = this._source._chart?.timeScale();
+    const s = this._source._series;
+    if (!ts || !s) return;
+    this._data.items = this._source._items.map(lb => ({{
+      x: ts.timeToCoordinate(lb.t) || 0,
+      y: s.priceToCoordinate(lb.y) || 0,
+      text: lb.text,
+      color: lb.color,
+      textcolor: lb.textcolor,
+      style: lb.style,
+    }})).filter(l => l.x !== 0);
+  }}
+  renderer() {{ return new PineLabelRenderer(this._data); }}
+  zOrder() {{ return 'top'; }}
+}}
+
+class PineLabelPrimitive {{
+  constructor(items) {{
+    this._items = items;
+    this._chart = null; this._series = null;
+    this._paneViews = [new PineLabelView(this)];
+  }}
+  attached(p) {{ this._chart = p.chart; this._series = p.series; }}
+  detached() {{ this._chart = null; this._series = null; }}
+  updateAllViews() {{ this._paneViews.forEach(v => v.update()); }}
+  paneViews() {{ return this._paneViews; }}
+}}
+
 function tvShowTrade(idx) {{
   idx = parseInt(idx);
   tvCurrentIdx = idx;
@@ -728,22 +1018,61 @@ function tvShowTrade(idx) {{
     tvMaSeries.setData(maLineData);
   }}
 
-  // Box overlays (Primitives API — filled rectangles via canvas fillRect)
-  const symBoxes = tvBoxes[trade.symbol];
-  if (symBoxes && symBoxes.length > 0) {{
-    for (let bi = 0; bi < symBoxes.length; bi++) {{
-      const bx = symBoxes[bi];
-      const bxStart = bx.start;
-      const bxEnd = bx.end >= 0 ? bx.end : allCandles.length - 1;
-      if (bxEnd < 0 || bxStart >= allCandles.length) continue;
-      const s = Math.max(0, bxStart);
-      const e = Math.min(allCandles.length - 1, bxEnd);
-      if (s > e) continue;
-
-      const t1 = allCandles[s].time;
-      const t2 = allCandles[e].time;
-      const prim = new ArpaBoxPrimitive(t1, t2, bx.top, bx.bottom, bx.phase, bx.mid50 || 0, bx.dir || '');
-      tvSeries.attachPrimitive(prim);
+  // Pine indicator overlays (boxes, lines, labels del PineEngine)
+  tvPinePrimitives = [];
+  const symPine = tvPine[trade.symbol];
+  const hasPine = !!symPine;
+  // Mostrar/ocultar botones Pine
+  document.querySelectorAll('.tv-pine-only').forEach(el => el.style.display = hasPine ? 'inline-block' : 'none');
+  if (hasPine) {{
+    const btnTgl = document.getElementById('tvPineToggle');
+    if (btnTgl) {{ btnTgl.classList.toggle('tv-pine-off', !tvPineVisible); btnTgl.textContent = tvPineVisible ? '🔵 Pine' : '⚫ Pine'; }}
+  }}
+  if (symPine && tvPineVisible) {{
+    if (symPine.boxes && symPine.boxes.length > 0) {{
+      const pineBoxData = symPine.boxes.map(bx => ({{
+        t1: isoToChartTime(bx.t1, intraday),
+        t2: isoToChartTime(bx.t2, intraday),
+        top: bx.top, bottom: bx.bottom,
+        bgColor: bx.bgColor, borderColor: bx.borderColor,
+        borderWidth: bx.borderWidth || 1,
+      }})).filter(bx => bx.t1 != null && bx.t2 != null);
+      if (pineBoxData.length > 0) {{ const p = new PineBoxPrimitive(pineBoxData); tvSeries.attachPrimitive(p); tvPinePrimitives.push(p); }}
+    }}
+    if (symPine.lines && symPine.lines.length > 0) {{
+      const pineLineData = symPine.lines.map(ln => ({{
+        t1: isoToChartTime(ln.t1, intraday),
+        t2: isoToChartTime(ln.t2, intraday),
+        y1: ln.y1, y2: ln.y2,
+        color: ln.color, style: ln.style, width: ln.width || 1,
+      }})).filter(ln => ln.t1 != null && ln.t2 != null);
+      if (pineLineData.length > 0) {{ const p = new PineLinePrimitive(pineLineData); tvSeries.attachPrimitive(p); tvPinePrimitives.push(p); }}
+    }}
+    if (symPine.labels && symPine.labels.length > 0) {{
+      const pineLabelData = symPine.labels.map(lb => ({{
+        t: isoToChartTime(lb.t, intraday),
+        y: lb.y, text: lb.text,
+        color: lb.color, textcolor: lb.textcolor, style: lb.style,
+      }})).filter(lb => lb.t != null);
+      if (pineLabelData.length > 0) {{ const p = new PineLabelPrimitive(pineLabelData); tvSeries.attachPrimitive(p); tvPinePrimitives.push(p); }}
+    }}
+  }} else if (!symPine) {{
+    // Fallback: ArpaBox boxes (legacy) si no hay Pine artifacts
+    const symBoxes = tvBoxes[trade.symbol];
+    if (symBoxes && symBoxes.length > 0) {{
+      for (let bi = 0; bi < symBoxes.length; bi++) {{
+        const bx = symBoxes[bi];
+        const bxStart = bx.start;
+        const bxEnd = bx.end >= 0 ? bx.end : allCandles.length - 1;
+        if (bxEnd < 0 || bxStart >= allCandles.length) continue;
+        const s = Math.max(0, bxStart);
+        const e = Math.min(allCandles.length - 1, bxEnd);
+        if (s > e) continue;
+        const t1 = allCandles[s].time;
+        const t2 = allCandles[e].time;
+        const prim = new ArpaBoxPrimitive(t1, t2, bx.top, bx.bottom, bx.phase, bx.mid50 || 0, bx.dir || '');
+        tvSeries.attachPrimitive(prim);
+      }}
     }}
   }}
 
@@ -2140,6 +2469,33 @@ if (tvTrades.length > 0) {{
   .tv-ohlc-legend .tv-ohlc-label {{ color: #666666; margin-left: 8px; margin-right: 2px; }}
   .tv-ohlc-legend .tv-ohlc-time {{ color: #666666; margin-right: 4px; }}
   .tv-nav-toolbar {{ display: flex; align-items: center; gap: 4px; }}
+  /* Pine toggle */
+  .tv-pine-toggle.tv-pine-off {{ opacity: 0.4; }}
+  /* Pine Settings Modal */
+  .pine-modal-overlay {{ display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 9999; justify-content: center; align-items: center; }}
+  .pine-modal-overlay.open {{ display: flex; }}
+  .pine-modal {{ background: #1a1a1a; border: 1px solid #333; border-radius: 10px; width: 480px; max-height: 80vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }}
+  .pine-modal-header {{ display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid #333; }}
+  .pine-modal-title {{ font-weight: 700; font-size: 0.9rem; color: #fff; }}
+  .pine-modal-close {{ background: none; border: none; color: #888; font-size: 1.3rem; cursor: pointer; padding: 0 4px; line-height: 1; }}
+  .pine-modal-close:hover {{ color: #fff; }}
+  .pine-modal-tabs {{ display: flex; border-bottom: 1px solid #333; }}
+  .pine-tab {{ flex: 1; background: none; border: none; color: #888; font-size: 0.78rem; font-weight: 600; padding: 10px 0; cursor: pointer; text-transform: uppercase; letter-spacing: 0.05em; transition: all 0.15s; border-bottom: 2px solid transparent; }}
+  .pine-tab:hover {{ color: #ccc; }}
+  .pine-tab.active {{ color: #3b82f6; border-bottom-color: #3b82f6; }}
+  .pine-modal-body {{ flex: 1; overflow-y: auto; padding: 12px 18px; }}
+  .pine-modal-footer {{ padding: 10px 18px; border-top: 1px solid #333; }}
+  .pine-modal-hint {{ color: #666; font-size: 0.7rem; font-style: italic; }}
+  .pine-group {{ margin-bottom: 12px; }}
+  .pine-group-title {{ color: #888; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 6px 0 4px; border-bottom: 1px solid #222; margin-bottom: 6px; }}
+  .pine-row {{ display: flex; align-items: center; justify-content: space-between; padding: 5px 0; font-size: 0.78rem; }}
+  .pine-row-label {{ color: #ccc; flex: 1; }}
+  .pine-row-value {{ color: #fff; font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace; font-size: 0.75rem; }}
+  .pine-row-value input[type="number"],
+  .pine-row-value input[type="text"] {{ background: #111; border: 1px solid #333; border-radius: 4px; color: #fff; padding: 3px 8px; font-size: 0.75rem; width: 90px; font-family: inherit; pointer-events: none; }}
+  .pine-row-value input[type="checkbox"] {{ pointer-events: none; }}
+  .pine-color-swatch {{ display: inline-block; width: 20px; height: 20px; border-radius: 4px; border: 1px solid #444; vertical-align: middle; margin-right: 6px; }}
+  .pine-color-hex {{ color: #999; font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace; font-size: 0.72rem; }}
 </style>
 </head>
 <body>

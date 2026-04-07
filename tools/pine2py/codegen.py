@@ -22,6 +22,7 @@ class PythonGenerator:
         self.lines: list[str] = []
         self._indent = 0
         self._var_names: set[str] = set()        # Variables var (persistent)
+        self._toplevel_names: set[str] = set()   # Todas las vars top-level (incl. inputs)
         self._type_names: set[str] = set()        # UDTs
         self._func_names: set[str] = set()        # Funciones definidas
         self._imports: set[str] = set()
@@ -47,7 +48,7 @@ class PythonGenerator:
             "from typing import Any",
             "",
             "from tools.pine2py.runtime import (",
-            "    PineRuntime, na, nz, Series,",
+            "    PineRuntime, na, nz, _cmp, _add, _sub, _mul, _div, _mod, _neg, str_tostring, Series,",
             "    ta, color, line as line_mod, box as box_mod, label as label_mod,",
             "    array as array_mod, str_ as str_mod, format_ as format_mod,",
             "    barstate, bar_index_series, time_series,",
@@ -57,14 +58,22 @@ class PythonGenerator:
             "",
         ]
 
-        # Primera pasada: recoger type, var, func
+        # Primera pasada: recoger type, var, func y nombres top-level
         for stmt in prog.statements:
             if isinstance(stmt, ast.TypeDecl):
                 self._type_names.add(stmt.name)
             elif isinstance(stmt, ast.FuncDef):
                 self._func_names.add(stmt.name)
-            elif isinstance(stmt, ast.VarDecl) and stmt.is_var:
-                self._var_names.add(stmt.name)
+            elif isinstance(stmt, ast.VarDecl):
+                if stmt.is_var:
+                    self._var_names.add(stmt.name)
+                self._toplevel_names.add(stmt.name)
+            elif isinstance(stmt, ast.Assignment) and isinstance(stmt.target, ast.Identifier):
+                self._toplevel_names.add(stmt.target.name)
+            elif isinstance(stmt, ast.TupleUnpack):
+                for tgt in stmt.targets:
+                    if isinstance(tgt, ast.Identifier):
+                        self._toplevel_names.add(tgt.name)
 
         # Generar types primero
         for stmt in prog.statements:
@@ -94,6 +103,9 @@ class PythonGenerator:
         # Variables persistentes — leer del state
         for stmt in prog.statements:
             if isinstance(stmt, ast.VarDecl) and stmt.is_var:
+                # No tratar nombres de tipo (type) como vars
+                if stmt.name in self._type_names:
+                    continue
                 self._gen_var_init(stmt)
 
         self._emit_blank()
@@ -105,12 +117,26 @@ class PythonGenerator:
             if isinstance(stmt, ast.VarDecl) and stmt.is_var:
                 continue  # Ya inicializadas arriba
             self._gen_stmt(stmt)
+            # Sync non-var top-level names a rt.state para acceso desde funciones
+            if isinstance(stmt, ast.VarDecl) and not stmt.is_var:
+                name = self._py_name(stmt.name)
+                self._emit(f"rt.state['{stmt.name}'] = {name}")
+            elif isinstance(stmt, ast.Assignment) and isinstance(stmt.target, ast.Identifier):
+                name = self._py_name(stmt.target.name)
+                self._emit(f"rt.state['{stmt.target.name}'] = {name}")
+            elif isinstance(stmt, ast.TupleUnpack):
+                for tgt in stmt.targets:
+                    if isinstance(tgt, ast.Identifier):
+                        name = self._py_name(tgt.name)
+                        self._emit(f"rt.state['{tgt.name}'] = {name}")
 
         self._emit_blank()
 
         # Guardar variables persistentes de vuelta al state
         for stmt in prog.statements:
             if isinstance(stmt, ast.VarDecl) and stmt.is_var:
+                if stmt.name in self._type_names:
+                    continue
                 self._emit(f"rt.state['{stmt.name}'] = {self._py_name(stmt.name)}")
 
         self._indent -= 1
@@ -135,17 +161,51 @@ class PythonGenerator:
         self._emit_blank()
         self._emit_blank()
 
+    # ─── Helpers: recolectar Identifiers referenciados en un sub-árbol ───
+    def _collect_idents(self, node: ast.Node) -> set[str]:
+        """Devuelve los nombres de Identifier referenciados en el sub-árbol."""
+        names: set[str] = set()
+        if isinstance(node, ast.Identifier):
+            names.add(node.name)
+        for field_val in vars(node).values():
+            if isinstance(field_val, ast.Node):
+                names |= self._collect_idents(field_val)
+            elif isinstance(field_val, dict):
+                for v in field_val.values():
+                    if isinstance(v, ast.Node):
+                        names |= self._collect_idents(v)
+            elif isinstance(field_val, list):
+                for item in field_val:
+                    if isinstance(item, ast.Node):
+                        names |= self._collect_idents(item)
+                    elif isinstance(item, tuple):
+                        for sub in item:
+                            if isinstance(sub, ast.Node):
+                                names |= self._collect_idents(sub)
+        return names
+
     # ─── Function definitions ────────────────────────────────────────────
     def _gen_func_def(self, node: ast.FuncDef) -> None:
         params = ["rt: PineRuntime"]
+        param_names = set()
         for pname, ptype in node.params:
             hint = self._pine_type_to_py(ptype) if ptype else "Any"
-            params.append(f"{self._py_name(pname)}: {hint}")
+            py = self._py_name(pname)
+            params.append(f"{py}: {hint}")
+            param_names.add(pname)
         self._emit(f"def {node.name}({', '.join(params)}):")
         self._indent += 1
         # Aliases dentro de funciones
         self._emit("open = rt.open; high = rt.high; low = rt.low; close = rt.close")
         self._emit("time = rt.time; bar_index = rt.bar_index")
+        # Inyectar vars del scope global usadas en esta función
+        body_idents = set()
+        for stmt in node.body:
+            body_idents |= self._collect_idents(stmt)
+        used_vars = (body_idents & (self._var_names | self._toplevel_names)) - param_names
+        for vname in sorted(used_vars):
+            py = self._py_name(vname)
+            self._emit(f"{py} = rt.state.get('{vname}')")
         for stmt in node.body:
             self._gen_stmt(stmt)
         # Si el último statement es una expresión, hacerla return
@@ -376,12 +436,21 @@ class PythonGenerator:
             operand = self._gen_expr(node.operand)
             if node.op == "not":
                 return f"(not {operand})"
+            if node.op == "-":
+                return f"_neg({operand})"
             return f"({node.op}{operand})"
 
         if isinstance(node, ast.BinOp):
             left = self._gen_expr(node.left)
             right = self._gen_expr(node.right)
             op = node.op
+            # Comparaciones numéricas: usar _cmp para manejar None/na
+            if op in (">", "<", ">=", "<="):
+                return f"_cmp({left}, {right}, '{op}')"
+            # Aritmética: usar helpers na-safe
+            _arith = {"+": "_add", "-": "_sub", "*": "_mul", "/": "_div", "%": "_mod"}
+            if op in _arith:
+                return f"{_arith[op]}({left}, {right})"
             return f"({left} {op} {right})"
 
         if isinstance(node, ast.TernaryOp):
@@ -415,6 +484,8 @@ class PythonGenerator:
             "strategy": "strategy",
             "ta": "ta",
             "input": "rt.input",
+            "_input": "rt.input",
+            "_format": "format_mod",
             "size": "rt.size",
             "shape": "rt.shape",
             "location": "rt.location",
@@ -449,9 +520,23 @@ class PythonGenerator:
         kwargs = ", ".join(f"{k}={self._gen_expr(v)}" for k, v in node.kwargs.items())
         all_args = ", ".join(filter(None, [args, kwargs]))
 
+        # input.bool/int/float/string/source → rt.input_*
+        if obj in ("_input", "input") and node.method in ("bool", "int", "float", "string", "source"):
+            return f"rt.input_{node.method}({all_args})"
+
         # UDT.new() → Type()
         if node.method == "new" and obj in self._type_names:
             return f"{obj}({all_args})"
+
+        # Namespace method calls: array.push → rt.array_push, etc.
+        # Intentar traducir via namespace mapping + _translate_func
+        ns_mapped = self._translate_dot_access(obj, node.method)
+        translated = self._translate_func(ns_mapped)
+        if translated != ns_mapped:
+            return f"{translated}({all_args})"
+        # Si no hay traducción específica, usar el namespace mapeado
+        if ns_mapped != f"{obj}.{node.method}":
+            return f"{ns_mapped}({all_args})"
 
         return f"{obj}.{node.method}({all_args})"
 
@@ -492,7 +577,7 @@ class PythonGenerator:
             "array_mod.remove": "rt.array_remove",
             "array_mod.size": "rt.array_size",
             # str
-            "str_mod.tostring": "str",
+            "str_mod.tostring": "str_tostring",
             # input
             "rt.input.bool": "rt.input_bool",
             "rt.input.int": "rt.input_int",

@@ -232,6 +232,16 @@ def tokenize(source: str) -> list[Token]:
             if found_op:
                 continue
 
+            # Color hex literal: #ffffff, #ffffffff
+            if ch == "#" and pos + 1 < line_len and raw_line[pos + 1] in "0123456789abcdefABCDEF":
+                end = pos + 1
+                while end < line_len and raw_line[end] in "0123456789abcdefABCDEF":
+                    end += 1
+                hex_val = raw_line[pos:end]
+                tokens.append(Token(TT.STRING, f'"{hex_val}"', lineno, pos))
+                pos = end
+                continue
+
             # Carácter desconocido — saltar
             pos += 1
 

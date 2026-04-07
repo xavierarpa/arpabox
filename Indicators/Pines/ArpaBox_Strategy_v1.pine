@@ -1,0 +1,589 @@
+//@version=5
+strategy("Arpa Box Strategy v1", overlay=true, shorttitle="ArpaBox Strat",
+         max_boxes_count=500, max_labels_count=500, max_lines_count=500,
+         default_qty_type=strategy.percent_of_equity, default_qty_value=1,
+         initial_capital=10000, commission_type=strategy.commission.percent,
+         commission_value=0.01, slippage=2,
+         process_orders_on_close=false, calc_on_every_tick=false)
+
+// ============================================================================
+// INPUTS
+// ============================================================================
+
+// ─── Box Engine ─────────────────────────────────────────────────────────────
+GRP_BOX = "▸ Box Engine"
+i_bxLookback     = input.int(1,      "Swing Lookback",  group=GRP_BOX, minval=1, maxval=20)
+i_bxConfirmRatio = input.float(0.50, "Confirm Ratio",   group=GRP_BOX, minval=0.10, maxval=0.90, step=0.05)
+
+// ─── Señales ────────────────────────────────────────────────────────────────
+GRP_SIG = "▸ Signals"
+i_sigA       = input.bool(true,  "Signal A — Retroceso 50%",      group=GRP_SIG, tooltip="Entrada cuando el precio retrocede al 50% de caja confirmada con rechazo")
+i_sigB       = input.bool(true,  "Signal B — Ruptura + MA500",    group=GRP_SIG, tooltip="Entrada en ruptura del extremo de caja + cruce MA500")
+i_fragmented = input.bool(false, "Entradas fragmentadas (Fib)",   group=GRP_SIG, tooltip="Divide la entrada en 3 órdenes: 0.5, 0.618, 0.764")
+
+// ─── Filtros ────────────────────────────────────────────────────────────────
+GRP_FIL = "▸ Filters"
+i_useMaFilter  = input.bool(true,  "Filtro MA500",           group=GRP_FIL)
+i_maLength     = input.int(500,    "MA Length",              group=GRP_FIL, minval=50)
+i_useSession   = input.bool(false, "Filtro sesiones",        group=GRP_FIL, tooltip="Solo operar en Londres (09-10 UTC) y NY (15:30-16:30 UTC)")
+i_sessionLon   = input.session("0900-1000", "Sesión Londres",   group=GRP_FIL)
+i_sessionNY    = input.session("1530-1630", "Sesión New York",  group=GRP_FIL)
+
+// ─── Gestión de riesgo ─────────────────────────────────────────────────────
+GRP_RISK = "▸ Risk Management"
+i_riskPct     = input.float(1.0,   "Riesgo % por trade",    group=GRP_RISK, minval=0.1, maxval=5.0, step=0.1)
+i_useBE       = input.bool(true,   "Mover SL a Breakeven",  group=GRP_RISK, tooltip="Mover SL a entrada cuando P&L > 0")
+i_useTrail    = input.bool(true,   "Trailing por cajas",    group=GRP_RISK, tooltip="Trail SL al extremo de nueva caja confirmada")
+i_maxTrades   = input.int(3,       "Max trades/día",        group=GRP_RISK, minval=1, maxval=10)
+
+// ─── Visual ─────────────────────────────────────────────────────────────────
+GRP_VIS = "▸ Visual"
+i_showBoxes = input.bool(true, "Mostrar cajas",  group=GRP_VIS)
+i_showMA    = input.bool(true, "Mostrar MA500",  group=GRP_VIS)
+i_showFib   = input.bool(true, "Mostrar niveles Fib", group=GRP_VIS)
+
+// ============================================================================
+// CONSTANTS
+// ============================================================================
+var int PHASE_NONE      = 0
+var int PHASE_BUILDING  = 1
+var int PHASE_CONFIRMED = 2
+
+var int DIR_UP   = 1
+var int DIR_DOWN = -1
+
+// ============================================================================
+// PURE FUNCTIONS
+// ============================================================================
+isSwingLow(int lb) =>
+    result = false
+    if bar_index >= lb * 2
+        pivotLow = low[lb]
+        isLowest = true
+        for j = 0 to lb * 2
+            if low[j] < pivotLow
+                isLowest := false
+                break
+        result := isLowest
+    result
+
+isSwingHigh(int lb) =>
+    result = false
+    if bar_index >= lb * 2
+        pivotHigh = high[lb]
+        isHighest = true
+        for j = 0 to lb * 2
+            if high[j] > pivotHigh
+                isHighest := false
+                break
+        result := isHighest
+    result
+
+calcConfirmLevel(float bTop, float bBottom, int dir, float ratio) =>
+    h = bTop - bBottom
+    dir == DIR_UP ? bTop - h * ratio : bBottom + h * ratio
+
+// Detección de vela de rechazo (pin bar / hammer / engulfing)
+isRejectionCandle(int dir) =>
+    body = math.abs(close - open)
+    range_hl = high - low
+    if range_hl == 0
+        false
+    else
+        bodyRatio = body / range_hl
+        if dir == DIR_UP
+            // Rechazo alcista: mecha inferior larga, cierre arriba
+            lowerWick = math.min(open, close) - low
+            lowerWick / range_hl > 0.5 and bodyRatio < 0.4
+        else
+            // Rechazo bajista: mecha superior larga, cierre abajo
+            upperWick = high - math.max(open, close)
+            upperWick / range_hl > 0.5 and bodyRatio < 0.4
+
+// ============================================================================
+// MA500
+// ============================================================================
+ma500 = ta.sma(close, i_maLength)
+maFilter = not i_useMaFilter or (close > ma500 ? 1 : close < ma500 ? -1 : 0)
+maBullish = not i_useMaFilter or close > ma500
+maBearish = not i_useMaFilter or close < ma500
+
+// ============================================================================
+// SESSION FILTER
+// ============================================================================
+inLondon = time(timeframe.period, i_sessionLon, "UTC")
+inNY     = time(timeframe.period, i_sessionNY, "UTC")
+inSession = not i_useSession or (inLondon > 0 or inNY > 0)
+
+// ============================================================================
+// DAILY TRADE COUNTER
+// ============================================================================
+var int dailyTrades = 0
+isNewDay = ta.change(time("D")) != 0
+if isNewDay
+    dailyTrades := 0
+canTrade = dailyTrades < i_maxTrades
+
+// ============================================================================
+// BOX ENGINE — STATE
+// ============================================================================
+var int   bx_phase       = PHASE_NONE
+var int   bx_dir         = 0
+var float bx_top         = na
+var float bx_bottom      = na
+var float bx_anchor      = na
+var float bx_extreme     = na
+var int   bx_extremeIdx  = na
+var float bx_confirmLvl  = na
+var float bx_retrace     = na
+var int   bx_retraceIdx  = na
+var int   bx_startIdx    = na
+var int   bx_barsSince   = 0
+var bool  bx_locked      = false
+var box   bx_boxDraw     = na
+var line  bx_midLine     = na
+
+// Niveles Fib para entradas
+var float bx_fib50   = na
+var float bx_fib618  = na
+var float bx_fib764  = na
+var line  bx_fibLine50  = na
+var line  bx_fibLine618 = na
+var line  bx_fibLine764 = na
+
+// ── Estado de señales ──
+var bool  sig_pendingA  = false  // señal A activa esperando relleno
+var bool  sig_pendingB  = false  // señal B activa
+var float sig_entry     = na
+var float sig_sl        = na
+var int   sig_dir       = 0
+var float sig_entry618  = na
+var float sig_entry764  = na
+
+// ── Breakeven tracking ──
+var float trade_entry   = na
+var float trade_sl      = na
+
+// ============================================================================
+// HELPERS — Fib levels y dibujo
+// ============================================================================
+updateFibLevels() =>
+    float _h = bx_top - bx_bottom
+    float _f50  = na
+    float _f618 = na
+    float _f764 = na
+    if bx_dir == DIR_UP
+        // Retroceso desde el top
+        _f50  := bx_top - _h * 0.5
+        _f618 := bx_top - _h * 0.618
+        _f764 := bx_top - _h * 0.764
+    else
+        // Retroceso desde el bottom
+        _f50  := bx_bottom + _h * 0.5
+        _f618 := bx_bottom + _h * 0.618
+        _f764 := bx_bottom + _h * 0.764
+    [_f50, _f618, _f764]
+
+// ============================================================================
+// BOX ENGINE — MAIN LOGIC
+// ============================================================================
+if barstate.isconfirmed
+
+    // ── A) PHASE_NONE → buscar anchor ──
+    if bx_phase == PHASE_NONE
+        bxFoundLow  = isSwingLow(i_bxLookback)
+        bxFoundHigh = isSwingHigh(i_bxLookback)
+
+        if bxFoundLow and not bxFoundHigh
+            aP = low[i_bxLookback]
+            aI = time[i_bxLookback]
+            bx_phase      := PHASE_BUILDING
+            bx_dir        := DIR_UP
+            bx_anchor     := aP
+            bx_startIdx   := aI
+            bx_barsSince  := 0
+            bx_locked     := false
+            bx_retrace    := na
+            bx_retraceIdx := na
+            bx_bottom     := aP
+            bx_top        := aP
+            bx_extreme    := aP
+            bx_extremeIdx := aI
+            bx_confirmLvl := calcConfirmLevel(aP, aP, DIR_UP, i_bxConfirmRatio)
+
+        else if bxFoundHigh and not bxFoundLow
+            aP = high[i_bxLookback]
+            aI = time[i_bxLookback]
+            bx_phase      := PHASE_BUILDING
+            bx_dir        := DIR_DOWN
+            bx_anchor     := aP
+            bx_startIdx   := aI
+            bx_barsSince  := 0
+            bx_locked     := false
+            bx_retrace    := na
+            bx_retraceIdx := na
+            bx_top        := aP
+            bx_bottom     := aP
+            bx_extreme    := aP
+            bx_extremeIdx := aI
+            bx_confirmLvl := calcConfirmLevel(aP, aP, DIR_DOWN, i_bxConfirmRatio)
+
+    // ── B) BUILDING ──
+    else if bx_phase == PHASE_BUILDING
+
+        bxNewExt = false
+        if bx_dir == DIR_UP
+            if high > bx_top
+                bx_top       := high
+                bx_extreme   := high
+                bx_extremeIdx := time
+                bxNewExt     := true
+        else
+            if low < bx_bottom
+                bx_bottom    := low
+                bx_extreme   := low
+                bx_extremeIdx := time
+                bxNewExt     := true
+
+        if bxNewExt
+            bx_barsSince := 0
+            bx_locked    := false
+        else
+            bx_barsSince += 1
+
+        if not bx_locked and bx_barsSince >= i_bxLookback
+            bx_locked := true
+
+        if bx_locked
+            bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
+            bxConf = false
+            if bx_dir == DIR_UP
+                bxConf := low <= bx_confirmLvl
+            else
+                bxConf := high >= bx_confirmLvl
+            if bxConf
+                bx_phase := PHASE_CONFIRMED
+                if bx_dir == DIR_UP
+                    bx_retrace    := low
+                    bx_retraceIdx := time
+                else
+                    bx_retrace    := high
+                    bx_retraceIdx := time
+
+    // ── C) CONFIRMED — señales y ruptura ──
+    else if bx_phase == PHASE_CONFIRMED
+        // Actualizar retrace
+        if bx_dir == DIR_UP
+            if na(bx_retrace) or low < bx_retrace
+                bx_retrace    := low
+                bx_retraceIdx := time
+        else
+            if na(bx_retrace) or high > bx_retrace
+                bx_retrace    := high
+                bx_retraceIdx := time
+
+        // ── SIGNAL A — Retroceso 50% + rechazo ──
+        if i_sigA and strategy.position_size == 0 and canTrade and inSession
+            [f50, f618, f764] = updateFibLevels()
+            bx_fib50  := f50
+            bx_fib618 := f618
+            bx_fib764 := f764
+
+            if bx_dir == DIR_UP and maBullish
+                // Precio retrocede al 50% desde arriba y muestra rechazo
+                touchedZone = low <= f50 and close > f50
+                rejected    = isRejectionCandle(DIR_UP) or (close > open and close > f50)
+                if touchedZone and rejected
+                    sig_pendingA := true
+                    sig_dir      := DIR_UP
+                    if i_fragmented
+                        sig_entry    := f50
+                        sig_entry618 := f618
+                        sig_entry764 := f764
+                    else
+                        sig_entry := f50
+                    sig_sl := bx_bottom
+
+            else if bx_dir == DIR_DOWN and maBearish
+                // Precio retrocede al 50% desde abajo y muestra rechazo
+                touchedZone = high >= f50 and close < f50
+                rejected    = isRejectionCandle(DIR_DOWN) or (close < open and close < f50)
+                if touchedZone and rejected
+                    sig_pendingA := true
+                    sig_dir      := DIR_DOWN
+                    if i_fragmented
+                        sig_entry    := f50
+                        sig_entry618 := f618
+                        sig_entry764 := f764
+                    else
+                        sig_entry := f50
+                    sig_sl := bx_top
+
+        // ── Detección de ruptura de caja ──
+        bxBreak = 0
+        if bx_dir == DIR_UP
+            if close > bx_top
+                bxBreak := 1
+            else if close < bx_bottom
+                bxBreak := -1
+        else
+            if close < bx_bottom
+                bxBreak := 1
+            else if close > bx_top
+                bxBreak := -1
+
+        // ── SIGNAL B — Ruptura + MA cruce ──
+        if i_sigB and bxBreak == 1 and strategy.position_size == 0 and canTrade and inSession
+            if bx_dir == DIR_UP and maBullish
+                sig_pendingB := true
+                sig_dir      := DIR_UP
+                sig_entry    := close
+                sig_sl       := bx_bottom
+            else if bx_dir == DIR_DOWN and maBearish
+                sig_pendingB := true
+                sig_dir      := DIR_DOWN
+                sig_entry    := close
+                sig_sl       := bx_top
+
+        // ── Reciclar caja tras ruptura ──
+        if bxBreak != 0
+            // Cancelar señal A si la caja se rompió
+            sig_pendingA := false
+
+            if bxBreak == 1
+                if bx_dir == DIR_UP
+                    rP = nz(bx_retrace, bx_bottom)
+                    rI = nz(bx_retraceIdx, time)
+                    bx_phase      := PHASE_BUILDING
+                    bx_dir        := DIR_UP
+                    bx_anchor     := rP
+                    bx_startIdx   := rI
+                    bx_barsSince  := 0
+                    bx_locked     := false
+                    bx_retrace    := na
+                    bx_retraceIdx := na
+                    bx_bottom     := rP
+                    bx_top        := high
+                    bx_extreme    := high
+                    bx_extremeIdx := time
+                else
+                    rP = nz(bx_retrace, bx_top)
+                    rI = nz(bx_retraceIdx, time)
+                    bx_phase      := PHASE_BUILDING
+                    bx_dir        := DIR_DOWN
+                    bx_anchor     := rP
+                    bx_startIdx   := rI
+                    bx_barsSince  := 0
+                    bx_locked     := false
+                    bx_retrace    := na
+                    bx_retraceIdx := na
+                    bx_top        := rP
+                    bx_bottom     := low
+                    bx_extreme    := low
+                    bx_extremeIdx := time
+            else
+                if bx_dir == DIR_UP
+                    eI = nz(bx_extremeIdx, time)
+                    bx_phase      := PHASE_BUILDING
+                    bx_dir        := DIR_DOWN
+                    bx_anchor     := bx_top
+                    bx_startIdx   := eI
+                    bx_barsSince  := 0
+                    bx_locked     := false
+                    bx_retrace    := na
+                    bx_retraceIdx := na
+                    bx_top        := bx_top
+                    bx_bottom     := low
+                    bx_extreme    := low
+                    bx_extremeIdx := time
+                else
+                    eI = nz(bx_extremeIdx, time)
+                    bx_phase      := PHASE_BUILDING
+                    bx_dir        := DIR_UP
+                    bx_anchor     := bx_bottom
+                    bx_startIdx   := eI
+                    bx_barsSince  := 0
+                    bx_locked     := false
+                    bx_retrace    := na
+                    bx_retraceIdx := na
+                    bx_bottom     := bx_bottom
+                    bx_top        := high
+                    bx_extreme    := high
+                    bx_extremeIdx := time
+
+            bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
+
+            // Limpiar dibujos de caja anterior
+            if not na(bx_boxDraw)
+                box.set_bgcolor(bx_boxDraw, color.new(color.gray, 80))
+                box.set_border_color(bx_boxDraw, color.new(color.gray, 40))
+            bx_boxDraw := na
+            bx_midLine := na
+            // Limpiar fibs
+            line.delete(bx_fibLine50)
+            line.delete(bx_fibLine618)
+            line.delete(bx_fibLine764)
+            bx_fibLine50  := na
+            bx_fibLine618 := na
+            bx_fibLine764 := na
+
+    // ── Invalidación: cierre más allá de 0.764 → cancelar señal A ──
+    if sig_pendingA and not na(bx_fib764)
+        if sig_dir == DIR_UP and close < bx_fib764
+            sig_pendingA := false
+        else if sig_dir == DIR_DOWN and close > bx_fib764
+            sig_pendingA := false
+
+// ============================================================================
+// ORDER EXECUTION
+// ============================================================================
+
+// Calcular tamaño de posición basado en riesgo
+calcQty(float entryPrice, float slPrice) =>
+    riskAmount = strategy.equity * (i_riskPct / 100.0)
+    slDist = math.abs(entryPrice - slPrice)
+    slDist > 0 ? riskAmount / slDist : na
+
+// ── Signal A: entrada por retroceso ──
+if sig_pendingA and barstate.isconfirmed
+    qty = calcQty(sig_entry, sig_sl)
+    if not na(qty) and qty > 0
+        if sig_dir == DIR_UP
+            if i_fragmented
+                qty3 = qty / 3
+                strategy.entry("SigA_50",  strategy.long, qty=qty3, limit=sig_entry)
+                strategy.entry("SigA_618", strategy.long, qty=qty3, limit=sig_entry618)
+                strategy.entry("SigA_764", strategy.long, qty=qty3, limit=sig_entry764)
+            else
+                strategy.entry("SigA", strategy.long, qty=qty)
+            trade_entry := sig_entry
+            trade_sl    := sig_sl
+            strategy.exit("SL_A", from_entry=i_fragmented ? "SigA_50" : "SigA", stop=sig_sl)
+            if i_fragmented
+                strategy.exit("SL_A618", from_entry="SigA_618", stop=sig_sl)
+                strategy.exit("SL_A764", from_entry="SigA_764", stop=sig_sl)
+        else
+            if i_fragmented
+                qty3 = qty / 3
+                strategy.entry("SigA_50",  strategy.short, qty=qty3, limit=sig_entry)
+                strategy.entry("SigA_618", strategy.short, qty=qty3, limit=sig_entry618)
+                strategy.entry("SigA_764", strategy.short, qty=qty3, limit=sig_entry764)
+            else
+                strategy.entry("SigA", strategy.short, qty=qty)
+            trade_entry := sig_entry
+            trade_sl    := sig_sl
+            strategy.exit("SL_A", from_entry=i_fragmented ? "SigA_50" : "SigA", stop=sig_sl)
+            if i_fragmented
+                strategy.exit("SL_A618", from_entry="SigA_618", stop=sig_sl)
+                strategy.exit("SL_A764", from_entry="SigA_764", stop=sig_sl)
+        dailyTrades += 1
+        sig_pendingA := false
+
+// ── Signal B: entrada por ruptura ──
+if sig_pendingB and barstate.isconfirmed
+    qty = calcQty(sig_entry, sig_sl)
+    if not na(qty) and qty > 0
+        if sig_dir == DIR_UP
+            strategy.entry("SigB", strategy.long, qty=qty)
+            trade_entry := sig_entry
+            trade_sl    := sig_sl
+            strategy.exit("SL_B", from_entry="SigB", stop=sig_sl)
+        else
+            strategy.entry("SigB", strategy.short, qty=qty)
+            trade_entry := sig_entry
+            trade_sl    := sig_sl
+            strategy.exit("SL_B", from_entry="SigB", stop=sig_sl)
+        dailyTrades += 1
+        sig_pendingB := false
+
+// ============================================================================
+// BREAKEVEN + TRAILING
+// ============================================================================
+if strategy.position_size != 0
+
+    // ── Breakeven ──
+    if i_useBE and not na(trade_entry)
+        if strategy.position_size > 0 and close > trade_entry and trade_sl < trade_entry
+            trade_sl := trade_entry
+            strategy.exit("SL_BE", stop=trade_entry)
+        else if strategy.position_size < 0 and close < trade_entry and trade_sl > trade_entry
+            trade_sl := trade_entry
+            strategy.exit("SL_BE", stop=trade_entry)
+
+    // ── Trailing por nueva caja confirmada ──
+    if i_useTrail and bx_phase == PHASE_CONFIRMED
+        if strategy.position_size > 0 and bx_bottom > trade_sl
+            trade_sl := bx_bottom
+            strategy.exit("SL_Trail", stop=bx_bottom)
+        else if strategy.position_size < 0 and bx_top < trade_sl
+            trade_sl := bx_top
+            strategy.exit("SL_Trail", stop=bx_top)
+
+// Limpiar estado cuando no hay posición
+if strategy.position_size == 0
+    trade_entry := na
+    trade_sl    := na
+
+// ============================================================================
+// VISUAL — Cajas y niveles
+// ============================================================================
+
+// ── Dibujo de caja activa ──
+if i_showBoxes and bx_phase != PHASE_NONE
+    bxCol = bx_phase == PHASE_BUILDING ? color.new(color.purple, 75) : color.new(color.blue, 70)
+    bxBrd = bx_phase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
+    if not na(bx_boxDraw)
+        box.set_right(bx_boxDraw, time)
+        box.set_top(bx_boxDraw, bx_top)
+        box.set_bottom(bx_boxDraw, bx_bottom)
+        box.set_bgcolor(bx_boxDraw, bxCol)
+        box.set_border_color(bx_boxDraw, bxBrd)
+    else
+        bx_boxDraw := box.new(bx_startIdx, bx_top, time, bx_bottom, border_color=bxBrd, bgcolor=bxCol, border_width=1, xloc=xloc.bar_time)
+    bxMid = bx_bottom + (bx_top - bx_bottom) * 0.5
+    if not na(bx_midLine)
+        line.set_xy1(bx_midLine, bx_startIdx, bxMid)
+        line.set_xy2(bx_midLine, time, bxMid)
+    else
+        bx_midLine := line.new(bx_startIdx, bxMid, time, bxMid, color=color.new(color.yellow, 30), style=line.style_dashed, width=1, xloc=xloc.bar_time)
+
+// ── Dibujo de niveles Fibonacci (solo caja confirmada) ──
+if i_showFib and bx_phase == PHASE_CONFIRMED
+    [f50, f618, f764] = updateFibLevels()
+    fibCol = color.new(color.orange, 40)
+    if not na(bx_fibLine50)
+        line.set_xy1(bx_fibLine50,  bx_startIdx, f50)
+        line.set_xy2(bx_fibLine50,  time, f50)
+        line.set_xy1(bx_fibLine618, bx_startIdx, f618)
+        line.set_xy2(bx_fibLine618, time, f618)
+        line.set_xy1(bx_fibLine764, bx_startIdx, f764)
+        line.set_xy2(bx_fibLine764, time, f764)
+    else
+        bx_fibLine50  := line.new(bx_startIdx, f50,  time, f50,  color=fibCol, style=line.style_dotted, width=1, xloc=xloc.bar_time)
+        bx_fibLine618 := line.new(bx_startIdx, f618, time, f618, color=fibCol, style=line.style_dotted, width=1, xloc=xloc.bar_time)
+        bx_fibLine764 := line.new(bx_startIdx, f764, time, f764, color=fibCol, style=line.style_dotted, width=1, xloc=xloc.bar_time)
+
+// ── Live update de caja (every bar) ──
+if bx_phase != PHASE_NONE and not na(bx_boxDraw)
+    bxLiveTop    = bx_dir == DIR_UP   ? math.max(bx_top, high) : bx_top
+    bxLiveBottom = bx_dir == DIR_DOWN ? math.min(bx_bottom, low) : bx_bottom
+    box.set_right(bx_boxDraw, time)
+    box.set_top(bx_boxDraw, bxLiveTop)
+    box.set_bottom(bx_boxDraw, bxLiveBottom)
+    if not na(bx_midLine)
+        bxLiveMid = bxLiveBottom + (bxLiveTop - bxLiveBottom) * 0.5
+        line.set_xy1(bx_midLine, bx_startIdx, bxLiveMid)
+        line.set_xy2(bx_midLine, time, bxLiveMid)
+
+// ============================================================================
+// MA 500
+// ============================================================================
+plot(i_showMA ? ma500 : na, "MA500", color=color.new(#ffffff, 0), linewidth=4)
+
+// ============================================================================
+// SIGNAL MARKERS
+// ============================================================================
+plotshape(sig_pendingA and sig_dir == DIR_UP,  "Sig A Long",  location=location.belowbar, style=shape.labelup,   color=color.new(color.teal, 20), text="A", textcolor=color.white, size=size.small)
+plotshape(sig_pendingA and sig_dir == DIR_DOWN, "Sig A Short", location=location.abovebar, style=shape.labeldown, color=color.new(color.red, 20),  text="A", textcolor=color.white, size=size.small)
+plotshape(sig_pendingB and sig_dir == DIR_UP,  "Sig B Long",  location=location.belowbar, style=shape.labelup,   color=color.new(color.teal, 40), text="B", textcolor=color.white, size=size.small)
+plotshape(sig_pendingB and sig_dir == DIR_DOWN, "Sig B Short", location=location.abovebar, style=shape.labeldown, color=color.new(color.red, 40),  text="B", textcolor=color.white, size=size.small)

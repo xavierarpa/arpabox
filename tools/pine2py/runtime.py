@@ -13,15 +13,18 @@ from typing import Any
 
 # ─── Sentinel / na ───────────────────────────────────────────────────────────
 _NA = float("nan")
+_MISSING = object()  # sentinel para distinguir na() sin args de na(None)
 
 
-def na(x: Any = None) -> Any:
-    """Pine na() — si se llama con argumento, chequea si es na; sin args retorna el valor sentinel."""
-    if x is None:
+def na(x: Any = _MISSING) -> Any:
+    """Pine na() — con argumento retorna True/False; sin args retorna None (el sentinel na)."""
+    if x is _MISSING:
         return None
+    if x is None:
+        return True
     if isinstance(x, float) and _math.isnan(x):
         return True
-    return x is None
+    return False
 
 
 def nz(x: Any, replacement: Any = 0) -> Any:
@@ -31,6 +34,80 @@ def nz(x: Any, replacement: Any = 0) -> Any:
     if isinstance(x, float) and _math.isnan(x):
         return replacement
     return x
+
+
+# ─── Comparaciones seguras (na propaga como False) ──────────────────────
+def _cmp(a: Any, b: Any, op: str) -> bool:
+    """Comparación na-safe: si alguno es None/NaN retorna False."""
+    a, b = _unwrap(a), _unwrap(b)
+    if _na_check(a) or _na_check(b):
+        return False
+    if op == ">":
+        return a > b
+    if op == "<":
+        return a < b
+    if op == ">=":
+        return a >= b
+    if op == "<=":
+        return a <= b
+    return False
+
+
+def _na_check(a: Any) -> bool:
+    return a is None or (isinstance(a, float) and _math.isnan(a))
+
+
+def _unwrap(a: Any) -> Any:
+    """Si a es una lista (Series), devuelve el último valor (barra actual)."""
+    if isinstance(a, list):
+        return a[-1] if a else None
+    return a
+
+
+def _add(a: Any, b: Any) -> Any:
+    a, b = _unwrap(a), _unwrap(b)
+    if _na_check(a) or _na_check(b):
+        return None
+    return a + b
+
+
+def _sub(a: Any, b: Any) -> Any:
+    a, b = _unwrap(a), _unwrap(b)
+    if _na_check(a) or _na_check(b):
+        return None
+    return a - b
+
+
+def _mul(a: Any, b: Any) -> Any:
+    a, b = _unwrap(a), _unwrap(b)
+    if _na_check(a) or _na_check(b):
+        return None
+    return a * b
+
+
+def _div(a: Any, b: Any) -> Any:
+    a, b = _unwrap(a), _unwrap(b)
+    if _na_check(a) or _na_check(b):
+        return None
+    if b == 0:
+        return None
+    return a / b
+
+
+def _mod(a: Any, b: Any) -> Any:
+    a, b = _unwrap(a), _unwrap(b)
+    if _na_check(a) or _na_check(b):
+        return None
+    if b == 0:
+        return None
+    return a % b
+
+
+def _neg(a: Any) -> Any:
+    a = _unwrap(a)
+    if _na_check(a):
+        return None
+    return -a
 
 
 # ─── Series ──────────────────────────────────────────────────────────────────
@@ -176,6 +253,12 @@ line_mod = _LineModule()
 box_mod = _BoxModule()
 label_mod = _LabelModule()
 
+# Aliases para que el código generado pueda hacer:
+#   from runtime import line as line_mod, box as box_mod, ...
+line = line_mod
+box = box_mod
+label = label_mod
+
 
 # ─── array module ────────────────────────────────────────────────────────────
 class _ArrayModule:
@@ -183,6 +266,7 @@ class _ArrayModule:
 
 
 array_mod = _ArrayModule()
+array = array_mod
 
 
 # ─── str module ──────────────────────────────────────────────────────────────
@@ -197,6 +281,7 @@ class _StrModule:
 
 
 str_mod = _StrModule()
+str_ = str_mod
 
 
 class _FormatModule:
@@ -204,6 +289,17 @@ class _FormatModule:
 
 
 format_mod = _FormatModule()
+format_ = format_mod
+
+
+def str_tostring(value: Any, fmt: str | None = None) -> str | None:
+    """Pine str.tostring(value, format) — convierte valor a string."""
+    value = _unwrap(value)
+    if _na_check(value):
+        return None
+    if isinstance(value, float):
+        return f"{value:.5f}".rstrip("0").rstrip(".")
+    return str(value)
 
 
 # ─── barstate ────────────────────────────────────────────────────────────────
@@ -229,18 +325,24 @@ time_series: list[int] = []
 class _PineMath:
     @staticmethod
     def max(a: Any, b: Any) -> Any:
-        if a is None:
+        a, b = _unwrap(a), _unwrap(b)
+        if _na_check(a):
             return b
-        if b is None:
+        if _na_check(b):
             return a
+        if not isinstance(a, (int, float)) or not isinstance(b, (int, float)):
+            return None
         return max(a, b)
 
     @staticmethod
     def min(a: Any, b: Any) -> Any:
-        if a is None:
+        a, b = _unwrap(a), _unwrap(b)
+        if _na_check(a):
             return b
-        if b is None:
+        if _na_check(b):
             return a
+        if not isinstance(a, (int, float)) or not isinstance(b, (int, float)):
+            return None
         return min(a, b)
 
     @staticmethod
@@ -326,6 +428,7 @@ class PineRuntime:
         self.close_data: list[float] = []
         self.volume_data: list[float] = []
         self.time_data: list[int] = []
+        self.bar_index_data: list[int] = []
 
         # Current bar index
         self._bar_index: int = -1
@@ -367,6 +470,7 @@ class PineRuntime:
         self.volume_data.append(volume)
         self.time_data.append(time_)
         self._bar_index += 1
+        self.bar_index_data.append(self._bar_index)
 
     # ─── Propiedades accesibles como series ──────────────────────────────
     @property
@@ -394,8 +498,8 @@ class PineRuntime:
         return self.time_data
 
     @property
-    def bar_index(self) -> int:
-        return self._bar_index
+    def bar_index(self) -> list[int]:
+        return self.bar_index_data
 
     # ─── series_get — emula series[n] ────────────────────────────────────
     def series_get(self, series: Any, n: int) -> Any:
@@ -411,31 +515,40 @@ class PineRuntime:
         return None
 
     # ─── Input functions ─────────────────────────────────────────────────
+    def _input_key(self, title: str, group: str = "") -> str:
+        """Clave única para inputs: group::title evita colisiones entre engines."""
+        return f"{group}::{title}" if group else title
+
     def input_bool(self, default: bool, title: str = "", **kwargs: Any) -> bool:
-        return self._inputs.get(title, default)
+        key = self._input_key(title, kwargs.get("group", ""))
+        return self._inputs.get(key, default)
 
     def input_int(self, default: int, title: str = "", **kwargs: Any) -> int:
-        return self._inputs.get(title, default)
+        key = self._input_key(title, kwargs.get("group", ""))
+        return self._inputs.get(key, default)
 
     def input_float(self, default: float, title: str = "", **kwargs: Any) -> float:
-        return self._inputs.get(title, default)
+        key = self._input_key(title, kwargs.get("group", ""))
+        return self._inputs.get(key, default)
 
     def input_string(self, default: str, title: str = "", **kwargs: Any) -> str:
-        return self._inputs.get(title, default)
+        key = self._input_key(title, kwargs.get("group", ""))
+        return self._inputs.get(key, default)
 
     def input_source(self, default: Any = None, title: str = "", **kwargs: Any) -> Any:
-        return self._inputs.get(title, default or self.close)
+        key = self._input_key(title, kwargs.get("group", ""))
+        return self._inputs.get(key, default or self.close)
 
     # ─── Box operations ──────────────────────────────────────────────────
     def box_new(self, left: Any, top: float, right: Any, bottom: float, **kwargs: Any) -> int:
         bid = self._next_id
         self._next_id += 1
         self.boxes.append(BoxArtifact(
-            id=bid, left=left, top=top, right=right, bottom=bottom,
-            border_color=kwargs.get("border_color", ""),
-            bgcolor=kwargs.get("bgcolor", ""),
-            border_width=kwargs.get("border_width", 1),
-            xloc=kwargs.get("xloc", "bar_index"),
+            id=bid, left=_unwrap(left), top=_unwrap(top), right=_unwrap(right), bottom=_unwrap(bottom),
+            border_color=_unwrap(kwargs.get("border_color", "")),
+            bgcolor=_unwrap(kwargs.get("bgcolor", "")),
+            border_width=_unwrap(kwargs.get("border_width", 1)),
+            xloc=_unwrap(kwargs.get("xloc", "bar_index")),
         ))
         return bid
 
@@ -444,7 +557,7 @@ class PineRuntime:
             return
         for b in self.boxes:
             if b.id == bid:
-                b.right = right
+                b.right = _unwrap(right)
                 return
 
     def box_set_top(self, bid: int | None, top: float) -> None:
@@ -452,7 +565,7 @@ class PineRuntime:
             return
         for b in self.boxes:
             if b.id == bid:
-                b.top = top
+                b.top = _unwrap(top)
                 return
 
     def box_set_bottom(self, bid: int | None, bottom: float) -> None:
@@ -460,7 +573,7 @@ class PineRuntime:
             return
         for b in self.boxes:
             if b.id == bid:
-                b.bottom = bottom
+                b.bottom = _unwrap(bottom)
                 return
 
     def box_set_bgcolor(self, bid: int | None, bgcolor: str) -> None:
@@ -468,7 +581,7 @@ class PineRuntime:
             return
         for b in self.boxes:
             if b.id == bid:
-                b.bgcolor = bgcolor
+                b.bgcolor = _unwrap(bgcolor)
                 return
 
     def box_set_border_color(self, bid: int | None, border_color: str) -> None:
@@ -476,7 +589,7 @@ class PineRuntime:
             return
         for b in self.boxes:
             if b.id == bid:
-                b.border_color = border_color
+                b.border_color = _unwrap(border_color)
                 return
 
     def box_delete(self, bid: int | None) -> None:
@@ -489,11 +602,11 @@ class PineRuntime:
         lid = self._next_id
         self._next_id += 1
         self.lines.append(LineArtifact(
-            id=lid, x1=x1, y1=y1, x2=x2, y2=y2,
-            color=kwargs.get("color", ""),
-            style=kwargs.get("style", "solid"),
-            width=kwargs.get("width", 1),
-            xloc=kwargs.get("xloc", "bar_index"),
+            id=lid, x1=_unwrap(x1), y1=_unwrap(y1), x2=_unwrap(x2), y2=_unwrap(y2),
+            color=_unwrap(kwargs.get("color", "")),
+            style=_unwrap(kwargs.get("style", "solid")),
+            width=_unwrap(kwargs.get("width", 1)),
+            xloc=_unwrap(kwargs.get("xloc", "bar_index")),
         ))
         return lid
 
@@ -502,8 +615,8 @@ class PineRuntime:
             return
         for ln in self.lines:
             if ln.id == lid:
-                ln.x1 = x
-                ln.y1 = y
+                ln.x1 = _unwrap(x)
+                ln.y1 = _unwrap(y)
                 return
 
     def line_set_xy2(self, lid: int | None, x: Any, y: float) -> None:
@@ -511,8 +624,8 @@ class PineRuntime:
             return
         for ln in self.lines:
             if ln.id == lid:
-                ln.x2 = x
-                ln.y2 = y
+                ln.x2 = _unwrap(x)
+                ln.y2 = _unwrap(y)
                 return
 
     def line_set_x2(self, lid: int | None, x2: Any) -> None:
@@ -520,7 +633,7 @@ class PineRuntime:
             return
         for ln in self.lines:
             if ln.id == lid:
-                ln.x2 = x2
+                ln.x2 = _unwrap(x2)
                 return
 
     def line_set_color(self, lid: int | None, col: str) -> None:
@@ -528,7 +641,7 @@ class PineRuntime:
             return
         for ln in self.lines:
             if ln.id == lid:
-                ln.color = col
+                ln.color = _unwrap(col)
                 return
 
     def line_set_style(self, lid: int | None, style: str) -> None:
@@ -536,7 +649,7 @@ class PineRuntime:
             return
         for ln in self.lines:
             if ln.id == lid:
-                ln.style = style
+                ln.style = _unwrap(style)
                 return
 
     def line_delete(self, lid: int | None) -> None:
@@ -549,12 +662,12 @@ class PineRuntime:
         lid = self._next_id
         self._next_id += 1
         self.labels.append(LabelArtifact(
-            id=lid, x=x, y=y, text=text,
-            color=kwargs.get("color", ""),
-            textcolor=kwargs.get("textcolor", ""),
-            size=kwargs.get("size", "normal"),
-            style=kwargs.get("style", "label_down"),
-            xloc=kwargs.get("xloc", "bar_index"),
+            id=lid, x=_unwrap(x), y=_unwrap(y), text=_unwrap(text),
+            color=_unwrap(kwargs.get("color", "")),
+            textcolor=_unwrap(kwargs.get("textcolor", "")),
+            size=_unwrap(kwargs.get("size", "normal")),
+            style=_unwrap(kwargs.get("style", "label_down")),
+            xloc=_unwrap(kwargs.get("xloc", "bar_index")),
         ))
         return lid
 

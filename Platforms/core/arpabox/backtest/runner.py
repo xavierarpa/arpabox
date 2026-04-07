@@ -79,6 +79,112 @@ def _save_indicator_data(result: Any, symbol_dir: Path, ma_period: int) -> None:
         json.dump(ma_data, f)
 
 
+def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path) -> None:
+    """Run PineEngine on candles and save Pine indicator artifacts for chart overlay."""
+    try:
+        import sys
+        import types
+        ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
+        tools_dir = str(ws_root / "tools")
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        from pine2py.pine_engine import PineEngine
+        # Registrar alias tools.pine2py.* para que el .py generado
+        # (que importa from tools.pine2py.runtime) funcione desde cualquier CWD
+        if "tools.pine2py" not in sys.modules:
+            if "tools" not in sys.modules or not hasattr(sys.modules["tools"], "__path__"):
+                tools_stub = types.ModuleType("tools")
+                tools_stub.__path__ = [str(ws_root / "tools")]
+                sys.modules["tools"] = tools_stub
+            for key, mod in list(sys.modules.items()):
+                if key.startswith("pine2py"):
+                    sys.modules.setdefault("tools." + key, mod)
+    except ImportError:
+        return
+
+    indicator_path = ws_root / "Indicators" / "Python" / "ArpaBox_Indicator_v2.py"
+    if not indicator_path.exists():
+        return
+
+    candle_dicts = [
+        {"o": c.open, "h": c.high, "l": c.low, "c": c.close, "v": c.volume, "t": c.timestamp}
+        for c in candles
+    ]
+
+    try:
+        engine = PineEngine(str(indicator_path))
+        result = engine.run(candle_dicts)
+    except Exception as e:
+        print(f"  [PINE] Error: {e}")
+        return
+
+    # Mapa bar_index → timestamp ISO para resolver xloc=bar_index
+    times = [c.timestamp for c in candles]
+
+    def _resolve(value: Any, xloc: str) -> str | None:
+        if value is None:
+            return None
+        if xloc == "bar_time":
+            return str(value)
+        idx = int(value)
+        return times[idx] if 0 <= idx < len(times) else None
+
+    boxes = []
+    for b in result.boxes:
+        if b.left is None or b.right is None or b.top is None or b.bottom is None:
+            continue
+        t1 = _resolve(b.left, b.xloc)
+        t2 = _resolve(b.right, b.xloc)
+        if t1 is None or t2 is None:
+            continue
+        boxes.append({
+            "t1": t1, "t2": t2, "top": b.top, "bottom": b.bottom,
+            "borderColor": b.border_color or "rgba(128,128,128,0.5)",
+            "bgColor": b.bgcolor or "rgba(128,128,128,0.1)",
+            "borderWidth": b.border_width,
+        })
+
+    lines = []
+    for ln in result.lines:
+        if ln.x1 is None or ln.y1 is None or ln.x2 is None or ln.y2 is None:
+            continue
+        t1 = _resolve(ln.x1, ln.xloc)
+        t2 = _resolve(ln.x2, ln.xloc)
+        if t1 is None or t2 is None:
+            continue
+        lines.append({
+            "t1": t1, "y1": ln.y1, "t2": t2, "y2": ln.y2,
+            "color": ln.color or "rgba(255,255,255,0.5)",
+            "style": ln.style or "solid", "width": ln.width or 1,
+        })
+
+    labels = []
+    for lb in result.labels:
+        if lb.x is None or lb.y is None:
+            continue
+        t = _resolve(lb.x, lb.xloc)
+        if t is None:
+            continue
+        labels.append({
+            "t": t, "y": lb.y, "text": lb.text or "",
+            "color": lb.color or "rgba(128,128,128,0.8)",
+            "textcolor": lb.textcolor or "#ffffff",
+            "style": lb.style or "label_down",
+        })
+
+    artifacts = {"boxes": boxes, "lines": lines, "labels": labels}
+    symbol_dir.mkdir(parents=True, exist_ok=True)
+    with open(symbol_dir / "pine_artifacts.json", "w") as f:
+        json.dump(artifacts, f)
+
+    # Guardar settings para el panel de configuración en el TradeViewer
+    if engine.settings:
+        with open(symbol_dir / "pine_settings.json", "w") as f:
+            json.dump(engine.settings, f)
+
+    print(f"  [PINE] {len(boxes)} boxes, {len(lines)} lines, {len(labels)} labels")
+
+
 async def run_backtest_pipeline(
     *,
     instruments_candles: dict[str, list[Candle]],
@@ -152,6 +258,7 @@ async def run_backtest_pipeline(
         all_results[symbol] = result
         out = run_dir / symbol
         _save_indicator_data(result, out, engine.ma_period)
+        _save_pine_artifacts(candles, out)
         report = generate_report(result, out, backtest.monte_carlo_iterations)
         print(f"  [{symbol}] {len(result.trades)} trades, P&L: {sum(t.pnl for t in result.trades):+.2f}")
 
