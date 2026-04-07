@@ -989,14 +989,24 @@ function tvTimeToCoord(time) {{
   }}
   var coord = ts.logicalToCoordinate(logicalIdx);
   if (coord != null) return coord;
-  // Fallback: extrapolar linealmente desde dos puntos de referencia conocidos
-  var refIdx1 = tvCurrentAllCandles.length - 1;
-  var refIdx2 = Math.max(0, tvCurrentAllCandles.length - 2);
-  var c1 = ts.logicalToCoordinate(refIdx1);
-  var c2 = ts.logicalToCoordinate(refIdx2);
-  if (c1 != null && c2 != null && refIdx1 !== refIdx2) {{
-    var pxPerBar = (c1 - c2) / (refIdx1 - refIdx2);
-    return c1 + (logicalIdx - refIdx1) * pxPerBar;
+  // Fallback: usar puntos del rango VISIBLE como referencia (siempre tienen coordenada válida)
+  var visRange = ts.getVisibleLogicalRange();
+  if (visRange) {{
+    // Elegir dos logical indices dentro del viewport que podamos resolver
+    var refA = Math.ceil(visRange.from);
+    var refB = Math.floor(visRange.to);
+    if (refA >= refB) refB = refA + 1;
+    var cA = ts.logicalToCoordinate(refA);
+    var cB = ts.logicalToCoordinate(refB);
+    if (cA != null && cB != null) {{
+      var pxPerBar = (cB - cA) / (refB - refA);
+      return cA + (logicalIdx - refA) * pxPerBar;
+    }}
+    // Si solo uno funciona, intentar con uno solo + barSpacing
+    if (cA != null) {{
+      var bs = ts.options ? ts.options().barSpacing : null;
+      if (bs) return cA + (logicalIdx - refA) * bs;
+    }}
   }}
   return null;
 }}
@@ -1468,30 +1478,19 @@ function tvHandleDrawMove(param) {{
         d.points.price = tvDragOrigin.price + priceDelta;
       }} else {{
         // Para body drag necesitamos el delta de tiempo
-        // Usamos la diferencia en coordenadas de pantalla para calcular tiempos
+        // Usamos aritmética directa de tiempos con el intervalo de barra
         d.points.price1 = tvDragOrigin.price1 + priceDelta;
         d.points.price2 = tvDragOrigin.price2 + priceDelta;
-        // El time se mueve con param.time vs cursor origin
-        // Calculamos offset basado en el punto medio original
         if (time) {{
           if (!tvDragOrigin.cursorTime) {{
             tvDragOrigin.cursorTime = time;
           }} else {{
-            // Buscar índice actual y original en la serie para offset
-            var ts = tvChart.timeScale();
-            var origLogical = ts.coordinateToLogical(tvTimeToCoord(tvDragOrigin.cursorTime));
-            var curLogical = ts.coordinateToLogical(tvTimeToCoord(time));
-            if (origLogical != null && curLogical != null) {{
-              var logDelta = curLogical - origLogical;
-              var t1Logical = ts.coordinateToLogical(tvTimeToCoord(tvDragOrigin.time1));
-              var t2Logical = ts.coordinateToLogical(tvTimeToCoord(tvDragOrigin.time2));
-              if (t1Logical != null && t2Logical != null) {{
-                var newT1 = tvCoordToTime(ts.logicalToCoordinate(t1Logical + logDelta));
-                var newT2 = tvCoordToTime(ts.logicalToCoordinate(t2Logical + logDelta));
-                if (newT1 != null) d.points.time1 = newT1;
-                if (newT2 != null) d.points.time2 = newT2;
-              }}
-            }}
+            var timeDelta = time - tvDragOrigin.cursorTime;
+            var barInterval = tvBarInterval();
+            // Redondear al bar más cercano para movimiento limpio
+            var barDelta = Math.round(timeDelta / barInterval);
+            d.points.time1 = tvDragOrigin.time1 + barDelta * barInterval;
+            d.points.time2 = tvDragOrigin.time2 + barDelta * barInterval;
           }}
         }}
       }}
