@@ -192,7 +192,7 @@ def _build_html(
     trade_viewer_js = ""
     if has_candles and trades:
         # Opciones del dropdown
-        options_html = '<option value="-1">— Select a trade —</option>\n'
+        options_html = ''
         for tv in tv_trades:
             options_html += f'      <option value="{tv["idx"]}">{tv["label"]}</option>\n'
 
@@ -211,24 +211,41 @@ def _build_html(
       <button class="tv-draw-btn" onclick="tvFitTrade()" title="Zoom to trade area">⊞ Fit Trade</button>
       <button class="tv-draw-btn" onclick="tvFitAll()" title="Show all candles">⊟ Fit All</button>
     </div>
-    <div class="tv-draw-toolbar" id="tvDrawToolbar" style="display:none;">
-      <div class="tv-draw-sep"></div>
-      <button class="tv-draw-btn" data-tool="hline" onclick="tvSetDrawTool('hline')" title="Horizontal Line">― H-Line</button>
-      <button class="tv-draw-btn" data-tool="box" onclick="tvSetDrawTool('box')" title="Draw Box">☐ Box</button>
-      <button class="tv-draw-btn" data-tool="trendline" onclick="tvSetDrawTool('trendline')" title="Trendline">⟋ Line</button>
-      <div class="tv-draw-sep"></div>
-      <button class="tv-draw-btn tv-draw-undo" onclick="tvUndoDrawing()" title="Undo last">↩ Undo</button>
-      <button class="tv-draw-btn tv-draw-danger" onclick="tvClearDrawings()" title="Clear all">✕ Clear</button>
-      <div class="tv-draw-sep"></div>
-      <button class="tv-draw-btn" onclick="tvScreenshot()" title="Export chart as PNG">📷 Screenshot</button>
-    </div>
   </div>
   <div class="tv-info" id="tvInfo"></div>
   <div id="tvOhlcLegend" class="tv-ohlc-legend"></div>
-  <div style="border-radius:8px; overflow:hidden;">
-    <div id="tradeViewerChart">
-      <div class="tv-empty">Select a trade from the dropdown to view its candlestick chart.</div>
+  <div class="tv-workspace" id="tvWorkspace">
+    <div class="tv-left-rail" id="tvLeftRail" style="display:none;">
+      <button class="tv-tool-btn active" data-tool="" onclick="tvSetDrawTool(null)" title="Select (Esc)">✛</button>
+      <div class="tv-rail-sep"></div>
+      <button class="tv-tool-btn" data-tool="trendline" onclick="tvSetDrawTool('trendline')" title="Trendline">／</button>
+      <button class="tv-tool-btn" data-tool="hline" onclick="tvSetDrawTool('hline')" title="Horizontal Line">―</button>
+      <div class="tv-rail-sep"></div>
+      <button class="tv-tool-btn" data-tool="box" onclick="tvSetDrawTool('box')" title="Rectangle">▭</button>
+      <div class="tv-rail-sep"></div>
+      <button class="tv-tool-btn" onclick="tvUndoDrawing()" title="Undo (Ctrl+Z)">↩</button>
+      <button class="tv-tool-btn" onclick="tvRedoDrawing()" title="Redo (Ctrl+Shift+Z)">↪</button>
+      <button class="tv-tool-btn tv-tool-danger" onclick="tvClearDrawings()" title="Clear all">✕</button>
+      <div class="tv-rail-sep"></div>
+      <button class="tv-tool-btn" onclick="tvScreenshot()" title="Screenshot">📷</button>
     </div>
+    <div class="tv-main-area">
+      <div id="tradeViewerChart">
+        <div class="tv-empty">Select a trade from the dropdown to view its candlestick chart.</div>
+      </div>
+    </div>
+    <aside class="tv-objects-panel" id="tvObjectsPanel" style="display:none;">
+      <div class="tv-objects-header">
+        <span>Objects</span>
+        <div class="tv-objects-actions">
+          <button onclick="tvToggleAllDrawings()" title="Toggle all visibility">👁</button>
+          <button onclick="tvClearDrawings()" title="Delete all">🗑</button>
+        </div>
+      </div>
+      <div class="tv-objects-list" id="tvObjectsList">
+        <div class="tv-obj-empty">No drawings yet</div>
+      </div>
+    </aside>
   </div>
 </div>
 """
@@ -344,20 +361,66 @@ function tvFitAll() {{
 
 function tvScreenshot() {{
   if (!tvChart) return;
-  const canvas = tvChart.takeScreenshot();
+  const baseCanvas = tvChart.takeScreenshot();
+  const out = document.createElement('canvas');
+  out.width = baseCanvas.width;
+  out.height = baseCanvas.height;
+  const ctx = out.getContext('2d');
+  ctx.drawImage(baseCanvas, 0, 0);
+  if (tvDrawCanvas) {{
+    ctx.drawImage(tvDrawCanvas, 0, 0, out.width, out.height);
+  }}
   const link = document.createElement('a');
   const sel = document.getElementById('tvSelect');
-  const tradeName = sel.options[sel.selectedIndex].text.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const tradeName = sel && sel.selectedIndex >= 0
+    ? sel.options[sel.selectedIndex].text.replace(/[^a-zA-Z0-9_-]/g, '_')
+    : 'trade';
   link.download = 'ArpaBox_' + tradeName + '.png';
-  link.href = canvas.toDataURL('image/png');
+  link.href = out.toDataURL('image/png');
   link.click();
+}}
+
+// --- Magnet: snap cursor a OHLC de la vela más cercana ---
+function tvSnapToCandle(time, cursorPrice) {{
+  if (!tvCurrentAllCandles || !tvCurrentAllCandles.length) return null;
+  // Buscar la vela cuyo time coincide (el chart ya resuelve el time a la vela más cercana)
+  var bar = null;
+  for (var i = 0; i < tvCurrentAllCandles.length; i++) {{
+    if (tvCurrentAllCandles[i].time === time) {{ bar = tvCurrentAllCandles[i]; break; }}
+  }}
+  if (!bar) return null;
+  // Elegir el nivel OHLC más cercano al cursor
+  var levels = [
+    {{ price: bar.open, label: 'O' }},
+    {{ price: bar.high, label: 'H' }},
+    {{ price: bar.low, label: 'L' }},
+    {{ price: bar.close, label: 'C' }},
+  ];
+  var best = levels[0];
+  var bestDist = Math.abs(cursorPrice - best.price);
+  for (var k = 1; k < levels.length; k++) {{
+    var dist = Math.abs(cursorPrice - levels[k].price);
+    if (dist < bestDist) {{ bestDist = dist; best = levels[k]; }}
+  }}
+  return {{ time: time, price: best.price, label: best.label }};
 }}
 
 // --- Keyboard shortcuts ---
 document.addEventListener('keydown', function(e) {{
+  if (e.key === 'Control') {{ tvMagnetActive = true; tvScheduleRedraw(); return; }}
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.ctrlKey && e.shiftKey && e.key === 'Z') {{ e.preventDefault(); tvRedoDrawing(); return; }}
+  if (e.ctrlKey && e.key === 'z') {{ e.preventDefault(); tvUndoDrawing(); return; }}
+  if (e.key === 'Delete' && tvSelectedId) {{ e.preventDefault(); tvDeleteDrawing(tvSelectedId); return; }}
   if (e.key === 'ArrowLeft') {{ e.preventDefault(); tvPrevTrade(); }}
   else if (e.key === 'ArrowRight') {{ e.preventDefault(); tvNextTrade(); }}
+  else if (e.key === 'Escape') {{
+    if (tvSelectedId) {{ tvDeselectAll(); }}
+    else {{ tvSetDrawTool(null); }}
+  }}
+}});
+document.addEventListener('keyup', function(e) {{
+  if (e.key === 'Control') {{ tvMagnetActive = false; tvMagnetSnap = null; tvScheduleRedraw(); }}
 }});
 
 // --- OHLCV legend ---
@@ -537,13 +600,14 @@ function tvShowTrade(idx) {{
   if (idx < 0 || idx >= tvTrades.length) {{
     if (tvChart) {{ tvChart.remove(); tvChart = null; tvSeries = null; tvVolSeries = null; tvMaSeries = null; }}
     if (tvResizeObs) {{ tvResizeObs.disconnect(); tvResizeObs = null; }}
-    tvDrawings = []; tvCustomPriceLines = []; tvDrawTool = null; tvDrawStart = null;
+    tvDrawTool = null; tvDrawStart = null; tvSelectedId = null;
     tvCurrentAllCandles = null; tvTradeEntryIdx = -1; tvTradeExitIdx = -1;
     container.innerHTML = '<div class="tv-empty">Select a trade from the dropdown to view its candlestick chart.</div>';
     infoEl.innerHTML = '';
     if (ohlcEl) ohlcEl.innerHTML = '';
-    var dtb = document.getElementById('tvDrawToolbar'); if (dtb) dtb.style.display = 'none';
     var ntb = document.getElementById('tvNavToolbar'); if (ntb) ntb.style.display = 'none';
+    var lr = document.getElementById('tvLeftRail'); if (lr) lr.style.display = 'none';
+    var op = document.getElementById('tvObjectsPanel'); if (op) op.style.display = 'none';
     return;
   }}
 
@@ -592,8 +656,11 @@ function tvShowTrade(idx) {{
   // Crear/recrear chart
   if (tvChart) {{ tvChart.remove(); tvChart = null; tvSeries = null; tvVolSeries = null; tvMaSeries = null; }}
   if (tvResizeObs) {{ tvResizeObs.disconnect(); tvResizeObs = null; }}
-  tvDrawings = []; tvCustomPriceLines = []; tvDrawTool = null; tvDrawStart = null;
-  document.querySelectorAll('.tv-draw-btn[data-tool]').forEach(function(b) {{ b.classList.remove('active'); }});
+  Object.keys(tvDrawingsByTrade).forEach(function(k) {{
+    tvDrawingsByTrade[k].forEach(function(d) {{ if (d.runtime) d.runtime.priceLine = null; }});
+  }});
+  tvDrawTool = null; tvDrawStart = null;
+  document.querySelectorAll('.tv-tool-btn[data-tool]').forEach(function(b) {{ b.classList.toggle('active', !b.dataset.tool); }});
   container.innerHTML = '';
 
   tvChart = LightweightCharts.createChart(container, {{
@@ -733,22 +800,347 @@ function tvShowTrade(idx) {{
   tvResizeObs.observe(container);
 
   // Show toolbars
-  document.getElementById('tvDrawToolbar').style.display = 'flex';
   document.getElementById('tvNavToolbar').style.display = 'flex';
+  document.getElementById('tvLeftRail').style.display = 'flex';
+  document.getElementById('tvObjectsPanel').style.display = 'flex';
 
   // Init drawing tools
   tvInitDrawTools();
+
+  // Restore drawings for this trade
+  tvSyncPriceLines();
+  tvRedrawAll();
+  tvRenderObjectsPanel();
 }}
 
 // --- Drawing Tools ---
 let tvDrawTool = null;
-let tvDrawings = [];
-let tvCustomPriceLines = [];
 let tvDrawCanvas = null;
 let tvDrawCtx = null;
 let tvDrawStart = null;
 let tvDrawPreview = null;
 let tvRightClickBound = false;
+let tvAnimFrameId = null;
+let tvInteracting = false;
+let tvPointerBound = false;
+
+// --- Drawing Object Model ---
+let tvDrawingIdSeq = 1;
+let tvDrawingsByTrade = {{}};
+let tvObjPanelBound = false;
+
+// --- Selection & Drag ---
+let tvSelectedId = null;
+let tvDragHandle = null; // 'p1','p2','price','body'
+let tvDragging = false;
+let tvDragJustEnded = false;
+let tvDragOrigin = null; // para body drag: offset inicial
+
+// --- Magnet (Ctrl) ---
+let tvMagnetActive = false;
+let tvMagnetSnap = null; // snap point object for magnet preview
+
+// --- Undo / Redo stacks ---
+let tvUndoStacks = {{}}; // por trade: tvUndoStacks[tradeIdx] = [snapshot, ...]
+let tvRedoStacks = {{}}; // por trade: tvRedoStacks[tradeIdx] = [snapshot, ...]
+var TV_UNDO_MAX = 50;
+
+function tvUndoSnapshot() {{
+  // Guardar copia del estado actual de drawings antes de una acción
+  var drawings = tvGetCurrentDrawings();
+  if (tvCurrentIdx < 0) return;
+  if (!tvUndoStacks[tvCurrentIdx]) tvUndoStacks[tvCurrentIdx] = [];
+  var stack = tvUndoStacks[tvCurrentIdx];
+  // Deep copy sin runtime (no serializable)
+  var snap = drawings.map(function(d) {{
+    return {{
+      id: d.id, type: d.type, name: d.name,
+      visible: d.visible, locked: d.locked, selected: d.selected,
+      tradeIndex: d.tradeIndex,
+      points: JSON.parse(JSON.stringify(d.points)),
+      style: JSON.parse(JSON.stringify(d.style)),
+    }};
+  }});
+  stack.push(snap);
+  if (stack.length > TV_UNDO_MAX) stack.shift();
+  // Nueva acción invalida el redo
+  tvRedoStacks[tvCurrentIdx] = [];
+}}
+
+function tvUndoPop() {{
+  if (tvCurrentIdx < 0) return;
+  var stack = tvUndoStacks[tvCurrentIdx];
+  if (!stack || !stack.length) return;
+  // Guardar estado actual en redo antes de restaurar
+  var curDrawings = tvGetCurrentDrawings();
+  if (!tvRedoStacks[tvCurrentIdx]) tvRedoStacks[tvCurrentIdx] = [];
+  tvRedoStacks[tvCurrentIdx].push(curDrawings.map(function(d) {{
+    return {{
+      id: d.id, type: d.type, name: d.name,
+      visible: d.visible, locked: d.locked, selected: d.selected,
+      tradeIndex: d.tradeIndex,
+      points: JSON.parse(JSON.stringify(d.points)),
+      style: JSON.parse(JSON.stringify(d.style)),
+    }};
+  }}));
+  if (tvRedoStacks[tvCurrentIdx].length > TV_UNDO_MAX) tvRedoStacks[tvCurrentIdx].shift();
+  var snap = stack.pop();
+  // Limpiar priceLines actuales
+  var drawings = tvGetCurrentDrawings();
+  for (var i = 0; i < drawings.length; i++) {{
+    var d = drawings[i];
+    if (d.type === 'hline' && d.runtime && d.runtime.priceLine && tvSeries) {{
+      try {{ tvSeries.removePriceLine(d.runtime.priceLine); }} catch(e) {{}}
+    }}
+  }}
+  // Restaurar drawings con runtime vacío
+  var restored = snap.map(function(d) {{
+    var r = JSON.parse(JSON.stringify(d));
+    r.runtime = {{}};
+    return r;
+  }});
+  tvDrawingsByTrade[tvCurrentIdx] = restored;
+  tvSelectedId = null;
+  // Recrear priceLines para hlines
+  tvSyncPriceLines();
+  tvRedrawAll();
+  tvRenderObjectsPanel();
+}}
+
+function tvGetCurrentDrawings() {{
+  if (tvCurrentIdx < 0) return [];
+  if (!tvDrawingsByTrade[tvCurrentIdx]) tvDrawingsByTrade[tvCurrentIdx] = [];
+  return tvDrawingsByTrade[tvCurrentIdx];
+}}
+
+function tvIconForType(type) {{
+  switch (type) {{
+    case 'hline': return '―';
+    case 'box': return '▭';
+    case 'trendline': return '／';
+    default: return '•';
+  }}
+}}
+
+// --- Hit-testing & Selection ---
+function tvDeselectAll() {{
+  tvSelectedId = null;
+  tvDragHandle = null;
+  tvDragging = false;
+  tvDragOrigin = null;
+  var container = document.getElementById('tradeViewerChart');
+  if (container && !tvDrawTool) container.style.cursor = '';
+  tvScheduleRedraw();
+  tvRenderObjectsPanel();
+}}
+
+function tvSelectDrawing(id) {{
+  tvSelectedId = id;
+  tvScheduleRedraw();
+  tvRenderObjectsPanel();
+}}
+
+// Calcula el intervalo entre barras (en segundos de timestamp)
+function tvBarInterval() {{
+  if (!tvCurrentAllCandles || tvCurrentAllCandles.length < 2) return 86400; // fallback 1 día
+  var last = tvCurrentAllCandles[tvCurrentAllCandles.length - 1].time;
+  var prev = tvCurrentAllCandles[tvCurrentAllCandles.length - 2].time;
+  return last - prev;
+}}
+
+// Convierte coordenada X del chart a tiempo, extrapolando más allá de los datos
+function tvCoordToTime(x) {{
+  var ts = tvChart.timeScale();
+  var t = ts.coordinateToTime ? ts.coordinateToTime(x) : null;
+  if (t != null) return t;
+  if (!tvCurrentAllCandles || !tvCurrentAllCandles.length) return null;
+  var logical = ts.coordinateToLogical(x);
+  if (logical == null) return null;
+  var idx = Math.round(logical);
+  // Dentro del rango: devolver tiempo de la vela
+  if (idx >= 0 && idx < tvCurrentAllCandles.length) {{
+    return tvCurrentAllCandles[idx].time;
+  }}
+  // Extrapolar: usar intervalo entre barras
+  var interval = tvBarInterval();
+  if (idx >= tvCurrentAllCandles.length) {{
+    return tvCurrentAllCandles[tvCurrentAllCandles.length - 1].time + (idx - tvCurrentAllCandles.length + 1) * interval;
+  }}
+  return tvCurrentAllCandles[0].time + idx * interval;
+}}
+
+// Convierte tiempo a coordenada X, soportando tiempos extrapolados fuera de los datos
+function tvTimeToCoord(time) {{
+  var ts = tvChart.timeScale();
+  var x = ts.timeToCoordinate(time);
+  if (x != null) return x;
+  // Extrapolar usando logical coordinates
+  if (!tvCurrentAllCandles || !tvCurrentAllCandles.length) return null;
+  var lastTime = tvCurrentAllCandles[tvCurrentAllCandles.length - 1].time;
+  var firstTime = tvCurrentAllCandles[0].time;
+  var interval = tvBarInterval();
+  var logicalIdx;
+  if (time > lastTime) {{
+    logicalIdx = tvCurrentAllCandles.length - 1 + (time - lastTime) / interval;
+  }} else if (time < firstTime) {{
+    logicalIdx = (time - firstTime) / interval;
+  }} else {{
+    return null;
+  }}
+  var coord = ts.logicalToCoordinate(logicalIdx);
+  if (coord != null) return coord;
+  // Fallback: extrapolar linealmente desde dos puntos de referencia conocidos
+  var refIdx1 = tvCurrentAllCandles.length - 1;
+  var refIdx2 = Math.max(0, tvCurrentAllCandles.length - 2);
+  var c1 = ts.logicalToCoordinate(refIdx1);
+  var c2 = ts.logicalToCoordinate(refIdx2);
+  if (c1 != null && c2 != null && refIdx1 !== refIdx2) {{
+    var pxPerBar = (c1 - c2) / (refIdx1 - refIdx2);
+    return c1 + (logicalIdx - refIdx1) * pxPerBar;
+  }}
+  return null;
+}}
+
+function tvGetSelectedDrawing() {{
+  if (!tvSelectedId) return null;
+  var drawings = tvGetCurrentDrawings();
+  return drawings.find(function(d) {{ return d.id === tvSelectedId; }}) || null;
+}}
+
+// Distancia de un punto a un segmento de línea (en píxels)
+function tvPointToSegmentDist(px, py, x1, y1, x2, y2) {{
+  var dx = x2 - x1, dy = y2 - y1;
+  var lenSq = dx*dx + dy*dy;
+  if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+  var t = Math.max(0, Math.min(1, ((px-x1)*dx + (py-y1)*dy) / lenSq));
+  var projX = x1 + t*dx, projY = y1 + t*dy;
+  return Math.hypot(px - projX, py - projY);
+}}
+
+// Hit-test: devuelve el drawing más cercano al punto (x,y) en píxels, o null
+function tvHitTest(clickX, clickY) {{
+  var drawings = tvGetCurrentDrawings();
+  var best = null;
+  var bestDist = 10; // umbral en píxels
+  for (var i = drawings.length - 1; i >= 0; i--) {{
+    var d = drawings[i];
+    if (d.visible === false) continue;
+    var dist = Infinity;
+    if (d.type === 'trendline') {{
+      var x1 = tvTimeToCoord(d.points.time1);
+      var y1 = tvSeries.priceToCoordinate(d.points.price1);
+      var x2 = tvTimeToCoord(d.points.time2);
+      var y2 = tvSeries.priceToCoordinate(d.points.price2);
+      if (x1 == null || y1 == null || x2 == null || y2 == null) continue;
+      dist = tvPointToSegmentDist(clickX, clickY, x1, y1, x2, y2);
+    }} else if (d.type === 'box') {{
+      var x1 = tvTimeToCoord(d.points.time1);
+      var y1 = tvSeries.priceToCoordinate(d.points.price1);
+      var x2 = tvTimeToCoord(d.points.time2);
+      var y2 = tvSeries.priceToCoordinate(d.points.price2);
+      if (x1 == null || y1 == null || x2 == null || y2 == null) continue;
+      var left = Math.min(x1,x2), right = Math.max(x1,x2);
+      var top = Math.min(y1,y2), bottom = Math.max(y1,y2);
+      // Distancia al borde del rectángulo
+      if (clickX >= left && clickX <= right && clickY >= top && clickY <= bottom) {{
+        dist = 0; // dentro del box
+      }} else {{
+        // Distancia al segmento más cercano de los 4 lados
+        var d1 = tvPointToSegmentDist(clickX, clickY, left, top, right, top);
+        var d2 = tvPointToSegmentDist(clickX, clickY, right, top, right, bottom);
+        var d3 = tvPointToSegmentDist(clickX, clickY, right, bottom, left, bottom);
+        var d4 = tvPointToSegmentDist(clickX, clickY, left, bottom, left, top);
+        dist = Math.min(d1, d2, d3, d4);
+      }}
+    }} else if (d.type === 'hline') {{
+      var hy = tvSeries.priceToCoordinate(d.points.price);
+      if (hy == null) continue;
+      dist = Math.abs(clickY - hy);
+    }}
+    if (dist < bestDist) {{
+      bestDist = dist;
+      best = d;
+    }}
+  }}
+  return best;
+}}
+
+// Hit-test handles del drawing seleccionado: 'p1','p2','price','body' o null
+function tvHitTestHandle(clickX, clickY) {{
+  var d = tvGetSelectedDrawing();
+  if (!d) return null;
+  var HANDLE_R = 7;
+  if (d.type === 'trendline') {{
+    var x1 = tvTimeToCoord(d.points.time1);
+    var y1 = tvSeries.priceToCoordinate(d.points.price1);
+    var x2 = tvTimeToCoord(d.points.time2);
+    var y2 = tvSeries.priceToCoordinate(d.points.price2);
+    if (x1 != null && y1 != null && Math.hypot(clickX-x1, clickY-y1) <= HANDLE_R) return 'p1';
+    if (x2 != null && y2 != null && Math.hypot(clickX-x2, clickY-y2) <= HANDLE_R) return 'p2';
+    // Body: cerca de la línea
+    if (x1 != null && y1 != null && x2 != null && y2 != null) {{
+      if (tvPointToSegmentDist(clickX, clickY, x1, y1, x2, y2) <= 8) return 'body';
+    }}
+  }} else if (d.type === 'box') {{
+    var x1 = tvTimeToCoord(d.points.time1);
+    var y1 = tvSeries.priceToCoordinate(d.points.price1);
+    var x2 = tvTimeToCoord(d.points.time2);
+    var y2 = tvSeries.priceToCoordinate(d.points.price2);
+    if (x1 == null || y1 == null || x2 == null || y2 == null) return null;
+    // 4 esquinas
+    if (Math.hypot(clickX-x1, clickY-y1) <= HANDLE_R) return 'p1';
+    if (Math.hypot(clickX-x2, clickY-y2) <= HANDLE_R) return 'p2';
+    if (Math.hypot(clickX-x1, clickY-y2) <= HANDLE_R) return 'c3';
+    if (Math.hypot(clickX-x2, clickY-y1) <= HANDLE_R) return 'c4';
+    // 4 puntos medios de aristas
+    var mx = (x1+x2)/2, my = (y1+y2)/2;
+    if (Math.hypot(clickX-x1, clickY-my) <= HANDLE_R) return 'mt1';
+    if (Math.hypot(clickX-x2, clickY-my) <= HANDLE_R) return 'mt2';
+    if (Math.hypot(clickX-mx, clickY-y1) <= HANDLE_R) return 'mp1';
+    if (Math.hypot(clickX-mx, clickY-y2) <= HANDLE_R) return 'mp2';
+    // Body: dentro del box
+    var left = Math.min(x1,x2), right = Math.max(x1,x2);
+    var top = Math.min(y1,y2), bottom = Math.max(y1,y2);
+    if (clickX >= left && clickX <= right && clickY >= top && clickY <= bottom) return 'body';
+  }} else if (d.type === 'hline') {{
+    var hy = tvSeries.priceToCoordinate(d.points.price);
+    if (hy != null && Math.abs(clickY - hy) <= HANDLE_R) return 'price';
+  }}
+  return null;
+}}
+
+// Cursor apropiado según lo que hay bajo el mouse
+function tvGetCursorForHandle(handle) {{
+  if (!handle) return '';
+  if (handle === 'body') return 'grab';
+  if (handle === 'mt1' || handle === 'mt2') return 'ew-resize';
+  if (handle === 'mp1' || handle === 'mp2') return 'ns-resize';
+  return 'crosshair';
+}}
+
+function tvSyncPriceLines() {{
+  var drawings = tvGetCurrentDrawings();
+  for (var i = 0; i < drawings.length; i++) {{
+    var d = drawings[i];
+    if (d.type === 'hline' && d.runtime && d.runtime.priceLine && tvSeries) {{
+      try {{ tvSeries.removePriceLine(d.runtime.priceLine); }} catch(e) {{}}
+      d.runtime.priceLine = null;
+    }}
+  }}
+  for (var i = 0; i < drawings.length; i++) {{
+    var d = drawings[i];
+    if (d.type === 'hline' && d.visible !== false && tvSeries) {{
+      d.runtime.priceLine = tvSeries.createPriceLine({{
+        price: d.points.price,
+        color: d.style.color,
+        lineWidth: d.style.lineWidth || 1,
+        lineStyle: 2,
+        title: d.points.price.toFixed(5),
+        axisLabelVisible: true,
+      }});
+    }}
+  }}
+}}
 
 function tvInitDrawTools() {{
   const container = document.getElementById('tradeViewerChart');
@@ -763,8 +1155,116 @@ function tvInitDrawTools() {{
   tvDrawCtx = tvDrawCanvas.getContext('2d');
 
   tvChart.subscribeClick(tvHandleDrawClick);
-  tvChart.subscribeCrosshairMove(tvHandleDrawMove);
-  tvChart.timeScale().subscribeVisibleLogicalRangeChange(tvRedrawAll);
+  tvChart.subscribeCrosshairMove(function(param) {{
+    tvHandleDrawMove(param);
+    tvScheduleRedraw();
+  }});
+  tvChart.timeScale().subscribeVisibleLogicalRangeChange(function() {{ tvScheduleRedraw(); }});
+
+  // Pointer events para capturar drag de la escala de precio (eje Y) y arrastre de handles
+  if (!tvPointerBound) {{
+    container.addEventListener('pointerdown', function(e) {{
+      tvInteracting = true;
+      function interactLoop() {{
+        if (!tvInteracting) return;
+        tvScheduleRedraw();
+        requestAnimationFrame(interactLoop);
+      }}
+      requestAnimationFrame(interactLoop);
+
+      // Drag: detectar handle/body del drawing seleccionado, o seleccionar+drag otro
+      if (!tvDrawTool) {{
+        var rect = container.getBoundingClientRect();
+        var mx = e.clientX - rect.left;
+        var my = e.clientY - rect.top;
+        var foundHandle = null;
+
+        // 1) Probar handles del drawing seleccionado
+        if (tvSelectedId) {{
+          foundHandle = tvHitTestHandle(mx, my);
+        }}
+
+        // 2) Si no hay handle, buscar cualquier drawing bajo el cursor y seleccionarlo
+        if (!foundHandle) {{
+          var hit = tvHitTest(mx, my);
+          if (hit) {{
+            tvSelectDrawing(hit.id);
+            foundHandle = tvHitTestHandle(mx, my);
+          }} else if (tvSelectedId) {{
+            // Clic en vacío: deseleccionar (lo hará subscribeClick)
+          }}
+        }}
+
+        // 3) Iniciar drag si encontramos un handle/body
+        if (foundHandle) {{
+          tvUndoSnapshot();
+          tvDragHandle = foundHandle;
+          tvDragging = true;
+          container.style.cursor = tvGetCursorForHandle(foundHandle);
+          if (foundHandle === 'body') container.style.cursor = 'grabbing';
+          tvChart.applyOptions({{ handleScroll: false, handleScale: false }});
+          if (foundHandle === 'body') {{
+            var d = tvGetSelectedDrawing();
+            if (d && d.type === 'hline') {{
+              tvDragOrigin = {{ price: d.points.price, cursorPrice: tvSeries.coordinateToPrice(my) }};
+            }} else if (d) {{
+              tvDragOrigin = {{
+                time1: d.points.time1, price1: d.points.price1,
+                time2: d.points.time2, price2: d.points.price2,
+                cursorTime: null, cursorPrice: tvSeries.coordinateToPrice(my),
+              }};
+            }}
+          }}
+          e.preventDefault();
+        }}
+      }}
+    }});
+    document.addEventListener('pointerup', function() {{
+      tvInteracting = false;
+      if (tvDragging) {{
+        tvDragging = false;
+        tvDragHandle = null;
+        tvDragOrigin = null;
+        tvDragJustEnded = true;
+        tvChart.applyOptions({{ handleScroll: true, handleScale: true }});
+        container.style.cursor = '';
+        // Sincronizar price lines si era un hline
+        var sel = tvGetSelectedDrawing();
+        if (sel && sel.type === 'hline') tvSyncPriceLines();
+      }}
+      tvScheduleRedraw();
+    }});
+
+    // Drag movement + cursor feedback al mover sobre drawings
+    container.addEventListener('pointermove', function(e) {{
+      var rect = container.getBoundingClientRect();
+      var mx = e.clientX - rect.left;
+      var my = e.clientY - rect.top;
+
+      // Drag activo: actualizar posición del drawing desde DOM (no depender de subscribeCrosshairMove)
+      if (tvDragging && tvDragHandle && tvSelectedId) {{
+        var price = tvSeries.coordinateToPrice(my);
+        var time = tvCoordToTime(mx);
+        if (price == null) return;
+        var fakeParam = {{ point: {{ x: mx, y: my }}, time: time }};
+        tvHandleDrawMove(fakeParam);
+        tvScheduleRedraw();
+        return;
+      }}
+
+      if (tvDrawTool) return;
+      if (tvSelectedId) {{
+        var handle = tvHitTestHandle(mx, my);
+        if (handle) {{
+          container.style.cursor = tvGetCursorForHandle(handle);
+          return;
+        }}
+      }}
+      var hit = tvHitTest(mx, my);
+      container.style.cursor = hit ? 'pointer' : '';
+    }});
+    tvPointerBound = true;
+  }}
 
   if (!tvRightClickBound) {{
     container.addEventListener('contextmenu', function(e) {{
@@ -781,6 +1281,26 @@ function tvInitDrawTools() {{
       }}
     }});
     tvRightClickBound = true;
+  }}
+
+  if (!tvObjPanelBound) {{
+    var objList = document.getElementById('tvObjectsList');
+    if (objList) {{
+      objList.addEventListener('click', function(e) {{
+        var btn = e.target.closest('[data-action]');
+        var row = e.target.closest('.tv-obj-row');
+        if (!row) return;
+        var id = row.dataset.id;
+        if (btn) {{
+          if (btn.dataset.action === 'toggle') tvToggleDrawingVisibility(id);
+          else if (btn.dataset.action === 'delete') tvDeleteDrawing(id);
+        }} else {{
+          // Clic en la fila (no en un botón) → seleccionar
+          tvSelectDrawing(tvSelectedId === id ? null : id);
+        }}
+      }});
+      tvObjPanelBound = true;
+    }}
   }}
 }}
 
@@ -801,8 +1321,15 @@ function tvSetDrawTool(tool) {{
   tvDrawTool = tvDrawTool === tool ? null : tool;
   tvDrawStart = null;
   tvDrawPreview = null;
-  document.querySelectorAll('.tv-draw-btn[data-tool]').forEach(function(b) {{
-    b.classList.toggle('active', b.dataset.tool === tvDrawTool);
+  // Al activar una herramienta de dibujo, deseleccionar
+  if (tvDrawTool) {{
+    tvSelectedId = null;
+    tvDragHandle = null;
+    tvDragging = false;
+  }}
+  document.querySelectorAll('.tv-tool-btn[data-tool]').forEach(function(b) {{
+    var isActive = tvDrawTool ? (b.dataset.tool === tvDrawTool) : (!b.dataset.tool);
+    b.classList.toggle('active', isActive);
   }});
   var container = document.getElementById('tradeViewerChart');
   container.style.cursor = tvDrawTool ? 'crosshair' : '';
@@ -810,16 +1337,55 @@ function tvSetDrawTool(tool) {{
     tvChart.applyOptions({{ handleScroll: true, handleScale: true }});
   }}
   tvRedrawAll();
+  tvRenderObjectsPanel();
 }}
 
 function tvHandleDrawClick(param) {{
-  if (!tvDrawTool || !param.time || !param.point) return;
+  if (!param.point) return;
   var clickPrice = tvSeries.coordinateToPrice(param.point.y);
   if (clickPrice == null) return;
-  var clickTime = param.time;
+  var clickTime = param.time || tvCoordToTime(param.point.x);
+  if (!clickTime) return;
+
+  // Magnet: snap a OHLC si Ctrl está presionado
+  if (tvMagnetActive && tvDrawTool) {{
+    var snap = tvSnapToCandle(clickTime, clickPrice);
+    if (snap) {{ clickPrice = snap.price; clickTime = snap.time; }}
+  }}
+
+  // Si acabamos de soltar un drag, ignorar este click
+  if (tvDragJustEnded) {{
+    tvDragJustEnded = false;
+    return;
+  }}
+
+  // SELECT mode: hit-test para seleccionar
+  if (!tvDrawTool) {{
+    var hit = tvHitTest(param.point.x, param.point.y);
+    if (hit) {{
+      tvSelectDrawing(hit.id);
+    }} else {{
+      tvDeselectAll();
+    }}
+    return;
+  }}
+
+  var drawings = tvGetCurrentDrawings();
 
   if (tvDrawTool === 'hline') {{
-    var pl = tvSeries.createPriceLine({{
+    var obj = {{
+      id: 'obj_' + (tvDrawingIdSeq++),
+      type: 'hline',
+      name: 'H-Line ' + tvDrawingIdSeq,
+      visible: true,
+      locked: false,
+      selected: false,
+      tradeIndex: tvCurrentIdx,
+      points: {{ price: clickPrice }},
+      style: {{ color: '#f59e0b', lineWidth: 1, lineStyle: 'dashed' }},
+      runtime: {{ priceLine: null }},
+    }};
+    obj.runtime.priceLine = tvSeries.createPriceLine({{
       price: clickPrice,
       color: '#f59e0b',
       lineWidth: 1,
@@ -827,112 +1393,476 @@ function tvHandleDrawClick(param) {{
       title: clickPrice.toFixed(5),
       axisLabelVisible: true,
     }});
-    tvCustomPriceLines.push(pl);
-    tvDrawings.push({{ type: 'hline', price: clickPrice, priceLine: pl }});
+    tvUndoSnapshot();
+    drawings.push(obj);
+    tvSetDrawTool(null);
+    tvSelectDrawing(obj.id);
+    tvRenderObjectsPanel();
   }} else if (tvDrawTool === 'box' || tvDrawTool === 'trendline') {{
     if (!tvDrawStart) {{
       tvDrawStart = {{ time: clickTime, price: clickPrice }};
       tvChart.applyOptions({{ handleScroll: false, handleScale: false }});
     }} else {{
-      tvDrawings.push({{
+      var obj = {{
+        id: 'obj_' + (tvDrawingIdSeq++),
         type: tvDrawTool,
-        time1: tvDrawStart.time, price1: tvDrawStart.price,
-        time2: clickTime, price2: clickPrice,
-      }});
+        name: (tvDrawTool === 'box' ? 'Box ' : 'Trendline ') + tvDrawingIdSeq,
+        visible: true,
+        locked: false,
+        selected: false,
+        tradeIndex: tvCurrentIdx,
+        points: {{
+          time1: tvDrawStart.time, price1: tvDrawStart.price,
+          time2: clickTime, price2: clickPrice,
+        }},
+        style: {{
+          color: tvDrawTool === 'box' ? '#3b82f6' : '#f59e0b',
+          lineWidth: tvDrawTool === 'box' ? 1.5 : 2,
+          lineStyle: 'solid',
+        }},
+        runtime: {{}},
+      }};
+      tvUndoSnapshot();
+      drawings.push(obj);
       tvDrawStart = null;
       tvDrawPreview = null;
       tvChart.applyOptions({{ handleScroll: true, handleScale: true }});
+      tvSetDrawTool(null);
+      tvSelectDrawing(obj.id);
       tvRedrawAll();
+      tvRenderObjectsPanel();
     }}
   }}
 }}
 
 function tvHandleDrawMove(param) {{
-  if (!tvDrawTool || !tvDrawStart || !param.time || !param.point) return;
+  // Drag de handle o body: actualizar posición
+  if (tvDragging && tvDragHandle && tvSelectedId) {{
+    var d = tvGetSelectedDrawing();
+    if (!d || !param.point) return;
+    var price = tvSeries.coordinateToPrice(param.point.y);
+    if (price == null) return;
+    var time = param.time;
+
+    // Magnet: snap a OHLC si Ctrl presionado (excepto body drag)
+    if (tvMagnetActive && tvDragHandle !== 'body' && time) {{
+      var snap = tvSnapToCandle(time, price);
+      if (snap) {{
+        var sx = tvTimeToCoord(snap.time);
+        var sy = tvSeries.priceToCoordinate(snap.price);
+        tvMagnetSnap = {{ time: snap.time, price: snap.price, x: sx, y: sy, label: snap.label }};
+        price = snap.price;
+        time = snap.time;
+      }} else {{
+        tvMagnetSnap = null;
+      }}
+    }} else if (!tvMagnetActive) {{
+      tvMagnetSnap = null;
+    }}
+
+    if (tvDragHandle === 'body') {{
+      // Body drag: mover todo el drawing
+      if (!tvDragOrigin) return;
+      var priceDelta = price - tvDragOrigin.cursorPrice;
+      if (d.type === 'hline') {{
+        d.points.price = tvDragOrigin.price + priceDelta;
+      }} else {{
+        // Para body drag necesitamos el delta de tiempo
+        // Usamos la diferencia en coordenadas de pantalla para calcular tiempos
+        d.points.price1 = tvDragOrigin.price1 + priceDelta;
+        d.points.price2 = tvDragOrigin.price2 + priceDelta;
+        // El time se mueve con param.time vs cursor origin
+        // Calculamos offset basado en el punto medio original
+        if (time) {{
+          if (!tvDragOrigin.cursorTime) {{
+            tvDragOrigin.cursorTime = time;
+          }} else {{
+            // Buscar índice actual y original en la serie para offset
+            var ts = tvChart.timeScale();
+            var origLogical = ts.coordinateToLogical(tvTimeToCoord(tvDragOrigin.cursorTime));
+            var curLogical = ts.coordinateToLogical(tvTimeToCoord(time));
+            if (origLogical != null && curLogical != null) {{
+              var logDelta = curLogical - origLogical;
+              var t1Logical = ts.coordinateToLogical(tvTimeToCoord(tvDragOrigin.time1));
+              var t2Logical = ts.coordinateToLogical(tvTimeToCoord(tvDragOrigin.time2));
+              if (t1Logical != null && t2Logical != null) {{
+                var newT1 = tvCoordToTime(ts.logicalToCoordinate(t1Logical + logDelta));
+                var newT2 = tvCoordToTime(ts.logicalToCoordinate(t2Logical + logDelta));
+                if (newT1 != null) d.points.time1 = newT1;
+                if (newT2 != null) d.points.time2 = newT2;
+              }}
+            }}
+          }}
+        }}
+      }}
+    }} else if (d.type === 'hline' && tvDragHandle === 'price') {{
+      d.points.price = price;
+    }} else if (d.type === 'trendline') {{
+      if (tvDragHandle === 'p1') {{
+        if (time) d.points.time1 = time;
+        d.points.price1 = price;
+      }} else if (tvDragHandle === 'p2') {{
+        if (time) d.points.time2 = time;
+        d.points.price2 = price;
+      }}
+    }} else if (d.type === 'box') {{
+      if (tvDragHandle === 'p1') {{
+        if (time) d.points.time1 = time; d.points.price1 = price;
+      }} else if (tvDragHandle === 'p2') {{
+        if (time) d.points.time2 = time; d.points.price2 = price;
+      }} else if (tvDragHandle === 'c3') {{
+        if (time) d.points.time1 = time; d.points.price2 = price;
+      }} else if (tvDragHandle === 'c4') {{
+        if (time) d.points.time2 = time; d.points.price1 = price;
+      }} else if (tvDragHandle === 'mt1') {{
+        if (time) d.points.time1 = time;
+      }} else if (tvDragHandle === 'mt2') {{
+        if (time) d.points.time2 = time;
+      }} else if (tvDragHandle === 'mp1') {{
+        d.points.price1 = price;
+      }} else if (tvDragHandle === 'mp2') {{
+        d.points.price2 = price;
+      }}
+    }}
+    tvScheduleRedraw();
+    return;
+  }}
+
+  // Preview de dibujo en curso
+  if (!tvDrawTool || !param.point) return;
+  var previewTime = param.time || tvCoordToTime(param.point.x);
   var price = tvSeries.coordinateToPrice(param.point.y);
-  if (price == null) return;
-  tvDrawPreview = {{ time: param.time, price: price }};
-  tvRedrawAll();
+  if (price == null || previewTime == null) return;
+
+  // Magnet preview (funciona antes y después del primer click)
+  if (tvMagnetActive && param.time) {{
+    var snap = tvSnapToCandle(param.time, price);
+    if (snap) {{
+      var sx = tvTimeToCoord(snap.time);
+      var sy = tvSeries.priceToCoordinate(snap.price);
+      tvMagnetSnap = {{ time: snap.time, price: snap.price, x: sx, y: sy, label: snap.label }};
+      if (tvDrawStart) {{
+        tvDrawPreview = {{ time: snap.time, price: snap.price }};
+      }}
+    }} else {{
+      tvMagnetSnap = null;
+      if (tvDrawStart) tvDrawPreview = {{ time: previewTime, price: price }};
+    }}
+  }} else {{
+    tvMagnetSnap = null;
+    if (tvDrawStart) tvDrawPreview = {{ time: previewTime, price: price }};
+  }}
+  tvScheduleRedraw();
 }}
 
-function tvRedrawAll() {{
+// requestAnimationFrame coalescing — una sola repintada por frame
+function tvScheduleRedraw() {{
+  if (tvAnimFrameId) return;
+  tvAnimFrameId = requestAnimationFrame(function() {{
+    tvAnimFrameId = null;
+    tvFastRedraw();
+  }});
+}}
+
+// Repintado rápido (sin resize de canvas)
+function tvFastRedraw() {{
   if (!tvDrawCtx || !tvDrawCanvas || !tvChart || !tvSeries) return;
-  tvSizeDrawCanvas();
   var w = tvDrawCanvas.width / devicePixelRatio;
   var h = tvDrawCanvas.height / devicePixelRatio;
   tvDrawCtx.clearRect(0, 0, w, h);
 
-  for (var i = 0; i < tvDrawings.length; i++) {{
-    var d = tvDrawings[i];
-    if (d.type === 'box') tvDrawBox(d.time1, d.price1, d.time2, d.price2, false);
-    else if (d.type === 'trendline') tvDrawLine(d.time1, d.price1, d.time2, d.price2, false);
+  var drawings = tvGetCurrentDrawings();
+  for (var i = 0; i < drawings.length; i++) {{
+    var d = drawings[i];
+    if (d.visible === false) continue;
+    var isSel = (d.id === tvSelectedId);
+    if (d.type === 'box') tvDrawBox(d.points.time1, d.points.price1, d.points.time2, d.points.price2, false, isSel);
+    else if (d.type === 'trendline') tvDrawLine(d.points.time1, d.points.price1, d.points.time2, d.points.price2, false, isSel);
+    // hline con selección: dibujar línea punteada en canvas para highlight y handles
+    if (d.type === 'hline' && isSel) {{
+      var hy = tvSeries.priceToCoordinate(d.points.price);
+      if (hy != null) {{
+        tvDrawCtx.save();
+        tvDrawCtx.strokeStyle = '#ffffff';
+        tvDrawCtx.lineWidth = 1;
+        tvDrawCtx.setLineDash([4,4]);
+        tvDrawCtx.beginPath();
+        tvDrawCtx.moveTo(0, hy);
+        tvDrawCtx.lineTo(w, hy);
+        tvDrawCtx.stroke();
+        tvDrawCtx.restore();
+        tvDrawHandle(w / 2, hy);
+        tvDrawHandle(40, hy);
+      }}
+    }}
   }}
 
   if (tvDrawStart && tvDrawPreview) {{
-    if (tvDrawTool === 'box') tvDrawBox(tvDrawStart.time, tvDrawStart.price, tvDrawPreview.time, tvDrawPreview.price, true);
-    else if (tvDrawTool === 'trendline') tvDrawLine(tvDrawStart.time, tvDrawStart.price, tvDrawPreview.time, tvDrawPreview.price, true);
+    if (tvDrawTool === 'box') tvDrawBox(tvDrawStart.time, tvDrawStart.price, tvDrawPreview.time, tvDrawPreview.price, true, false);
+    else if (tvDrawTool === 'trendline') tvDrawLine(tvDrawStart.time, tvDrawStart.price, tvDrawPreview.time, tvDrawPreview.price, true, false);
+  }}
+
+  // Magnet snap indicator
+  if (tvMagnetActive && tvMagnetSnap && (tvDrawTool || tvDragging)) {{
+    var sx = tvMagnetSnap.x, sy = tvMagnetSnap.y;
+    if (sx != null && sy != null) {{
+      tvDrawCtx.save();
+      var w = tvDrawCanvas.width / devicePixelRatio;
+      var h = tvDrawCanvas.height / devicePixelRatio;
+
+      // Crosshair punteado
+      tvDrawCtx.strokeStyle = 'rgba(34,197,94,0.5)';
+      tvDrawCtx.lineWidth = 1;
+      tvDrawCtx.setLineDash([4, 4]);
+      tvDrawCtx.beginPath();
+      tvDrawCtx.moveTo(sx, 0); tvDrawCtx.lineTo(sx, h);
+      tvDrawCtx.stroke();
+      tvDrawCtx.beginPath();
+      tvDrawCtx.moveTo(0, sy); tvDrawCtx.lineTo(w, sy);
+      tvDrawCtx.stroke();
+      tvDrawCtx.setLineDash([]);
+
+      // Punto central
+      tvDrawCtx.fillStyle = '#22c55e';
+      tvDrawCtx.beginPath();
+      tvDrawCtx.arc(sx, sy, 5, 0, Math.PI * 2);
+      tvDrawCtx.fill();
+      tvDrawCtx.strokeStyle = '#22c55e';
+      tvDrawCtx.lineWidth = 2;
+      tvDrawCtx.beginPath();
+      tvDrawCtx.arc(sx, sy, 10, 0, Math.PI * 2);
+      tvDrawCtx.stroke();
+
+      // Label con tipo OHLC + precio
+      var labelText = (tvMagnetSnap.label || '') + ' ' + tvMagnetSnap.price.toFixed(tvMagnetSnap.price < 10 ? 5 : 2);
+      tvDrawCtx.font = 'bold 11px monospace';
+      var tm = tvDrawCtx.measureText(labelText);
+      var lw = tm.width + 10;
+      var lh = 18;
+      var lx = sx + 14;
+      var ly = sy - lh - 4;
+      if (lx + lw > w) lx = sx - lw - 14;
+      if (ly < 0) ly = sy + 8;
+      tvDrawCtx.fillStyle = 'rgba(34,197,94,0.9)';
+      tvDrawCtx.beginPath();
+      tvDrawCtx.roundRect(lx, ly, lw, lh, 3);
+      tvDrawCtx.fill();
+      tvDrawCtx.fillStyle = '#000';
+      tvDrawCtx.textBaseline = 'middle';
+      tvDrawCtx.fillText(labelText, lx + 5, ly + lh / 2);
+
+      tvDrawCtx.restore();
+    }}
   }}
 }}
 
-function tvDrawBox(t1, p1, t2, p2, preview) {{
-  var x1 = tvChart.timeScale().timeToCoordinate(t1);
+// Repintado completo (resize canvas + redraw) — solo para ResizeObserver y cambios de layout
+function tvRedrawAll() {{
+  if (!tvDrawCtx || !tvDrawCanvas || !tvChart || !tvSeries) return;
+  tvSizeDrawCanvas();
+  tvFastRedraw();
+}}
+
+function tvDrawBox(t1, p1, t2, p2, preview, selected) {{
+  var x1 = tvTimeToCoord(t1);
   var y1 = tvSeries.priceToCoordinate(p1);
-  var x2 = tvChart.timeScale().timeToCoordinate(t2);
+  var x2 = tvTimeToCoord(t2);
   var y2 = tvSeries.priceToCoordinate(p2);
   if (x1 == null || y1 == null || x2 == null || y2 == null) return;
   var ctx = tvDrawCtx;
   ctx.save();
   ctx.fillStyle = preview ? 'rgba(59,130,246,0.1)' : 'rgba(59,130,246,0.15)';
   ctx.fillRect(Math.min(x1,x2), Math.min(y1,y2), Math.abs(x2-x1), Math.abs(y2-y1));
-  ctx.strokeStyle = preview ? 'rgba(59,130,246,0.5)' : '#3b82f6';
-  ctx.lineWidth = preview ? 1 : 1.5;
+  ctx.strokeStyle = preview ? 'rgba(59,130,246,0.5)' : (selected ? '#ffffff' : '#3b82f6');
+  ctx.lineWidth = preview ? 1 : (selected ? 2 : 1.5);
   if (preview) ctx.setLineDash([4,4]);
   ctx.strokeRect(Math.min(x1,x2), Math.min(y1,y2), Math.abs(x2-x1), Math.abs(y2-y1));
   ctx.restore();
+  if (selected && !preview) {{
+    var mx = (x1+x2)/2, my = (y1+y2)/2;
+    // 4 esquinas
+    tvDrawHandle(x1, y1);
+    tvDrawHandle(x2, y2);
+    tvDrawHandle(x1, y2);
+    tvDrawHandle(x2, y1);
+    // 4 puntos medios de aristas
+    tvDrawHandle(x1, my);
+    tvDrawHandle(x2, my);
+    tvDrawHandle(mx, y1);
+    tvDrawHandle(mx, y2);
+  }}
 }}
 
-function tvDrawLine(t1, p1, t2, p2, preview) {{
-  var x1 = tvChart.timeScale().timeToCoordinate(t1);
+function tvDrawLine(t1, p1, t2, p2, preview, selected) {{
+  var x1 = tvTimeToCoord(t1);
   var y1 = tvSeries.priceToCoordinate(p1);
-  var x2 = tvChart.timeScale().timeToCoordinate(t2);
+  var x2 = tvTimeToCoord(t2);
   var y2 = tvSeries.priceToCoordinate(p2);
   if (x1 == null || y1 == null || x2 == null || y2 == null) return;
   var ctx = tvDrawCtx;
   ctx.save();
-  ctx.strokeStyle = preview ? 'rgba(245,158,11,0.6)' : '#f59e0b';
-  ctx.lineWidth = preview ? 1 : 2;
+  ctx.strokeStyle = preview ? 'rgba(245,158,11,0.6)' : (selected ? '#ffffff' : '#f59e0b');
+  ctx.lineWidth = preview ? 1 : (selected ? 2.5 : 2);
   if (preview) ctx.setLineDash([6,4]);
   ctx.beginPath();
   ctx.moveTo(x1, y1);
   ctx.lineTo(x2, y2);
   ctx.stroke();
   if (!preview) {{
-    ctx.fillStyle = '#f59e0b';
-    ctx.beginPath(); ctx.arc(x1, y1, 3, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.arc(x2, y2, 3, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = selected ? '#ffffff' : '#f59e0b';
+    ctx.beginPath(); ctx.arc(x1, y1, selected ? 5 : 3, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x2, y2, selected ? 5 : 3, 0, Math.PI*2); ctx.fill();
   }}
+  ctx.restore();
+  if (selected && !preview) {{
+    tvDrawHandle(x1, y1);
+    tvDrawHandle(x2, y2);
+  }}
+}}
+
+// Dibuja un handle circular (punto de arrastre)
+function tvDrawHandle(x, y) {{
+  var ctx = tvDrawCtx;
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#3b82f6';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(x, y, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
   ctx.restore();
 }}
 
-function tvUndoDrawing() {{
-  if (!tvDrawings.length) return;
-  var last = tvDrawings.pop();
-  if (last.type === 'hline' && last.priceLine && tvSeries) {{
-    tvSeries.removePriceLine(last.priceLine);
+function tvRedoDrawing() {{
+  if (tvCurrentIdx < 0) return;
+  var redoStack = tvRedoStacks[tvCurrentIdx];
+  if (!redoStack || !redoStack.length) return;
+  // Guardar estado actual en undo
+  var curDrawings = tvGetCurrentDrawings();
+  if (!tvUndoStacks[tvCurrentIdx]) tvUndoStacks[tvCurrentIdx] = [];
+  tvUndoStacks[tvCurrentIdx].push(curDrawings.map(function(d) {{
+    return {{
+      id: d.id, type: d.type, name: d.name,
+      visible: d.visible, locked: d.locked, selected: d.selected,
+      tradeIndex: d.tradeIndex,
+      points: JSON.parse(JSON.stringify(d.points)),
+      style: JSON.parse(JSON.stringify(d.style)),
+    }};
+  }}));
+  // Restaurar desde redo
+  var snap = redoStack.pop();
+  var drawings = tvGetCurrentDrawings();
+  for (var i = 0; i < drawings.length; i++) {{
+    var d = drawings[i];
+    if (d.type === 'hline' && d.runtime && d.runtime.priceLine && tvSeries) {{
+      try {{ tvSeries.removePriceLine(d.runtime.priceLine); }} catch(e) {{}}
+    }}
   }}
+  var restored = snap.map(function(d) {{
+    var r = JSON.parse(JSON.stringify(d));
+    r.runtime = {{}};
+    return r;
+  }});
+  tvDrawingsByTrade[tvCurrentIdx] = restored;
+  tvSelectedId = null;
+  tvSyncPriceLines();
   tvRedrawAll();
+  tvRenderObjectsPanel();
+}}
+
+function tvUndoDrawing() {{
+  // Usar el stack de undo si hay historial
+  if (tvUndoStacks[tvCurrentIdx] && tvUndoStacks[tvCurrentIdx].length) {{
+    tvUndoPop();
+    return;
+  }}
+  // Fallback: eliminar último drawing (sin historial previo)
+  var drawings = tvGetCurrentDrawings();
+  if (!drawings.length) return;
+  var last = drawings.pop();
+  if (last.type === 'hline' && last.runtime && last.runtime.priceLine && tvSeries) {{
+    try {{ tvSeries.removePriceLine(last.runtime.priceLine); }} catch(e) {{}}
+  }}
+  if (tvSelectedId === last.id) tvSelectedId = null;
+  tvRedrawAll();
+  tvRenderObjectsPanel();
 }}
 
 function tvClearDrawings() {{
-  for (var i = 0; i < tvDrawings.length; i++) {{
-    var d = tvDrawings[i];
-    if (d.type === 'hline' && d.priceLine && tvSeries) {{
-      tvSeries.removePriceLine(d.priceLine);
+  tvUndoSnapshot();
+  var drawings = tvGetCurrentDrawings();
+  for (var i = 0; i < drawings.length; i++) {{
+    var d = drawings[i];
+    if (d.type === 'hline' && d.runtime && d.runtime.priceLine && tvSeries) {{
+      try {{ tvSeries.removePriceLine(d.runtime.priceLine); }} catch(e) {{}}
     }}
   }}
-  tvDrawings = [];
-  tvCustomPriceLines = [];
+  if (tvCurrentIdx >= 0) tvDrawingsByTrade[tvCurrentIdx] = [];
+  tvSelectedId = null;
   tvRedrawAll();
+  tvRenderObjectsPanel();
+}}
+
+function tvToggleDrawingVisibility(id) {{
+  var drawings = tvGetCurrentDrawings();
+  var d = drawings.find(function(x) {{ return x.id === id; }});
+  if (!d) return;
+  d.visible = !d.visible;
+  tvSyncPriceLines();
+  tvRedrawAll();
+  tvRenderObjectsPanel();
+}}
+
+function tvDeleteDrawing(id) {{
+  tvUndoSnapshot();
+  var drawings = tvGetCurrentDrawings();
+  var idx = drawings.findIndex(function(x) {{ return x.id === id; }});
+  if (idx < 0) return;
+  var d = drawings[idx];
+  if (d.type === 'hline' && d.runtime && d.runtime.priceLine && tvSeries) {{
+    try {{ tvSeries.removePriceLine(d.runtime.priceLine); }} catch(e) {{}}
+  }}
+  if (tvSelectedId === id) tvSelectedId = null;
+  drawings.splice(idx, 1);
+  tvRedrawAll();
+  tvRenderObjectsPanel();
+}}
+
+function tvToggleAllDrawings() {{
+  var drawings = tvGetCurrentDrawings();
+  if (!drawings.length) return;
+  var anyVisible = drawings.some(function(d) {{ return d.visible !== false; }});
+  drawings.forEach(function(d) {{ d.visible = !anyVisible; }});
+  tvSyncPriceLines();
+  tvRedrawAll();
+  tvRenderObjectsPanel();
+}}
+
+function tvRenderObjectsPanel() {{
+  var host = document.getElementById('tvObjectsList');
+  if (!host) return;
+  var drawings = tvGetCurrentDrawings();
+  if (!drawings.length) {{
+    host.innerHTML = '<div class="tv-obj-empty">No drawings yet</div>';
+    return;
+  }}
+  host.innerHTML = drawings.map(function(d) {{
+    var selClass = (d.id === tvSelectedId) ? ' tv-obj-selected' : '';
+    return '<div class="tv-obj-row' + selClass + '" data-id="' + d.id + '">' +
+      '<span class="tv-obj-type">' + tvIconForType(d.type) + '</span>' +
+      '<span class="tv-obj-name">' + d.name + '</span>' +
+      '<button class="tv-obj-btn" data-action="toggle" title="Toggle visibility">' + (d.visible !== false ? '👁' : '🚫') + '</button>' +
+      '<button class="tv-obj-btn tv-obj-del" data-action="delete" title="Delete">🗑</button>' +
+    '</div>';
+  }}).join('');
+}}
+
+// Auto-mostrar el primer trade al cargar
+if (tvTrades.length > 0) {{
+  var tvSel = document.getElementById('tvSelect');
+  if (tvSel) {{ tvSel.value = 0; }}
+  tvShowTrade(0);
 }}
 """
 
@@ -996,19 +1926,41 @@ function tvClearDrawings() {{
   .tv-info {{ display: flex; gap: 16px; font-size: 0.78rem; color: #cccccc; flex-wrap: wrap; }}
   .tv-info span {{ white-space: nowrap; }}
   .tv-info .tv-tag {{ background: #111111; border: 1px solid #333333; border-radius: 4px; padding: 2px 8px; }}
-  #tradeViewerChart {{ width: 100%; height: 600px; position: relative; box-sizing: content-box !important; }}
+  /* Workspace layout */
+  .tv-workspace {{ display: flex; height: 600px; border-radius: 8px; overflow: hidden; }}
+  .tv-left-rail {{ display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; background: #0f0f0f; border-right: 1px solid #222222; width: 40px; min-width: 40px; }}
+  .tv-tool-btn {{ background: none; border: none; color: #888888; font-size: 1rem; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 4px; cursor: pointer; transition: all 0.15s; }}
+  .tv-tool-btn:hover {{ background: #1a1a1a; color: #ffffff; }}
+  .tv-tool-btn.active {{ background: #3b82f6; color: #ffffff; }}
+  .tv-tool-danger {{ color: #ef4444 !important; }}
+  .tv-tool-danger:hover {{ background: #2a1010; }}
+  .tv-rail-sep {{ width: 24px; height: 1px; background: #333333; margin: 4px 0; }}
+  .tv-main-area {{ flex: 1; position: relative; min-width: 0; height: 100%; }}
+  #tradeViewerChart {{ width: 100%; height: 100%; position: relative; box-sizing: content-box !important; }}
   #tradeViewerChart * {{ box-sizing: content-box !important; }}
   #tradeViewerChart canvas {{ max-height: none !important; }}
   #tvDrawCanvas {{ box-sizing: border-box !important; position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }}
   .tv-empty {{ color: #666666; text-align: center; padding: 60px 0; font-size: 0.9rem; }}
-  /* Drawing Tools */
-  .tv-draw-toolbar {{ display: flex; align-items: center; gap: 4px; }}
+  /* Object Hierarchy Panel */
+  .tv-objects-panel {{ display: flex; flex-direction: column; width: 200px; min-width: 200px; background: #0f0f0f; border-left: 1px solid #222222; overflow-y: auto; }}
+  .tv-objects-header {{ display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-bottom: 1px solid #222222; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #888888; }}
+  .tv-objects-actions {{ display: flex; gap: 4px; }}
+  .tv-objects-actions button {{ background: none; border: none; cursor: pointer; font-size: 0.8rem; padding: 2px 4px; border-radius: 3px; }}
+  .tv-objects-actions button:hover {{ background: #1a1a1a; }}
+  .tv-objects-list {{ flex: 1; padding: 4px 0; }}
+  .tv-obj-row {{ display: flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 0.72rem; transition: background 0.1s; cursor: default; }}
+  .tv-obj-row:hover {{ background: #1a1a1a; }}
+  .tv-obj-row.tv-obj-selected {{ background: #1a2a3a; border-left: 2px solid #3b82f6; }}
+  .tv-obj-row.tv-obj-selected .tv-obj-name {{ color: #ffffff; }}
+  .tv-obj-type {{ color: #666666; width: 16px; text-align: center; }}
+  .tv-obj-name {{ flex: 1; color: #cccccc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+  .tv-obj-btn {{ background: none; border: none; cursor: pointer; font-size: 0.72rem; padding: 2px; border-radius: 3px; opacity: 0.6; }}
+  .tv-obj-btn:hover {{ opacity: 1; background: #222222; }}
+  .tv-obj-del:hover {{ background: #2a1010; }}
+  .tv-obj-empty {{ color: #444444; font-size: 0.72rem; text-align: center; padding: 20px 10px; }}
+  /* Navigation buttons */
   .tv-draw-btn {{ background: #111111; color: #cccccc; border: 1px solid #333333; border-radius: 4px; padding: 4px 10px; font-size: 0.72rem; cursor: pointer; transition: all 0.15s; font-weight: 600; }}
   .tv-draw-btn:hover {{ background: #222222; border-color: #888888; color: #ffffff; }}
-  .tv-draw-btn.active {{ background: #3b82f6; color: #ffffff; border-color: #3b82f6; }}
-  .tv-draw-undo {{ color: #cccccc; }}
-  .tv-draw-danger {{ color: #ef4444; }}
-  .tv-draw-danger:hover {{ border-color: #ef4444; }}
   .tv-draw-sep {{ width: 1px; height: 16px; background: #333333; margin: 0 4px; }}
   /* OHLCV legend */
   .tv-ohlc-legend {{ font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace; font-size: 0.78rem; color: #999999; padding: 4px 0 8px 0; letter-spacing: 0.02em; }}
