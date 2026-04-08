@@ -33,7 +33,7 @@ class PortfolioTracker:
 
     def can_trade(self) -> bool:
         self._check_day_reset()
-        if self.daily_trades >= self.max_trades_per_day:
+        if self.max_trades_per_day > 0 and self.daily_trades >= self.max_trades_per_day:
             return False
         if self.daily_pnl < 0 and abs(self.daily_pnl) >= self.capital * self.daily_loss_limit_pct:
             return False

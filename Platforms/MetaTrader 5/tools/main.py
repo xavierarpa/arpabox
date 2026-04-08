@@ -218,9 +218,9 @@ def main() -> None:
                        help="Capital inicial backtest (default: 10000)")
     bot_p.add_argument("--max-trades", type=int, default=3,
                        help="Max trades por día (default: 3)")
-    bot_p.add_argument("--session", default="strict",
+    bot_p.add_argument("--session", default="always",
                        choices=["strict", "extended", "always"],
-                       help="Modo de sesión: strict (default), extended, always")
+                       help="Filtro horario: strict, extended, always (default)")
     agent_p = sub.add_parser("agent", help="Agent con LLM (Ollama)")
     agent_p.add_argument("env", choices=["analyze", "backtest", "demo", "real"],
                          help="Entorno de ejecución (analyze = solo observa)")
@@ -236,9 +236,9 @@ def main() -> None:
                        help="Capital inicial backtest (default: 10000)")
     agent_p.add_argument("--max-trades", type=int, default=3,
                        help="Max trades por día (default: 3)")
-    agent_p.add_argument("--session", default="strict",
+    agent_p.add_argument("--session", default="always",
                        choices=["strict", "extended", "always"],
-                       help="Modo de sesión: strict (default), extended, always")
+                       help="Filtro horario: strict, extended, always (default)")
     raw = sys.argv[1:]
     expanded = []
     for a in raw:
