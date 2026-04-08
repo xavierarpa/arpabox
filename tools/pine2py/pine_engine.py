@@ -27,6 +27,7 @@ class PineResult:
     lines: list[LineArtifact] = field(default_factory=list)
     labels: list[LabelArtifact] = field(default_factory=list)
     plots: dict[str, list[Any]] = field(default_factory=dict)
+    plot_meta: dict[str, dict[str, Any]] = field(default_factory=dict)
     bar_count: int = 0
     indicator_name: str = ""
     trades: list[StrategyTrade] = field(default_factory=list)
@@ -162,6 +163,7 @@ class PineEngine:
             lines=rt.lines,
             labels=rt.labels,
             plots=rt.plots,
+            plot_meta=rt.plot_meta,
             bar_count=len(rt.bar_index_data),
             indicator_name=self.settings.get("indicator", self.py_path.stem),
             trades=rt.strategy.closed_trades if self._strategy_mode else [],

@@ -885,6 +885,17 @@ function tvShowTrade(idx) {{
       }})).filter(lb => lb.t != null);
       if (pineLabelData.length > 0) {{ const p = new PineLabelPrimitive(pineLabelData); tvSeries.attachPrimitive(p); tvPinePrimitives.push(p); }}
     }}
+    // Plot series (MA500, etc.)
+    if (symPine.plots) {{
+      Object.keys(symPine.plots).forEach(function(title) {{
+        const pl = symPine.plots[title];
+        const plotData = pl.data.map(function(d) {{ return {{ time: isoToChartTime(d.time, intraday), value: d.value }}; }}).filter(function(d) {{ return d.time != null; }});
+        if (plotData.length > 0) {{
+          const ls = tvChart.addLineSeries({{ color: pl.color || '#ffffff', lineWidth: pl.linewidth || 1, title: title, priceScaleId: 'right', lastValueVisible: false, priceLineVisible: false }});
+          ls.setData(plotData);
+        }}
+      }});
+    }}
   }}
 
   // Líneas horizontales: SL, SL final

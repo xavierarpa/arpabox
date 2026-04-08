@@ -639,6 +639,7 @@ class PineRuntime:
 
         # Plots
         self.plots: dict[str, list[Any]] = {}
+        self.plot_meta: dict[str, dict[str, Any]] = {}
 
         # Strategy stub
         self.strategy = _Strategy()
@@ -947,12 +948,14 @@ class PineRuntime:
     def plot(self, value: Any, title: str = "", **kwargs: Any) -> None:
         if title not in self.plots:
             self.plots[title] = []
+            self.plot_meta[title] = {
+                "color": _unwrap(kwargs.get("color", "")),
+                "linewidth": _unwrap(kwargs.get("linewidth", 1)),
+            }
         self.plots[title].append(value)
 
     def plotshape(self, series: Any, title: str = "plotshape", **kwargs: Any) -> None:
-        if title not in self.plots:
-            self.plots[title] = []
-        self.plots[title].append(series)
+        pass  # plotshape no genera series de línea
 
     def hline(self, price: float, **kwargs: Any) -> None:
         pass  # No-op en runtime

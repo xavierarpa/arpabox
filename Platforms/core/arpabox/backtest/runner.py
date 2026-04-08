@@ -141,6 +141,23 @@ def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path) -> None:
         })
 
     artifacts = {"boxes": boxes, "lines": lines, "labels": labels}
+
+    # Serializar plot series (MA500, etc.)
+    plots = {}
+    for title, values in result.plots.items():
+        meta = result.plot_meta.get(title, {})
+        data = []
+        for i, v in enumerate(values):
+            if i < len(times) and v is not None and v == v:  # descartar NaN
+                data.append({"time": times[i], "value": v})
+        if data:
+            plots[title] = {
+                "data": data,
+                "color": meta.get("color", "rgba(255,255,255,0.8)"),
+                "linewidth": meta.get("linewidth", 1),
+            }
+    if plots:
+        artifacts["plots"] = plots
     symbol_dir.mkdir(parents=True, exist_ok=True)
     with open(symbol_dir / "pine_artifacts.json", "w") as f:
         json.dump(artifacts, f)
