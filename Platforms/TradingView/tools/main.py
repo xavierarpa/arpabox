@@ -57,14 +57,6 @@ def cmd_analyze(args: argparse.Namespace) -> None:
             print(f"    Direction: {b.direction}")
             print(f"    Midpoint:  {b.midpoint:.2f}")
 
-        if result.bubbles:
-            print(f"\n  Bubbles ({len(result.bubbles)}):")
-            for i, bu in enumerate(result.bubbles[:3]):
-                print(f"    [{i+1}] {bu.bottom:.2f}–{bu.top:.2f} ({bu.phase})")
-
-        if result.structure_summary:
-            print(f"\n  Structure:   {result.structure_summary}")
-
         if result.signal:
             s = result.signal
             print(f"\n  ⚡ SIGNAL DETECTED")

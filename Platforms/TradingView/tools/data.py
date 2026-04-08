@@ -12,7 +12,7 @@ from typing import Sequence
 import yfinance as yf
 import pandas as pd
 
-from arpabox.strategy.box_engine import Candle
+from arpabox.strategy.types import Candle
 
 
 def fetch_candles(

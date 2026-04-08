@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, Sequence
+from typing import Literal
 
-from .signals import Signal
-from .trend import Trend
+
 
 
 def calculate_lot_size(
@@ -35,31 +34,4 @@ class FragmentedOrder:
     order_type: Literal["BUY_LIMIT", "SELL_LIMIT"]
 
 
-def build_fragmented_entries(
-    signal: Signal,
-    capital: float,
-    point_value: float,
-    fib_levels: Sequence[float] = (0.5, 0.618, 0.764),
-    risk_pct: float = 0.01,
-) -> list[FragmentedOrder]:
-    """Split the total 1% risk across multiple limit orders at fib levels.
 
-    Parameters
-    ----------
-    fib_levels : fibonacci retrace levels inside the box
-    """
-    box = signal.box
-    trend_bull = signal.direction == Trend.BULLISH
-    sl = box.bottom if trend_bull else box.top
-    risk_per = capital * risk_pct / len(fib_levels)
-
-    orders: list[FragmentedOrder] = []
-    for lvl in fib_levels:
-        entry = box.fib(lvl, trend_bullish=trend_bull)
-        sl_pts = abs(entry - sl)
-        if sl_pts == 0 or point_value == 0:
-            continue
-        lot = round(risk_per / (sl_pts * point_value), 2)
-        otype: Literal["BUY_LIMIT", "SELL_LIMIT"] = "BUY_LIMIT" if trend_bull else "SELL_LIMIT"
-        orders.append(FragmentedOrder(level=entry, sl=sl, lot=lot, order_type=otype))
-    return orders

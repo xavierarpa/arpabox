@@ -1,6 +1,6 @@
 """Standalone backtester using Yahoo Finance data.
 
-Wraps Etoro's BacktestEngine + metrics + Monte Carlo with Yahoo data feed.
+Wraps PineEngine (ArpaBox_Strategy.py) + metrics + Monte Carlo with Yahoo data feed.
 No eToro account needed.
 """
 
@@ -11,11 +11,11 @@ import shutil
 from pathlib import Path
 from datetime import datetime
 
-from arpabox.strategy.box_engine import BoxConfig
-from arpabox.backtest.engine import BacktestEngine, BacktestResult
+from arpabox.backtest.types import BacktestResult
 from arpabox.backtest.metrics import Metrics, compute_metrics
 from arpabox.backtest.monte_carlo import MonteCarloResult, monte_carlo_equity
 from arpabox.backtest.report import generate_report, generate_consolidated_report
+from arpabox.backtest.runner import _run_pine_strategy, _ensure_pine_imports
 
 from .config import ToolsConfig, load_config, resolve_ticker, get_point_value
 from .data import fetch_candles, fetch_candles_range
@@ -57,25 +57,13 @@ def run_backtest(
     if not candles:
         raise ValueError(f"No data for {symbol} ({ticker})")
 
-    # Build engine
-    box_cfg = BoxConfig(
-        swing_lookback=cfg.strategy.swing_lookback,
-        confirm_ratio=cfg.strategy.confirm_ratio,
-        breakout_buffer_points=cfg.strategy.breakout_buffer_points,
-        max_build_bars=cfg.strategy.max_build_bars,
-        min_box_height_points=cfg.strategy.min_box_height_points,
-    )
-
-    engine = BacktestEngine(
+    # Run PineEngine (fuente de verdad)
+    result = _run_pine_strategy(
+        candles,
         capital=cfg.backtest.initial_capital,
-        risk_pct=cfg.strategy.risk_pct,
         point_value=point_value,
-        box_cfg=box_cfg,
-        ma_period=cfg.ma_period,
+        risk_pct=cfg.strategy.risk_pct,
     )
-
-    # Run
-    result = engine.run(candles)
 
     # Metrics
     pnls = [t.pnl for t in result.trades]

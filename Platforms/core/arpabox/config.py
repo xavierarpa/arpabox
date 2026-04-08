@@ -13,23 +13,9 @@ from pathlib import Path
 
 @dataclass
 class StrategyParams:
-    engine_type: str = "box"  # "box", "bubble", "structure"
-    swing_lookback: int = 5
-    confirm_ratio: float = 0.50
-    breakout_buffer_points: float = 0.0
-    max_build_bars: int = 200
-    min_box_height_points: float = 0.0
-    structure_swing_lookback: int = 10
-    structure_retrace_mode: str = "last"
-    bubble_swing_lookback: int = 1
-    bubble_confirm_ratio: float = 0.50
-    bubble_max_build_bars: int = 30
-    bubble_auto_confirm: bool = True
     fib_levels: list[float] = field(default_factory=lambda: [0.5, 0.618, 0.764])
     risk_pct: float = 0.01
     max_trades_per_day: int = 3
-    rejection_wick_ratio: float = 2.0
-    rejection_wick_body_ratio: float = 0.6
     zone_tolerance_pct: float = 0.30
 
 

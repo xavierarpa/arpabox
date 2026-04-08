@@ -31,6 +31,12 @@ class PineResult:
     indicator_name: str = ""
     trades: list[StrategyTrade] = field(default_factory=list)
     equity_curve: list[float] = field(default_factory=list)
+    # Estado de la estrategia tras la última barra (para agente live)
+    strategy_state: dict[str, Any] = field(default_factory=dict)
+    pending_entries: dict[str, dict[str, Any]] = field(default_factory=dict)
+    open_positions: dict[str, dict[str, Any]] = field(default_factory=dict)
+    stops: dict[str, float] = field(default_factory=dict)
+    position_size: float = 0.0
 
 
 class PineEngine:
@@ -130,6 +136,20 @@ class PineEngine:
             rt.feed_bar(o, h, l, c, v, t)
             self._pine_main(rt)
 
+        # Capturar estado de la estrategia ANTES de cerrar posiciones (para agente live)
+        if self._strategy_mode:
+            strat_state = dict(rt.state)
+            strat_pending = dict(rt.strategy._pending_entries)
+            strat_positions = {k: dict(v) for k, v in rt.strategy._positions.items()}
+            strat_stops = dict(rt.strategy._stops)
+            strat_pos_size = rt.strategy.position_size
+        else:
+            strat_state = {}
+            strat_pending = {}
+            strat_positions = {}
+            strat_stops = {}
+            strat_pos_size = 0.0
+
         # Cerrar posiciones abiertas al final
         if self._strategy_mode and candles:
             last = candles[-1]
@@ -146,4 +166,9 @@ class PineEngine:
             indicator_name=self.settings.get("indicator", self.py_path.stem),
             trades=rt.strategy.closed_trades if self._strategy_mode else [],
             equity_curve=rt.strategy._equity_curve if self._strategy_mode else [],
+            strategy_state=strat_state,
+            pending_entries=strat_pending,
+            open_positions=strat_positions,
+            stops=strat_stops,
+            position_size=strat_pos_size,
         )

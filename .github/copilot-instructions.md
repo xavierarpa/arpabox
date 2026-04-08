@@ -43,6 +43,6 @@ ArpaBox es un sistema de trading automatizado multi-plataforma (Etoro, MetaTrade
 - MA500 como filtro macro de tendencia
 
 ## Comandos Útiles
-- Backtest Etoro: `python -m tools bot backtest --engine box --period OneDay --count 1000`
+- Backtest Etoro: `python -m tools bot backtest --period OneDay --count 1000`
 - Análisis TradingView: `python -m tools.main analyze GOLD BTC`
 - Deploy MT5: usar la tarea "Deploy to MT5" en VS Code

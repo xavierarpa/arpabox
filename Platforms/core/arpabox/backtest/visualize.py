@@ -36,8 +36,6 @@ def generate_visual_report(run_dir: Path) -> Path | None:
 
     # Leer velas por símbolo para el visor de trades
     candles_by_symbol: dict[str, list[dict[str, Any]]] = {}
-    boxes_by_symbol: dict[str, list[dict[str, Any]]] = {}
-    ma500_by_symbol: dict[str, list[float | None]] = {}
     pine_by_symbol: dict[str, dict[str, Any]] = {}
     pine_settings: dict[str, Any] = {}
     for child in sorted(run_dir.iterdir()):
@@ -46,14 +44,6 @@ def generate_visual_report(run_dir: Path) -> Path | None:
             if candles_file.exists():
                 with open(candles_file) as f:
                     candles_by_symbol[child.name] = json.load(f)
-            boxes_file = child / "boxes.json"
-            if boxes_file.exists():
-                with open(boxes_file) as f:
-                    boxes_by_symbol[child.name] = json.load(f)
-            ma500_file = child / "ma500.json"
-            if ma500_file.exists():
-                with open(ma500_file) as f:
-                    ma500_by_symbol[child.name] = json.load(f)
             pine_file = child / "pine_artifacts.json"
             if pine_file.exists():
                 with open(pine_file) as f:
@@ -66,8 +56,7 @@ def generate_visual_report(run_dir: Path) -> Path | None:
                         pine_settings = json.load(f)
 
     html = _build_html(trades, summary, run_dir.name, candles_by_symbol,
-                       boxes_by_symbol, ma500_by_symbol, pine_by_symbol,
-                       pine_settings)
+                       pine_by_symbol, pine_settings)
     out = run_dir / "charts.html"
     with open(out, "w", encoding="utf-8") as f:
         f.write(html)
@@ -80,8 +69,6 @@ def _build_html(
     summary: dict[str, Any],
     run_name: str,
     candles_by_symbol: dict[str, list[dict[str, Any]]] | None = None,
-    boxes_by_symbol: dict[str, list[dict[str, Any]]] | None = None,
-    ma500_by_symbol: dict[str, list[float | None]] | None = None,
     pine_by_symbol: dict[str, dict[str, Any]] | None = None,
     pine_settings: dict[str, Any] | None = None,
 ) -> str:
@@ -174,8 +161,6 @@ def _build_html(
     # --- Trade Viewer (candlestick) data ---
     has_candles = bool(candles_by_symbol)
     candles_json = json.dumps(candles_by_symbol) if has_candles else "{}"
-    boxes_json = json.dumps(boxes_by_symbol or {})
-    ma500_json = json.dumps(ma500_by_symbol or {})
     pine_json = json.dumps(pine_by_symbol or {})
     pine_settings_json = json.dumps(pine_settings or {})
     # Datos de trades enriquecidos para el visor
@@ -292,8 +277,6 @@ def _build_html(
 // --- Trade Viewer (lightweight-charts) ---
 const tvCandles = {candles_json};
 const tvTrades = {tv_trades_json};
-const tvBoxes = {boxes_json};
-const tvMA500 = {ma500_json};
 const tvPine = {pine_json};
 const tvPineSettings = {pine_settings_json};
 let tvPineVisible = Object.keys(tvPine).length > 0;
@@ -301,7 +284,6 @@ let tvPinePrimitives = [];  // refs para toggle
 let tvChart = null;
 let tvSeries = null;
 let tvVolSeries = null;
-let tvMaSeries = null;
 let tvResizeObs = null;
 let tvCurrentIdx = -1;
 let tvCurrentAllCandles = null;
@@ -580,140 +562,6 @@ function tvUpdateOhlcLegend(param) {{
     ' <span class="tv-ohlc-label">C</span><span class="' + cls + '">' + bar.close.toFixed(prec) + '</span>';
 }}
 
-// ─── ArpaBox Primitive: dibuja cajas como rectángulos rellenos en el canvas ───
-class ArpaBoxPaneRenderer {{
-  constructor(data) {{ this._data = data; }}
-  draw(target) {{
-    target.useBitmapCoordinateSpace(scope => {{
-      const d = this._data;
-      if (d.x1 == null || d.x2 == null || d.y1 == null || d.y2 == null) return;
-      const ctx = scope.context;
-      const hr = scope.horizontalPixelRatio;
-      const vr = scope.verticalPixelRatio;
-      const lx = Math.round(Math.min(d.x1, d.x2) * hr);
-      const rx = Math.round(Math.max(d.x1, d.x2) * hr);
-      const ty = Math.round(Math.min(d.y1, d.y2) * vr);
-      const by = Math.round(Math.max(d.y1, d.y2) * vr);
-      const w = rx - lx;
-      const h = by - ty;
-      if (w <= 0 || h <= 0) return;
-      // Relleno sutil (opacidad baja para que no se acumule en cajas solapadas)
-      ctx.fillStyle = d.fillColor;
-      ctx.fillRect(lx, ty, w, h);
-      // Borde superior e inferior (líneas horizontales prominentes)
-      ctx.strokeStyle = d.borderColor;
-      ctx.lineWidth = Math.max(1, Math.round(1.5 * hr));
-      if (d.dashed) ctx.setLineDash([6 * hr, 4 * hr]);
-      else ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.moveTo(lx, ty); ctx.lineTo(rx, ty);  // top
-      ctx.moveTo(lx, by); ctx.lineTo(rx, by);  // bottom
-      ctx.stroke();
-      // Laterales más sutiles
-      ctx.globalAlpha = 0.3;
-      ctx.beginPath();
-      ctx.moveTo(lx, ty); ctx.lineTo(lx, by);  // left
-      ctx.moveTo(rx, ty); ctx.lineTo(rx, by);  // right
-      ctx.stroke();
-      ctx.globalAlpha = 1.0;
-      ctx.setLineDash([]);
-      // Línea 50% (mid) — solo CONFIRMED
-      if (d.midY != null) {{
-        const my = Math.round(d.midY * vr);
-        ctx.strokeStyle = d.midColor;
-        ctx.lineWidth = Math.max(1, Math.round(1 * hr));
-        ctx.setLineDash([4 * hr, 3 * hr]);
-        ctx.beginPath();
-        ctx.moveTo(lx, my);
-        ctx.lineTo(rx, my);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }}
-      // Label fase (esquina superior izquierda, solo si hay espacio)
-      if (d.label && w > 60 * hr) {{
-        ctx.font = 'bold ' + Math.round(9 * vr) + 'px sans-serif';
-        ctx.fillStyle = d.borderColor;
-        ctx.globalAlpha = 0.8;
-        ctx.textBaseline = 'top';
-        ctx.fillText(d.label, lx + 4 * hr, ty + 3 * vr);
-        ctx.globalAlpha = 1.0;
-      }}
-    }});
-  }}
-}}
-
-class ArpaBoxPaneView {{
-  constructor(source) {{ this._source = source; this._data = {{}}; }}
-  update() {{
-    const s = this._source;
-    const ts = s._series ? (s._chart ? s._chart.timeScale() : null) : null;
-    if (!ts || !s._series) return;
-    const x1 = ts.timeToCoordinate(s._t1);
-    const x2 = ts.timeToCoordinate(s._t2);
-    const y1 = s._series.priceToCoordinate(s._top);
-    const y2 = s._series.priceToCoordinate(s._bottom);
-    const midY = (s._phase === 'CONFIRMED' && s._mid50 > 0) ? s._series.priceToCoordinate(s._mid50) : null;
-    this._data = {{
-      x1, x2, y1, y2, midY,
-      fillColor: s._fillColor,
-      borderColor: s._borderColor,
-      midColor: s._midColor,
-      dashed: s._dashed,
-      label: s._label,
-    }};
-  }}
-  renderer() {{ return new ArpaBoxPaneRenderer(this._data); }}
-  zOrder() {{ return 'bottom'; }}
-}}
-
-class ArpaBoxPrimitive {{
-  constructor(t1, t2, top, bottom, phase, mid50, dir) {{
-    this._t1 = t1;
-    this._t2 = t2;
-    this._top = top;
-    this._bottom = bottom;
-    this._phase = phase;
-    this._mid50 = mid50;
-    this._chart = null;
-    this._series = null;
-    this._requestUpdate = null;
-    this._paneViews = [new ArpaBoxPaneView(this)];
-    // Colores según fase — fill muy sutil, borde prominente
-    if (phase === 'BUILDING') {{
-      this._fillColor = 'rgba(168,85,247,0.04)';
-      this._borderColor = 'rgba(168,85,247,0.7)';
-      this._dashed = true;
-    }} else if (phase === 'CONFIRMED') {{
-      this._fillColor = 'rgba(59,130,246,0.06)';
-      this._borderColor = 'rgba(59,130,246,0.9)';
-      this._dashed = false;
-    }} else {{
-      this._fillColor = 'rgba(100,100,100,0.03)';
-      this._borderColor = 'rgba(100,100,100,0.4)';
-      this._dashed = false;
-    }}
-    this._midColor = 'rgba(250,204,21,0.6)';
-    this._label = phase === 'BUILDING' ? '▫ BUILDING' : phase === 'CONFIRMED' ? '■ CONFIRMED' : '';
-    if (dir) this._label += (dir === 'BULLISH' ? ' ▲' : dir === 'BEARISH' ? ' ▼' : '');
-  }}
-  attached(param) {{
-    this._chart = param.chart;
-    this._series = param.series;
-    this._requestUpdate = param.requestUpdate;
-  }}
-  detached() {{
-    this._chart = null;
-    this._series = null;
-    this._requestUpdate = null;
-  }}
-  updateAllViews() {{
-    this._paneViews.forEach(v => v.update());
-  }}
-  paneViews() {{
-    return this._paneViews;
-  }}
-}}
-
 // ─── Pine Indicator Primitives (dibuja artefactos del PineEngine) ────────────
 class PineBoxRenderer {{
   constructor(data) {{ this._data = data; }}
@@ -890,7 +738,7 @@ function tvShowTrade(idx) {{
   const ohlcEl = document.getElementById('tvOhlcLegend');
 
   if (idx < 0 || idx >= tvTrades.length) {{
-    if (tvChart) {{ tvChart.remove(); tvChart = null; tvSeries = null; tvVolSeries = null; tvMaSeries = null; }}
+    if (tvChart) {{ tvChart.remove(); tvChart = null; tvSeries = null; tvVolSeries = null; }}
     if (tvResizeObs) {{ tvResizeObs.disconnect(); tvResizeObs = null; }}
     tvDrawTool = null; tvDrawStart = null; tvSelectedId = null;
     tvCurrentAllCandles = null; tvTradeEntryIdx = -1; tvTradeExitIdx = -1;
@@ -946,7 +794,7 @@ function tvShowTrade(idx) {{
     ' <span class="tv-tag" style="color:#666">' + allCandles.length + ' candles</span>';
 
   // Crear/recrear chart
-  if (tvChart) {{ tvChart.remove(); tvChart = null; tvSeries = null; tvVolSeries = null; tvMaSeries = null; }}
+  if (tvChart) {{ tvChart.remove(); tvChart = null; tvSeries = null; tvVolSeries = null; }}
   if (tvResizeObs) {{ tvResizeObs.disconnect(); tvResizeObs = null; }}
   Object.keys(tvDrawingsByTrade).forEach(function(k) {{
     tvDrawingsByTrade[k].forEach(function(d) {{ if (d.runtime) d.runtime.priceLine = null; }});
@@ -998,25 +846,7 @@ function tvShowTrade(idx) {{
     tvVolSeries.setData(allVolume);
   }}
 
-  // MA500 line overlay
-  const symMA = tvMA500[trade.symbol];
-  if (symMA && symMA.length > 0) {{
-    tvMaSeries = tvChart.addLineSeries({{
-      color: '#f59e0b',
-      lineWidth: 2,
-      lineStyle: 0,
-      priceLineVisible: false,
-      lastValueVisible: false,
-      crosshairMarkerVisible: false,
-    }});
-    const maLineData = [];
-    for (let mi = 0; mi < allCandles.length; mi++) {{
-      if (symMA[mi] != null) {{
-        maLineData.push({{ time: allCandles[mi].time, value: symMA[mi] }});
-      }}
-    }}
-    tvMaSeries.setData(maLineData);
-  }}
+  // MA500 comes from Pine artifacts now (plotted via pine_artifacts.json)
 
   // Pine indicator overlays (boxes, lines, labels del PineEngine)
   tvPinePrimitives = [];
@@ -1055,24 +885,6 @@ function tvShowTrade(idx) {{
         color: lb.color, textcolor: lb.textcolor, style: lb.style,
       }})).filter(lb => lb.t != null);
       if (pineLabelData.length > 0) {{ const p = new PineLabelPrimitive(pineLabelData); tvSeries.attachPrimitive(p); tvPinePrimitives.push(p); }}
-    }}
-  }} else if (!symPine) {{
-    // Fallback: ArpaBox boxes (legacy) si no hay Pine artifacts
-    const symBoxes = tvBoxes[trade.symbol];
-    if (symBoxes && symBoxes.length > 0) {{
-      for (let bi = 0; bi < symBoxes.length; bi++) {{
-        const bx = symBoxes[bi];
-        const bxStart = bx.start;
-        const bxEnd = bx.end >= 0 ? bx.end : allCandles.length - 1;
-        if (bxEnd < 0 || bxStart >= allCandles.length) continue;
-        const s = Math.max(0, bxStart);
-        const e = Math.min(allCandles.length - 1, bxEnd);
-        if (s > e) continue;
-        const t1 = allCandles[s].time;
-        const t2 = allCandles[e].time;
-        const prim = new ArpaBoxPrimitive(t1, t2, bx.top, bx.bottom, bx.phase, bx.mid50 || 0, bx.dir || '');
-        tvSeries.attachPrimitive(prim);
-      }}
     }}
   }}
 

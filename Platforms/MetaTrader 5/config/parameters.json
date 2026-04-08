@@ -1,22 +1,8 @@
 {
   "strategy": {
-    "engine_type": "box",
-    "swing_lookback": 1,
-    "confirm_ratio": 0.50,
-    "breakout_buffer_points": 0.0,
-    "max_build_bars": 200,
-    "min_box_height_points": 0.0,
-    "structure_swing_lookback": 10,
-    "structure_retrace_mode": "last",
-    "bubble_swing_lookback": 1,
-    "bubble_confirm_ratio": 0.50,
-    "bubble_max_build_bars": 30,
-    "bubble_auto_confirm": true,
     "fib_levels": [0.5, 0.618, 0.764],
     "risk_pct": 0.01,
     "max_trades_per_day": 3,
-    "rejection_wick_ratio": 2.0,
-    "rejection_wick_body_ratio": 0.6,
     "zone_tolerance_pct": 0.30
   },
   "sessions": {

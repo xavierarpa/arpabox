@@ -12,10 +12,8 @@ from typing import Any
 
 from ..config import BacktestParams, StrategyParams
 from ..llm_bridge import LLMBridge
-from ..strategy.box_engine import BoxConfig, Candle
-from ..strategy.bubble_engine import BubbleConfig
-from ..strategy.structure_engine import StructConfig
-from .engine import BacktestEngine, BacktestResult, Trade
+from ..strategy.types import Candle
+from .types import BacktestResult, Trade
 from .report import generate_report, generate_consolidated_report
 
 
@@ -50,33 +48,6 @@ def _save_candles_for_viz(candles: list[Candle], symbol_dir: Path) -> None:
     ]
     with open(path, "w") as f:
         json.dump(data, f)
-
-
-def _save_indicator_data(result: Any, symbol_dir: Path, ma_period: int) -> None:
-    """Persist boxes and MA500 for chart overlay."""
-    from ..strategy.box_engine import Box
-    symbol_dir.mkdir(parents=True, exist_ok=True)
-
-    # Boxes
-    boxes_data = []
-    for b in result.boxes:
-        boxes_data.append({
-            "id": b.id,
-            "start": b.start_index,
-            "end": b.end_index if b.end_index is not None else -1,
-            "dir": b.direction.value,
-            "phase": b.phase.value,
-            "top": b.top,
-            "bottom": b.bottom,
-            "mid50": b.mid50,
-        })
-    with open(symbol_dir / "boxes.json", "w") as f:
-        json.dump(boxes_data, f)
-
-    # MA500 — aligned to candle index (first ma_period values are None)
-    ma_data = [None] * ma_period + list(result.ma500)
-    with open(symbol_dir / "ma500.json", "w") as f:
-        json.dump(ma_data, f)
 
 
 def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path) -> None:
@@ -236,7 +207,7 @@ def _run_pine_strategy(
 
     pine_result = engine.run(candle_dicts)
 
-    # Convertir StrategyTrade → Trade (formato BacktestEngine)
+    # Convertir StrategyTrade → Trade
     trades: list[Trade] = []
     for st in pine_result.trades:
         sig_type = SignalType.SIGNAL_A if "SigA" in st.id else SignalType.SIGNAL_B
@@ -246,7 +217,7 @@ def _run_pine_strategy(
             direction=direction,
             entry_price=st.entry_price,
             sl_price=st.original_sl if st.original_sl else st.sl_price,
-            box=None,  # type: ignore[arg-type]
+            box=None,
             timestamp=str(st.entry_time),
         )
         trades.append(Trade(
@@ -269,8 +240,6 @@ def _run_pine_strategy(
         trades=trades,
         equity_curve=pine_result.equity_curve,
         initial_capital=capital,
-        boxes=[],
-        ma500=[],
     )
 
 
@@ -283,7 +252,6 @@ async def run_backtest_pipeline(
     run_dir: Path,
     period: str,
     count: int,
-    engine_type: str | None = None,
     llm: LLMBridge | None = None,
 ) -> Path | None:
     """Run backtest engine on pre-fetched candles, generate reports.
@@ -299,28 +267,8 @@ async def run_backtest_pipeline(
     """
     run_dir.mkdir(parents=True, exist_ok=True)
 
-    box_cfg = BoxConfig(
-        swing_lookback=strategy.swing_lookback,
-        confirm_ratio=strategy.confirm_ratio,
-        breakout_buffer_points=strategy.breakout_buffer_points,
-        max_build_bars=strategy.max_build_bars,
-        min_box_height_points=strategy.min_box_height_points,
-    )
-    etype = engine_type or strategy.engine_type or "box"
-
-    struct_cfg = StructConfig(
-        swing_lookback=strategy.structure_swing_lookback,
-        retrace_mode=strategy.structure_retrace_mode,
-    )
-    bubble_cfg = BubbleConfig(
-        swing_lookback=strategy.bubble_swing_lookback,
-        confirm_ratio=strategy.bubble_confirm_ratio,
-        max_build_bars=strategy.bubble_max_build_bars,
-        auto_confirm=strategy.bubble_auto_confirm,
-    )
-
     mode_label = "agent" if llm else "bot"
-    print(f"[RUN] {run_dir.name}  |  mode={mode_label}  engine={etype}  period={period}  count={count}")
+    print(f"[RUN] {run_dir.name}  |  mode={mode_label}  engine=pine  period={period}  count={count}")
 
     all_results: dict[str, Any] = {}
     num_instruments = len(instruments_candles)
@@ -334,30 +282,15 @@ async def run_backtest_pipeline(
 
         print(f"[BACKTEST] {symbol} ...")
 
-        if etype == "pine":
-            result = _run_pine_strategy(
-                candles,
-                capital=capital_per_instrument,
-                point_value=pv,
-                risk_pct=strategy.risk_pct,
-            )
-        else:
-            engine = BacktestEngine(
-                capital=capital_per_instrument,
-                risk_pct=strategy.risk_pct,
-                point_value=pv,
-                box_cfg=box_cfg,
-                max_trades_per_day=strategy.max_trades_per_day,
-                engine_type=etype,
-                struct_cfg=struct_cfg,
-                bubble_cfg=bubble_cfg,
-            )
-            result = engine.run(candles)
+        result = _run_pine_strategy(
+            candles,
+            capital=capital_per_instrument,
+            point_value=pv,
+            risk_pct=strategy.risk_pct,
+        )
 
         all_results[symbol] = result
         out = run_dir / symbol
-        if etype != "pine":
-            _save_indicator_data(result, out, 500)
         _save_pine_artifacts(candles, out)
         report = generate_report(result, out, backtest.monte_carlo_iterations)
         print(f"  [{symbol}] {len(result.trades)} trades, P&L: {sum(t.pnl for t in result.trades):+.2f}")

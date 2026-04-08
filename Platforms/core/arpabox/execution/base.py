@@ -13,7 +13,7 @@ from typing import Any
 
 from ..logging_arpa.logger import StructuredLogger
 from ..logging_arpa.schemas import OrderLog, PositionLog
-from ..strategy.box_engine import Box, BoxPhase
+from ..strategy.types import Box, BoxPhase
 from ..strategy.risk import FragmentedOrder
 from ..strategy.signals import Signal
 from ..strategy.trend import Trend

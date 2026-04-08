@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from arpabox.strategy.box_engine import Candle
+from arpabox.strategy.types import Candle
 
 
 async def download_candles(

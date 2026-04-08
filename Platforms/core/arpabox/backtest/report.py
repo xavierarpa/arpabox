@@ -7,7 +7,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from .engine import BacktestResult
+from .types import BacktestResult
 from .metrics import Metrics, compute_metrics
 from .monte_carlo import MonteCarloResult, monte_carlo_equity
 

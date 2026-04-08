@@ -38,7 +38,7 @@ from arpabox.execution.base import OpenPosition
 from arpabox.execution.portfolio_tracker import PortfolioTracker
 from arpabox.logging_arpa.logger import StructuredLogger
 from arpabox.safeguards import Safeguards
-from arpabox.strategy.box_engine import Candle
+from arpabox.strategy.types import Candle
 from arpabox.strategy.signals import Signal
 from arpabox.llm_bridge import LLMBridge
 
@@ -141,7 +141,7 @@ def _parse_candles(raw) -> list[Candle]:
 
 
 async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 1000,
-                       use_llm: bool = False, engine_type: str | None = None,
+                       use_llm: bool = False,
                        no_cache: bool = False) -> None:
     from .backtest.data_downloader import download_candles, parse_candles
     from arpabox.backtest.runner import run_backtest_pipeline
@@ -200,7 +200,6 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
         run_dir=run_dir,
         period=period,
         count=count,
-        engine_type=engine_type,
         llm=llm,
     )
 
@@ -224,9 +223,6 @@ def main() -> None:
                        help="Intervalo de velas para backtest (default: OneHour)")
     bot_p.add_argument("--count", type=int, default=1000,
                        help="Número de velas a descargar (max 1000)")
-    bot_p.add_argument("--engine", default=None,
-                       choices=["box", "bubble", "structure", "pine"],
-                       help="Tipo de engine (default: usa parameters.json, pine=PineStrategy)")
     bot_p.add_argument("--risk-pct", type=float, default=0.01,
                        help="Risk %% por trade (default: 0.01)")
     bot_p.add_argument("--capital", type=float, default=10_000,
@@ -249,9 +245,6 @@ def main() -> None:
                          help="Intervalo de velas para backtest (default: OneHour)")
     agent_p.add_argument("--count", type=int, default=1000,
                          help="Número de velas a descargar (max 1000)")
-    agent_p.add_argument("--engine", default=None,
-                         choices=["box", "bubble", "structure", "pine"],
-                         help="Tipo de engine (default: usa parameters.json, pine=PineStrategy)")
     agent_p.add_argument("--risk-pct", type=float, default=0.01,
                        help="Risk %% por trade (default: 0.01)")
     agent_p.add_argument("--capital", type=float, default=10_000,
@@ -287,7 +280,6 @@ def main() -> None:
     if env == "backtest":
         asyncio.run(run_backtest(cfg, period=args.period,
                                  count=min(args.count, 1000), use_llm=use_llm,
-                                 engine_type=args.engine,
                                  no_cache=args.no_cache))
     elif env == "analyze":
         agent = ArpaBoxAgent(cfg, use_llm=True, llm_can_execute=False)

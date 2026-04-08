@@ -20,15 +20,11 @@ from .logging_arpa.logger import StructuredLogger
 from .logging_arpa.schemas import AnalysisLog, ErrorLog, SignalLog, StateLog
 from .safeguards import Safeguards
 from .scheduler import Scheduler
-from .strategy.box_engine import BoxConfig, BoxEngine, BoxPhase, Candle
-from .strategy.bubble_engine import BubbleBoxEngine, BubbleConfig
-from .strategy.structure_engine import StructureBoxEngine, StructConfig
-from .strategy.invalidation import check_invalidation
-from .strategy.ma500 import calculate_ma500
-from .strategy.risk import build_fragmented_entries, calculate_lot_size
+from .strategy.types import Box, BoxPhase, Candle, Direction
+from .strategy.risk import calculate_lot_size
 from .strategy.session_filter import in_trading_session
-from .strategy.signals import Signal, detect_signal_a, detect_signal_b
-from .strategy.trend import Trend, get_trend
+from .strategy.signals import Signal, SignalType
+from .strategy.trend import Trend
 
 
 class ArpaBoxAgentBase(ABC):
@@ -62,7 +58,7 @@ class ArpaBoxAgentBase(ABC):
         self.llm_can_execute = llm_can_execute
 
         self.scheduler = Scheduler(agent.cycle_interval_seconds)
-        self._box_engines: dict[str, BoxEngine] = {}
+        self._pine_engine: Any = None  # PineEngine, inicializado lazy
         self._cycle_count = 0
 
         # LLM bridge (lazy init)
@@ -169,107 +165,175 @@ class ArpaBoxAgentBase(ABC):
 
         self._log_state(paused=False)
 
+    # -- PineEngine setup ------------------------------------------------
+
+    def _get_pine_engine(self) -> Any:
+        """Inicializa PineEngine lazy (una sola instancia compartida)."""
+        if self._pine_engine is not None:
+            return self._pine_engine
+
+        from .backtest.runner import _ensure_pine_imports
+        if not _ensure_pine_imports():
+            raise ImportError("pine2py no disponible — verifica tools/pine2py/")
+
+        from pine2py.pine_engine import PineEngine
+
+        ws_root = Path(__file__).resolve().parent.parent.parent.parent
+        strategy_path = ws_root / "Indicators" / "Python" / "ArpaBox_Strategy.py"
+        if not strategy_path.exists():
+            raise FileNotFoundError(f"ArpaBox_Strategy.py no encontrado en {strategy_path}")
+
+        s = self.strategy
+        overrides: dict[str, Any] = {
+            "▸ Risk Management::Riesgo % por trade": s.risk_pct * 100,
+        }
+
+        self._pine_engine = PineEngine(
+            str(strategy_path),
+            overrides=overrides,
+            strategy_mode=True,
+            initial_capital=self.tracker.capital,
+            point_value=1.0,
+        )
+        return self._pine_engine
+
     # -- per-instrument logic --------------------------------------------
+
+    @staticmethod
+    def _unwrap(val: Any) -> Any:
+        """Extraer valor escalar de un estado Pine que puede ser lista (series) o float."""
+        if isinstance(val, list):
+            return val[-1] if val else None
+        if hasattr(val, "current"):  # Series object
+            return val.current
+        return val
 
     async def _process_instrument(self, symbol: str, instr: dict) -> None:
         now = datetime.now(timezone.utc)
         s = self.strategy
 
-        candles_4h = await self._get_candles(symbol, "FourHours", 600)
         candles_1h = await self._get_candles(symbol, "OneHour", 600)
-
-        if len(candles_4h) < 500 or len(candles_1h) < 500:
-            print(f"   ⚠️  {symbol}: datos insuficientes (4H={len(candles_4h)}, 1H={len(candles_1h)})")
+        if len(candles_1h) < 500:
+            print(f"   ⚠️  {symbol}: datos insuficientes (1H={len(candles_1h)})")
             return
 
-        closes_4h = [c.close for c in candles_4h]
-        ma500_4h = calculate_ma500(closes_4h, 500)
-        highs_4h = [c.high for c in candles_4h]
-        lows_4h = [c.low for c in candles_4h]
-        trend = get_trend(closes_4h, highs_4h, lows_4h, ma500_4h)
+        # Ejecutar PineEngine con ArpaBox_Strategy.py (fuente de verdad)
+        engine = self._get_pine_engine()
+        candle_dicts = [
+            {"o": c.open, "h": c.high, "l": c.low, "c": c.close, "v": c.volume, "t": c.timestamp}
+            for c in candles_1h
+        ]
+        result = engine.run(candle_dicts)
+        st = result.strategy_state
 
-        closes_1h = [c.close for c in candles_1h]
-        ma500_1h = calculate_ma500(closes_1h, 500)
+        # Extraer análisis del estado de la estrategia Pine
+        ma_bullish = st.get("maBullish", False)
+        ma_bearish = st.get("maBearish", False)
+        if ma_bullish and not ma_bearish:
+            trend = Trend.BULLISH
+        elif ma_bearish and not ma_bullish:
+            trend = Trend.BEARISH
+        else:
+            trend = Trend.UNDEFINED
 
-        engine = self._box_engines.get(symbol)
-        if engine is None:
-            engine = BoxEngine(BoxConfig(
-                swing_lookback=s.swing_lookback,
-                confirm_ratio=s.confirm_ratio,
-                breakout_buffer_points=s.breakout_buffer_points,
-                max_build_bars=s.max_build_bars,
-                min_box_height_points=s.min_box_height_points,
-            ))
-            self._box_engines[symbol] = engine
-        engine.process(candles_1h)
-        box = engine.active_box
+        ma500_series = st.get("ma500")
+        ma500_val = float(self._unwrap(ma500_series) or 0.0)
+
+        last_close = candles_1h[-1].close
+        bx_phase = st.get("bx_phase", 0)
+        bx_top = self._unwrap(st.get("bx_top"))
+        bx_bottom = self._unwrap(st.get("bx_bottom"))
+        bx_dir = st.get("bx_dir", 0)
+
+        phase_map = {0: None, 1: "BUILDING", 2: "CONFIRMED"}
+        phase_str = phase_map.get(bx_phase)
+        box_mid50 = (bx_top + bx_bottom) / 2 if bx_top and bx_bottom else None
 
         self.logger.analysis(AnalysisLog(
             ts=now,
             instrument=symbol,
             timeframe="1H",
             trend=trend.value,
-            ma500=ma500_1h[-1] if ma500_1h else 0.0,
-            last_close=closes_1h[-1],
-            box_phase=box.phase.value if box else None,
-            box_top=box.top if box else None,
-            box_bottom=box.bottom if box else None,
-            box_mid50=box.mid50 if box else None,
+            ma500=ma500_val,
+            last_close=last_close,
+            box_phase=phase_str,
+            box_top=bx_top,
+            box_bottom=bx_bottom,
+            box_mid50=box_mid50,
             session_active=True,
         ))
 
-        box_info = f"box={box.phase.value} [{box.bottom:.2f}—{box.top:.2f}]" if box else "sin caja"
-        print(f"   📊 {symbol}: trend={trend.value}, MA500={ma500_1h[-1]:.2f}, close={closes_1h[-1]:.2f}, {box_info}")
+        box_info = f"box={phase_str} [{bx_bottom:.2f}—{bx_top:.2f}]" if bx_top and bx_bottom and phase_str else "sin caja"
+        print(f"   📊 {symbol}: trend={trend.value}, MA500={ma500_val:.2f}, close={last_close:.2f}, {box_info}")
 
-        if trend == Trend.UNDEFINED or box is None or box.phase != BoxPhase.CONFIRMED:
-            reason = []
-            if trend == Trend.UNDEFINED:
-                reason.append("tendencia indefinida")
-            if box is None:
-                reason.append("sin caja")
-            elif box.phase != BoxPhase.CONFIRMED:
-                reason.append(f"caja en {box.phase.value}")
-            print(f"   ⏭️  {symbol}: skip — {', '.join(reason)}")
-            return
-
-        last_candle = candles_1h[-1]
-        inv = check_invalidation(last_candle, box, trend, ma500_1h[-1], 0.0, 0.0)
-        if inv is not None:
-            await self.orders.cancel_all_pending(symbol)
-            return
-
+        # Gestión de posiciones existentes
         has_pos = any(p.symbol == symbol for p in self.positions.positions.values())
         if has_pos:
+            pine_box = None
+            if bx_phase == 2 and bx_top and bx_bottom:
+                pine_box = Box(
+                    top=bx_top,
+                    bottom=bx_bottom,
+                    phase=BoxPhase.CONFIRMED,
+                    direction=Direction.UP_BOX if bx_dir == 1 else Direction.DOWN_BOX,
+                )
             for pos in list(self.positions.positions.values()):
                 if pos.symbol != symbol:
                     continue
-                await self.positions.move_to_breakeven(pos, last_candle.close)
-                await self.positions.trail_sl_with_box(pos, box)
+                await self.positions.move_to_breakeven(pos, last_close)
+                if pine_box is not None:
+                    await self.positions.trail_sl_with_box(pos, pine_box)
+            return
+
+        # Sin señales pendientes → nada que hacer
+        pending = result.pending_entries
+        if not pending:
+            if bx_phase == 2:
+                print(f"   🔍 {symbol}: caja CONFIRMED pero sin señal")
             return
 
         if not self.tracker.can_trade():
             return
 
-        recent = list(candles_1h[-2:])
-        ma_recent = list(ma500_1h[-2:])
+        # Construir Signal desde el estado del PineEngine
+        sig_dir = st.get("sig_dir", 0)
+        sig_entry = self._unwrap(st.get("sig_entry"))
+        sig_sl = self._unwrap(st.get("sig_sl"))
+        sig_pending_a = st.get("sig_pendingA", False)
 
-        sig = detect_signal_a(recent, box, trend, tolerance_pct=s.zone_tolerance_pct)
-        if sig is None:
-            sig = detect_signal_b(recent, box, trend, ma_recent)
-
-        if sig is None:
-            print(f"   🔍 {symbol}: caja CONFIRMED pero sin señal")
+        if sig_entry is None or sig_sl is None or sig_dir == 0:
             return
+
+        direction = Trend.BULLISH if sig_dir == 1 else Trend.BEARISH
+        sig_type = SignalType.SIGNAL_A if sig_pending_a or any("SigA" in eid for eid in pending) else SignalType.SIGNAL_B
+
+        # Construir Box adapter para Signal (requerido por la interfaz)
+        pine_box = Box(
+            top=bx_top or 0.0,
+            bottom=bx_bottom or 0.0,
+            phase=BoxPhase.CONFIRMED if bx_phase == 2 else BoxPhase.BUILDING,
+            direction=Direction.UP_BOX if bx_dir == 1 else Direction.DOWN_BOX,
+        )
+
+        sig = Signal(
+            type=sig_type,
+            direction=direction,
+            entry_price=float(sig_entry),
+            sl_price=float(sig_sl),
+            box=pine_box,
+            timestamp=str(now),
+        )
 
         print(f"   🎯 {symbol}: ¡SEÑAL {sig.type.value}! dir={sig.direction.value} entry={sig.entry_price:.2f} sl={sig.sl_price:.2f}")
 
         pv = instr.get("point_value", 1.0)
+        n_entries = len(pending)
         lot = calculate_lot_size(
             self.tracker.capital,
             sig.entry_price,
             sig.sl_price,
             point_value=pv,
-            risk_pct=s.risk_pct,
+            risk_pct=s.risk_pct / n_entries,
         )
         if lot <= 0:
             return
@@ -281,12 +345,12 @@ class ArpaBoxAgentBase(ABC):
             direction=sig.direction.value,
             entry_price=sig.entry_price,
             sl_price=sig.sl_price,
-            box_top=box.top,
-            box_bottom=box.bottom,
-            lot=lot,
+            box_top=pine_box.top,
+            box_bottom=pine_box.bottom,
+            lot=lot * n_entries,
         ))
 
-        # LLM consultation
+        # Consulta LLM
         if self.llm:
             llm_ctx = {
                 "symbol": symbol,
@@ -295,12 +359,12 @@ class ArpaBoxAgentBase(ABC):
                 "direction": sig.direction.value,
                 "entry": sig.entry_price,
                 "sl": sig.sl_price,
-                "box_top": box.top,
-                "box_bottom": box.bottom,
-                "box_mid50": box.mid50,
-                "ma500_1h": ma500_1h[-1] if ma500_1h else 0.0,
-                "last_close": closes_1h[-1],
-                "lot": lot,
+                "box_top": pine_box.top,
+                "box_bottom": pine_box.bottom,
+                "box_mid50": box_mid50 or 0.0,
+                "ma500_1h": ma500_val,
+                "last_close": last_close,
+                "lot": lot * n_entries,
                 "capital": self.tracker.capital,
             }
             verdict = await self.llm.evaluate_signal(llm_ctx)
@@ -314,10 +378,34 @@ class ArpaBoxAgentBase(ABC):
             if verdict.verdict == LLMVerdict.ABSTAIN and verdict.confidence < 0.5:
                 return
 
-        # Place orders
-        frag = build_fragmented_entries(sig, self.tracker.capital, 1.0, s.fib_levels, s.risk_pct)
-        if len(frag) > 1:
-            await self._place_limits(frag, symbol, instr)
+        # Colocar órdenes — usar niveles de entrada del PineEngine directamente
+        if n_entries > 1:
+            # Entradas fragmentadas: Pine ya calculó los niveles (SigA_50, SigA_618, SigA_764)
+            from .strategy.risk import FragmentedOrder
+            frag_orders: list[FragmentedOrder] = []
+            for eid, entry in pending.items():
+                limit_price = entry.get("limit") or sig.entry_price
+                sl_dist = abs(float(limit_price) - sig.sl_price)
+                if sl_dist == 0:
+                    continue
+                frag_lot = calculate_lot_size(
+                    self.tracker.capital,
+                    float(limit_price),
+                    sig.sl_price,
+                    point_value=pv,
+                    risk_pct=s.risk_pct / n_entries,
+                )
+                if frag_lot <= 0:
+                    continue
+                otype = "BUY_LIMIT" if direction == Trend.BULLISH else "SELL_LIMIT"
+                frag_orders.append(FragmentedOrder(
+                    level=float(limit_price),
+                    sl=sig.sl_price,
+                    lot=frag_lot,
+                    order_type=otype,
+                ))
+            if frag_orders:
+                await self._place_limits(frag_orders, symbol, instr)
         else:
             oid = await self._place_market(sig, symbol, lot, instr)
             if oid:
