@@ -1,5 +1,5 @@
 {
-  "indicator": "Arpa Box v2",
+  "indicator": "Arpa Box Indicator v2",
   "inputs": [
     {
       "key": "▸ Box Engine::Activar",

@@ -1,6 +1,6 @@
 # ArpaBox — Componentes
 
-## Indicador 1: `ArpaBox_Indicator_v1.pine`
+## Indicador 1: `ArpaBox_Indicator.pine`
 
 ### Box Engine (Macro)
 Motor de cajas a escala macro. Detecta swings (pivots) con lookback configurable y construye cajas que pasan por fases: **BUILDING → CONFIRMED → BROKEN** (o DISCARDED). La confirmación ocurre cuando el precio retrocede un % del rango de la caja (Confirm Ratio). Una vez confirmada, si el precio rompe el extremo opuesto, la caja pasa a BROKEN. Cada caja tiene línea 50% opcional. Diseñado para capturar rangos amplios de consolidación/acumulación.
@@ -13,9 +13,9 @@ Media móvil simple de 500 períodos. Se usa como referencia de dirección insti
 
 ---
 
-## Indicador 2: `ArpaBox_StructureBoxes_v1.pine`
+## Structure Engine (integrado en `ArpaBox_Indicator.pine`)
 
-### Structure Engine (ZigZag + Structure Boxes)
+### ZigZag + Structure Boxes
 Motor principal del indicador. Detecta pivots (highs/lows) con `ta.pivothigh` / `ta.pivotlow` y los clasifica como **HH, HL, LH, LL**. Dibuja un ZigZag conectando los pivots. Cuando detecta un breakout estructural (HH rompe el top de la caja anterior, o LL rompe el bottom), crea una **caja de estructura** (bull=teal, bear=rojo) usando el retrace como base. Modos de retrace: Primero / Último / Más profundo. Maneja tanto pivots alternantes (HIGH→LOW) como consecutivos (HIGH→HIGH).
 
 ### AB Levels (Debug)

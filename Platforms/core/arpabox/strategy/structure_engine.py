@@ -1,6 +1,6 @@
 """Structure Boxes Engine — ZigZag-based structural breakout detection.
 
-Faithfully implements ArpaBox_StructureBoxes_v1.pine logic:
+Faithfully implements ArpaBox_Indicator.pine Structure Engine logic:
 - ZigZag pivot detection with delayed confirmation (lookback bars on each side)
 - HH/HL/LH/LL classification
 - Boxes created ONLY on structural breakouts (HH > active top, LL < active bot)

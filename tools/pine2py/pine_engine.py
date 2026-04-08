@@ -4,7 +4,7 @@ Carga dinámicamente el .py generado, lee settings, alimenta velas
 barra-a-barra y recolecta artefactos (boxes, lines, labels).
 
 Uso:
-    engine = PineEngine("Indicators/Python/ArpaBox_Indicator_v2.py")
+    engine = PineEngine("Indicators/Python/ArpaBox_Indicator.py")
     result = engine.run(candles)
     # result.boxes, result.lines, result.labels, result.plots
 """

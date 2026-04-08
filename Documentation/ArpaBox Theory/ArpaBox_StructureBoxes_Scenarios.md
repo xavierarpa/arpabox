@@ -1,6 +1,6 @@
 # ArpaBox Structure Boxes v1 — Lógica de Breakout
 
-> Referencia técnica de `ArpaBox_StructureBoxes_v1.pine` (Pine Script v5).
+> Referencia técnica del Structure Engine (integrado en `ArpaBox_Indicator.pine`, Pine Script v5).
 > Última actualización: 30/03/2026
 
 ---

@@ -102,7 +102,7 @@ def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path) -> None:
     except ImportError:
         return
 
-    indicator_path = ws_root / "Indicators" / "Python" / "ArpaBox_Indicator_v2.py"
+    indicator_path = ws_root / "Indicators" / "Python" / "ArpaBox_Indicator.py"
     if not indicator_path.exists():
         return
 

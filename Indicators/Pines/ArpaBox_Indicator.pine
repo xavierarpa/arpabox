@@ -1,5 +1,5 @@
 //@version=5
-indicator("Arpa Box v2", overlay=true, shorttitle="ArpaBox v2",
+indicator("Arpa Box Indicator v2", overlay=true, shorttitle="ArpaBox Indicator v2",
          max_boxes_count=500, max_labels_count=500, max_lines_count=500)
 
 // ============================================================================

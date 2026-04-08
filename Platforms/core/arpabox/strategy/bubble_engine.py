@@ -1,6 +1,6 @@
 """Bubble Engine — Lock-break micro-box construction.
 
-Faithfully implements the Bubble Engine from ArpaBox_Indicator_v1.pine:
+Faithfully implements the Bubble Engine from ArpaBox_Indicator.pine:
 - Smallest possible boxes via lock-break mechanism
 - Once locked, dimensions are FROZEN; new extreme = immediate break
 - Close beyond opposite side while locked = failure break

@@ -303,12 +303,12 @@ python -m agent.main --backtest
 │      (visual)            │          │      (automático)        │
 ├──────────────────────────┤          ├──────────────────────────┤
 │                          │          │                          │
-│  ArpaBox_Indicator_v1    │          │  strategy/               │
+│  ArpaBox_Indicator       │          │  strategy/               │
 │  ├─ Box Engine (macro)   │ ◀═══════╪═▶ box_engine.py          │
 │  ├─ Bubble Engine (micro)│ ◀═══════╪═▶ bubble_engine.py       │
 │  └─ MA 500               │ ◀═══════╪═▶ ma500.py               │
 │                          │          │                          │
-│  ArpaBox_StructBoxes_v1  │          │  strategy/               │
+│  ArpaBox_StructBoxes     │          │  strategy/               │
 │  ├─ Structure Engine     │ ◀═══════╪═▶ structure_engine.py    │
 │  ├─ ZigZag HH/HL/LH/LL  │ ◀═══════╪═▶ trend.py               │
 │  ├─ AB Levels (debug)    │          │                          │

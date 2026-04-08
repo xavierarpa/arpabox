@@ -1,5 +1,5 @@
 //@version=5
-strategy("Arpa Box Strategy v1", overlay=true, shorttitle="ArpaBox Strat",
+strategy("Arpa Box Strategy v1", overlay=true, shorttitle="ArpaBox Strategy v1",
          max_boxes_count=500, max_labels_count=500, max_lines_count=500,
          default_qty_type=strategy.percent_of_equity, default_qty_value=1,
          initial_capital=10000, commission_type=strategy.commission.percent,
