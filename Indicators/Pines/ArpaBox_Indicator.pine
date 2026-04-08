@@ -69,13 +69,13 @@ ST_BEAR_LBL_COL = input.color(color.red,                 "Structure — Label Ba
 ST_50_COL       = input.color(color.new(color.white, 50), "Structure — Línea 50%",    group=GRP_COL, tooltip="Color de la línea del 50% en cajas de estructura")
 var string ST_50_STYLE = line.style_dashed
 // Pivot Engine
-PV_AB_ACTIVE_COL = input.color(color.new(color.orange, 20), "Pivot — AB Activo",  group=GRP_COL, tooltip="Color de línea AB mientras no ha sido rota")
+PV_AB_ACTIVE_COL = input.color(color.new(#ffa600, 0), "Pivot — AB Activo",  group=GRP_COL, tooltip="Color de línea AB mientras no ha sido rota")
 PV_AB_BROKEN_COL = input.color(color.new(color.gray,   60), "Pivot — AB Roto",    group=GRP_COL, tooltip="Color de línea AB una vez que el precio la rompe")
 PV_PB_BRD_COL   = input.color(color.new(color.yellow,  30), "Pivot — PB Borde",   group=GRP_COL, tooltip="Color del borde de las Pivot Boxes")
 PV_PB_BG_COL    = input.color(color.new(color.yellow,  90), "Pivot — PB Fondo",   group=GRP_COL, tooltip="Color de fondo de las Pivot Boxes")
 PV_RAW_COL      = input.color(color.new(color.yellow,  20), "Pivot — Raw Pivots", group=GRP_COL, tooltip="Color de los triángulos de pivots sin filtrar")
-var string PV_AB_ACTIVE_STYLE = line.style_dotted
-var string PV_AB_BROKEN_STYLE = line.style_dotted
+var string PV_AB_ACTIVE_STYLE = line.style_solid
+var string PV_AB_BROKEN_STYLE = line.style_solid
 
 // ============================================================================
 // TYPES
