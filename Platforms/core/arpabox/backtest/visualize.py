@@ -593,15 +593,15 @@ class PineBoxView {{
     const ts = this._source._chart?.timeScale();
     const s = this._source._series;
     if (!ts || !s) return;
-    this._data.items = this._source._items.map(bx => ({{
-      x1: ts.timeToCoordinate(bx.t1) || 0,
-      x2: ts.timeToCoordinate(bx.t2) || 0,
-      y1: s.priceToCoordinate(bx.top) || 0,
-      y2: s.priceToCoordinate(bx.bottom) || 0,
-      bgColor: bx.bgColor,
-      borderColor: bx.borderColor,
-      borderWidth: bx.borderWidth || 1,
-    }})).filter(b => b.x1 !== 0 || b.x2 !== 0);
+    this._data.items = [];
+    for (const bx of this._source._items) {{
+      const x1 = ts.timeToCoordinate(bx.t1);
+      const x2 = ts.timeToCoordinate(bx.t2);
+      const y1 = s.priceToCoordinate(bx.top);
+      const y2 = s.priceToCoordinate(bx.bottom);
+      if (x1 == null || x2 == null || y1 == null || y2 == null) continue;
+      this._data.items.push({{ x1, x2, y1, y2, bgColor: bx.bgColor, borderColor: bx.borderColor, borderWidth: bx.borderWidth || 1 }});
+    }}
   }}
   renderer() {{ return new PineBoxRenderer(this._data); }}
   zOrder() {{ return 'bottom'; }}
@@ -648,15 +648,15 @@ class PineLineView {{
     const ts = this._source._chart?.timeScale();
     const s = this._source._series;
     if (!ts || !s) return;
-    this._data.items = this._source._items.map(ln => ({{
-      x1: ts.timeToCoordinate(ln.t1) || 0,
-      y1: s.priceToCoordinate(ln.y1) || 0,
-      x2: ts.timeToCoordinate(ln.t2) || 0,
-      y2: s.priceToCoordinate(ln.y2) || 0,
-      color: ln.color,
-      style: ln.style,
-      width: ln.width || 1,
-    }})).filter(l => l.x1 !== 0 || l.x2 !== 0);
+    this._data.items = [];
+    for (const ln of this._source._items) {{
+      const x1 = ts.timeToCoordinate(ln.t1);
+      const x2 = ts.timeToCoordinate(ln.t2);
+      const y1 = s.priceToCoordinate(ln.y1);
+      const y2 = s.priceToCoordinate(ln.y2);
+      if (x1 == null || x2 == null || y1 == null || y2 == null) continue;
+      this._data.items.push({{ x1, y1, x2, y2, color: ln.color, style: ln.style, width: ln.width || 1 }});
+    }}
   }}
   renderer() {{ return new PineLineRenderer(this._data); }}
   zOrder() {{ return 'normal'; }}
@@ -705,14 +705,13 @@ class PineLabelView {{
     const ts = this._source._chart?.timeScale();
     const s = this._source._series;
     if (!ts || !s) return;
-    this._data.items = this._source._items.map(lb => ({{
-      x: ts.timeToCoordinate(lb.t) || 0,
-      y: s.priceToCoordinate(lb.y) || 0,
-      text: lb.text,
-      color: lb.color,
-      textcolor: lb.textcolor,
-      style: lb.style,
-    }})).filter(l => l.x !== 0);
+    this._data.items = [];
+    for (const lb of this._source._items) {{
+      const x = ts.timeToCoordinate(lb.t);
+      const y = s.priceToCoordinate(lb.y);
+      if (x == null || y == null) continue;
+      this._data.items.push({{ x, y, text: lb.text, color: lb.color, textcolor: lb.textcolor, style: lb.style }});
+    }}
   }}
   renderer() {{ return new PineLabelRenderer(this._data); }}
   zOrder() {{ return 'top'; }}
