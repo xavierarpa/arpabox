@@ -137,7 +137,11 @@ def _extract_inputs(
         assert isinstance(call, (ast.FuncCall, ast.MethodCall))
 
         # args[0] = default, args[1] = title (puede estar en kwargs)
-        default = _resolve_value(call.args[0]) if call.args else None
+        default_node = call.args[0] if call.args else None
+        if input_type == "color" and default_node is not None:
+            default = _resolve_color(default_node)
+        else:
+            default = _resolve_value(default_node) if default_node else None
         title = ""
         if len(call.args) > 1:
             title = _resolve_string(call.args[1], constants)
