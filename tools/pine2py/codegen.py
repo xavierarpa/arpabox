@@ -36,7 +36,7 @@ class PythonGenerator:
         self.lines.append("")
 
     # ─── Programa ────────────────────────────────────────────────────────
-    def generate(self, prog: ast.Program) -> str:
+    def generate(self, prog: ast.Program, settings: dict | None = None) -> str:
         # Header
         self.lines = [
             '"""Auto-generated from Pine Script v{ver} by pine2py."""'.format(ver=prog.version),
@@ -141,6 +141,12 @@ class PythonGenerator:
 
         self._indent -= 1
         self._emit_blank()
+
+        # Embeber settings como constante del módulo
+        if settings:
+            import json as _json
+            self._emit(f"PINE_SETTINGS = {_json.dumps(settings, ensure_ascii=False)}")
+            self._emit_blank()
 
         return "\n".join(self.lines)
 
@@ -662,6 +668,6 @@ class PythonGenerator:
         return mapping.get(pine_type, "Any")
 
 
-def generate(prog: ast.Program) -> str:
+def generate(prog: ast.Program, settings: dict | None = None) -> str:
     """Convenience function."""
-    return PythonGenerator().generate(prog)
+    return PythonGenerator().generate(prog, settings)

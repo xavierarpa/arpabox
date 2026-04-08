@@ -16,20 +16,18 @@ from pathlib import Path
 from .lexer import tokenize
 from .parser import parse
 from .codegen import generate
-from .settings import extract_settings, save_settings
+from .settings import extract_settings
 
 
 def convert(input_path: str, output_path: str | None = None) -> str:
     """Convierte un archivo .pine a Python y lo guarda."""
     source = Path(input_path).read_text(encoding="utf-8")
 
-    # Pipeline: Lexer → Parser → Codegen
+    # Pipeline: Lexer → Parser → Codegen (settings embebidos en el .py)
     tokens = tokenize(source)
     program = parse(tokens)
-    python_code = generate(program)
-
-    # Extraer settings (inputs + estilos) del AST
     settings = extract_settings(program)
+    python_code = generate(program, settings)
 
     # Guardar — por defecto en Indicators/Python/ manteniendo el nombre
     if output_path is None:
@@ -46,10 +44,6 @@ def convert(input_path: str, output_path: str | None = None) -> str:
 
     py_path = Path(output_path)
     py_path.write_text(python_code, encoding="utf-8")
-
-    # Guardar companion _settings.json
-    settings_path = py_path.with_name(py_path.stem + "_settings.json")
-    save_settings(settings, settings_path)
 
     return output_path
 

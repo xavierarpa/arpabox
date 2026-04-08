@@ -10,6 +10,10 @@ Thumbs.db
 Desktop.ini
 .DS_Store
 
+# Python
+__pycache__/
+*.pyc
+
 # Editores
 .vscode/
 *.swp

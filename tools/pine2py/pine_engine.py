@@ -12,7 +12,6 @@ Uso:
 from __future__ import annotations
 
 import importlib.util
-import json
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -38,21 +37,14 @@ class PineEngine:
     def __init__(
         self,
         py_path: str | Path,
-        settings_path: str | Path | None = None,
         overrides: dict[str, Any] | None = None,
     ) -> None:
         self.py_path = Path(py_path).resolve()
         if not self.py_path.exists():
             raise FileNotFoundError(f"Indicador no encontrado: {self.py_path}")
 
-        # Cargar settings
-        if settings_path is None:
-            settings_path = self.py_path.with_name(self.py_path.stem + "_settings.json")
-        self.settings_path = Path(settings_path)
-
-        self.settings: dict[str, Any] = {}
-        if self.settings_path.exists():
-            self.settings = json.loads(self.settings_path.read_text(encoding="utf-8"))
+        # Cargar módulo Python dinámicamente
+        self._pine_main, self.settings = self._load_module()
 
         # Construir dict de inputs desde settings (group::title → value)
         self._inputs: dict[str, Any] = {}
@@ -63,11 +55,12 @@ class PineEngine:
         if overrides:
             self._inputs.update(overrides)
 
-        # Cargar módulo Python dinámicamente
-        self._pine_main = self._load_module()
+    def _load_module(self) -> tuple[Any, dict[str, Any]]:
+        """Carga el .py generado y retorna (pine_main, settings)."""
+        # Evitar que Python genere __pycache__ para indicadores generados
+        prev = sys.dont_write_bytecode
+        sys.dont_write_bytecode = True
 
-    def _load_module(self) -> Any:
-        """Carga el .py generado como módulo y retorna pine_main."""
         module_name = f"_pine_indicator_{self.py_path.stem}"
         spec = importlib.util.spec_from_file_location(module_name, self.py_path)
         if spec is None or spec.loader is None:
@@ -77,10 +70,13 @@ class PineEngine:
         sys.modules[module_name] = module
         spec.loader.exec_module(module)  # type: ignore[union-attr]
 
+        sys.dont_write_bytecode = prev
+
         if not hasattr(module, "pine_main"):
             raise AttributeError(f"El módulo no tiene 'pine_main': {self.py_path}")
 
-        return module.pine_main
+        settings = getattr(module, "PINE_SETTINGS", {})
+        return module.pine_main, settings
 
     def run(self, candles: list[dict[str, Any]]) -> PineResult:
         """Ejecuta el indicador barra-a-barra sobre las velas.
