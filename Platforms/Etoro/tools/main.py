@@ -225,8 +225,8 @@ def main() -> None:
     bot_p.add_argument("--count", type=int, default=1000,
                        help="Número de velas a descargar (max 1000)")
     bot_p.add_argument("--engine", default=None,
-                       choices=["box", "bubble", "structure"],
-                       help="Tipo de engine (default: usa parameters.json)")
+                       choices=["box", "bubble", "structure", "pine"],
+                       help="Tipo de engine (default: usa parameters.json, pine=PineStrategy)")
     bot_p.add_argument("--risk-pct", type=float, default=0.01,
                        help="Risk %% por trade (default: 0.01)")
     bot_p.add_argument("--capital", type=float, default=10_000,
@@ -250,8 +250,8 @@ def main() -> None:
     agent_p.add_argument("--count", type=int, default=1000,
                          help="Número de velas a descargar (max 1000)")
     agent_p.add_argument("--engine", default=None,
-                         choices=["box", "bubble", "structure"],
-                         help="Tipo de engine (default: usa parameters.json)")
+                         choices=["box", "bubble", "structure", "pine"],
+                         help="Tipo de engine (default: usa parameters.json, pine=PineStrategy)")
     agent_p.add_argument("--risk-pct", type=float, default=0.01,
                        help="Risk %% por trade (default: 0.01)")
     agent_p.add_argument("--capital", type=float, default=10_000,

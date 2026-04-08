@@ -384,11 +384,30 @@ class _StrategyCommission:
     cash_per_order = "cash_per_order"
 
 
-class _Strategy:
-    """Namespace strategy.* — stubs suficientes para generar artefactos visuales.
+@dataclass
+class StrategyTrade:
+    """Trade completado por el simulador de estrategia."""
+    id: str
+    direction: int          # 1=long, -1=short
+    qty: float
+    entry_price: float
+    entry_bar: int
+    entry_time: Any
+    exit_price: float = 0.0
+    exit_bar: int = 0
+    exit_time: Any = None
+    pnl: float = 0.0
+    exit_reason: str = ""
+    sl_price: float = 0.0
+    original_sl: float = 0.0
 
-    No ejecuta órdenes reales; position_size=0, equity=initial_capital.
-    Las llamadas a entry/exit se ignoran (no-op).
+
+class _Strategy:
+    """Namespace strategy.* — simulador completo de posiciones.
+
+    Cuando ``live=False`` (default) opera en modo visual (no-op),
+    para mantener compatibilidad con el indicador transpilado.
+    Cuando ``live=True`` trackea posiciones, stops y genera trades.
     """
     long: int = 1
     short: int = -1
@@ -397,22 +416,147 @@ class _Strategy:
     cash: str = "cash"
     commission = _StrategyCommission()
 
-    def __init__(self, initial_capital: float = 10000) -> None:
+    def __init__(self, initial_capital: float = 10_000, *,
+                 live: bool = False, point_value: float = 1.0) -> None:
         self._initial_capital = initial_capital
+        self._live = live
+        self._point_value = point_value
+
+        # Estado de posiciones (solo activo si live=True)
+        self._positions: dict[str, dict[str, Any]] = {}
+        self._pending_entries: dict[str, dict[str, Any]] = {}
+        self._stops: dict[str, float] = {}      # entry_id → stop price
+        self._global_stop: float | None = None   # stop sin from_entry
+        self.closed_trades: list[StrategyTrade] = []
+        self._equity = initial_capital
+        self._equity_curve: list[float] = [initial_capital]
+
+        # Datos de barra actual (set por _process_bar)
+        self._bar_idx: int = -1
+        self._bar_time: Any = None
 
     @property
     def position_size(self) -> float:
-        return 0
+        if not self._live:
+            return 0
+        total = 0.0
+        for pos in self._positions.values():
+            total += pos["qty"] * pos["direction"]
+        return total
 
     @property
     def equity(self) -> float:
-        return self._initial_capital
+        if not self._live:
+            return self._initial_capital
+        return self._equity
 
     def entry(self, id: str, direction: int, qty: float = 1, **kwargs: Any) -> None:
-        pass  # no-op para modo visual
+        if not self._live:
+            return
+        limit = _unwrap(kwargs.get("limit"))
+        self._pending_entries[id] = {
+            "id": id, "direction": direction, "qty": _unwrap(qty),
+            "limit": limit,
+        }
 
     def exit(self, id: str, **kwargs: Any) -> None:
-        pass  # no-op para modo visual
+        if not self._live:
+            return
+        from_entry: str | None = kwargs.get("from_entry")
+        stop: float | None = _unwrap(kwargs.get("stop"))
+        if stop is not None:
+            if from_entry:
+                self._stops[from_entry] = stop
+            else:
+                self._global_stop = stop
+
+    # ── Procesamiento bar-a-bar (llamado por PineEngine) ──
+
+    def _process_bar(self, bar_idx: int, time_: Any,
+                     o: float, h: float, l: float, c: float) -> None:
+        """Ejecuta órdenes pendientes y verifica stops. Llamar ANTES de pine_main."""
+        self._bar_idx = bar_idx
+        self._bar_time = time_
+
+        # 1. Llenar entradas pendientes de la barra anterior
+        still_pending: dict[str, dict[str, Any]] = {}
+        for eid, pe in self._pending_entries.items():
+            if pe["limit"] is None:
+                # Orden a mercado → fill al open de esta barra
+                self._fill_entry(pe, o)
+            else:
+                # Orden límite → verificar si el precio tocó el nivel
+                if pe["direction"] == self.long and l <= pe["limit"]:
+                    self._fill_entry(pe, pe["limit"])
+                elif pe["direction"] == self.short and h >= pe["limit"]:
+                    self._fill_entry(pe, pe["limit"])
+                else:
+                    still_pending[eid] = pe
+        self._pending_entries = still_pending
+
+        # 2. Verificar stops en posiciones abiertas
+        to_close: list[tuple[str, float]] = []
+        for pos_id, pos in self._positions.items():
+            stop = self._stops.get(pos_id, self._global_stop)
+            if stop is None:
+                continue
+            if pos["direction"] == self.long and l <= stop:
+                to_close.append((pos_id, stop))
+            elif pos["direction"] == self.short and h >= stop:
+                to_close.append((pos_id, stop))
+
+        for pos_id, exit_price in to_close:
+            self._close_position(pos_id, exit_price, "SL hit")
+
+        self._equity_curve.append(self._equity)
+
+    def _fill_entry(self, pe: dict[str, Any], fill_price: float) -> None:
+        """Abre una posición nueva."""
+        # Si hay posición opuesta con mismo ID, cerrarla primero
+        if pe["id"] in self._positions:
+            old = self._positions[pe["id"]]
+            if old["direction"] != pe["direction"]:
+                self._close_position(pe["id"], fill_price, "Reversed")
+
+        self._positions[pe["id"]] = {
+            "direction": pe["direction"],
+            "qty": pe["qty"],
+            "entry_price": fill_price,
+            "entry_bar": self._bar_idx,
+            "entry_time": self._bar_time,
+            "original_sl": self._stops.get(pe["id"], self._global_stop or 0.0),
+        }
+
+    def _close_position(self, pos_id: str, exit_price: float, reason: str) -> None:
+        """Cierra una posición y registra el trade."""
+        pos = self._positions.pop(pos_id, None)
+        if pos is None:
+            return
+        pnl = ((exit_price - pos["entry_price"]) * pos["direction"]
+               * pos["qty"] * self._point_value)
+        self._equity += pnl
+        self.closed_trades.append(StrategyTrade(
+            id=pos_id,
+            direction=pos["direction"],
+            qty=pos["qty"],
+            entry_price=pos["entry_price"],
+            entry_bar=pos["entry_bar"],
+            entry_time=pos["entry_time"],
+            exit_price=exit_price,
+            exit_bar=self._bar_idx,
+            exit_time=self._bar_time,
+            pnl=pnl,
+            exit_reason=reason,
+            sl_price=self._stops.get(pos_id, self._global_stop or 0.0),
+            original_sl=pos.get("original_sl", 0.0),
+        ))
+        self._stops.pop(pos_id, None)
+
+    def _close_remaining(self, close_price: float, time_: Any) -> None:
+        """Cierra todas las posiciones abiertas al final del backtest."""
+        for pos_id in list(self._positions.keys()):
+            self._bar_time = time_
+            self._close_position(pos_id, close_price, "End of data")
 
 
 strategy = _Strategy()
@@ -611,7 +755,11 @@ class PineRuntime:
 
     # ─── ta.change — stateful per call-site ──────────────────────────────
     def ta_change(self, value: Any) -> Any:
-        """ta.change(source) — retorna source - source[1]."""
+        """ta.change(source) — retorna source - source[1].
+
+        Para valores numéricos devuelve la diferencia.
+        Para valores no numéricos (e.g. timestamps) devuelve 1 si cambió, 0 si no.
+        """
         value = _unwrap(value)
         key = f"_ta_change_{self._ta_change_counter}"
         self._ta_change_counter += 1
@@ -619,7 +767,10 @@ class PineRuntime:
         self.state[key] = value
         if _na_check(prev) or _na_check(value):
             return None
-        return value - prev
+        if isinstance(value, (int, float)) and isinstance(prev, (int, float)):
+            return value - prev
+        # Para strings/otros tipos: retorna 1 si cambió, 0 si no
+        return 0 if value == prev else 1
 
     # ─── time() como función (session check) ─────────────────────────────
     def time_func(self, timeframe: str = "", session: str = "", timezone: str = "") -> Any:

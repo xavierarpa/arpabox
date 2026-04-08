@@ -15,7 +15,7 @@ from ..llm_bridge import LLMBridge
 from ..strategy.box_engine import BoxConfig, Candle
 from ..strategy.bubble_engine import BubbleConfig
 from ..strategy.structure_engine import StructConfig
-from .engine import BacktestEngine
+from .engine import BacktestEngine, BacktestResult, Trade
 from .report import generate_report, generate_consolidated_report
 
 
@@ -81,27 +81,12 @@ def _save_indicator_data(result: Any, symbol_dir: Path, ma_period: int) -> None:
 
 def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path) -> None:
     """Run PineEngine on candles and save Pine indicator artifacts for chart overlay."""
-    try:
-        import sys
-        import types
-        ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
-        tools_dir = str(ws_root / "tools")
-        if tools_dir not in sys.path:
-            sys.path.insert(0, tools_dir)
-        from pine2py.pine_engine import PineEngine
-        # Registrar alias tools.pine2py.* para que el .py generado
-        # (que importa from tools.pine2py.runtime) funcione desde cualquier CWD
-        if "tools.pine2py" not in sys.modules:
-            if "tools" not in sys.modules or not hasattr(sys.modules["tools"], "__path__"):
-                tools_stub = types.ModuleType("tools")
-                tools_stub.__path__ = [str(ws_root / "tools")]
-                sys.modules["tools"] = tools_stub
-            for key, mod in list(sys.modules.items()):
-                if key.startswith("pine2py"):
-                    sys.modules.setdefault("tools." + key, mod)
-    except ImportError:
+    if not _ensure_pine_imports():
         return
 
+    from pine2py.pine_engine import PineEngine
+
+    ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
     indicator_path = ws_root / "Indicators" / "Python" / "ArpaBox_Indicator.py"
     if not indicator_path.exists():
         return
@@ -185,6 +170,110 @@ def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path) -> None:
     print(f"  [PINE] {len(boxes)} boxes, {len(lines)} lines, {len(labels)} labels")
 
 
+def _ensure_pine_imports() -> bool:
+    """Configura sys.path para importar pine2py. Retorna True si OK."""
+    import sys
+    import types
+    ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
+    tools_dir = str(ws_root / "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    try:
+        import pine2py  # noqa: F401
+    except ImportError:
+        return False
+    if "tools.pine2py" not in sys.modules:
+        if "tools" not in sys.modules or not hasattr(sys.modules["tools"], "__path__"):
+            tools_stub = types.ModuleType("tools")
+            tools_stub.__path__ = [str(ws_root / "tools")]
+            sys.modules["tools"] = tools_stub
+        for key, mod in list(sys.modules.items()):
+            if key.startswith("pine2py"):
+                sys.modules.setdefault("tools." + key, mod)
+    return True
+
+
+def _run_pine_strategy(
+    candles: list[Candle],
+    capital: float,
+    point_value: float,
+    risk_pct: float,
+    overrides: dict[str, Any] | None = None,
+) -> BacktestResult:
+    """Ejecuta ArpaBox_Strategy.py con el simulador de posiciones del PineEngine.
+
+    Retorna un BacktestResult compatible con el sistema de reportes existente.
+    """
+    from ..strategy.signals import Signal, SignalType
+    from ..strategy.trend import Trend
+
+    if not _ensure_pine_imports():
+        raise ImportError("pine2py no disponible")
+
+    from pine2py.pine_engine import PineEngine
+
+    ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
+    strategy_path = ws_root / "Indicators" / "Python" / "ArpaBox_Strategy.py"
+    if not strategy_path.exists():
+        raise FileNotFoundError(f"ArpaBox_Strategy.py no encontrado en {strategy_path}")
+
+    # Preparar overrides con risk_pct desde config
+    pine_overrides = dict(overrides) if overrides else {}
+    pine_overrides.setdefault("▸ Risk Management::Riesgo % por trade", risk_pct * 100)
+
+    engine = PineEngine(
+        str(strategy_path),
+        overrides=pine_overrides,
+        strategy_mode=True,
+        initial_capital=capital,
+        point_value=point_value,
+    )
+
+    candle_dicts = [
+        {"o": c.open, "h": c.high, "l": c.low, "c": c.close, "v": c.volume, "t": c.timestamp}
+        for c in candles
+    ]
+
+    pine_result = engine.run(candle_dicts)
+
+    # Convertir StrategyTrade → Trade (formato BacktestEngine)
+    trades: list[Trade] = []
+    for st in pine_result.trades:
+        sig_type = SignalType.SIGNAL_A if "SigA" in st.id else SignalType.SIGNAL_B
+        direction = Trend.BULLISH if st.direction == 1 else Trend.BEARISH
+        signal = Signal(
+            type=sig_type,
+            direction=direction,
+            entry_price=st.entry_price,
+            sl_price=st.original_sl if st.original_sl else st.sl_price,
+            box=None,  # type: ignore[arg-type]
+            timestamp=str(st.entry_time),
+        )
+        trades.append(Trade(
+            signal=signal,
+            entry_price=st.entry_price,
+            sl_price=st.sl_price,
+            original_sl_price=st.original_sl if st.original_sl else st.sl_price,
+            lot=st.qty,
+            direction=direction,
+            entry_bar=st.entry_bar,
+            exit_bar=st.exit_bar,
+            exit_price=st.exit_price,
+            pnl=st.pnl,
+            exit_reason=st.exit_reason,
+            entry_time=str(st.entry_time),
+            exit_time=str(st.exit_time) if st.exit_time else "",
+        ))
+
+    return BacktestResult(
+        trades=trades,
+        equity_curve=pine_result.equity_curve,
+        initial_capital=capital,
+        boxes=[],
+        ma500=[],
+    )
+
+
 async def run_backtest_pipeline(
     *,
     instruments_candles: dict[str, list[Candle]],
@@ -244,20 +333,31 @@ async def run_backtest_pipeline(
         _save_candles_for_viz(candles, run_dir / symbol)
 
         print(f"[BACKTEST] {symbol} ...")
-        engine = BacktestEngine(
-            capital=capital_per_instrument,
-            risk_pct=strategy.risk_pct,
-            point_value=pv,
-            box_cfg=box_cfg,
-            max_trades_per_day=strategy.max_trades_per_day,
-            engine_type=etype,
-            struct_cfg=struct_cfg,
-            bubble_cfg=bubble_cfg,
-        )
-        result = engine.run(candles)
+
+        if etype == "pine":
+            result = _run_pine_strategy(
+                candles,
+                capital=capital_per_instrument,
+                point_value=pv,
+                risk_pct=strategy.risk_pct,
+            )
+        else:
+            engine = BacktestEngine(
+                capital=capital_per_instrument,
+                risk_pct=strategy.risk_pct,
+                point_value=pv,
+                box_cfg=box_cfg,
+                max_trades_per_day=strategy.max_trades_per_day,
+                engine_type=etype,
+                struct_cfg=struct_cfg,
+                bubble_cfg=bubble_cfg,
+            )
+            result = engine.run(candles)
+
         all_results[symbol] = result
         out = run_dir / symbol
-        _save_indicator_data(result, out, engine.ma_period)
+        if etype != "pine":
+            _save_indicator_data(result, out, 500)
         _save_pine_artifacts(candles, out)
         report = generate_report(result, out, backtest.monte_carlo_iterations)
         print(f"  [{symbol}] {len(result.trades)} trades, P&L: {sum(t.pnl for t in result.trades):+.2f}")

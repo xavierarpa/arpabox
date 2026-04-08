@@ -17,18 +17,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .runtime import PineRuntime, BoxArtifact, LineArtifact, LabelArtifact
+from .runtime import PineRuntime, BoxArtifact, LineArtifact, LabelArtifact, StrategyTrade
 
 
 @dataclass
 class PineResult:
-    """Resultado de ejecutar el indicador sobre un set de velas."""
+    """Resultado de ejecutar el indicador/estrategia sobre un set de velas."""
     boxes: list[BoxArtifact] = field(default_factory=list)
     lines: list[LineArtifact] = field(default_factory=list)
     labels: list[LabelArtifact] = field(default_factory=list)
     plots: dict[str, list[Any]] = field(default_factory=dict)
     bar_count: int = 0
     indicator_name: str = ""
+    trades: list[StrategyTrade] = field(default_factory=list)
+    equity_curve: list[float] = field(default_factory=list)
 
 
 class PineEngine:
@@ -38,10 +40,18 @@ class PineEngine:
         self,
         py_path: str | Path,
         overrides: dict[str, Any] | None = None,
+        *,
+        strategy_mode: bool = False,
+        initial_capital: float = 10_000,
+        point_value: float = 1.0,
     ) -> None:
         self.py_path = Path(py_path).resolve()
         if not self.py_path.exists():
             raise FileNotFoundError(f"Indicador no encontrado: {self.py_path}")
+
+        self._strategy_mode = strategy_mode
+        self._initial_capital = initial_capital
+        self._point_value = point_value
 
         # Cargar módulo Python dinámicamente
         self._pine_main, self.settings = self._load_module()
@@ -79,12 +89,24 @@ class PineEngine:
         return module.pine_main, settings
 
     def run(self, candles: list[dict[str, Any]]) -> PineResult:
-        """Ejecuta el indicador barra-a-barra sobre las velas.
+        """Ejecuta el indicador/estrategia barra-a-barra sobre las velas.
 
         Cada vela debe tener: {o, h, l, c, v?, t?} o {open, high, low, close, volume?, time?}
+
+        Si ``strategy_mode=True``, el runtime trackea posiciones reales y genera trades.
         """
+        from .runtime import _Strategy
+
         # Construir inputs con overrides de estilos inyectados en state
         rt = PineRuntime(inputs=self._inputs)
+
+        # Si strategy_mode, reemplazar el strategy stub por uno activo
+        if self._strategy_mode:
+            rt.strategy = _Strategy(
+                initial_capital=self._initial_capital,
+                live=True,
+                point_value=self._point_value,
+            )
 
         # Pre-inyectar valores de estilo en rt.state si el user los modificó
         for style in self.settings.get("styles", []):
@@ -93,7 +115,7 @@ class PineEngine:
                 rt.state[key] = self._inputs[key]
 
         # Alimentar velas barra-a-barra
-        for candle in candles:
+        for idx, candle in enumerate(candles):
             o = candle.get("o", candle.get("open", 0.0))
             h = candle.get("h", candle.get("high", 0.0))
             l = candle.get("l", candle.get("low", 0.0))
@@ -101,8 +123,19 @@ class PineEngine:
             v = candle.get("v", candle.get("volume", 0.0))
             t = candle.get("t", candle.get("time", 0))
 
+            # En strategy_mode, procesar órdenes pendientes ANTES de la lógica
+            if self._strategy_mode:
+                rt.strategy._process_bar(idx, t, o, h, l, c)
+
             rt.feed_bar(o, h, l, c, v, t)
             self._pine_main(rt)
+
+        # Cerrar posiciones abiertas al final
+        if self._strategy_mode and candles:
+            last = candles[-1]
+            last_c = last.get("c", last.get("close", 0.0))
+            last_t = last.get("t", last.get("time", 0))
+            rt.strategy._close_remaining(last_c, last_t)
 
         return PineResult(
             boxes=rt.boxes,
@@ -111,4 +144,6 @@ class PineEngine:
             plots=rt.plots,
             bar_count=len(rt.bar_index_data),
             indicator_name=self.settings.get("indicator", self.py_path.stem),
+            trades=rt.strategy.closed_trades if self._strategy_mode else [],
+            equity_curve=rt.strategy._equity_curve if self._strategy_mode else [],
         )
