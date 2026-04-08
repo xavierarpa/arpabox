@@ -230,6 +230,9 @@ def _build_html(
       <div class="tv-rail-sep"></div>
       <button class="tv-tool-btn" data-tool="metric" onclick="tvSetDrawTool('metric')" title="Measure (price, %, bars, time)">📐</button>
       <div class="tv-rail-sep"></div>
+      <button class="tv-tool-btn" data-tool="long_op" onclick="tvSetDrawTool('long_op')" title="Long Operation (Entry → Exit)">▲</button>
+      <button class="tv-tool-btn" data-tool="short_op" onclick="tvSetDrawTool('short_op')" title="Short Operation (Entry → Exit)">▼</button>
+      <div class="tv-rail-sep"></div>
       <button class="tv-tool-btn" onclick="tvUndoDrawing()" title="Undo (Ctrl+Z)">↩</button>
       <button class="tv-tool-btn" onclick="tvRedoDrawing()" title="Redo (Ctrl+Shift+Z)">↪</button>
       <button class="tv-tool-btn tv-tool-danger" onclick="tvClearDrawings()" title="Clear all">✕</button>
@@ -245,6 +248,7 @@ def _build_html(
       <div class="tv-objects-header">
         <span>Objects</span>
         <div class="tv-objects-actions">
+          <button onclick="tvExportData()" title="Export chart + objects as JSON">📥</button>
           <button onclick="tvToggleAllDrawings()" title="Toggle all visibility">👁</button>
           <button onclick="tvClearDrawings()" title="Delete all">🗑</button>
         </div>
@@ -403,6 +407,44 @@ function tvScreenshot() {{
   link.download = 'ArpaBox_' + tradeName + '.png';
   link.href = out.toDataURL('image/png');
   link.click();
+}}
+
+// --- Export data as JSON ---
+function tvExportData() {{
+  if (tvCurrentIdx < 0) return;
+  var trade = tvTrades[tvCurrentIdx] || null;
+  var drawings = tvGetCurrentDrawings();
+  var cleanDrawings = drawings.map(function(d) {{
+    var cd = {{
+      id: d.id, type: d.type, name: d.name,
+      visible: d.visible,
+      points: JSON.parse(JSON.stringify(d.points)),
+      style: {{ color: d.style.color, lineWidth: d.style.lineWidth, lineStyle: d.style.lineStyle }},
+    }};
+    if (d.style.direction) cd.style.direction = d.style.direction;
+    return cd;
+  }});
+  var symbol = trade ? trade.symbol : '';
+  var pineArtifacts = symbol && tvPine[symbol] ? tvPine[symbol] : null;
+  var data = {{
+    exported_at: new Date().toISOString(),
+    trade: trade,
+    candles: tvCurrentAllCandles || [],
+    drawings: cleanDrawings,
+    pine: pineArtifacts,
+  }};
+  var json = JSON.stringify(data, null, 2);
+  var blob = new Blob([json], {{ type: 'application/json' }});
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  var sel = document.getElementById('tvSelect');
+  var tradeName = sel && sel.selectedIndex >= 0
+    ? sel.options[sel.selectedIndex].text.replace(/[^a-zA-Z0-9_-]/g, '_')
+    : 'trade';
+  a.download = 'ArpaBox_' + tradeName + '.json';
+  a.href = url;
+  a.click();
+  URL.revokeObjectURL(url);
 }}
 
 // --- Pine indicator toggle ---
@@ -1072,6 +1114,8 @@ function tvIconForType(type) {{
     case 'box': return '▭';
     case 'trendline': return '／';
     case 'metric': return '📐';
+    case 'long_op': return '▲';
+    case 'short_op': return '▼';
     default: return '•';
   }}
 }}
@@ -1187,7 +1231,7 @@ function tvHitTest(clickX, clickY) {{
       var y2 = tvSeries.priceToCoordinate(d.points.price2);
       if (x1 == null || y1 == null || x2 == null || y2 == null) continue;
       dist = tvPointToSegmentDist(clickX, clickY, x1, y1, x2, y2);
-    }} else if (d.type === 'box' || d.type === 'metric') {{
+    }} else if (d.type === 'box' || d.type === 'metric' || d.type === 'long_op' || d.type === 'short_op') {{
       var x1 = tvTimeToCoord(d.points.time1);
       var y1 = tvSeries.priceToCoordinate(d.points.price1);
       var x2 = tvTimeToCoord(d.points.time2);
@@ -1235,7 +1279,7 @@ function tvHitTestHandle(clickX, clickY) {{
     if (x1 != null && y1 != null && x2 != null && y2 != null) {{
       if (tvPointToSegmentDist(clickX, clickY, x1, y1, x2, y2) <= 8) return 'body';
     }}
-  }} else if (d.type === 'box' || d.type === 'metric') {{
+  }} else if (d.type === 'box' || d.type === 'metric' || d.type === 'long_op' || d.type === 'short_op') {{
     var x1 = tvTimeToCoord(d.points.time1);
     var y1 = tvSeries.priceToCoordinate(d.points.price1);
     var x2 = tvTimeToCoord(d.points.time2);
@@ -1552,13 +1596,21 @@ function tvHandleDrawClick(param) {{
     tvSetDrawTool(null);
     tvSelectDrawing(obj.id);
     tvRenderObjectsPanel();
-  }} else if (tvDrawTool === 'box' || tvDrawTool === 'trendline' || tvDrawTool === 'metric') {{
+  }} else if (tvDrawTool === 'box' || tvDrawTool === 'trendline' || tvDrawTool === 'metric' || tvDrawTool === 'long_op' || tvDrawTool === 'short_op') {{
     if (!tvDrawStart) {{
       tvDrawStart = {{ time: clickTime, price: clickPrice }};
       tvChart.applyOptions({{ handleScroll: false, handleScale: false }});
     }} else {{
-      var toolColor = tvDrawTool === 'box' ? '#3b82f6' : (tvDrawTool === 'metric' ? (clickPrice >= tvDrawStart.price ? '#ef4444' : '#3b82f6') : '#f59e0b');
-      var toolName = tvDrawTool === 'box' ? 'Box ' : (tvDrawTool === 'metric' ? 'Measure ' : 'Trendline ');
+      var toolColor, toolName, extraStyle = {{}};
+      if (tvDrawTool === 'long_op' || tvDrawTool === 'short_op') {{
+        var dir = tvDrawTool === 'long_op' ? 'long' : 'short';
+        toolColor = dir === 'long' ? '#22c55e' : '#ef4444';
+        toolName = dir === 'long' ? 'Long ' : 'Short ';
+        extraStyle.direction = dir;
+      }} else {{
+        toolColor = tvDrawTool === 'box' ? '#3b82f6' : (tvDrawTool === 'metric' ? (clickPrice >= tvDrawStart.price ? '#ef4444' : '#3b82f6') : '#f59e0b');
+        toolName = tvDrawTool === 'box' ? 'Box ' : (tvDrawTool === 'metric' ? 'Measure ' : 'Trendline ');
+      }}
       var obj = {{
         id: 'obj_' + (tvDrawingIdSeq++),
         type: tvDrawTool,
@@ -1571,11 +1623,11 @@ function tvHandleDrawClick(param) {{
           time1: tvDrawStart.time, price1: tvDrawStart.price,
           time2: clickTime, price2: clickPrice,
         }},
-        style: {{
+        style: Object.assign({{
           color: toolColor,
           lineWidth: tvDrawTool === 'box' ? 1.5 : 2,
           lineStyle: 'solid',
-        }},
+        }}, extraStyle),
         runtime: {{}},
       }};
       tvUndoSnapshot();
@@ -1661,7 +1713,7 @@ function tvHandleDrawMove(param) {{
         if (time) d.points.time2 = time;
         d.points.price2 = price;
       }}
-    }} else if (d.type === 'box' || d.type === 'metric') {{
+    }} else if (d.type === 'box' || d.type === 'metric' || d.type === 'long_op' || d.type === 'short_op') {{
       if (tvDragHandle === 'p1') {{
         if (time) d.points.time1 = time; d.points.price1 = price;
       }} else if (tvDragHandle === 'p2') {{
@@ -1735,6 +1787,7 @@ function tvFastRedraw() {{
     if (d.type === 'box') tvDrawBox(d.points.time1, d.points.price1, d.points.time2, d.points.price2, false, isSel);
     else if (d.type === 'metric') tvDrawMetric(d.points.time1, d.points.price1, d.points.time2, d.points.price2, false, isSel);
     else if (d.type === 'trendline') tvDrawLine(d.points.time1, d.points.price1, d.points.time2, d.points.price2, false, isSel);
+    else if (d.type === 'long_op' || d.type === 'short_op') tvDrawManualOp(d.points.time1, d.points.price1, d.points.time2, d.points.price2, d.style.direction || 'long', false, isSel);
     // hline con selección: dibujar línea punteada en canvas para highlight y handles
     if (d.type === 'hline' && isSel) {{
       var hy = tvSeries.priceToCoordinate(d.points.price);
@@ -1758,6 +1811,8 @@ function tvFastRedraw() {{
     if (tvDrawTool === 'box') tvDrawBox(tvDrawStart.time, tvDrawStart.price, tvDrawPreview.time, tvDrawPreview.price, true, false);
     else if (tvDrawTool === 'metric') tvDrawMetric(tvDrawStart.time, tvDrawStart.price, tvDrawPreview.time, tvDrawPreview.price, true, false);
     else if (tvDrawTool === 'trendline') tvDrawLine(tvDrawStart.time, tvDrawStart.price, tvDrawPreview.time, tvDrawPreview.price, true, false);
+    else if (tvDrawTool === 'long_op') tvDrawManualOp(tvDrawStart.time, tvDrawStart.price, tvDrawPreview.time, tvDrawPreview.price, 'long', true, false);
+    else if (tvDrawTool === 'short_op') tvDrawManualOp(tvDrawStart.time, tvDrawStart.price, tvDrawPreview.time, tvDrawPreview.price, 'short', true, false);
   }}
 
   // Magnet snap indicator
@@ -2041,6 +2096,70 @@ function tvDrawLine(t1, p1, t2, p2, preview, selected) {{
   if (selected && !preview) {{
     tvDrawHandle(x1, y1);
     tvDrawHandle(x2, y2);
+  }}
+}}
+
+// Manual Operation: entry → exit con dirección auto-detectada
+function tvDrawManualOp(t1, p1, t2, p2, direction, preview, selected) {{
+  var x1 = tvTimeToCoord(t1), y1 = tvSeries.priceToCoordinate(p1);
+  var x2 = tvTimeToCoord(t2), y2 = tvSeries.priceToCoordinate(p2);
+  if (x1 == null || y1 == null || x2 == null || y2 == null) return;
+  var ctx = tvDrawCtx;
+  var isLong = direction === 'long';
+  var color = isLong ? '#22c55e' : '#ef4444';
+  ctx.save();
+
+  // Shaded zone
+  var alpha = preview ? '0.05' : '0.1';
+  ctx.fillStyle = isLong ? 'rgba(34,197,94,' + alpha + ')' : 'rgba(239,68,68,' + alpha + ')';
+  ctx.fillRect(Math.min(x1,x2), Math.min(y1,y2), Math.abs(x2-x1), Math.abs(y2-y1));
+
+  // Dashed line entry→exit
+  ctx.strokeStyle = preview ? (color + '80') : (selected ? '#ffffff' : color);
+  ctx.lineWidth = preview ? 1.5 : (selected ? 2.5 : 2);
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Arrow head at exit
+  var angle = Math.atan2(y2 - y1, x2 - x1);
+  ctx.fillStyle = preview ? (color + '80') : (selected ? '#ffffff' : color);
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - 10 * Math.cos(angle - 0.4), y2 - 10 * Math.sin(angle - 0.4));
+  ctx.lineTo(x2 - 10 * Math.cos(angle + 0.4), y2 - 10 * Math.sin(angle + 0.4));
+  ctx.closePath(); ctx.fill();
+
+  // Entry dot with "E"
+  ctx.fillStyle = selected ? '#ffffff' : color;
+  ctx.beginPath(); ctx.arc(x1, y1, preview ? 4 : 6, 0, Math.PI * 2); ctx.fill();
+  if (!preview) {{
+    ctx.fillStyle = '#000'; ctx.font = 'bold 8px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('E', x1, y1);
+  }}
+
+  // Direction label
+  if (!preview) {{
+    ctx.fillStyle = selected ? '#ffffff' : color;
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+    ctx.fillText((isLong ? '\u25b2 LONG' : '\u25bc SHORT'), Math.min(x1, x2) + 4, Math.min(y1, y2) - 4);
+  }}
+
+  ctx.restore();
+  if (selected && !preview) {{
+    var mx = (x1+x2)/2, my = (y1+y2)/2;
+    // 4 esquinas
+    tvDrawHandle(x1, y1);
+    tvDrawHandle(x2, y2);
+    tvDrawHandle(x1, y2);
+    tvDrawHandle(x2, y1);
+    // 4 puntos medios de aristas
+    tvDrawHandle(x1, my);
+    tvDrawHandle(x2, my);
+    tvDrawHandle(mx, y1);
+    tvDrawHandle(mx, y2);
   }}
 }}
 
