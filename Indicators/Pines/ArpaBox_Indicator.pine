@@ -17,7 +17,7 @@ i_bxConfirmRatio = input.float(0.50,   "Confirm Ratio",   group=GRP_BOX, minval=
 //  dimensiones de la burbuja quedan CONGELADAS. Cualquier nuevo extremo
 //  más allá del lock se trata como ROTURA inmediata, no como expansión.
 GRP_BUB = "▸ Bubble Engine"
-i_bbEnabled      = input.bool(true,    "Activar",         group=GRP_BUB, tooltip="Activa/desactiva las micro-cajas burbuja con mecánica lock-break")
+i_bbEnabled      = input.bool(false,    "Activar",         group=GRP_BUB, tooltip="Activa/desactiva las micro-cajas burbuja con mecánica lock-break")
 i_bbLookback     = input.int(1,        "Swing Lookback",  group=GRP_BUB, minval=1, maxval=100, tooltip="1 = máxima sensibilidad, burbujas micro")
 i_bbConfirmRatio = input.float(0.50,   "Confirm Ratio",   group=GRP_BUB, minval=0.01, maxval=0.99, step=0.01, tooltip="0.50 = clásico, 0.382 = Fib 38.2%")
 
@@ -41,7 +41,7 @@ i_stShow50     = input.bool(false,  "Structure — Línea 50%",     group=GRP_VI
 i_stShowLabels = input.bool(false,  "Structure — Labels HH/HL",  group=GRP_VIS, tooltip="Muestra etiquetas HH/HL/LH/LL en cada pivot de estructura")
 i_pvShowAB     = input.bool(true,  "Pivot — AB Levels",         group=GRP_VIS, tooltip="Línea horizontal desde cada pivot hasta que el precio la rompe")
 i_pvShowPB     = input.bool(false,  "Pivot — Pivot Boxes",       group=GRP_VIS, tooltip="Caja entre pivots opuestos consecutivos, se extiende hasta breakout")
-i_pvShowRaw    = input.bool(true, "Pivot — Raw Pivots",        group=GRP_VIS, tooltip="Triángulos en cada pivot detectado (sin filtrar por estructura)")
+i_pvShowRaw    = input.bool(false, "Pivot — Raw Pivots",        group=GRP_VIS, tooltip="Triángulos en cada pivot detectado (sin filtrar por estructura)")
 
 // ── Colores ─────────────────────────────────────────────────────────────────
 GRP_COL = "▸ Colores"
