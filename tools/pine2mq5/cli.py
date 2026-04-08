@@ -31,10 +31,10 @@ def convert(input_path: str, output_path: str | None = None, target: str = "Indi
     if output_path is None:
         src = Path(input_path)
         out_dir = src.parent
-        # Si está en Indicators/Pines, redirigir a Indicators/MQL5/{target}
+        # Si está en Scripts/Pines, redirigir a Scripts/MQL5/{target}
         try:
-            src.relative_to(Path("Indicators") / "Pines")
-            out_dir = Path("Indicators") / "MQL5" / target
+            src.relative_to(Path("Scripts") / "Pines")
+            out_dir = Path("Scripts") / "MQL5" / target
         except ValueError:
             pass
         out_dir.mkdir(parents=True, exist_ok=True)

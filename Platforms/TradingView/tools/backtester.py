@@ -127,6 +127,12 @@ def backtest_comparison(
     if report_path and report_path.exists() and shutil.which("code"):
         subprocess.Popen(["code", str(report_path)])
 
+    # Auto-open charts.html in browser
+    import webbrowser
+    charts = run_dir / "charts.html"
+    if charts.exists():
+        webbrowser.open(charts.as_uri())
+
     # Format table
     lines = [
         "=" * 78,

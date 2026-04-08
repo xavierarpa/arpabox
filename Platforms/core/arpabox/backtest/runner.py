@@ -58,7 +58,7 @@ def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path) -> None:
     from pine2py.pine_engine import PineEngine
 
     ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
-    indicator_path = ws_root / "Indicators" / "Python" / "ArpaBox_Indicator.py"
+    indicator_path = ws_root / "Scripts" / "Python" / "ArpaBox_Indicator.py"
     if not indicator_path.exists():
         return
 
@@ -213,7 +213,7 @@ def _run_pine_strategy(
     from pine2py.pine_engine import PineEngine
 
     ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
-    strategy_path = ws_root / "Indicators" / "Python" / "ArpaBox_Strategy.py"
+    strategy_path = ws_root / "Scripts" / "Python" / "ArpaBox_Strategy.py"
     if not strategy_path.exists():
         raise FileNotFoundError(f"ArpaBox_Strategy.py no encontrado en {strategy_path}")
 

@@ -6,7 +6,7 @@ ArpaBox es un sistema de trading automatizado multi-plataforma (Etoro, MetaTrade
 ## Arquitectura
 - **Núcleo compartido** en `Platforms/core/arpabox/` — instalado como paquete editable (`pip install -e .`)
 - **Plataformas** en `Platforms/{Etoro,MetaTrader 5,TradingView}/` — cada una con su CLI en `tools/`
-- **Indicadores** en `Indicators/` — Pine Script (TradingView) y MQL5 (MetaTrader 5)
+- **Indicadores** en `Scripts/` — Pine Script (TradingView) y MQL5 (MetaTrader 5)
 - **Logs** en `Logs/` — JSONs estructurados por plataforma y entorno (backtest/demo/real)
 - **Documentación** en `Documentation/` — teoría, pseudocódigo, screenshots
 
