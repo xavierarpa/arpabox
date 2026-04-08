@@ -27,7 +27,7 @@ GRP_STR = "▸ Structure Engine"
 i_stEnabled   = input.bool(true,       "Activar",           group=GRP_STR)
 i_stLookback  = input.int(10,          "Swing Lookback",    group=GRP_STR, minval=1, maxval=50, tooltip="Velas a cada lado para confirmar pivote. Compartido con Pivot Engine.")
 i_stRetMode   = input.string("Último", "Retrace para caja", group=GRP_STR, options=["Primero","Último","Más profundo"], tooltip="Qué retroceso usar como base de la caja:\n· Primero = primer retrace tras estructura\n· Último = último retrace antes del breakout\n· Más profundo = retrace más extremo")
-i_stShowZZ    = input.bool(true,       "ZigZag",            group=GRP_STR)
+i_stShowZZ    = input.bool(false,       "ZigZag",            group=GRP_STR)
 i_stShowBoxes = input.bool(true,       "Boxes",             group=GRP_STR)
 i_stShow50    = input.bool(true,       "Línea 50%",         group=GRP_STR)
 
