@@ -400,6 +400,8 @@ class StrategyTrade:
     exit_reason: str = ""
     sl_price: float = 0.0
     original_sl: float = 0.0
+    mae: float = 0.0        # max adverse excursion (moneda)
+    mfe: float = 0.0        # max favorable excursion (moneda)
 
 
 class _Strategy:
@@ -494,9 +496,24 @@ class _Strategy:
                     still_pending[eid] = pe
         self._pending_entries = still_pending
 
-        # 2. Verificar stops en posiciones abiertas
+        # 2. Actualizar MAE/MFE y verificar stops en posiciones abiertas
         to_close: list[tuple[str, float]] = []
         for pos_id, pos in self._positions.items():
+            entry = pos["entry_price"]
+            qty = pos["qty"]
+            d = pos["direction"]
+            pv = self._point_value
+            if d == self.long:
+                adverse   = (l - entry) * qty * pv
+                favorable = (h - entry) * qty * pv
+            else:
+                adverse   = (entry - h) * qty * pv
+                favorable = (entry - l) * qty * pv
+            if adverse < pos["mae"]:
+                pos["mae"] = adverse
+            if favorable > pos["mfe"]:
+                pos["mfe"] = favorable
+
             stop = self._stops.get(pos_id, self._global_stop)
             if stop is None:
                 continue
@@ -525,6 +542,8 @@ class _Strategy:
             "entry_bar": self._bar_idx,
             "entry_time": self._bar_time,
             "original_sl": self._stops.get(pe["id"], self._global_stop or 0.0),
+            "mae": 0.0,
+            "mfe": 0.0,
         }
 
     def _close_position(self, pos_id: str, exit_price: float, reason: str) -> None:
@@ -549,6 +568,8 @@ class _Strategy:
             exit_reason=reason,
             sl_price=self._stops.get(pos_id, self._global_stop or 0.0),
             original_sl=pos.get("original_sl", 0.0),
+            mae=pos.get("mae", 0.0),
+            mfe=pos.get("mfe", 0.0),
         ))
         self._stops.pop(pos_id, None)
 

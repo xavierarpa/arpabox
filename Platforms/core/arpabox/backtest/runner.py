@@ -263,6 +263,8 @@ def _run_pine_strategy(
             exit_reason=st.exit_reason,
             entry_time=str(st.entry_time),
             exit_time=str(st.exit_time) if st.exit_time else "",
+            mae=st.mae,
+            mfe=st.mfe,
         ))
 
     return BacktestResult(
