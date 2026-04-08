@@ -178,35 +178,41 @@ def _extract_inputs(
     return inputs
 
 
+def _resolve_color_new_args(args: list[ast.Node]) -> str | None:
+    """Extrae hex de los argumentos de color.new(base, transp)."""
+    if not args:
+        return None
+    base = args[0]
+    transp = 0
+    if len(args) > 1 and isinstance(args[1], ast.NumberLit):
+        transp = int(args[1].value)
+    # color.new(color.purple, 75)
+    if isinstance(base, ast.DotAccess) and isinstance(base.obj, ast.Identifier) and base.obj.name == "color":
+        return _color_to_hex(base.member, transp)
+    # color.new(#ffa600, 0) — el lexer convierte #hex en StringLit
+    if isinstance(base, ast.StringLit) and base.value.startswith("#"):
+        return _hex_with_alpha(base.value, transp)
+    return None
+
+
 def _resolve_color(node: ast.Node) -> str | None:
-    """Intenta resolver color.new(color.X, transp) a string hex."""
-    # MethodCall: color.new(color.purple, 75)
+    """Intenta resolver color.new(color.X, transp) o color.new(#hex, transp) a string hex."""
+    # MethodCall: color.new(...)
     if isinstance(node, ast.MethodCall):
         if isinstance(node.obj, ast.Identifier) and node.obj.name == "color" and node.method == "new":
-            if node.args:
-                base = node.args[0]
-                if isinstance(base, ast.DotAccess) and isinstance(base.obj, ast.Identifier) and base.obj.name == "color":
-                    color_name = base.member
-                    transp = 0
-                    if len(node.args) > 1 and isinstance(node.args[1], ast.NumberLit):
-                        transp = int(node.args[1].value)
-                    return _color_to_hex(color_name, transp)
-    # FuncCall fallback: color.new(color.purple, 75) — por si el parser lo genera así
+            return _resolve_color_new_args(node.args)
+    # FuncCall fallback: color.new(...) — por si el parser lo genera así
     if isinstance(node, ast.FuncCall):
         func = node.func
         if isinstance(func, ast.DotAccess):
             if isinstance(func.obj, ast.Identifier) and func.obj.name == "color" and func.member == "new":
-                if node.args:
-                    base = node.args[0]
-                    if isinstance(base, ast.DotAccess) and isinstance(base.obj, ast.Identifier) and base.obj.name == "color":
-                        color_name = base.member
-                        transp = 0
-                        if len(node.args) > 1 and isinstance(node.args[1], ast.NumberLit):
-                            transp = int(node.args[1].value)
-                        return _color_to_hex(color_name, transp)
+                return _resolve_color_new_args(node.args)
     # color.purple directo (sin .new)
     if isinstance(node, ast.DotAccess) and isinstance(node.obj, ast.Identifier) and node.obj.name == "color":
         return _color_to_hex(node.member, 0)
+    # #ffa600 literal directo (StringLit sin color.new)
+    if isinstance(node, ast.StringLit) and node.value.startswith("#"):
+        return _hex_with_alpha(node.value, 0)
     return None
 
 
@@ -222,6 +228,15 @@ _COLOR_MAP = {
 
 def _color_to_hex(name: str, transparency: int) -> str:
     base = _COLOR_MAP.get(name, "#808080")
+    alpha = int(255 * (100 - transparency) / 100)
+    return f"{base}{alpha:02X}"
+
+
+def _hex_with_alpha(hex_str: str, transparency: int) -> str:
+    """Añade canal alpha a un literal hex como #ffa600."""
+    base = hex_str.upper()
+    if len(base) == 4:  # #RGB → #RRGGBB
+        base = f"#{base[1]*2}{base[2]*2}{base[3]*2}"
     alpha = int(255 * (100 - transparency) / 100)
     return f"{base}{alpha:02X}"
 
