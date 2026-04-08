@@ -529,7 +529,7 @@ class PythonGenerator:
         all_args = ", ".join(filter(None, [args, kwargs]))
 
         # input.bool/int/float/string/source/session → rt.input_*
-        if obj in ("_input", "input") and node.method in ("bool", "int", "float", "string", "source", "session"):
+        if obj in ("_input", "input") and node.method in ("bool", "int", "float", "string", "color", "source", "session"):
             return f"rt.input_{node.method}({all_args})"
 
         # UDT.new() → Type()
@@ -595,6 +595,7 @@ class PythonGenerator:
             "rt.input.float": "rt.input_float",
             "rt.input.string": "rt.input_string",
             "rt.input.source": "rt.input_source",
+            "rt.input.color": "rt.input_color",
             "rt.input.session": "rt.input_session",
             # strategy
             "strategy.entry": "strategy.entry",

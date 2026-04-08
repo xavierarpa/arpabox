@@ -155,9 +155,13 @@ def f_highLabel(rt: PineRuntime, _bi: int | None, _price: float | None, _cls: st
     time = rt.time; bar_index = rt.bar_index
     ST_BEAR_LBL_COL = rt.state.get('ST_BEAR_LBL_COL')
     ST_BULL_LBL_COL = rt.state.get('ST_BULL_LBL_COL')
-    _bull = ((_cls == 'HH') or (_cls == 'High'))
-    _col = (ST_BULL_LBL_COL if _bull else ST_BEAR_LBL_COL)
-    return rt.label_new(_bi, _price, _cls, color=color.new(_col, 60), textcolor=color.white, size=rt.size.tiny, style=label_mod.style_label_down)
+    i_stShowLabels = rt.state.get('i_stShowLabels')
+    _lbl = None
+    if i_stShowLabels:
+        _bull = ((_cls == 'HH') or (_cls == 'High'))
+        _col = (ST_BULL_LBL_COL if _bull else ST_BEAR_LBL_COL)
+        _lbl = rt.label_new(_bi, _price, _cls, color=color.new(_col, 60), textcolor=color.white, size=rt.size.tiny, style=label_mod.style_label_down)
+    return _lbl
 
 
 def f_lowLabel(rt: PineRuntime, _bi: int | None, _price: float | None, _cls: str | None):
@@ -165,9 +169,13 @@ def f_lowLabel(rt: PineRuntime, _bi: int | None, _price: float | None, _cls: str
     time = rt.time; bar_index = rt.bar_index
     ST_BEAR_LBL_COL = rt.state.get('ST_BEAR_LBL_COL')
     ST_BULL_LBL_COL = rt.state.get('ST_BULL_LBL_COL')
-    _bull = (_cls == 'HL')
-    _col = (ST_BULL_LBL_COL if _bull else ST_BEAR_LBL_COL)
-    return rt.label_new(_bi, _price, _cls, color=color.new(_col, 60), textcolor=color.white, size=rt.size.tiny, style=label_mod.style_label_up)
+    i_stShowLabels = rt.state.get('i_stShowLabels')
+    _lbl = None
+    if i_stShowLabels:
+        _bull = (_cls == 'HL')
+        _col = (ST_BULL_LBL_COL if _bull else ST_BEAR_LBL_COL)
+        _lbl = rt.label_new(_bi, _price, _cls, color=color.new(_col, 60), textcolor=color.white, size=rt.size.tiny, style=label_mod.style_label_up)
+    return _lbl
 
 
 def f_zzLine(rt: PineRuntime, _fromT: int | None, _fromV: float | None, _toT: int | None, _toV: float | None, _isUp: bool):
@@ -268,87 +276,21 @@ def pine_main(rt: PineRuntime) -> None:
     strategy = rt.strategy
     timeframe = rt.timeframe
 
-    if 'BX_BUILD_COLOR' not in rt.state:
-        rt.state['BX_BUILD_COLOR'] = color.new(color.purple, 75)
-    BX_BUILD_COLOR = rt.state['BX_BUILD_COLOR']
-    if 'BX_CONFIRM_COLOR' not in rt.state:
-        rt.state['BX_CONFIRM_COLOR'] = color.new(color.blue, 70)
-    BX_CONFIRM_COLOR = rt.state['BX_CONFIRM_COLOR']
-    if 'BX_BROKEN_COLOR' not in rt.state:
-        rt.state['BX_BROKEN_COLOR'] = color.new(color.gray, 80)
-    BX_BROKEN_COLOR = rt.state['BX_BROKEN_COLOR']
-    if 'BX_50_COLOR' not in rt.state:
-        rt.state['BX_50_COLOR'] = color.new(color.yellow, 30)
-    BX_50_COLOR = rt.state['BX_50_COLOR']
     if 'BX_50_STYLE' not in rt.state:
         rt.state['BX_50_STYLE'] = line_mod.style_dashed
     BX_50_STYLE = rt.state['BX_50_STYLE']
-    if 'BB_BUILD_COLOR' not in rt.state:
-        rt.state['BB_BUILD_COLOR'] = color.new(color.purple, 85)
-    BB_BUILD_COLOR = rt.state['BB_BUILD_COLOR']
-    if 'BB_CONFIRM_COLOR' not in rt.state:
-        rt.state['BB_CONFIRM_COLOR'] = color.new(color.blue, 80)
-    BB_CONFIRM_COLOR = rt.state['BB_CONFIRM_COLOR']
-    if 'BB_BROKEN_COLOR' not in rt.state:
-        rt.state['BB_BROKEN_COLOR'] = color.new(color.gray, 90)
-    BB_BROKEN_COLOR = rt.state['BB_BROKEN_COLOR']
-    if 'BB_50_COLOR' not in rt.state:
-        rt.state['BB_50_COLOR'] = color.new(color.white, 50)
-    BB_50_COLOR = rt.state['BB_50_COLOR']
     if 'BB_50_STYLE' not in rt.state:
         rt.state['BB_50_STYLE'] = line_mod.style_dotted
     BB_50_STYLE = rt.state['BB_50_STYLE']
-    if 'ST_ZZ_UP_COL' not in rt.state:
-        rt.state['ST_ZZ_UP_COL'] = color.new(color.teal, 20)
-    ST_ZZ_UP_COL = rt.state['ST_ZZ_UP_COL']
-    if 'ST_ZZ_DN_COL' not in rt.state:
-        rt.state['ST_ZZ_DN_COL'] = color.new(color.red, 20)
-    ST_ZZ_DN_COL = rt.state['ST_ZZ_DN_COL']
-    if 'ST_UP_BOX_COL' not in rt.state:
-        rt.state['ST_UP_BOX_COL'] = color.new(color.teal, 85)
-    ST_UP_BOX_COL = rt.state['ST_UP_BOX_COL']
-    if 'ST_DN_BOX_COL' not in rt.state:
-        rt.state['ST_DN_BOX_COL'] = color.new(color.red, 85)
-    ST_DN_BOX_COL = rt.state['ST_DN_BOX_COL']
-    if 'ST_UP_BRD_COL' not in rt.state:
-        rt.state['ST_UP_BRD_COL'] = color.new(color.teal, 40)
-    ST_UP_BRD_COL = rt.state['ST_UP_BRD_COL']
-    if 'ST_DN_BRD_COL' not in rt.state:
-        rt.state['ST_DN_BRD_COL'] = color.new(color.red, 40)
-    ST_DN_BRD_COL = rt.state['ST_DN_BRD_COL']
-    if 'ST_BULL_LBL_COL' not in rt.state:
-        rt.state['ST_BULL_LBL_COL'] = color.teal
-    ST_BULL_LBL_COL = rt.state['ST_BULL_LBL_COL']
-    if 'ST_BEAR_LBL_COL' not in rt.state:
-        rt.state['ST_BEAR_LBL_COL'] = color.red
-    ST_BEAR_LBL_COL = rt.state['ST_BEAR_LBL_COL']
-    if 'ST_50_COL' not in rt.state:
-        rt.state['ST_50_COL'] = color.new(color.white, 50)
-    ST_50_COL = rt.state['ST_50_COL']
     if 'ST_50_STYLE' not in rt.state:
         rt.state['ST_50_STYLE'] = line_mod.style_dashed
     ST_50_STYLE = rt.state['ST_50_STYLE']
-    if 'PV_AB_ACTIVE_COL' not in rt.state:
-        rt.state['PV_AB_ACTIVE_COL'] = color.new(color.orange, 20)
-    PV_AB_ACTIVE_COL = rt.state['PV_AB_ACTIVE_COL']
     if 'PV_AB_ACTIVE_STYLE' not in rt.state:
         rt.state['PV_AB_ACTIVE_STYLE'] = line_mod.style_dotted
     PV_AB_ACTIVE_STYLE = rt.state['PV_AB_ACTIVE_STYLE']
-    if 'PV_AB_BROKEN_COL' not in rt.state:
-        rt.state['PV_AB_BROKEN_COL'] = color.new(color.gray, 60)
-    PV_AB_BROKEN_COL = rt.state['PV_AB_BROKEN_COL']
     if 'PV_AB_BROKEN_STYLE' not in rt.state:
         rt.state['PV_AB_BROKEN_STYLE'] = line_mod.style_dotted
     PV_AB_BROKEN_STYLE = rt.state['PV_AB_BROKEN_STYLE']
-    if 'PV_PB_BRD_COL' not in rt.state:
-        rt.state['PV_PB_BRD_COL'] = color.new(color.yellow, 30)
-    PV_PB_BRD_COL = rt.state['PV_PB_BRD_COL']
-    if 'PV_PB_BG_COL' not in rt.state:
-        rt.state['PV_PB_BG_COL'] = color.new(color.yellow, 90)
-    PV_PB_BG_COL = rt.state['PV_PB_BG_COL']
-    if 'PV_RAW_COL' not in rt.state:
-        rt.state['PV_RAW_COL'] = color.new(color.yellow, 20)
-    PV_RAW_COL = rt.state['PV_RAW_COL']
     if 'PHASE_NONE' not in rt.state:
         rt.state['PHASE_NONE'] = 0
     PHASE_NONE = rt.state['PHASE_NONE']
@@ -565,44 +507,94 @@ def pine_main(rt: PineRuntime) -> None:
 
     GRP_BOX = '▸ Box Engine'
     rt.state['GRP_BOX'] = GRP_BOX
-    i_bxEnabled = rt.input_bool(True, 'Activar', group=GRP_BOX)
+    i_bxEnabled = rt.input_bool(True, 'Activar', group=GRP_BOX, tooltip='Activa/desactiva toda la detección de cajas de consolidación')
     rt.state['i_bxEnabled'] = i_bxEnabled
-    i_bxLookback = rt.input_int(1, 'Swing Lookback', group=GRP_BOX, minval=1, maxval=20)
+    i_bxLookback = rt.input_int(1, 'Swing Lookback', group=GRP_BOX, minval=1, maxval=100, tooltip='Velas a cada lado para detectar swing high/low. 1 = más sensible, más cajas')
     rt.state['i_bxLookback'] = i_bxLookback
-    i_bxConfirmRatio = rt.input_float(0.5, 'Confirm Ratio', group=GRP_BOX, minval=0.1, maxval=0.9, step=0.05)
+    i_bxConfirmRatio = rt.input_float(0.5, 'Confirm Ratio', group=GRP_BOX, minval=0.01, maxval=0.99, step=0.05, tooltip='Proporción del rango que debe retroceder el precio para confirmar la caja (0.50 = 50%)')
     rt.state['i_bxConfirmRatio'] = i_bxConfirmRatio
     GRP_BUB = '▸ Bubble Engine'
     rt.state['GRP_BUB'] = GRP_BUB
-    i_bbEnabled = rt.input_bool(True, 'Activar', group=GRP_BUB)
+    i_bbEnabled = rt.input_bool(True, 'Activar', group=GRP_BUB, tooltip='Activa/desactiva las micro-cajas burbuja con mecánica lock-break')
     rt.state['i_bbEnabled'] = i_bbEnabled
-    i_bbLookback = rt.input_int(1, 'Swing Lookback', group=GRP_BUB, minval=1, maxval=10, tooltip='1 = máxima sensibilidad, burbujas micro')
+    i_bbLookback = rt.input_int(1, 'Swing Lookback', group=GRP_BUB, minval=1, maxval=100, tooltip='1 = máxima sensibilidad, burbujas micro')
     rt.state['i_bbLookback'] = i_bbLookback
-    i_bbConfirmRatio = rt.input_float(0.5, 'Confirm Ratio', group=GRP_BUB, minval=0.1, maxval=0.9, step=0.01, tooltip='0.50 = clásico, 0.382 = Fib 38.2%')
+    i_bbConfirmRatio = rt.input_float(0.5, 'Confirm Ratio', group=GRP_BUB, minval=0.01, maxval=0.99, step=0.01, tooltip='0.50 = clásico, 0.382 = Fib 38.2%')
     rt.state['i_bbConfirmRatio'] = i_bbConfirmRatio
     GRP_STR = '▸ Structure Engine'
     rt.state['GRP_STR'] = GRP_STR
-    i_stEnabled = rt.input_bool(True, 'Activar', group=GRP_STR)
+    i_stEnabled = rt.input_bool(True, 'Activar', group=GRP_STR, tooltip='Activa/desactiva el análisis de estructura HH/HL/LH/LL y cajas por breakout')
     rt.state['i_stEnabled'] = i_stEnabled
-    i_stLookback = rt.input_int(10, 'Swing Lookback', group=GRP_STR, minval=1, maxval=50, tooltip='Velas a cada lado para confirmar pivote. Compartido con Pivot Engine.')
+    i_stLookback = rt.input_int(1, 'Swing Lookback', group=GRP_STR, minval=1, maxval=50, tooltip='Velas a cada lado para confirmar pivote. Compartido con Pivot Engine.')
     rt.state['i_stLookback'] = i_stLookback
     i_stRetMode = rt.input_string('Último', 'Retrace para caja', group=GRP_STR, options=['Primero', 'Último', 'Más profundo'], tooltip='Qué retroceso usar como base de la caja:\\n· Primero = primer retrace tras estructura\\n· Último = último retrace antes del breakout\\n· Más profundo = retrace más extremo')
     rt.state['i_stRetMode'] = i_stRetMode
-    i_stShowZZ = rt.input_bool(False, 'ZigZag', group=GRP_STR)
-    rt.state['i_stShowZZ'] = i_stShowZZ
-    i_stShowBoxes = rt.input_bool(True, 'Boxes', group=GRP_STR)
-    rt.state['i_stShowBoxes'] = i_stShowBoxes
-    i_stShow50 = rt.input_bool(True, 'Línea 50%', group=GRP_STR)
-    rt.state['i_stShow50'] = i_stShow50
     GRP_PIV = '▸ Pivot Engine'
     rt.state['GRP_PIV'] = GRP_PIV
     i_pvEnabled = rt.input_bool(False, 'Activar', group=GRP_PIV, tooltip='Usa el Swing Lookback del Structure Engine')
     rt.state['i_pvEnabled'] = i_pvEnabled
-    i_pvShowAB = rt.input_bool(True, 'AB Levels', group=GRP_PIV, tooltip='Línea horizontal desde cada pivot hasta que el precio la rompe')
+    GRP_VIS = '▸ Visual'
+    rt.state['GRP_VIS'] = GRP_VIS
+    i_stShowZZ = rt.input_bool(False, 'Structure — ZigZag', group=GRP_VIS, tooltip='Dibuja líneas ZigZag conectando los pivots de estructura')
+    rt.state['i_stShowZZ'] = i_stShowZZ
+    i_stShowBoxes = rt.input_bool(True, 'Structure — Boxes', group=GRP_VIS, tooltip='Dibuja cajas de consolidación generadas por breakouts estructurales')
+    rt.state['i_stShowBoxes'] = i_stShowBoxes
+    i_stShow50 = rt.input_bool(True, 'Structure — Línea 50%', group=GRP_VIS, tooltip='Línea punteada en el 50% de cada caja de estructura')
+    rt.state['i_stShow50'] = i_stShow50
+    i_stShowLabels = rt.input_bool(True, 'Structure — Labels HH/HL', group=GRP_VIS, tooltip='Muestra etiquetas HH/HL/LH/LL en cada pivot de estructura')
+    rt.state['i_stShowLabels'] = i_stShowLabels
+    i_pvShowAB = rt.input_bool(True, 'Pivot — AB Levels', group=GRP_VIS, tooltip='Línea horizontal desde cada pivot hasta que el precio la rompe')
     rt.state['i_pvShowAB'] = i_pvShowAB
-    i_pvShowPB = rt.input_bool(True, 'Pivot Boxes', group=GRP_PIV, tooltip='Caja entre pivots opuestos consecutivos, se extiende hasta breakout')
+    i_pvShowPB = rt.input_bool(True, 'Pivot — Pivot Boxes', group=GRP_VIS, tooltip='Caja entre pivots opuestos consecutivos, se extiende hasta breakout')
     rt.state['i_pvShowPB'] = i_pvShowPB
-    i_pvShowRaw = rt.input_bool(False, 'Raw Pivots', group=GRP_PIV)
+    i_pvShowRaw = rt.input_bool(False, 'Pivot — Raw Pivots', group=GRP_VIS, tooltip='Triángulos en cada pivot detectado (sin filtrar por estructura)')
     rt.state['i_pvShowRaw'] = i_pvShowRaw
+    GRP_COL = '▸ Colores'
+    rt.state['GRP_COL'] = GRP_COL
+    BX_BUILD_COLOR = rt.input_color(color.new(color.purple, 75), 'Box — Building', group=GRP_COL, tooltip='Color de la caja mientras se está construyendo')
+    rt.state['BX_BUILD_COLOR'] = BX_BUILD_COLOR
+    BX_CONFIRM_COLOR = rt.input_color(color.new(color.blue, 70), 'Box — Confirmed', group=GRP_COL, tooltip='Color de la caja una vez confirmada')
+    rt.state['BX_CONFIRM_COLOR'] = BX_CONFIRM_COLOR
+    BX_BROKEN_COLOR = rt.input_color(color.new(color.gray, 80), 'Box — Broken', group=GRP_COL, tooltip='Color de la caja tras ser rota')
+    rt.state['BX_BROKEN_COLOR'] = BX_BROKEN_COLOR
+    BX_50_COLOR = rt.input_color(color.new(color.yellow, 30), 'Box — Línea 50%', group=GRP_COL, tooltip='Color de la línea del 50% dentro de la caja')
+    rt.state['BX_50_COLOR'] = BX_50_COLOR
+    BB_BUILD_COLOR = rt.input_color(color.new(color.purple, 85), 'Bubble — Building', group=GRP_COL, tooltip='Color de la burbuja en construcción')
+    rt.state['BB_BUILD_COLOR'] = BB_BUILD_COLOR
+    BB_CONFIRM_COLOR = rt.input_color(color.new(color.blue, 80), 'Bubble — Confirmed', group=GRP_COL, tooltip='Color de la burbuja confirmada')
+    rt.state['BB_CONFIRM_COLOR'] = BB_CONFIRM_COLOR
+    BB_BROKEN_COLOR = rt.input_color(color.new(color.gray, 90), 'Bubble — Broken', group=GRP_COL, tooltip='Color de la burbuja rota')
+    rt.state['BB_BROKEN_COLOR'] = BB_BROKEN_COLOR
+    BB_50_COLOR = rt.input_color(color.new(color.white, 50), 'Bubble — Línea 50%', group=GRP_COL, tooltip='Color de la línea del 50% de la burbuja')
+    rt.state['BB_50_COLOR'] = BB_50_COLOR
+    ST_ZZ_UP_COL = rt.input_color(color.new(color.teal, 20), 'Structure — ZZ Alcista', group=GRP_COL, tooltip='Color del ZigZag en tramos alcistas')
+    rt.state['ST_ZZ_UP_COL'] = ST_ZZ_UP_COL
+    ST_ZZ_DN_COL = rt.input_color(color.new(color.red, 20), 'Structure — ZZ Bajista', group=GRP_COL, tooltip='Color del ZigZag en tramos bajistas')
+    rt.state['ST_ZZ_DN_COL'] = ST_ZZ_DN_COL
+    ST_UP_BOX_COL = rt.input_color(color.new(color.teal, 85), 'Structure — Box Alcista', group=GRP_COL, tooltip='Fondo de caja alcista (breakout al alza)')
+    rt.state['ST_UP_BOX_COL'] = ST_UP_BOX_COL
+    ST_DN_BOX_COL = rt.input_color(color.new(color.red, 85), 'Structure — Box Bajista', group=GRP_COL, tooltip='Fondo de caja bajista (breakout a la baja)')
+    rt.state['ST_DN_BOX_COL'] = ST_DN_BOX_COL
+    ST_UP_BRD_COL = rt.input_color(color.new(color.teal, 40), 'Structure — Borde Alcista', group=GRP_COL, tooltip='Borde de caja alcista')
+    rt.state['ST_UP_BRD_COL'] = ST_UP_BRD_COL
+    ST_DN_BRD_COL = rt.input_color(color.new(color.red, 40), 'Structure — Borde Bajista', group=GRP_COL, tooltip='Borde de caja bajista')
+    rt.state['ST_DN_BRD_COL'] = ST_DN_BRD_COL
+    ST_BULL_LBL_COL = rt.input_color(color.teal, 'Structure — Label Alcista', group=GRP_COL, tooltip='Color de etiquetas HH/HL')
+    rt.state['ST_BULL_LBL_COL'] = ST_BULL_LBL_COL
+    ST_BEAR_LBL_COL = rt.input_color(color.red, 'Structure — Label Bajista', group=GRP_COL, tooltip='Color de etiquetas LH/LL')
+    rt.state['ST_BEAR_LBL_COL'] = ST_BEAR_LBL_COL
+    ST_50_COL = rt.input_color(color.new(color.white, 50), 'Structure — Línea 50%', group=GRP_COL, tooltip='Color de la línea del 50% en cajas de estructura')
+    rt.state['ST_50_COL'] = ST_50_COL
+    PV_AB_ACTIVE_COL = rt.input_color(color.new(color.orange, 20), 'Pivot — AB Activo', group=GRP_COL, tooltip='Color de línea AB mientras no ha sido rota')
+    rt.state['PV_AB_ACTIVE_COL'] = PV_AB_ACTIVE_COL
+    PV_AB_BROKEN_COL = rt.input_color(color.new(color.gray, 60), 'Pivot — AB Roto', group=GRP_COL, tooltip='Color de línea AB una vez que el precio la rompe')
+    rt.state['PV_AB_BROKEN_COL'] = PV_AB_BROKEN_COL
+    PV_PB_BRD_COL = rt.input_color(color.new(color.yellow, 30), 'Pivot — PB Borde', group=GRP_COL, tooltip='Color del borde de las Pivot Boxes')
+    rt.state['PV_PB_BRD_COL'] = PV_PB_BRD_COL
+    PV_PB_BG_COL = rt.input_color(color.new(color.yellow, 90), 'Pivot — PB Fondo', group=GRP_COL, tooltip='Color de fondo de las Pivot Boxes')
+    rt.state['PV_PB_BG_COL'] = PV_PB_BG_COL
+    PV_RAW_COL = rt.input_color(color.new(color.yellow, 20), 'Pivot — Raw Pivots', group=GRP_COL, tooltip='Color de los triángulos de pivots sin filtrar')
+    rt.state['PV_RAW_COL'] = PV_RAW_COL
     st_ph = ta.pivothigh(high, i_stLookback, i_stLookback)
     rt.state['st_ph'] = st_ph
     st_pl = ta.pivotlow(low, i_stLookback, i_stLookback)
@@ -1416,33 +1408,11 @@ def pine_main(rt: PineRuntime) -> None:
     rt.state['ma500'] = ma500
     rt.plot(ma500, 'MA500', color=color.new('#ffffff', 0), linewidth=4)
 
-    rt.state['BX_BUILD_COLOR'] = BX_BUILD_COLOR
-    rt.state['BX_CONFIRM_COLOR'] = BX_CONFIRM_COLOR
-    rt.state['BX_BROKEN_COLOR'] = BX_BROKEN_COLOR
-    rt.state['BX_50_COLOR'] = BX_50_COLOR
     rt.state['BX_50_STYLE'] = BX_50_STYLE
-    rt.state['BB_BUILD_COLOR'] = BB_BUILD_COLOR
-    rt.state['BB_CONFIRM_COLOR'] = BB_CONFIRM_COLOR
-    rt.state['BB_BROKEN_COLOR'] = BB_BROKEN_COLOR
-    rt.state['BB_50_COLOR'] = BB_50_COLOR
     rt.state['BB_50_STYLE'] = BB_50_STYLE
-    rt.state['ST_ZZ_UP_COL'] = ST_ZZ_UP_COL
-    rt.state['ST_ZZ_DN_COL'] = ST_ZZ_DN_COL
-    rt.state['ST_UP_BOX_COL'] = ST_UP_BOX_COL
-    rt.state['ST_DN_BOX_COL'] = ST_DN_BOX_COL
-    rt.state['ST_UP_BRD_COL'] = ST_UP_BRD_COL
-    rt.state['ST_DN_BRD_COL'] = ST_DN_BRD_COL
-    rt.state['ST_BULL_LBL_COL'] = ST_BULL_LBL_COL
-    rt.state['ST_BEAR_LBL_COL'] = ST_BEAR_LBL_COL
-    rt.state['ST_50_COL'] = ST_50_COL
     rt.state['ST_50_STYLE'] = ST_50_STYLE
-    rt.state['PV_AB_ACTIVE_COL'] = PV_AB_ACTIVE_COL
     rt.state['PV_AB_ACTIVE_STYLE'] = PV_AB_ACTIVE_STYLE
-    rt.state['PV_AB_BROKEN_COL'] = PV_AB_BROKEN_COL
     rt.state['PV_AB_BROKEN_STYLE'] = PV_AB_BROKEN_STYLE
-    rt.state['PV_PB_BRD_COL'] = PV_PB_BRD_COL
-    rt.state['PV_PB_BG_COL'] = PV_PB_BG_COL
-    rt.state['PV_RAW_COL'] = PV_RAW_COL
     rt.state['PHASE_NONE'] = PHASE_NONE
     rt.state['PHASE_BUILDING'] = PHASE_BUILDING
     rt.state['PHASE_CONFIRMED'] = PHASE_CONFIRMED
@@ -1515,4 +1485,4 @@ def pine_main(rt: PineRuntime) -> None:
     rt.state['pv_pbTops'] = pv_pbTops
     rt.state['pv_pbBots'] = pv_pbBots
 
-PINE_SETTINGS = {'indicator': 'Arpa Box Indicator v2', 'inputs': [{'key': '▸ Box Engine::Activar', 'var': 'i_bxEnabled', 'group': '▸ Box Engine', 'title': 'Activar', 'type': 'bool', 'value': True, 'default': True}, {'key': '▸ Box Engine::Swing Lookback', 'var': 'i_bxLookback', 'group': '▸ Box Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'max': 20}, {'key': '▸ Box Engine::Confirm Ratio', 'var': 'i_bxConfirmRatio', 'group': '▸ Box Engine', 'title': 'Confirm Ratio', 'type': 'float', 'value': 0.5, 'default': 0.5, 'min': 0.1, 'max': 0.9, 'step': 0.05}, {'key': '▸ Bubble Engine::Activar', 'var': 'i_bbEnabled', 'group': '▸ Bubble Engine', 'title': 'Activar', 'type': 'bool', 'value': True, 'default': True}, {'key': '▸ Bubble Engine::Swing Lookback', 'var': 'i_bbLookback', 'group': '▸ Bubble Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'max': 10, 'tooltip': '1 = máxima sensibilidad, burbujas micro'}, {'key': '▸ Bubble Engine::Confirm Ratio', 'var': 'i_bbConfirmRatio', 'group': '▸ Bubble Engine', 'title': 'Confirm Ratio', 'type': 'float', 'value': 0.5, 'default': 0.5, 'min': 0.1, 'max': 0.9, 'step': 0.01, 'tooltip': '0.50 = clásico, 0.382 = Fib 38.2%'}, {'key': '▸ Structure Engine::Activar', 'var': 'i_stEnabled', 'group': '▸ Structure Engine', 'title': 'Activar', 'type': 'bool', 'value': True, 'default': True}, {'key': '▸ Structure Engine::Swing Lookback', 'var': 'i_stLookback', 'group': '▸ Structure Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 10, 'default': 10, 'min': 1, 'max': 50, 'tooltip': 'Velas a cada lado para confirmar pivote. Compartido con Pivot Engine.'}, {'key': '▸ Structure Engine::Retrace para caja', 'var': 'i_stRetMode', 'group': '▸ Structure Engine', 'title': 'Retrace para caja', 'type': 'string', 'value': 'Último', 'default': 'Último', 'options': ['Primero', 'Último', 'Más profundo'], 'tooltip': 'Qué retroceso usar como base de la caja:\\n· Primero = primer retrace tras estructura\\n· Último = último retrace antes del breakout\\n· Más profundo = retrace más extremo'}, {'key': '▸ Structure Engine::ZigZag', 'var': 'i_stShowZZ', 'group': '▸ Structure Engine', 'title': 'ZigZag', 'type': 'bool', 'value': False, 'default': False}, {'key': '▸ Structure Engine::Boxes', 'var': 'i_stShowBoxes', 'group': '▸ Structure Engine', 'title': 'Boxes', 'type': 'bool', 'value': True, 'default': True}, {'key': '▸ Structure Engine::Línea 50%', 'var': 'i_stShow50', 'group': '▸ Structure Engine', 'title': 'Línea 50%', 'type': 'bool', 'value': True, 'default': True}, {'key': '▸ Pivot Engine::Activar', 'var': 'i_pvEnabled', 'group': '▸ Pivot Engine', 'title': 'Activar', 'type': 'bool', 'value': False, 'default': False, 'tooltip': 'Usa el Swing Lookback del Structure Engine'}, {'key': '▸ Pivot Engine::AB Levels', 'var': 'i_pvShowAB', 'group': '▸ Pivot Engine', 'title': 'AB Levels', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Línea horizontal desde cada pivot hasta que el precio la rompe'}, {'key': '▸ Pivot Engine::Pivot Boxes', 'var': 'i_pvShowPB', 'group': '▸ Pivot Engine', 'title': 'Pivot Boxes', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Caja entre pivots opuestos consecutivos, se extiende hasta breakout'}, {'key': '▸ Pivot Engine::Raw Pivots', 'var': 'i_pvShowRaw', 'group': '▸ Pivot Engine', 'title': 'Raw Pivots', 'type': 'bool', 'value': False, 'default': False}], 'styles': [{'key': 'BX_BUILD_COLOR', 'name': 'Box Build Color', 'type': 'color', 'value': '#8000803F', 'default': '#8000803F'}, {'key': 'BX_CONFIRM_COLOR', 'name': 'Box Confirm Color', 'type': 'color', 'value': '#0000FF4C', 'default': '#0000FF4C'}, {'key': 'BX_BROKEN_COLOR', 'name': 'Box Broken Color', 'type': 'color', 'value': '#80808033', 'default': '#80808033'}, {'key': 'BX_50_COLOR', 'name': 'Box 50 Color', 'type': 'color', 'value': '#FFFF00B2', 'default': '#FFFF00B2'}, {'key': 'BX_50_STYLE', 'name': 'Box 50 Style', 'type': 'string', 'value': 'dashed', 'default': 'dashed'}, {'key': 'BB_BUILD_COLOR', 'name': 'Bubble Build Color', 'type': 'color', 'value': '#80008026', 'default': '#80008026'}, {'key': 'BB_CONFIRM_COLOR', 'name': 'Bubble Confirm Color', 'type': 'color', 'value': '#0000FF33', 'default': '#0000FF33'}, {'key': 'BB_BROKEN_COLOR', 'name': 'Bubble Broken Color', 'type': 'color', 'value': '#80808019', 'default': '#80808019'}, {'key': 'BB_50_COLOR', 'name': 'Bubble 50 Color', 'type': 'color', 'value': '#FFFFFF7F', 'default': '#FFFFFF7F'}, {'key': 'BB_50_STYLE', 'name': 'Bubble 50 Style', 'type': 'string', 'value': 'dotted', 'default': 'dotted'}, {'key': 'ST_ZZ_UP_COL', 'name': 'Structure Zz Up Col', 'type': 'color', 'value': '#008080CC', 'default': '#008080CC'}, {'key': 'ST_ZZ_DN_COL', 'name': 'Structure Zz Dn Col', 'type': 'color', 'value': '#FF0000CC', 'default': '#FF0000CC'}, {'key': 'ST_UP_BOX_COL', 'name': 'Structure Up Box Col', 'type': 'color', 'value': '#00808026', 'default': '#00808026'}, {'key': 'ST_DN_BOX_COL', 'name': 'Structure Dn Box Col', 'type': 'color', 'value': '#FF000026', 'default': '#FF000026'}, {'key': 'ST_UP_BRD_COL', 'name': 'Structure Up Brd Col', 'type': 'color', 'value': '#00808099', 'default': '#00808099'}, {'key': 'ST_DN_BRD_COL', 'name': 'Structure Dn Brd Col', 'type': 'color', 'value': '#FF000099', 'default': '#FF000099'}, {'key': 'ST_BULL_LBL_COL', 'name': 'Structure Bull Lbl Col', 'type': 'color', 'value': '#008080FF', 'default': '#008080FF'}, {'key': 'ST_BEAR_LBL_COL', 'name': 'Structure Bear Lbl Col', 'type': 'color', 'value': '#FF0000FF', 'default': '#FF0000FF'}, {'key': 'ST_50_COL', 'name': 'Structure 50 Col', 'type': 'color', 'value': '#FFFFFF7F', 'default': '#FFFFFF7F'}, {'key': 'ST_50_STYLE', 'name': 'Structure 50 Style', 'type': 'string', 'value': 'dashed', 'default': 'dashed'}, {'key': 'PV_AB_ACTIVE_COL', 'name': 'Pivot Ab Active Col', 'type': 'color', 'value': '#FFA500CC', 'default': '#FFA500CC'}, {'key': 'PV_AB_ACTIVE_STYLE', 'name': 'Pivot Ab Active Style', 'type': 'string', 'value': 'dotted', 'default': 'dotted'}, {'key': 'PV_AB_BROKEN_COL', 'name': 'Pivot Ab Broken Col', 'type': 'color', 'value': '#80808066', 'default': '#80808066'}, {'key': 'PV_AB_BROKEN_STYLE', 'name': 'Pivot Ab Broken Style', 'type': 'string', 'value': 'dotted', 'default': 'dotted'}, {'key': 'PV_PB_BRD_COL', 'name': 'Pivot Pb Brd Col', 'type': 'color', 'value': '#FFFF00B2', 'default': '#FFFF00B2'}, {'key': 'PV_PB_BG_COL', 'name': 'Pivot Pb Bg Col', 'type': 'color', 'value': '#FFFF0019', 'default': '#FFFF0019'}, {'key': 'PV_RAW_COL', 'name': 'Pivot Raw Col', 'type': 'color', 'value': '#FFFF00CC', 'default': '#FFFF00CC'}]}
+PINE_SETTINGS = {'indicator': 'Arpa Box Indicator v2', 'inputs': [{'key': '▸ Box Engine::Activar', 'var': 'i_bxEnabled', 'group': '▸ Box Engine', 'title': 'Activar', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Activa/desactiva toda la detección de cajas de consolidación'}, {'key': '▸ Box Engine::Swing Lookback', 'var': 'i_bxLookback', 'group': '▸ Box Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'max': 100, 'tooltip': 'Velas a cada lado para detectar swing high/low. 1 = más sensible, más cajas'}, {'key': '▸ Box Engine::Confirm Ratio', 'var': 'i_bxConfirmRatio', 'group': '▸ Box Engine', 'title': 'Confirm Ratio', 'type': 'float', 'value': 0.5, 'default': 0.5, 'min': 0.01, 'max': 0.99, 'step': 0.05, 'tooltip': 'Proporción del rango que debe retroceder el precio para confirmar la caja (0.50 = 50%)'}, {'key': '▸ Bubble Engine::Activar', 'var': 'i_bbEnabled', 'group': '▸ Bubble Engine', 'title': 'Activar', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Activa/desactiva las micro-cajas burbuja con mecánica lock-break'}, {'key': '▸ Bubble Engine::Swing Lookback', 'var': 'i_bbLookback', 'group': '▸ Bubble Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'max': 100, 'tooltip': '1 = máxima sensibilidad, burbujas micro'}, {'key': '▸ Bubble Engine::Confirm Ratio', 'var': 'i_bbConfirmRatio', 'group': '▸ Bubble Engine', 'title': 'Confirm Ratio', 'type': 'float', 'value': 0.5, 'default': 0.5, 'min': 0.01, 'max': 0.99, 'step': 0.01, 'tooltip': '0.50 = clásico, 0.382 = Fib 38.2%'}, {'key': '▸ Structure Engine::Activar', 'var': 'i_stEnabled', 'group': '▸ Structure Engine', 'title': 'Activar', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Activa/desactiva el análisis de estructura HH/HL/LH/LL y cajas por breakout'}, {'key': '▸ Structure Engine::Swing Lookback', 'var': 'i_stLookback', 'group': '▸ Structure Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'max': 50, 'tooltip': 'Velas a cada lado para confirmar pivote. Compartido con Pivot Engine.'}, {'key': '▸ Structure Engine::Retrace para caja', 'var': 'i_stRetMode', 'group': '▸ Structure Engine', 'title': 'Retrace para caja', 'type': 'string', 'value': 'Último', 'default': 'Último', 'options': ['Primero', 'Último', 'Más profundo'], 'tooltip': 'Qué retroceso usar como base de la caja:\\n· Primero = primer retrace tras estructura\\n· Último = último retrace antes del breakout\\n· Más profundo = retrace más extremo'}, {'key': '▸ Pivot Engine::Activar', 'var': 'i_pvEnabled', 'group': '▸ Pivot Engine', 'title': 'Activar', 'type': 'bool', 'value': False, 'default': False, 'tooltip': 'Usa el Swing Lookback del Structure Engine'}, {'key': '▸ Visual::Structure — ZigZag', 'var': 'i_stShowZZ', 'group': '▸ Visual', 'title': 'Structure — ZigZag', 'type': 'bool', 'value': False, 'default': False, 'tooltip': 'Dibuja líneas ZigZag conectando los pivots de estructura'}, {'key': '▸ Visual::Structure — Boxes', 'var': 'i_stShowBoxes', 'group': '▸ Visual', 'title': 'Structure — Boxes', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Dibuja cajas de consolidación generadas por breakouts estructurales'}, {'key': '▸ Visual::Structure — Línea 50%', 'var': 'i_stShow50', 'group': '▸ Visual', 'title': 'Structure — Línea 50%', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Línea punteada en el 50% de cada caja de estructura'}, {'key': '▸ Visual::Structure — Labels HH/HL', 'var': 'i_stShowLabels', 'group': '▸ Visual', 'title': 'Structure — Labels HH/HL', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Muestra etiquetas HH/HL/LH/LL en cada pivot de estructura'}, {'key': '▸ Visual::Pivot — AB Levels', 'var': 'i_pvShowAB', 'group': '▸ Visual', 'title': 'Pivot — AB Levels', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Línea horizontal desde cada pivot hasta que el precio la rompe'}, {'key': '▸ Visual::Pivot — Pivot Boxes', 'var': 'i_pvShowPB', 'group': '▸ Visual', 'title': 'Pivot — Pivot Boxes', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Caja entre pivots opuestos consecutivos, se extiende hasta breakout'}, {'key': '▸ Visual::Pivot — Raw Pivots', 'var': 'i_pvShowRaw', 'group': '▸ Visual', 'title': 'Pivot — Raw Pivots', 'type': 'bool', 'value': False, 'default': False, 'tooltip': 'Triángulos en cada pivot detectado (sin filtrar por estructura)'}, {'key': '▸ Colores::Box — Building', 'var': 'BX_BUILD_COLOR', 'group': '▸ Colores', 'title': 'Box — Building', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color de la caja mientras se está construyendo'}, {'key': '▸ Colores::Box — Confirmed', 'var': 'BX_CONFIRM_COLOR', 'group': '▸ Colores', 'title': 'Box — Confirmed', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color de la caja una vez confirmada'}, {'key': '▸ Colores::Box — Broken', 'var': 'BX_BROKEN_COLOR', 'group': '▸ Colores', 'title': 'Box — Broken', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color de la caja tras ser rota'}, {'key': '▸ Colores::Box — Línea 50%', 'var': 'BX_50_COLOR', 'group': '▸ Colores', 'title': 'Box — Línea 50%', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color de la línea del 50% dentro de la caja'}, {'key': '▸ Colores::Bubble — Building', 'var': 'BB_BUILD_COLOR', 'group': '▸ Colores', 'title': 'Bubble — Building', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color de la burbuja en construcción'}, {'key': '▸ Colores::Bubble — Confirmed', 'var': 'BB_CONFIRM_COLOR', 'group': '▸ Colores', 'title': 'Bubble — Confirmed', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color de la burbuja confirmada'}, {'key': '▸ Colores::Bubble — Broken', 'var': 'BB_BROKEN_COLOR', 'group': '▸ Colores', 'title': 'Bubble — Broken', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color de la burbuja rota'}, {'key': '▸ Colores::Bubble — Línea 50%', 'var': 'BB_50_COLOR', 'group': '▸ Colores', 'title': 'Bubble — Línea 50%', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color de la línea del 50% de la burbuja'}, {'key': '▸ Colores::Structure — ZZ Alcista', 'var': 'ST_ZZ_UP_COL', 'group': '▸ Colores', 'title': 'Structure — ZZ Alcista', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color del ZigZag en tramos alcistas'}, {'key': '▸ Colores::Structure — ZZ Bajista', 'var': 'ST_ZZ_DN_COL', 'group': '▸ Colores', 'title': 'Structure — ZZ Bajista', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color del ZigZag en tramos bajistas'}, {'key': '▸ Colores::Structure — Box Alcista', 'var': 'ST_UP_BOX_COL', 'group': '▸ Colores', 'title': 'Structure — Box Alcista', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Fondo de caja alcista (breakout al alza)'}, {'key': '▸ Colores::Structure — Box Bajista', 'var': 'ST_DN_BOX_COL', 'group': '▸ Colores', 'title': 'Structure — Box Bajista', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Fondo de caja bajista (breakout a la baja)'}, {'key': '▸ Colores::Structure — Borde Alcista', 'var': 'ST_UP_BRD_COL', 'group': '▸ Colores', 'title': 'Structure — Borde Alcista', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Borde de caja alcista'}, {'key': '▸ Colores::Structure — Borde Bajista', 'var': 'ST_DN_BRD_COL', 'group': '▸ Colores', 'title': 'Structure — Borde Bajista', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Borde de caja bajista'}, {'key': '▸ Colores::Structure — Label Alcista', 'var': 'ST_BULL_LBL_COL', 'group': '▸ Colores', 'title': 'Structure — Label Alcista', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color de etiquetas HH/HL'}, {'key': '▸ Colores::Structure — Label Bajista', 'var': 'ST_BEAR_LBL_COL', 'group': '▸ Colores', 'title': 'Structure — Label Bajista', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color de etiquetas LH/LL'}, {'key': '▸ Colores::Structure — Línea 50%', 'var': 'ST_50_COL', 'group': '▸ Colores', 'title': 'Structure — Línea 50%', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color de la línea del 50% en cajas de estructura'}, {'key': '▸ Colores::Pivot — AB Activo', 'var': 'PV_AB_ACTIVE_COL', 'group': '▸ Colores', 'title': 'Pivot — AB Activo', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color de línea AB mientras no ha sido rota'}, {'key': '▸ Colores::Pivot — AB Roto', 'var': 'PV_AB_BROKEN_COL', 'group': '▸ Colores', 'title': 'Pivot — AB Roto', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color de línea AB una vez que el precio la rompe'}, {'key': '▸ Colores::Pivot — PB Borde', 'var': 'PV_PB_BRD_COL', 'group': '▸ Colores', 'title': 'Pivot — PB Borde', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color del borde de las Pivot Boxes'}, {'key': '▸ Colores::Pivot — PB Fondo', 'var': 'PV_PB_BG_COL', 'group': '▸ Colores', 'title': 'Pivot — PB Fondo', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color de fondo de las Pivot Boxes'}, {'key': '▸ Colores::Pivot — Raw Pivots', 'var': 'PV_RAW_COL', 'group': '▸ Colores', 'title': 'Pivot — Raw Pivots', 'type': 'color', 'value': None, 'default': None, 'tooltip': 'Color de los triángulos de pivots sin filtrar'}], 'styles': [{'key': 'BX_50_STYLE', 'name': 'Box 50 Style', 'type': 'string', 'value': 'dashed', 'default': 'dashed'}, {'key': 'BB_50_STYLE', 'name': 'Bubble 50 Style', 'type': 'string', 'value': 'dotted', 'default': 'dotted'}, {'key': 'ST_50_STYLE', 'name': 'Structure 50 Style', 'type': 'string', 'value': 'dashed', 'default': 'dashed'}, {'key': 'PV_AB_ACTIVE_STYLE', 'name': 'Pivot Ab Active Style', 'type': 'string', 'value': 'dotted', 'default': 'dotted'}, {'key': 'PV_AB_BROKEN_STYLE', 'name': 'Pivot Ab Broken Style', 'type': 'string', 'value': 'dotted', 'default': 'dotted'}]}

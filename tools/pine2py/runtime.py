@@ -745,6 +745,10 @@ class PineRuntime:
         key = self._input_key(title, kwargs.get("group", ""))
         return self._inputs.get(key, default)
 
+    def input_color(self, default: Any = None, title: str = "", **kwargs: Any) -> Any:
+        key = self._input_key(title, kwargs.get("group", ""))
+        return self._inputs.get(key, default)
+
     def input_source(self, default: Any = None, title: str = "", **kwargs: Any) -> Any:
         key = self._input_key(title, kwargs.get("group", ""))
         return self._inputs.get(key, default or self.close)
