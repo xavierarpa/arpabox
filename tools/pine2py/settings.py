@@ -47,6 +47,8 @@ def _extract_indicator_name(prog: ast.Program) -> str:
                 return stmt.args[0].value
             if "title" in stmt.kwargs and isinstance(stmt.kwargs["title"], ast.StringLit):
                 return stmt.kwargs["title"].value
+            if "shorttitle" in stmt.kwargs and isinstance(stmt.kwargs["shorttitle"], ast.StringLit):
+                return stmt.kwargs["shorttitle"].value
     return "Indicator"
 
 

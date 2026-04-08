@@ -52,7 +52,7 @@ class PythonGenerator:
             "    ta, color, line as line_mod, box as box_mod, label as label_mod,",
             "    array as array_mod, str_ as str_mod, format_ as format_mod,",
             "    barstate, bar_index_series, time_series,",
-            "    math_ as pine_math,",
+            "    math_ as pine_math, strategy,",
             ")",
             "",
             "",
@@ -98,6 +98,8 @@ class PythonGenerator:
         self._emit("volume = rt.volume")
         self._emit("time = rt.time")
         self._emit("bar_index = rt.bar_index")
+        self._emit("strategy = rt.strategy")
+        self._emit("timeframe = rt.timeframe")
         self._emit_blank()
 
         # Variables persistentes — leer del state
@@ -144,8 +146,7 @@ class PythonGenerator:
 
         # Embeber settings como constante del módulo
         if settings:
-            import json as _json
-            self._emit(f"PINE_SETTINGS = {_json.dumps(settings, ensure_ascii=False)}")
+            self._emit(f"PINE_SETTINGS = {repr(settings)}")
             self._emit_blank()
 
         return "\n".join(self.lines)
@@ -488,6 +489,7 @@ class PythonGenerator:
             "format": "format_mod",
             "barstate": "barstate",
             "strategy": "strategy",
+            "timeframe": "timeframe",
             "ta": "ta",
             "input": "rt.input",
             "_input": "rt.input",
@@ -526,8 +528,8 @@ class PythonGenerator:
         kwargs = ", ".join(f"{k}={self._gen_expr(v)}" for k, v in node.kwargs.items())
         all_args = ", ".join(filter(None, [args, kwargs]))
 
-        # input.bool/int/float/string/source → rt.input_*
-        if obj in ("_input", "input") and node.method in ("bool", "int", "float", "string", "source"):
+        # input.bool/int/float/string/source/session → rt.input_*
+        if obj in ("_input", "input") and node.method in ("bool", "int", "float", "string", "source", "session"):
             return f"rt.input_{node.method}({all_args})"
 
         # UDT.new() → Type()
@@ -553,9 +555,12 @@ class PythonGenerator:
             "ta.pivothigh": "ta.pivothigh",
             "ta.pivotlow": "ta.pivotlow",
             "ta.sma": "ta.sma",
+            "ta.change": "rt.ta_change",
             # nz/na como funciones
             "nz": "nz",
             "na": "na",
+            # time() como función (session check)
+            "time": "rt.time_func",
             # Box/Line/Label
             "box_mod.new": "rt.box_new",
             "box_mod.set_right": "rt.box_set_right",
@@ -590,6 +595,10 @@ class PythonGenerator:
             "rt.input.float": "rt.input_float",
             "rt.input.string": "rt.input_string",
             "rt.input.source": "rt.input_source",
+            "rt.input.session": "rt.input_session",
+            # strategy
+            "strategy.entry": "strategy.entry",
+            "strategy.exit": "strategy.exit",
             # color
             "color.new": "color.new",
         }

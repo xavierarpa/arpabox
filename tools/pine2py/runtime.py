@@ -376,6 +376,54 @@ class _PineMath:
 math_ = _PineMath()
 
 
+# ─── strategy module ────────────────────────────────────────────────────────
+class _StrategyCommission:
+    """Constantes de commission_type para strategy()."""
+    percent = "percent"
+    cash_per_contract = "cash_per_contract"
+    cash_per_order = "cash_per_order"
+
+
+class _Strategy:
+    """Namespace strategy.* — stubs suficientes para generar artefactos visuales.
+
+    No ejecuta órdenes reales; position_size=0, equity=initial_capital.
+    Las llamadas a entry/exit se ignoran (no-op).
+    """
+    long: int = 1
+    short: int = -1
+    percent_of_equity: str = "percent_of_equity"
+    fixed: str = "fixed"
+    cash: str = "cash"
+    commission = _StrategyCommission()
+
+    def __init__(self, initial_capital: float = 10000) -> None:
+        self._initial_capital = initial_capital
+
+    @property
+    def position_size(self) -> float:
+        return 0
+
+    @property
+    def equity(self) -> float:
+        return self._initial_capital
+
+    def entry(self, id: str, direction: int, qty: float = 1, **kwargs: Any) -> None:
+        pass  # no-op para modo visual
+
+    def exit(self, id: str, **kwargs: Any) -> None:
+        pass  # no-op para modo visual
+
+
+strategy = _Strategy()
+
+
+# ─── timeframe module ───────────────────────────────────────────────────────
+class _Timeframe:
+    """Emula timeframe.* de Pine."""
+    period: str = ""
+
+
 # ─── Drawing Artifacts ───────────────────────────────────────────────────────
 @dataclass
 class BoxArtifact:
@@ -448,6 +496,15 @@ class PineRuntime:
         # Plots
         self.plots: dict[str, list[Any]] = {}
 
+        # Strategy stub
+        self.strategy = _Strategy()
+
+        # Timeframe stub
+        self.timeframe = _Timeframe()
+
+        # Contadores para funciones stateful (ta.change, etc.)
+        self._ta_change_counter: int = 0
+
         # Size/shape/location stubs
         self.size = type("Size", (), {"tiny": "tiny", "small": "small", "normal": "normal", "large": "large"})()
         self.shape = type("Shape", (), {
@@ -456,6 +513,13 @@ class PineRuntime:
             "circle": "circle",
             "cross": "cross",
             "diamond": "diamond",
+            "labelup": "labelup",
+            "labeldown": "labeldown",
+            "arrowup": "arrowup",
+            "arrowdown": "arrowdown",
+            "square": "square",
+            "flag": "flag",
+            "xcross": "xcross",
         })()
         self.location = type("Location", (), {"belowbar": "belowbar", "abovebar": "abovebar", "absolute": "absolute"})()
         self.xloc = type("Xloc", (), {"bar_index": "bar_index", "bar_time": "bar_time"})()
@@ -471,6 +535,8 @@ class PineRuntime:
         self.time_data.append(time_)
         self._bar_index += 1
         self.bar_index_data.append(self._bar_index)
+        # Reset per-bar stateful counters
+        self._ta_change_counter = 0
 
     # ─── Propiedades accesibles como series ──────────────────────────────
     @property
@@ -538,6 +604,31 @@ class PineRuntime:
     def input_source(self, default: Any = None, title: str = "", **kwargs: Any) -> Any:
         key = self._input_key(title, kwargs.get("group", ""))
         return self._inputs.get(key, default or self.close)
+
+    def input_session(self, default: str = "", title: str = "", **kwargs: Any) -> str:
+        key = self._input_key(title, kwargs.get("group", ""))
+        return self._inputs.get(key, default)
+
+    # ─── ta.change — stateful per call-site ──────────────────────────────
+    def ta_change(self, value: Any) -> Any:
+        """ta.change(source) — retorna source - source[1]."""
+        value = _unwrap(value)
+        key = f"_ta_change_{self._ta_change_counter}"
+        self._ta_change_counter += 1
+        prev = self.state.get(key)
+        self.state[key] = value
+        if _na_check(prev) or _na_check(value):
+            return None
+        return value - prev
+
+    # ─── time() como función (session check) ─────────────────────────────
+    def time_func(self, timeframe: str = "", session: str = "", timezone: str = "") -> Any:
+        """Pine time(tf, session, tz) — retorna el bar time (stub: siempre 'en sesión')."""
+        # Stub: retorna el timestamp de la barra actual.
+        # 0 args → equivale a rt.time (ya no debería llegar aquí, pero por seguridad)
+        if self.time_data:
+            return self.time_data[-1]
+        return 0
 
     # ─── Box operations ──────────────────────────────────────────────────
     def box_new(self, left: Any, top: float, right: Any, bottom: float, **kwargs: Any) -> int:
@@ -703,8 +794,7 @@ class PineRuntime:
             self.plots[title] = []
         self.plots[title].append(value)
 
-    def plotshape(self, series: Any, **kwargs: Any) -> None:
-        title = kwargs.get("title", "plotshape")
+    def plotshape(self, series: Any, title: str = "plotshape", **kwargs: Any) -> None:
         if title not in self.plots:
             self.plots[title] = []
         self.plots[title].append(series)

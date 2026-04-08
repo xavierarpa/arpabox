@@ -139,9 +139,11 @@ class Parser:
             self._skip_newlines()
             return ast.ContinueStmt(line=cur.line, col=cur.col)
 
-        # indicator() / strategy()
+        # indicator() / strategy() — solo la declaración (seguida de paréntesis)
         if cur.type == TT.IDENT and cur.value in ("indicator", "strategy"):
-            return self._parse_indicator_decl()
+            peek = self._peek(1)
+            if peek.type == TT.LPAREN:
+                return self._parse_indicator_decl()
 
         # plot / plotshape / plotchar
         if cur.type == TT.IDENT and cur.value in ("plot", "plotshape", "plotchar"):
