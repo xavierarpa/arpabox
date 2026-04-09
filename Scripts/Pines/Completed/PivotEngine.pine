@@ -27,22 +27,29 @@
 // ║       Cambiar color → AB_BROKEN, remover del tracking                    ║
 // ║                                                                          ║
 // ║  PIVOT BOXES (1 HIGH + 1 LOW = 1 caja):                                 ║
-// ║    5. Esperar primer pivot → guardar como pending (val, t, bi, isHigh)   ║
+// ║    Se rastrean lastHigh y lastLow por separado.                          ║
 // ║                                                                          ║
-// ║    6. MISMO TIPO consecutivo → actualizar pending al último              ║
-// ║       (regla: siempre se toma el último pivot de ese lado)               ║
-// ║       No se crea caja.                                                   ║
+// ║    5. Cuando llega un HIGH:                                              ║
+// ║       a) Si existe lastLow Y HIGH > LOW → crear caja + actualizar lastH  ║
+// ║       b) Si no existe lastLow → actualizar lastH (primer pivot)          ║
+// ║       c) Si invertido (HIGH < LOW) → NO actualizar (lastH anterior vive) ║
 // ║                                                                          ║
-// ║    7. TIPO OPUESTO → crear caja solo si HIGH > LOW (nunca invertida)     ║
-// ║       top=HIGH, bot=LOW, left=t del pending                              ║
-// ║       El nuevo pivot pasa a ser el pending                               ║
+// ║    6. Cuando llega un LOW:                                               ║
+// ║       a) Si existe lastHigh Y HIGH > LOW → crear caja + actualizar lastL ║
+// ║       b) Si no existe lastHigh → actualizar lastL (primer pivot)         ║
+// ║       c) Si invertido → NO actualizar (lastL anterior vive)              ║
 // ║                                                                          ║
-// ║    8. EXTENDER: cada barra, extender boxRight hasta time actual          ║
+// ║    Regla clave: un pivot solo reemplaza al anterior de su tipo SI logra   ║
+// ║    crear caja. Si es invertido, el anterior sigue vivo para futuros.     ║
+// ║    Ej: LOW(5) → H1(10) → LOW2(15=invertido) → H2(20)                   ║
+// ║    LOW2 no reemplaza LOW(5), así que H2 crea caja con LOW(5).           ║
 // ║                                                                          ║
-// ║    9. BREAK: si high > top o low < bot → remover del tracking            ║
+// ║    7. EXTENDER: cada barra, extender boxRight hasta bar_index actual     ║
+// ║                                                                          ║
+// ║    8. BREAK: si high > top o low < bot → remover del tracking            ║
 // ║                                                                          ║
 // ║  RAW PIVOTS:                                                             ║
-// ║   10. plotshape con offset=-lookback para posicionar en barra correcta.  ║
+// ║    9. plotshape con offset=-lookback para posicionar en barra correcta.  ║
 // ║       ▼ = pivot high (arriba), ▲ = pivot low (abajo)                    ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 //@version=5
@@ -85,14 +92,14 @@ var float[] pv_abLevels = array.new_float()  // Nivel de precio
 var bool[]  pv_abSupp   = array.new_bool()   // true=soporte, false=resistencia
 
 // ── STATE — Pivot Boxes ─────────────────────────────────────────────────────
-// Lógica simple: 1 HIGH + 1 LOW = 1 caja.
-// Mismo tipo consecutivo → actualizar pending al último (regla 3.4).
-// Tipo opuesto → crear caja solo si HIGH > LOW (nunca invertida).
-var int     pv_pbStep   = 0       // 0=esperando primer pivot, 1=pending registrado
-var bool    pv_pbIsHigh = false   // true si el pending es HIGH
-var float   pv_pbVal1   = na      // Precio del pending
-var int     pv_pbT1     = na      // Timestamp del pending
-var int     pv_pbBI1    = na      // Bar index del pending
+// Cada pivot crea caja con el último opuesto (si HIGH > LOW).
+// Un pivot solo reemplaza al anterior de su tipo SI crea caja.
+// Si es invertido → no reemplaza → el anterior sigue vivo.
+// Esto permite: LOW(5) → H1(10)[caja] → LOW2(15)[invertido] → H2(20)[caja con LOW(5)]
+var float   pv_pbLastH   = na      // Precio del último HIGH
+var int     pv_pbLastHT  = na      // Timestamp del último HIGH
+var float   pv_pbLastL   = na      // Precio del último LOW
+var int     pv_pbLastLT  = na      // Timestamp del último LOW
 var box[]   pv_pbBoxes  = array.new_box()    // Cajas activas
 var float[] pv_pbTops   = array.new_float()  // Borde superior de cada caja
 var float[] pv_pbBots   = array.new_float()  // Borde inferior de cada caja
@@ -144,12 +151,12 @@ if i_pvEnabled and i_pvShowAB
                     array.remove(pv_abSupp, _li)
                     break
 
-// ── PASO 5-9: PIVOT BOXES — 1 HIGH + 1 LOW = 1 caja ────────────────────────
+// ── PASO 5-8: PIVOT BOXES — cada pivot crea caja con el último opuesto ────────────
 // Función auxiliar: crear caja y verificar break en barras intermedias
-f_pvAddBox(int _leftBI, float _top, float _bot) =>
-    _bx = box.new(_leftBI, _top, bar_index, _bot, border_color=PV_PB_BRD_COL,
+f_pvAddBox(int _leftT, float _top, float _bot) =>
+    _bx = box.new(_leftT, _top, time, _bot, border_color=PV_PB_BRD_COL,
          bgcolor=PV_PB_BG_COL, border_width=1, border_style=line.style_solid,
-         xloc=xloc.bar_index)
+         xloc=xloc.bar_time)
     array.push(pv_pbBoxes, _bx)
     array.push(pv_pbTops, _top)
     array.push(pv_pbBots, _bot)
@@ -157,7 +164,7 @@ f_pvAddBox(int _leftBI, float _top, float _bot) =>
     if i_pvLookback > 1
         for k = i_pvLookback - 1 to 1
             if high[k] > _top or low[k] < _bot
-                box.set_right(_bx, bar_index - k)
+                box.set_right(_bx, time[k])
                 _li = array.size(pv_pbBoxes) - 1
                 array.remove(pv_pbBoxes, _li)
                 array.remove(pv_pbTops, _li)
@@ -165,63 +172,38 @@ f_pvAddBox(int _leftBI, float _top, float _bot) =>
                 break
 
 if i_pvEnabled and i_pvShowPB
-    _pivBI = bar_index - i_pvLookback
+    _pivT = st_pivT
 
-    // ── Pivot HIGH detectado ──
+    // ── PASO 5: Pivot HIGH → caja con lastLow si HIGH > LOW ──
+    // Solo reemplaza lastHigh si crea caja o no hay lastLow aún.
+    // Si es invertido (HIGH < LOW), no reemplaza → el anterior sigue vivo.
     if not na(st_ph)
-        if pv_pbStep == 0
-            // Primer pivot → guardar como pending
-            pv_pbVal1   := st_ph
-            pv_pbT1     := st_pivT
-            pv_pbBI1    := _pivBI
-            pv_pbIsHigh := true
-            pv_pbStep   := 1
-        else if pv_pbIsHigh
-            // Mismo tipo (HIGH→HIGH) → actualizar pending al último (regla 3.4)
-            pv_pbVal1 := st_ph
-            pv_pbT1   := st_pivT
-            pv_pbBI1  := _pivBI
-        else
-            // Tipo opuesto (LOW→HIGH) → crear caja si HIGH > LOW (no invertida)
-            if st_ph > pv_pbVal1
-                f_pvAddBox(pv_pbBI1, st_ph, pv_pbVal1)
-            // El HIGH pasa a ser el nuevo pending
-            pv_pbVal1   := st_ph
-            pv_pbT1     := st_pivT
-            pv_pbBI1    := _pivBI
-            pv_pbIsHigh := true
+        if not na(pv_pbLastL) and st_ph > pv_pbLastL
+            f_pvAddBox(math.min(pv_pbLastLT, _pivT), st_ph, pv_pbLastL)
+            pv_pbLastH  := st_ph
+            pv_pbLastHT := _pivT
+        else if na(pv_pbLastL)
+            pv_pbLastH  := st_ph
+            pv_pbLastHT := _pivT
 
-    // ── Pivot LOW detectado ──
+    // ── PASO 6: Pivot LOW → caja con lastHigh si HIGH > LOW ──
+    // Solo reemplaza lastLow si crea caja o no hay lastHigh aún.
     if not na(st_pl)
-        if pv_pbStep == 0
-            // Primer pivot → guardar como pending
-            pv_pbVal1   := st_pl
-            pv_pbT1     := st_pivT
-            pv_pbBI1    := _pivBI
-            pv_pbIsHigh := false
-            pv_pbStep   := 1
-        else if not pv_pbIsHigh
-            // Mismo tipo (LOW→LOW) → actualizar pending al último (regla 3.4)
-            pv_pbVal1 := st_pl
-            pv_pbT1   := st_pivT
-            pv_pbBI1  := _pivBI
-        else
-            // Tipo opuesto (HIGH→LOW) → crear caja si HIGH > LOW (no invertida)
-            if pv_pbVal1 > st_pl
-                f_pvAddBox(pv_pbBI1, pv_pbVal1, st_pl)
-            // El LOW pasa a ser el nuevo pending
-            pv_pbVal1   := st_pl
-            pv_pbT1     := st_pivT
-            pv_pbBI1    := _pivBI
-            pv_pbIsHigh := false
+        if not na(pv_pbLastH) and pv_pbLastH > st_pl
+            f_pvAddBox(math.min(pv_pbLastHT, _pivT), pv_pbLastH, st_pl)
+            pv_pbLastL  := st_pl
+            pv_pbLastLT := _pivT
+        else if na(pv_pbLastH)
+            pv_pbLastL  := st_pl
+            pv_pbLastLT := _pivT
 
-    // ── PASO 8-9: Extender Pivot Boxes activas; eliminar al break ──
+    // ── PASO 7-8: Extender Pivot Boxes activas; eliminar al break ──
     int _j = array.size(pv_pbBoxes) - 1
     while _j >= 0
         _bx  = array.get(pv_pbBoxes, _j)
         _top = array.get(pv_pbTops, _j)
         _bot = array.get(pv_pbBots, _j)
-        box.set_right(_bx, bar_index)         // PASO 8: extender borde derecho
+        box.set_right(_bx, time)              // PASO 7: extender borde derecho
         if high > _top or low < _bot           // PASO 9: breakout → remover
             array.remove(pv_pbBoxes, _j)
             array.remove(pv_pbTops, _j)
@@ -245,7 +227,7 @@ if i_pvEnabled and i_pvShowAB
             array.remove(pv_abSupp, _i)
         _i -= 1
 
-// ── PASO 10: Raw Pivots — plotshape ─────────────────────────────────────────
+// ── PASO 9: Raw Pivots — plotshape ──────────────────────────────────────────
 // Triángulos en cada pivot con offset=-lookback para posicionar correctamente
 plotshape(i_pvEnabled and i_pvShowRaw and not na(st_ph), title="Raw PH",
      location=location.abovebar, style=shape.triangledown,
