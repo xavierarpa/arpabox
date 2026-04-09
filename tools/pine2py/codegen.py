@@ -213,16 +213,53 @@ class PythonGenerator:
         for vname in sorted(used_vars):
             py = self._py_name(vname)
             self._emit(f"{py} = rt.state.get('{vname}')")
-        for stmt in node.body:
+        # Emitir todo menos el último stmt
+        for stmt in node.body[:-1]:
             self._gen_stmt(stmt)
-        # Si el último statement es una expresión, hacerla return
-        if node.body and isinstance(node.body[-1], ast.ExprStmt):
-            # Ya emitido como expresión, convertir a return
-            last_line = self.lines[-1].strip()
-            self.lines[-1] = "    " * self._indent + f"return {last_line}"
+        # Último stmt: asegurar que devuelve valor
+        if node.body:
+            self._gen_stmt_with_return(node.body[-1])
         self._indent -= 1
         self._emit_blank()
         self._emit_blank()
+
+    def _gen_stmt_with_return(self, node: ast.Node) -> None:
+        """Emite un statement asegurando que la última expresión sea return."""
+        if isinstance(node, ast.ExprStmt):
+            self._emit(f"return {self._gen_expr(node.expr)}")
+        elif isinstance(node, ast.IfStmt):
+            self._gen_if_return(node)
+        else:
+            self._gen_stmt(node)
+
+    def _gen_if_return(self, node: ast.IfStmt) -> None:
+        """Emite un if/else donde la última expresión de cada rama es return."""
+        cond = self._gen_expr(node.cond)
+        self._emit(f"if {cond}:")
+        self._indent += 1
+        self._gen_branch_with_return(node.body)
+        self._indent -= 1
+
+        for ei_cond, ei_body in node.elseif_clauses:
+            self._emit(f"elif {self._gen_expr(ei_cond)}:")
+            self._indent += 1
+            self._gen_branch_with_return(ei_body)
+            self._indent -= 1
+
+        if node.else_body:
+            self._emit("else:")
+            self._indent += 1
+            self._gen_branch_with_return(node.else_body)
+            self._indent -= 1
+
+    def _gen_branch_with_return(self, body: list[ast.Node] | None) -> None:
+        """Emite los stmts de una rama, haciendo return del último si es expr."""
+        if not body:
+            self._emit("pass")
+            return
+        for stmt in body[:-1]:
+            self._gen_stmt(stmt)
+        self._gen_stmt_with_return(body[-1])
 
     # ─── var init (persistent) ───────────────────────────────────────────
     def _gen_var_init(self, node: ast.VarDecl) -> None:
@@ -511,6 +548,10 @@ class PythonGenerator:
         args = ", ".join(self._gen_expr(a) for a in node.args)
         kwargs = ", ".join(f"{k}={self._gen_expr(v)}" for k, v in node.kwargs.items())
         all_args = ", ".join(filter(None, [args, kwargs]))
+
+        # Pine type casts: float(na) / int(na) → None en Python
+        if func in ("float", "int") and all_args == "None":
+            return "None"
 
         # Traducir funciones built-in de Pine
         func = self._translate_func(func)

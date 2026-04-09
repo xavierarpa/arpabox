@@ -206,19 +206,25 @@ def f_canBreakDown(rt: PineRuntime, _pl: float | None, _frozen: bool, _bx: int |
 def f_bullRetrace(rt: PineRuntime, _mode: str | None, _ret: Any, _aBot: float | None, _swL: float | None, _swLt: int | None):
     open = rt.open; high = rt.high; low = rt.low; close = rt.close
     time = rt.time; bar_index = rt.bar_index
-    _fb = (_swL if na(_aBot) else _aBot)
-    _val = f_clampBull(rt, f_selectRet(rt, _mode, _ret, _fb), _aBot)
-    _t = f_selectRetT(rt, _mode, _ret, _swLt)
-    return [_val, _t]
+    if na(_ret.firstVal):
+        return [None, None]
+    else:
+        _fb = (_swL if na(_aBot) else _aBot)
+        _val = f_clampBull(rt, f_selectRet(rt, _mode, _ret, _fb), _aBot)
+        _t = f_selectRetT(rt, _mode, _ret, _swLt)
+        return [_val, _t]
 
 
 def f_bearRetrace(rt: PineRuntime, _mode: str | None, _ret: Any, _aTop: float | None, _swH: float | None, _swHt: int | None):
     open = rt.open; high = rt.high; low = rt.low; close = rt.close
     time = rt.time; bar_index = rt.bar_index
-    _fb = (_swH if na(_aTop) else _aTop)
-    _val = f_clampBear(rt, f_selectRet(rt, _mode, _ret, _fb), _aTop)
-    _t = f_selectRetT(rt, _mode, _ret, _swHt)
-    return [_val, _t]
+    if na(_ret.firstVal):
+        return [None, None]
+    else:
+        _fb = (_swH if na(_aTop) else _aTop)
+        _val = f_clampBear(rt, f_selectRet(rt, _mode, _ret, _fb), _aTop)
+        _t = f_selectRetT(rt, _mode, _ret, _swHt)
+        return [_val, _t]
 
 
 def f_stNewBox(rt: PineRuntime, _left: int | None, _top: float | None, _right: int | None, _bot: float | None, _isBull: bool):
@@ -246,7 +252,7 @@ def f_stFreezeBox(rt: PineRuntime, _bx: int | None, _mid: int | None, _rightT: i
     time = rt.time; bar_index = rt.bar_index
     rt.box_set_right(_bx, _rightT)
     if (not na(_mid)):
-        rt.line_set_x2(_mid, _rightT)
+        return rt.line_set_x2(_mid, _rightT)
 
 
 def f_stExtendBox(rt: PineRuntime, _bx: int | None, _mid: int | None, _rightT: int | None):
@@ -254,7 +260,7 @@ def f_stExtendBox(rt: PineRuntime, _bx: int | None, _mid: int | None, _rightT: i
     time = rt.time; bar_index = rt.bar_index
     rt.box_set_right(_bx, _rightT)
     if (not na(_mid)):
-        rt.line_set_x2(_mid, _rightT)
+        return rt.line_set_x2(_mid, _rightT)
 
 
 def f_stDeleteBox(rt: PineRuntime, _bx: int | None, _mid: int | None):
@@ -1157,6 +1163,12 @@ def pine_main(rt: PineRuntime) -> None:
                         st_boxFrozen = False
                         st_boxBaseVal = bVal
                         st_boxBaseT = bT
+                    else:
+                        st_activeBox = None
+                        st_activeMid = None
+                        st_boxFrozen = True
+                        st_boxBaseVal = None
+                        st_boxBaseT = None
                     f_resetRet(rt, st_retHL)
                     f_resetRet(rt, st_retLH)
                 else:
@@ -1200,6 +1212,12 @@ def pine_main(rt: PineRuntime) -> None:
                                 st_boxFrozen = False
                                 st_boxBaseVal = bVal
                                 st_boxBaseT = bT
+                            else:
+                                st_activeBox = None
+                                st_activeMid = None
+                                st_boxFrozen = True
+                                st_boxBaseVal = None
+                                st_boxBaseT = None
                             f_resetRet(rt, st_retHL)
                             f_resetRet(rt, st_retLH)
                     else:
@@ -1243,6 +1261,12 @@ def pine_main(rt: PineRuntime) -> None:
                         st_boxFrozen = False
                         st_boxBaseVal = bVal
                         st_boxBaseT = bT
+                    else:
+                        st_activeBox = None
+                        st_activeMid = None
+                        st_boxFrozen = True
+                        st_boxBaseVal = None
+                        st_boxBaseT = None
                     f_resetRet(rt, st_retHL)
                     f_resetRet(rt, st_retLH)
                 else:
@@ -1286,6 +1310,12 @@ def pine_main(rt: PineRuntime) -> None:
                                 st_boxFrozen = False
                                 st_boxBaseVal = bVal
                                 st_boxBaseT = bT
+                            else:
+                                st_activeBox = None
+                                st_activeMid = None
+                                st_boxFrozen = True
+                                st_boxBaseVal = None
+                                st_boxBaseT = None
                             f_resetRet(rt, st_retHL)
                             f_resetRet(rt, st_retLH)
                     else:

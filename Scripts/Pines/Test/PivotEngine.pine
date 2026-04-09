@@ -1,0 +1,206 @@
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  ARPABOX — PIVOT ENGINE (Test aislado)                                   ║
+// ║                                                                          ║
+// ║  Visualización de niveles derivados de pivots:                           ║
+// ║  · AB Lines  — soporte/resistencia dinámica desde cada pivot             ║
+// ║  · Pivot Boxes — cajas entre pivots opuestos consecutivos                ║
+// ║  · Raw Pivots — triángulos en cada pivot detectado                       ║
+// ║                                                                          ║
+// ║  PASOS DE CONSTRUCCIÓN:                                                  ║
+// ║                                                                          ║
+// ║  DETECCIÓN DE PIVOTS:                                                    ║
+// ║    1. ta.pivothigh(high, lookback, lookback) → ph (o na)                 ║
+// ║       ta.pivotlow(low, lookback, lookback)  → pl (o na)                  ║
+// ║       Pivots confirmados con DELAY de lookback barras.                   ║
+// ║       pivT = time[lookback], pivBI = bar_index[lookback]                 ║
+// ║                                                                          ║
+// ║  AB LINES (cada pivot):                                                  ║
+// ║    2. CREAR: pivot HIGH → línea horizontal en nivel ph (resistencia)     ║
+// ║              pivot LOW  → línea horizontal en nivel pl (soporte)         ║
+// ║       Se guarda en arrays paralelos: lines[], levels[], supp[]           ║
+// ║                                                                          ║
+// ║    3. EXTENDER: cada barra, recorrer array de atrás→adelante,            ║
+// ║       set_x2(ln, time) para mover borde derecho                          ║
+// ║                                                                          ║
+// ║    4. BREAK: si soporte y low < nivel → roto                             ║
+// ║              si resistencia y high > nivel → roto                         ║
+// ║       Cambiar color → AB_BROKEN, remover del tracking                    ║
+// ║                                                                          ║
+// ║  PIVOT BOXES (pares de pivots opuestos):                                 ║
+// ║    5. PASO 0: Esperar primer pivot → guardar como punto A                ║
+// ║       (val1, t1, isHigh)                                                 ║
+// ║                                                                          ║
+// ║    6. MISMO TIPO: dos pivots seguidos del mismo tipo →                   ║
+// ║       sobreescribir punto A (actualizar val1/t1)                         ║
+// ║                                                                          ║
+// ║    7. TIPO OPUESTO: HIGH→LOW o LOW→HIGH →                               ║
+// ║       Crear caja: top=max(val1,val2), bot=min(val1,val2)                 ║
+// ║       left=t1, right=time                                                ║
+// ║       El pivot actual pasa a ser el nuevo punto A                         ║
+// ║                                                                          ║
+// ║    8. EXTENDER: cada barra, extender boxRight hasta time actual          ║
+// ║                                                                          ║
+// ║    9. BREAK: si high > top o low < bot → remover del tracking            ║
+// ║                                                                          ║
+// ║  RAW PIVOTS:                                                             ║
+// ║   10. plotshape con offset=-lookback para posicionar en barra correcta.  ║
+// ║       ▼ = pivot high (arriba), ▲ = pivot low (abajo)                    ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+//@version=5
+indicator("ArpaBox — Pivot Engine [Test]", overlay=true, shorttitle="PV Test",
+         max_boxes_count=500, max_labels_count=500, max_lines_count=500)
+
+// ── INPUTS ──────────────────────────────────────────────────────────────────
+GRP_PIV = "▸ Pivot Engine"
+i_pvEnabled  = input.bool(true, "Activar",      group=GRP_PIV)
+i_pvLookback = input.int(1,    "Swing Lookback", group=GRP_PIV, minval=1, maxval=50,
+     tooltip="Velas a cada lado para confirmar pivot")
+
+// ── Visual ──
+GRP_VIS = "▸ Visual"
+i_pvShowAB  = input.bool(true,  "AB Levels",     group=GRP_VIS, tooltip="Línea horizontal desde cada pivot hasta breakout")
+i_pvShowPB  = input.bool(true,  "Pivot Boxes",   group=GRP_VIS, tooltip="Caja entre pivots opuestos consecutivos")
+i_pvShowRaw = input.bool(true,  "Raw Pivots",    group=GRP_VIS, tooltip="Triángulos en cada pivot detectado")
+
+// ── Colores ──
+GRP_COL = "▸ Colores"
+PV_AB_ACTIVE_COL = input.color(color.new(#ffa600, 60),    "AB Activo",  group=GRP_COL)
+PV_AB_BROKEN_COL = input.color(color.new(color.gray, 60), "AB Roto",    group=GRP_COL)
+PV_PB_BRD_COL   = input.color(color.new(color.yellow, 30), "PB Borde",  group=GRP_COL)
+PV_PB_BG_COL    = input.color(color.new(color.yellow, 90), "PB Fondo",  group=GRP_COL)
+PV_RAW_COL      = input.color(color.new(color.yellow, 20), "Raw Pivots", group=GRP_COL)
+var string PV_AB_ACTIVE_STYLE = line.style_solid
+var string PV_AB_BROKEN_STYLE = line.style_solid
+
+// ── STATE — AB Lines ────────────────────────────────────────────────────────
+// Arrays paralelos: cada índice corresponde a una línea AB activa
+var line[]  pv_abLines  = array.new_line()   // Líneas gráficas
+var float[] pv_abLevels = array.new_float()  // Nivel de precio
+var bool[]  pv_abSupp   = array.new_bool()   // true=soporte, false=resistencia
+
+// ── STATE — Pivot Boxes ─────────────────────────────────────────────────────
+// Máquina de pares: esperar pivot → guardar → al llegar opuesto → crear caja
+var int     pv_pbStep   = 0       // 0=esperando primer pivot, 1=punto A registrado
+var bool    pv_pbIsHigh = false   // true si el último pivot guardado fue high
+var float   pv_pbVal1   = na      // Precio del primer pivot del par
+var int     pv_pbT1     = na      // Timestamp del primer pivot del par
+var box[]   pv_pbBoxes  = array.new_box()    // Cajas activas
+var float[] pv_pbTops   = array.new_float()  // Borde superior de cada caja
+var float[] pv_pbBots   = array.new_float()  // Borde inferior de cada caja
+
+// ── PIVOT DETECTION ─────────────────────────────────────────────────────────
+// PASO 1: Detectar pivots con delay de lookback barras
+st_ph   = ta.pivothigh(high, i_pvLookback, i_pvLookback)
+st_pl   = ta.pivotlow(low, i_pvLookback, i_pvLookback)
+st_pivT = time[i_pvLookback]
+
+// ── PASO 2-4: AB LINES — Crear en cada pivot ───────────────────────────────
+if i_pvEnabled and i_pvShowAB
+    // PASO 2: Pivot HIGH → línea de resistencia
+    if not na(st_ph)
+        _abLn = line.new(st_pivT, st_ph, time, st_ph, color=PV_AB_ACTIVE_COL,
+             style=PV_AB_ACTIVE_STYLE, width=1, xloc=xloc.bar_time)
+        array.push(pv_abLines, _abLn)
+        array.push(pv_abLevels, st_ph)
+        array.push(pv_abSupp, false)         // false = resistencia
+    // PASO 2: Pivot LOW → línea de soporte
+    if not na(st_pl)
+        _abLn = line.new(st_pivT, st_pl, time, st_pl, color=PV_AB_ACTIVE_COL,
+             style=PV_AB_ACTIVE_STYLE, width=1, xloc=xloc.bar_time)
+        array.push(pv_abLines, _abLn)
+        array.push(pv_abLevels, st_pl)
+        array.push(pv_abSupp, true)          // true = soporte
+
+// ── PASO 5-9: PIVOT BOXES — Pares de pivots opuestos ───────────────────────
+if i_pvEnabled and i_pvShowPB
+    // ── Pivot HIGH detectado ──
+    if not na(st_ph)
+        if pv_pbStep == 0
+            // PASO 5: Primer pivot → guardar como punto A
+            pv_pbVal1   := st_ph
+            pv_pbT1     := st_pivT
+            pv_pbIsHigh := true
+            pv_pbStep   := 1
+        else if pv_pbIsHigh
+            // PASO 6: Mismo tipo (HIGH→HIGH) → sobreescribir punto A
+            pv_pbVal1 := st_ph
+            pv_pbT1   := st_pivT
+        else
+            // PASO 7: Tipo opuesto (LOW→HIGH) → crear caja
+            _top = math.max(pv_pbVal1, st_ph)
+            _bot = math.min(pv_pbVal1, st_ph)
+            _bx  = box.new(pv_pbT1, _top, time, _bot, border_color=PV_PB_BRD_COL,
+                 bgcolor=PV_PB_BG_COL, border_width=1, border_style=line.style_dotted,
+                 xloc=xloc.bar_time)
+            array.push(pv_pbBoxes, _bx)
+            array.push(pv_pbTops, _top)
+            array.push(pv_pbBots, _bot)
+            // El HIGH actual pasa a ser el nuevo punto A
+            pv_pbVal1   := st_ph
+            pv_pbT1     := st_pivT
+            pv_pbIsHigh := true
+    // ── Pivot LOW detectado ── (espejo)
+    if not na(st_pl)
+        if pv_pbStep == 0
+            // PASO 5: Primer pivot → guardar como punto A
+            pv_pbVal1   := st_pl
+            pv_pbT1     := st_pivT
+            pv_pbIsHigh := false
+            pv_pbStep   := 1
+        else if not pv_pbIsHigh
+            // PASO 6: Mismo tipo (LOW→LOW) → sobreescribir punto A
+            pv_pbVal1 := st_pl
+            pv_pbT1   := st_pivT
+        else
+            // PASO 7: Tipo opuesto (HIGH→LOW) → crear caja
+            _top = math.max(pv_pbVal1, st_pl)
+            _bot = math.min(pv_pbVal1, st_pl)
+            _bx  = box.new(pv_pbT1, _top, time, _bot, border_color=PV_PB_BRD_COL,
+                 bgcolor=PV_PB_BG_COL, border_width=1, border_style=line.style_dotted,
+                 xloc=xloc.bar_time)
+            array.push(pv_pbBoxes, _bx)
+            array.push(pv_pbTops, _top)
+            array.push(pv_pbBots, _bot)
+            // El LOW actual pasa a ser el nuevo punto A
+            pv_pbVal1   := st_pl
+            pv_pbT1     := st_pivT
+            pv_pbIsHigh := false
+
+    // ── PASO 8-9: Extender Pivot Boxes activas; eliminar al break ──
+    int _j = array.size(pv_pbBoxes) - 1
+    while _j >= 0
+        _bx  = array.get(pv_pbBoxes, _j)
+        _top = array.get(pv_pbTops, _j)
+        _bot = array.get(pv_pbBots, _j)
+        box.set_right(_bx, time)              // PASO 8: extender borde derecho
+        if high > _top or low < _bot           // PASO 9: breakout → remover
+            array.remove(pv_pbBoxes, _j)
+            array.remove(pv_pbTops, _j)
+            array.remove(pv_pbBots, _j)
+        _j -= 1
+
+// ── PASO 3-4: AB Lines — Extender y detectar break ─────────────────────────
+if i_pvEnabled and i_pvShowAB
+    int _i = array.size(pv_abLines) - 1
+    while _i >= 0
+        _ln = array.get(pv_abLines, _i)
+        _lv = array.get(pv_abLevels, _i)
+        _sp = array.get(pv_abSupp, _i)
+        line.set_x2(_ln, time)                 // PASO 3: extender borde derecho
+        _broken = _sp ? low < _lv : high > _lv // PASO 4: soporte roto si low<nivel, resistencia si high>nivel
+        if _broken
+            line.set_color(_ln, PV_AB_BROKEN_COL)
+            line.set_style(_ln, PV_AB_BROKEN_STYLE)
+            array.remove(pv_abLines, _i)
+            array.remove(pv_abLevels, _i)
+            array.remove(pv_abSupp, _i)
+        _i -= 1
+
+// ── PASO 10: Raw Pivots — plotshape ─────────────────────────────────────────
+// Triángulos en cada pivot con offset=-lookback para posicionar correctamente
+plotshape(i_pvEnabled and i_pvShowRaw and not na(st_ph), title="Raw PH",
+     location=location.abovebar, style=shape.triangledown,
+     color=PV_RAW_COL, size=size.tiny, offset=-i_pvLookback)
+plotshape(i_pvEnabled and i_pvShowRaw and not na(st_pl), title="Raw PL",
+     location=location.belowbar, style=shape.triangleup,
+     color=PV_RAW_COL, size=size.tiny, offset=-i_pvLookback)
