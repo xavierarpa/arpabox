@@ -1,65 +1,73 @@
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║  ARPABOX — BUBBLE ENGINE (Test aislado)                                  ║
-// ║                                                                          ║
-// ║  Micro-cajas con mecánica "lock-break" para capturar tendencias.         ║
-// ║  Máquina de estados: NONE → BUILDING → CONFIRMED → BROKEN → NONE …      ║
-// ║                                                                          ║
-// ║  PASOS DE CONSTRUCCIÓN:                                                  ║
-// ║                                                                          ║
-// ║  FASE 0 — NONE (sin burbuja):                                           ║
-// ║    1. Esperar barra confirmada                                          ║
-// ║    2. Detectar swing low → DIR_UP  o swing high → DIR_DOWN              ║
-// ║    3. Inicializar: anchor, top, bottom, locked=false, deepRetrace=na    ║
-// ║    4. Dibujar caja + midline, pasar a BUILDING                           ║
-// ║                                                                          ║
-// ║  FASE 1 — BUILDING (con mecánica lock-break):                           ║
-// ║    ═ SUBSTADO A — DESBLOQUEADO (locked=false):                           ║
-// ║      5a) EXPANDIR extremo (igual que Box Engine)                         ║
-// ║      5b) Si nuevo extremo → reset deepRetrace + barsSince                ║
-// ║      5c) Si no nuevo extremo → acumular deepRetrace                      ║
-// ║      5d) Tras lookback barras → LOCK (dimensiones congeladas)            ║
-// ║                                                                          ║
-// ║    ═ SUBSTADO B — BLOQUEADO (locked=true):                               ║
-// ║      6a) Seguir rastreando deepRetrace (no expandir caja)                ║
-// ║      6b) LOCK-BREAK CONTINUACIÓN:                                        ║
-// ║          close supera extremo lock en DIR original                       ║
-// ║          DIR_UP + high > top → LB↑ (nueva burbuja UP desde deepRetrace) ║
-// ║          DIR_DOWN + low < bot → LB↓ (nueva burbuja DN desde deepRetrace)║
-// ║      6c) LOCK-BREAK FALLO:                                              ║
-// ║          close rompe lado CONTRARIO al DIR original                      ║
-// ║          DIR_UP + close < bot → LBF↓ (nueva burbuja DN desde extremo)   ║
-// ║          DIR_DOWN + close > top → LBF↑ (nueva burbuja UP desde extremo) ║
-// ║      6d) CONFIRMACIÓN NORMAL:                                            ║
-// ║          locked + deepRetrace alcanza confirmLvl → CONFIRMED            ║
-// ║                                                                          ║
-// ║  FASE 2 — CONFIRMED (esperando ruptura):                                ║
-// ║    7. Igual que Box Engine: rastrear retrace, detectar break             ║
-// ║    8. close > top → break up, close < bot → break down                   ║
-// ║    9. Crear nueva burbuja (continuación o reversión)                      ║
-// ║                                                                          ║
-// ║  LIVE UPDATE (cada tick):                                                ║
-// ║    10. Si locked → solo extender X (no expandir Y)                       ║
-// ║        Si no locked → expandir como Box Engine                           ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
+//
+// ── CONCEPTO ────────────────────────────────────────────────────────────────
+//
+//  El Bubble Engine es un BoxEngine con Confirm Ratio = 0.
+//
+//  Al fijar el ratio en cero, el nivel de confirmación coincide
+//  exactamente con el borde extremo de la caja:
+//    DIR_UP:   confirmLvl = top  − (top−bottom)*0 = top
+//    DIR_DOWN: confirmLvl = bottom + (top−bottom)*0 = bottom
+//
+//  Esto significa que la caja se confirma INMEDIATAMENTE cuando el lock
+//  se activa.  No necesita retroceso: el simple hecho de que el precio
+//  deje de empujar (lock) ya valida la consolidación.
+//
+//  Resultado: las burbujas son más pequeñas, más frecuentes y más
+//  reactivas que las cajas del BoxEngine estándar.  Ideales para
+//  capturar micro-consolidaciones en tendencia.
+//
+//  El resto de la lógica es idéntica al BoxEngine: misma máquina de
+//  estados, mismos swings, mismo mecanismo de lock, misma transición
+//  continuación/reversión.
+//
+// ── MÁQUINA DE ESTADOS ──────────────────────────────────────────────────────
+//
+//  NONE → BUILDING → CONFIRMED → BROKEN ─┐
+//    ▲                                     │
+//    └─────────────────────────────────────┘
+//
+// ── DIFERENCIAS CON BOXENGINE ───────────────────────────────────────────────
+//
+//  1. Confirm Ratio fijo a 0.0 (no es input, es constante).
+//  2. Sin línea midline (con ratio=0 coincide con el borde → invisible).
+//  3. Prefijo bb_ en vez de bx_.
+//  4. Colores propios para identificación visual.
+//
+// ════════════════════════════════════════════════════════════════════════════
 //@version=5
 indicator("ArpaBox — Bubble Engine [Test]", overlay=true, shorttitle="BB Test",
          max_boxes_count=500, max_labels_count=500, max_lines_count=500)
 
 // ── INPUTS ──────────────────────────────────────────────────────────────────
-GRP_BUB = "▸ Bubble Engine"
-i_bbEnabled      = input.bool(true,    "Activar",         group=GRP_BUB)
-i_bbLookback     = input.int(1,        "Swing Lookback",  group=GRP_BUB, minval=1, maxval=100,
-     tooltip="1 = máxima sensibilidad, burbujas micro")
-i_bbConfirmRatio = input.float(0.50,   "Confirm Ratio",   group=GRP_BUB, minval=0.01, maxval=0.99, step=0.01,
-     tooltip="0.50 = clásico, 0.382 = Fib 38.2%")
+GRP_BB = "▸ Bubble Engine"
+i_bbEnabled      = input.bool(true,    "Activar",         group=GRP_BB,
+     tooltip="Motor de burbujas (BoxEngine con ratio=0).\n\n" +
+     "Ciclo de vida:\n" +
+     "1. BUILDING (púrpura): Se detectó un swing y la burbuja se está formando.\n\n" +
+     "2. CONFIRMED (azul): El lock se activó (el precio dejó de empujar). " +
+     "Con ratio=0, la confirmación es inmediata al lock.\n\n" +
+     "3. BROKEN (gris): Una mecha superó el borde. " +
+     "Se congela y se inicia una nueva burbuja.")
+i_bbLookback     = input.int(1,        "Swing Lookback",  group=GRP_BB, minval=1, maxval=100,
+     tooltip="Velas a cada lado para detectar swing high/low. 1 = más sensible")
+
+// Confirm Ratio fijo a 0 — NO es un input editable.
+// Con ratio=0, confirmLvl = borde extremo → confirma al instante del lock.
+BB_CONFIRM_RATIO = 0.0
 
 // ── Colores ──
 GRP_COL = "▸ Colores"
-BB_BUILD_COLOR   = input.color(color.new(color.purple, 85), "Building",  group=GRP_COL)
-BB_CONFIRM_COLOR = input.color(color.new(color.blue,   80), "Confirmed", group=GRP_COL)
-BB_BROKEN_COLOR  = input.color(color.new(color.gray,   90), "Broken",    group=GRP_COL)
-BB_50_COLOR      = input.color(color.new(color.white,  50), "Línea 50%", group=GRP_COL)
-var string BB_50_STYLE = line.style_dotted
+BB_BUILD_COLOR   = input.color(color.new(color.purple, 75), "Building",   group=GRP_COL,
+     tooltip="Burbuja en construcción: se detectó un swing anchor y el extremo aún puede expandirse")
+BB_CONFIRM_COLOR = input.color(color.new(color.blue,   70), "Confirmed",  group=GRP_COL,
+     tooltip="Burbuja confirmada: el lock se activó. Con ratio=0, confirma inmediatamente")
+BB_BROKEN_COLOR  = input.color(color.new(color.gray,   80), "Broken",     group=GRP_COL,
+     tooltip="Burbuja rota: una mecha superó el top o perforó el bottom. Se congela")
+BB_VCONFIRM_COLOR = input.color(color.new(#ffffff, 0), "Línea Confirm (vertical)", group=GRP_COL,
+     tooltip="Línea vertical que marca la vela exacta donde la burbuja se confirma (lock activado)")
 
 // ── CONSTANTS ───────────────────────────────────────────────────────────────
 var int PHASE_NONE      = 0
@@ -69,23 +77,21 @@ var int DIR_UP   = 1
 var int DIR_DOWN = -1
 
 // ── STATE ───────────────────────────────────────────────────────────────────
-var int   bb_phase          = PHASE_NONE
-var int   bb_dir            = 0
-var float bb_top            = na
-var float bb_bottom         = na
-var float bb_anchor         = na
-var float bb_extreme        = na
-var int   bb_extremeIdx     = na
-var float bb_confirmLvl     = na
-var float bb_retrace        = na           // Retrace tras confirmación (para nueva burbuja)
-var int   bb_retraceIdx     = na
-var int   bb_startIdx       = na
-var int   bb_barsSince      = 0
-var bool  bb_locked         = false        // CLAVE: dimensiones congeladas cuando true
-var float bb_deepRetrace    = na           // Retrace más profundo durante building/locked
-var int   bb_deepRetraceIdx = na
-var box   bb_boxDraw        = na
-var line  bb_midLine        = na
+var int   bb_phase       = PHASE_NONE
+var int   bb_dir         = 0
+var float bb_top         = na
+var float bb_bottom      = na
+var float bb_anchor      = na
+var float bb_extreme     = na
+var int   bb_extremeIdx  = na
+var float bb_confirmLvl  = na
+var float bb_retrace     = na
+var int   bb_retraceIdx  = na
+var int   bb_startIdx    = na
+var int   bb_barsSince   = 0
+var bool  bb_locked      = false
+var box   bb_boxDraw     = na
+var line  bb_confirmVL   = na
 
 // ── PURE FUNCTIONS ──────────────────────────────────────────────────────────
 
@@ -121,9 +127,7 @@ calcConfirmLevel(float bTop, float bBottom, int dir, float ratio) =>
 if barstate.isconfirmed
     if i_bbEnabled
 
-        // ────────────────────────────────────────────────────────────────
-        // PASO 1-4: PHASE_NONE → Buscar anchor
-        // ────────────────────────────────────────────────────────────────
+        // ── PHASE_NONE → Buscar anchor (swing) ─────────────────────
         if bb_phase == PHASE_NONE
             bbFoundLow  = isSwingLow(i_bbLookback)
             bbFoundHigh = isSwingHigh(i_bbLookback)
@@ -131,236 +135,172 @@ if barstate.isconfirmed
             if bbFoundLow and not bbFoundHigh
                 aP = low[i_bbLookback]
                 aI = time[i_bbLookback]
-                bb_phase          := PHASE_BUILDING
-                bb_dir            := DIR_UP
-                bb_anchor         := aP
-                bb_startIdx       := aI
-                bb_barsSince      := 0
-                bb_locked         := false
-                bb_deepRetrace    := na
-                bb_deepRetraceIdx := na
-                bb_retrace        := na
-                bb_retraceIdx     := na
-                bb_bottom         := aP
-                bb_top            := aP
-                bb_extreme        := aP
-                bb_extremeIdx     := aI
-                bb_confirmLvl     := calcConfirmLevel(aP, aP, DIR_UP, i_bbConfirmRatio)
+                bb_phase      := PHASE_BUILDING
+                bb_dir        := DIR_UP
+                bb_anchor     := aP
+                bb_startIdx   := aI
+                bb_retrace    := na
+                bb_retraceIdx := na
+                bb_bottom     := aP
+                bb_top        := aP
+                bb_extreme    := aP
+                bb_extremeIdx := aI
+                // Incorporar barras entre swing y detección (con lookback > 1
+                // las barras intermedias ya pasaron y BUILDING no las ve)
+                bbLastExp = i_bbLookback
+                for j = i_bbLookback to 0
+                    if high[j] > bb_top
+                        bb_top := high[j]
+                        bbLastExp := j
+                    if close[j] > bb_extreme
+                        bb_extreme    := close[j]
+                        bb_extremeIdx := time[j]
+                bb_barsSince  := bbLastExp
+                bb_locked     := bbLastExp >= i_bbLookback
+                bb_confirmLvl := calcConfirmLevel(bb_top, bb_bottom, DIR_UP, BB_CONFIRM_RATIO)
 
             else if bbFoundHigh and not bbFoundLow
                 aP = high[i_bbLookback]
                 aI = time[i_bbLookback]
-                bb_phase          := PHASE_BUILDING
-                bb_dir            := DIR_DOWN
-                bb_anchor         := aP
-                bb_startIdx       := aI
-                bb_barsSince      := 0
-                bb_locked         := false
-                bb_deepRetrace    := na
-                bb_deepRetraceIdx := na
-                bb_retrace        := na
-                bb_retraceIdx     := na
-                bb_top            := aP
-                bb_bottom         := aP
-                bb_extreme        := aP
-                bb_extremeIdx     := aI
-                bb_confirmLvl     := calcConfirmLevel(aP, aP, DIR_DOWN, i_bbConfirmRatio)
+                bb_phase      := PHASE_BUILDING
+                bb_dir        := DIR_DOWN
+                bb_anchor     := aP
+                bb_startIdx   := aI
+                bb_retrace    := na
+                bb_retraceIdx := na
+                bb_top        := aP
+                bb_bottom     := aP
+                bb_extreme    := aP
+                bb_extremeIdx := aI
+                // Incorporar barras entre swing y detección (con lookback > 1
+                // las barras intermedias ya pasaron y BUILDING no las ve)
+                bbLastExp = i_bbLookback
+                for j = i_bbLookback to 0
+                    if low[j] < bb_bottom
+                        bb_bottom := low[j]
+                        bbLastExp := j
+                    if close[j] < bb_extreme
+                        bb_extreme    := close[j]
+                        bb_extremeIdx := time[j]
+                bb_barsSince  := bbLastExp
+                bb_locked     := bbLastExp >= i_bbLookback
+                bb_confirmLvl := calcConfirmLevel(bb_top, bb_bottom, DIR_DOWN, BB_CONFIRM_RATIO)
 
-        // ────────────────────────────────────────────────────────────────
-        // PASO 5-6: BUILDING (con lock-break)
-        // ────────────────────────────────────────────────────────────────
+        // ── BUILDING → Expandir, Lock, Confirmar ────────────────────
         else if bb_phase == PHASE_BUILDING
 
-            if not bb_locked
-                // ═══ SUBSTADO A: DESBLOQUEADO ═══
-                // PASO 5a: EXPANDIR extremo
-                bbNewExt = false
+            // ── Expandir bordes (mechas) ──
+            bbBorderExp = false
+            if bb_dir == DIR_UP
+                if high > bb_top
+                    bb_top := high
+                    bbBorderExp := true
+            else
+                if low < bb_bottom
+                    bb_bottom := low
+                    bbBorderExp := true
+
+            // ── Extreme (close) ──
+            bbNewExt = false
+            if bb_dir == DIR_UP
+                if close > bb_extreme
+                    bb_extreme    := close
+                    bb_extremeIdx := time
+                    bbNewExt      := true
+            else
+                if close < bb_extreme
+                    bb_extreme    := close
+                    bb_extremeIdx := time
+                    bbNewExt      := true
+
+            // ── Lock reset ──
+            if bbBorderExp
+                bb_barsSince := 0
+                bb_locked    := false
+            else
+                bb_barsSince += 1
+
+            // ── Lock ──
+            if not bb_locked and bb_barsSince >= i_bbLookback
+                bb_locked := true
+
+            // ── Break durante BUILDING ──
+            // Si el precio cruza el borde opuesto antes de confirmar,
+            // es una ruptura (siempre reversión, ya que rompe contra
+            // la dirección de construcción).
+            bbBuildBreak = false
+            if bb_dir == DIR_UP and low < bb_bottom
+                bbBuildBreak := true
+            else if bb_dir == DIR_DOWN and high > bb_top
+                bbBuildBreak := true
+
+            if bbBuildBreak
+                // Cerrar burbuja como BROKEN
+                if not na(bb_boxDraw)
+                    box.set_right(bb_boxDraw, time)
+                    box.set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
+                    box.set_border_color(bb_boxDraw, color.new(color.gray, 40))
+                if not na(bb_confirmVL)
+                    line.set_y1(bb_confirmVL, bb_bottom)
+                    line.set_y2(bb_confirmVL, bb_top)
+                bb_boxDraw   := na
+                bb_confirmVL := na
+
+                // Reversión
                 if bb_dir == DIR_UP
-                    if high > bb_top
-                        bb_top       := high
-                        bb_extreme   := high
-                        bb_extremeIdx := time
-                        bbNewExt     := true
+                    eI = nz(bb_extremeIdx, time)
+                    bb_phase      := PHASE_BUILDING
+                    bb_dir        := DIR_DOWN
+                    bb_anchor     := bb_top
+                    bb_startIdx   := eI
+                    bb_barsSince  := 0
+                    bb_locked     := false
+                    bb_retrace    := na
+                    bb_retraceIdx := na
+                    bb_top        := bb_top
+                    bb_bottom     := low
+                    bb_extreme    := close
+                    bb_extremeIdx := time
                 else
-                    if low < bb_bottom
-                        bb_bottom    := low
-                        bb_extreme   := low
-                        bb_extremeIdx := time
-                        bbNewExt     := true
+                    eI = nz(bb_extremeIdx, time)
+                    bb_phase      := PHASE_BUILDING
+                    bb_dir        := DIR_UP
+                    bb_anchor     := bb_bottom
+                    bb_startIdx   := eI
+                    bb_barsSince  := 0
+                    bb_locked     := false
+                    bb_retrace    := na
+                    bb_retraceIdx := na
+                    bb_bottom     := bb_bottom
+                    bb_top        := high
+                    bb_extreme    := close
+                    bb_extremeIdx := time
 
-                // PASO 5b-5c: Reset o acumular deepRetrace
-                if bbNewExt
-                    bb_deepRetrace    := na
-                    bb_deepRetraceIdx := na
-                    bb_barsSince      := 0
-                else
-                    bb_barsSince += 1
-                    if bb_dir == DIR_UP
-                        if na(bb_deepRetrace) or low < bb_deepRetrace
-                            bb_deepRetrace    := low
-                            bb_deepRetraceIdx := time
-                    else
-                        if na(bb_deepRetrace) or high > bb_deepRetrace
-                            bb_deepRetrace    := high
-                            bb_deepRetraceIdx := time
-
-                // PASO 5d: LOCK tras lookback barras sin nuevo extremo
-                if bb_barsSince >= i_bbLookback
-                    bb_locked     := true
-                    bb_confirmLvl := calcConfirmLevel(bb_top, bb_bottom, bb_dir, i_bbConfirmRatio)
+                bb_confirmLvl := calcConfirmLevel(bb_top, bb_bottom, bb_dir, BB_CONFIRM_RATIO)
 
             else
-                // ═══ SUBSTADO B: BLOQUEADO (dimensiones congeladas) ═══
-
-                // PASO 6a: Seguir rastreando deepRetrace
-                if bb_dir == DIR_UP
-                    if na(bb_deepRetrace) or low < bb_deepRetrace
-                        bb_deepRetrace    := low
-                        bb_deepRetraceIdx := time
-                else
-                    if na(bb_deepRetrace) or high > bb_deepRetrace
-                        bb_deepRetrace    := high
-                        bb_deepRetraceIdx := time
-
-                bbLB = false
-
-                // PASO 6b: LOCK-BREAK CONTINUACIÓN
-                // El precio superó el extremo bloqueado → tendencia continúa
-                if bb_dir == DIR_UP and high > bb_top
-                    bbLB := true
-                    if not na(bb_boxDraw)
-                        box.set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
-                        box.set_border_color(bb_boxDraw, color.new(color.gray, 70))
-                    bb_boxDraw := na
-                    bb_midLine := na
-                    label.new(bar_index, bb_top, "LB↑",
-                         color=color.new(color.teal, 60), textcolor=color.white,
-                         size=size.tiny, style=label.style_label_down)
-                    rP = nz(bb_deepRetrace, low)
-                    rI = nz(bb_deepRetraceIdx, time)
-                    bb_phase          := PHASE_BUILDING
-                    bb_dir            := DIR_UP
-                    bb_anchor         := rP
-                    bb_startIdx       := rI
-                    bb_barsSince      := 0
-                    bb_locked         := false
-                    bb_deepRetrace    := na
-                    bb_deepRetraceIdx := na
-                    bb_retrace        := na
-                    bb_retraceIdx     := na
-                    bb_bottom         := rP
-                    bb_top            := high
-                    bb_extreme        := high
-                    bb_extremeIdx     := time
-                    bb_confirmLvl     := calcConfirmLevel(high, rP, DIR_UP, i_bbConfirmRatio)
-
-                else if bb_dir == DIR_DOWN and low < bb_bottom
-                    bbLB := true
-                    if not na(bb_boxDraw)
-                        box.set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
-                        box.set_border_color(bb_boxDraw, color.new(color.gray, 70))
-                    bb_boxDraw := na
-                    bb_midLine := na
-                    label.new(bar_index, bb_bottom, "LB↓",
-                         color=color.new(color.teal, 60), textcolor=color.white,
-                         size=size.tiny, style=label.style_label_up)
-                    rP = nz(bb_deepRetrace, high)
-                    rI = nz(bb_deepRetraceIdx, time)
-                    bb_phase          := PHASE_BUILDING
-                    bb_dir            := DIR_DOWN
-                    bb_anchor         := rP
-                    bb_startIdx       := rI
-                    bb_barsSince      := 0
-                    bb_locked         := false
-                    bb_deepRetrace    := na
-                    bb_deepRetraceIdx := na
-                    bb_retrace        := na
-                    bb_retraceIdx     := na
-                    bb_top            := rP
-                    bb_bottom         := low
-                    bb_extreme        := low
-                    bb_extremeIdx     := time
-                    bb_confirmLvl     := calcConfirmLevel(rP, low, DIR_DOWN, i_bbConfirmRatio)
-
-                // PASO 6c: LOCK-BREAK FALLO
-                // El precio rompió por el lado CONTRARIO → tendencia falló
-                if not bbLB
-                    if bb_dir == DIR_UP and close < bb_bottom
-                        bbLB := true
-                        if not na(bb_boxDraw)
-                            box.set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
-                            box.set_border_color(bb_boxDraw, color.new(color.gray, 70))
-                        bb_boxDraw := na
-                        bb_midLine := na
-                        label.new(bar_index, bb_bottom, "LBF↓",
-                             color=color.new(color.orange, 60), textcolor=color.white,
-                             size=size.tiny, style=label.style_label_up)
-                        eI = nz(bb_extremeIdx, time)
-                        bb_phase          := PHASE_BUILDING
-                        bb_dir            := DIR_DOWN
-                        bb_anchor         := bb_top
-                        bb_startIdx       := eI
-                        bb_barsSince      := 0
-                        bb_locked         := false
-                        bb_deepRetrace    := na
-                        bb_deepRetraceIdx := na
-                        bb_retrace        := na
-                        bb_retraceIdx     := na
-                        bb_top            := bb_top
-                        bb_bottom         := low
-                        bb_extreme        := low
-                        bb_extremeIdx     := time
-                        bb_confirmLvl     := calcConfirmLevel(bb_top, low, DIR_DOWN, i_bbConfirmRatio)
-
-                    else if bb_dir == DIR_DOWN and close > bb_top
-                        bbLB := true
-                        if not na(bb_boxDraw)
-                            box.set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
-                            box.set_border_color(bb_boxDraw, color.new(color.gray, 70))
-                        bb_boxDraw := na
-                        bb_midLine := na
-                        label.new(bar_index, bb_top, "LBF↑",
-                             color=color.new(color.orange, 60), textcolor=color.white,
-                             size=size.tiny, style=label.style_label_down)
-                        eI = nz(bb_extremeIdx, time)
-                        bb_phase          := PHASE_BUILDING
-                        bb_dir            := DIR_UP
-                        bb_anchor         := bb_bottom
-                        bb_startIdx       := eI
-                        bb_barsSince      := 0
-                        bb_locked         := false
-                        bb_deepRetrace    := na
-                        bb_deepRetraceIdx := na
-                        bb_retrace        := na
-                        bb_retraceIdx     := na
-                        bb_bottom         := bb_bottom
-                        bb_top            := high
-                        bb_extreme        := high
-                        bb_extremeIdx     := time
-                        bb_confirmLvl     := calcConfirmLevel(high, bb_bottom, DIR_UP, i_bbConfirmRatio)
-
-                // PASO 6d: CONFIRMACIÓN NORMAL (solo si no hubo lock-break)
-                if not bbLB
+                // ── Confirmar ──
+                if bb_locked
+                    bb_confirmLvl := calcConfirmLevel(bb_top, bb_bottom, bb_dir, BB_CONFIRM_RATIO)
                     bbConf = false
                     if bb_dir == DIR_UP
-                        bbRetLvl = nz(bb_deepRetrace, low)
-                        bbConf := bbRetLvl <= bb_confirmLvl
+                        bbConf := low <= bb_confirmLvl
                     else
-                        bbRetLvl = nz(bb_deepRetrace, high)
-                        bbConf := bbRetLvl >= bb_confirmLvl
+                        bbConf := high >= bb_confirmLvl
                     if bbConf
                         bb_phase := PHASE_CONFIRMED
+                        bb_confirmVL := line.new(time, bb_bottom, time, bb_top, color=BB_VCONFIRM_COLOR, style=line.style_dashed, width=2, xloc=xloc.bar_time)
                         if bb_dir == DIR_UP
-                            bb_retrace    := nz(bb_deepRetrace, low)
-                            bb_retraceIdx := nz(bb_deepRetraceIdx, time)
+                            bb_retrace    := low
+                            bb_retraceIdx := time
                         else
-                            bb_retrace    := nz(bb_deepRetrace, high)
-                            bb_retraceIdx := nz(bb_deepRetraceIdx, time)
+                            bb_retrace    := high
+                            bb_retraceIdx := time
 
-            // Dibujar burbuja (borde dotted para distinguir del Box Engine)
+            // ── Dibujar burbuja ──
             if bb_phase != PHASE_NONE
-                bbCol = bb_phase == PHASE_BUILDING ? BB_BUILD_COLOR : BB_CONFIRM_COLOR
-                bbBrd = bb_phase == PHASE_BUILDING ? color.new(color.purple, 50) : color.new(color.blue, 40)
+                bbCol    = bb_phase == PHASE_BUILDING ? BB_BUILD_COLOR : BB_CONFIRM_COLOR
+                bbBrd    = bb_phase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
                 if not na(bb_boxDraw)
                     box.set_right(bb_boxDraw, time)
                     box.set_top(bb_boxDraw, bb_top)
@@ -368,19 +308,11 @@ if barstate.isconfirmed
                     box.set_bgcolor(bb_boxDraw, bbCol)
                     box.set_border_color(bb_boxDraw, bbBrd)
                 else
-                    bb_boxDraw := box.new(bb_startIdx, bb_top, time, bb_bottom, border_color=bbBrd, bgcolor=bbCol, border_width=1, border_style=line.style_dotted, xloc=xloc.bar_time)
-                bbMid = bb_bottom + (bb_top - bb_bottom) * 0.5
-                if not na(bb_midLine)
-                    line.set_xy1(bb_midLine, bb_startIdx, bbMid)
-                    line.set_xy2(bb_midLine, time, bbMid)
-                else
-                    bb_midLine := line.new(bb_startIdx, bbMid, time, bbMid, color=BB_50_COLOR, style=BB_50_STYLE, width=1, xloc=xloc.bar_time)
+                    bb_boxDraw := box.new(bb_startIdx, bb_top, time, bb_bottom, border_color=bbBrd, bgcolor=bbCol, border_width=1, xloc=xloc.bar_time)
 
-        // ────────────────────────────────────────────────────────────────
-        // PASO 7-9: CONFIRMED → Ruptura y transición
-        // ────────────────────────────────────────────────────────────────
+        // ── CONFIRMED → Ruptura y transición ────────────────────────
         else if bb_phase == PHASE_CONFIRMED
-            // PASO 7: Actualizar retrace
+            // ── Retrace más profundo ──
             if bb_dir == DIR_UP
                 if na(bb_retrace) or low < bb_retrace
                     bb_retrace    := low
@@ -390,7 +322,7 @@ if barstate.isconfirmed
                     bb_retrace    := high
                     bb_retraceIdx := time
 
-            // PASO 8: Detectar ruptura
+            // ── Detectar ruptura ──
             bbBreak = 0
             if bb_dir == DIR_UP
                 if high > bb_top
@@ -403,90 +335,88 @@ if barstate.isconfirmed
                 else if high > bb_top
                     bbBreak := -1
 
-            // PASO 9: Transición
+            // ── Transición ──
             if bbBreak != 0
+                // Cerrar burbuja vieja
                 if not na(bb_boxDraw)
+                    box.set_right(bb_boxDraw, time)
                     box.set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
-                    box.set_border_color(bb_boxDraw, color.new(color.gray, 70))
-                bb_boxDraw := na
-                bb_midLine := na
+                    box.set_border_color(bb_boxDraw, color.new(color.gray, 40))
+                if not na(bb_confirmVL)
+                    line.set_y1(bb_confirmVL, bb_bottom)
+                    line.set_y2(bb_confirmVL, bb_top)
+                bb_boxDraw   := na
+                bb_confirmVL := na
 
+                // Crear nueva burbuja
                 if bbBreak == 1
                     // CONTINUACIÓN
                     if bb_dir == DIR_UP
                         rP = nz(bb_retrace, bb_bottom)
                         rI = nz(bb_retraceIdx, time)
-                        bb_phase          := PHASE_BUILDING
-                        bb_dir            := DIR_UP
-                        bb_anchor         := rP
-                        bb_startIdx       := rI
-                        bb_barsSince      := 0
-                        bb_locked         := false
-                        bb_deepRetrace    := na
-                        bb_deepRetraceIdx := na
-                        bb_retrace        := na
-                        bb_retraceIdx     := na
-                        bb_bottom         := rP
-                        bb_top            := high
-                        bb_extreme        := high
-                        bb_extremeIdx     := time
+                        bb_phase      := PHASE_BUILDING
+                        bb_dir        := DIR_UP
+                        bb_anchor     := rP
+                        bb_startIdx   := rI
+                        bb_barsSince  := 0
+                        bb_locked     := false
+                        bb_retrace    := na
+                        bb_retraceIdx := na
+                        bb_bottom     := rP
+                        bb_top        := high
+                        bb_extreme    := close
+                        bb_extremeIdx := time
                     else
                         rP = nz(bb_retrace, bb_top)
                         rI = nz(bb_retraceIdx, time)
-                        bb_phase          := PHASE_BUILDING
-                        bb_dir            := DIR_DOWN
-                        bb_anchor         := rP
-                        bb_startIdx       := rI
-                        bb_barsSince      := 0
-                        bb_locked         := false
-                        bb_deepRetrace    := na
-                        bb_deepRetraceIdx := na
-                        bb_retrace        := na
-                        bb_retraceIdx     := na
-                        bb_top            := rP
-                        bb_bottom         := low
-                        bb_extreme        := low
-                        bb_extremeIdx     := time
+                        bb_phase      := PHASE_BUILDING
+                        bb_dir        := DIR_DOWN
+                        bb_anchor     := rP
+                        bb_startIdx   := rI
+                        bb_barsSince  := 0
+                        bb_locked     := false
+                        bb_retrace    := na
+                        bb_retraceIdx := na
+                        bb_top        := rP
+                        bb_bottom     := low
+                        bb_extreme    := close
+                        bb_extremeIdx := time
                 else
                     // REVERSIÓN
                     if bb_dir == DIR_UP
                         eI = nz(bb_extremeIdx, time)
-                        bb_phase          := PHASE_BUILDING
-                        bb_dir            := DIR_DOWN
-                        bb_anchor         := bb_top
-                        bb_startIdx       := eI
-                        bb_barsSince      := 0
-                        bb_locked         := false
-                        bb_deepRetrace    := na
-                        bb_deepRetraceIdx := na
-                        bb_retrace        := na
-                        bb_retraceIdx     := na
-                        bb_top            := bb_top
-                        bb_bottom         := low
-                        bb_extreme        := low
-                        bb_extremeIdx     := time
+                        bb_phase      := PHASE_BUILDING
+                        bb_dir        := DIR_DOWN
+                        bb_anchor     := bb_top
+                        bb_startIdx   := eI
+                        bb_barsSince  := 0
+                        bb_locked     := false
+                        bb_retrace    := na
+                        bb_retraceIdx := na
+                        bb_top        := bb_top
+                        bb_bottom     := low
+                        bb_extreme    := close
+                        bb_extremeIdx := time
                     else
                         eI = nz(bb_extremeIdx, time)
-                        bb_phase          := PHASE_BUILDING
-                        bb_dir            := DIR_UP
-                        bb_anchor         := bb_bottom
-                        bb_startIdx       := eI
-                        bb_barsSince      := 0
-                        bb_locked         := false
-                        bb_deepRetrace    := na
-                        bb_deepRetraceIdx := na
-                        bb_retrace        := na
-                        bb_retraceIdx     := na
-                        bb_bottom         := bb_bottom
-                        bb_top            := high
-                        bb_extreme        := high
-                        bb_extremeIdx     := time
+                        bb_phase      := PHASE_BUILDING
+                        bb_dir        := DIR_UP
+                        bb_anchor     := bb_bottom
+                        bb_startIdx   := eI
+                        bb_barsSince  := 0
+                        bb_locked     := false
+                        bb_retrace    := na
+                        bb_retraceIdx := na
+                        bb_bottom     := bb_bottom
+                        bb_top        := high
+                        bb_extreme    := close
+                        bb_extremeIdx := time
 
-                bb_confirmLvl := calcConfirmLevel(bb_top, bb_bottom, bb_dir, i_bbConfirmRatio)
+                bb_confirmLvl := calcConfirmLevel(bb_top, bb_bottom, bb_dir, BB_CONFIRM_RATIO)
 
-            // Dibujar
+            // ── Dibujar (post-ruptura o actualización) ──
             bbCol2 = bb_phase == PHASE_BUILDING ? BB_BUILD_COLOR : BB_CONFIRM_COLOR
-            bbBrd2 = bb_phase == PHASE_BUILDING ? color.new(color.purple, 50) : color.new(color.blue, 40)
+            bbBrd2 = bb_phase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
             if not na(bb_boxDraw)
                 box.set_right(bb_boxDraw, time)
                 box.set_top(bb_boxDraw, bb_top)
@@ -494,28 +424,18 @@ if barstate.isconfirmed
                 box.set_bgcolor(bb_boxDraw, bbCol2)
                 box.set_border_color(bb_boxDraw, bbBrd2)
             else
-                bb_boxDraw := box.new(bb_startIdx, bb_top, time, bb_bottom, border_color=bbBrd2, bgcolor=bbCol2, border_width=1, border_style=line.style_dotted, xloc=xloc.bar_time)
-            bbMid2 = bb_bottom + (bb_top - bb_bottom) * 0.5
-            if not na(bb_midLine)
-                line.set_xy1(bb_midLine, bb_startIdx, bbMid2)
-                line.set_xy2(bb_midLine, time, bbMid2)
-            else
-                bb_midLine := line.new(bb_startIdx, bbMid2, time, bbMid2, color=BB_50_COLOR, style=BB_50_STYLE, width=1, xloc=xloc.bar_time)
+                bb_boxDraw := box.new(bb_startIdx, bb_top, time, bb_bottom, border_color=bbBrd2, bgcolor=bbCol2, border_width=1, xloc=xloc.bar_time)
+            if not na(bb_confirmVL)
+                line.set_y1(bb_confirmVL, bb_bottom)
+                line.set_y2(bb_confirmVL, bb_top)
 
-// ── PASO 10: LIVE UPDATE ────────────────────────────────────────────────────
-// Si locked → solo extender X. Si no locked → expandir Y también.
+// ── LIVE UPDATE (cada tick) ─────────────────────────────────────────────────
 if i_bbEnabled and bb_phase != PHASE_NONE and not na(bb_boxDraw)
-    bbLiveTop    = bb_top
-    bbLiveBottom = bb_bottom
-    if not bb_locked
-        if bb_dir == DIR_UP
-            bbLiveTop := math.max(bb_top, high)
-        if bb_dir == DIR_DOWN
-            bbLiveBottom := math.min(bb_bottom, low)
+    bbLiveTop    = bb_phase == PHASE_BUILDING and bb_dir == DIR_UP   ? math.max(bb_top, high) : bb_top
+    bbLiveBottom = bb_phase == PHASE_BUILDING and bb_dir == DIR_DOWN ? math.min(bb_bottom, low) : bb_bottom
     box.set_right(bb_boxDraw, time)
     box.set_top(bb_boxDraw, bbLiveTop)
     box.set_bottom(bb_boxDraw, bbLiveBottom)
-    if not na(bb_midLine)
-        bbLiveMid = bbLiveBottom + (bbLiveTop - bbLiveBottom) * 0.5
-        line.set_xy1(bb_midLine, bb_startIdx, bbLiveMid)
-        line.set_xy2(bb_midLine, time, bbLiveMid)
+    if not na(bb_confirmVL)
+        line.set_y1(bb_confirmVL, bbLiveBottom)
+        line.set_y2(bb_confirmVL, bbLiveTop)
