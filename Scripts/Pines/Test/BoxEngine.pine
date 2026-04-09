@@ -14,9 +14,8 @@
 // ║                                                                          ║
 // ║  FASE 1 — BUILDING (construyendo):                                      ║
 // ║    5. Cada barra confirmada:                                             ║
-// ║       a) EXPANDIR: DIR_UP → top=max(top,high); DIR_DOWN → bot=min(bot,low)║
-// ║       b) LOCK: si close cruza el anchor → locked=true                    ║
-// ║          Expandir lado opuesto también                                   ║
+// ║       a) EXPANDIR: bordes con high/low; lock se basa en close extremo    ║
+// ║       b) LOCK: barsSince >= lookback sin nuevo close extremo → locked     ║
 // ║       c) CONFIRMAR: locked + barCount≥minBars + close alcanza confirmLvl ║
 // ║          → pasar a CONFIRMED                                            ║
 // ║                                                                          ║
@@ -60,6 +59,8 @@ BX_BROKEN_COLOR  = input.color(color.new(color.gray,   80), "Broken",     group=
      tooltip="Caja rota: el precio cerró por encima del top (break up) o por debajo del bottom (break down). La caja se congela")
 BX_50_COLOR      = input.color(color.new(color.yellow, 30), "Línea Confirm Ratio",  group=GRP_COL,
      tooltip="Línea punteada en el nivel de confirmación de la caja. Coincide con el Confirm Ratio configurado")
+BX_VCONFIRM_COLOR = input.color(color.new(#ffffff, 0), "Línea Confirm (vertical)", group=GRP_COL,
+     tooltip="Línea vertical que marca la vela exacta donde la caja pasa de BUILDING a CONFIRMED")
 var string BX_50_STYLE = line.style_dashed
 
 // ── CONSTANTS ───────────────────────────────────────────────────────────────
@@ -86,6 +87,7 @@ var int   bx_barsSince   = 0            // Barras sin nuevo extremo
 var bool  bx_locked      = false        // true = extremo bloqueado
 var box   bx_boxDraw     = na           // Referencia gráfica de la caja
 var line  bx_midLine     = na           // Línea del confirm ratio
+var line  bx_confirmVL   = na           // Línea vertical de confirmación
 
 // ── PURE FUNCTIONS ──────────────────────────────────────────────────────────
 
@@ -179,20 +181,25 @@ if barstate.isconfirmed
         // ────────────────────────────────────────────────────────────────
         else if bx_phase == PHASE_BUILDING
 
-            // 5a) EXPANDIR extremo
+            // 5a) EXPANDIR
+            // Bordes visuales siempre se expanden con high/low (mechas)
+            if bx_dir == DIR_UP
+                bx_top := math.max(bx_top, high)
+            else
+                bx_bottom := math.min(bx_bottom, low)
+
+            // Lock se basa en CLOSE: ¿nuevo cierre extremo?
             bxNewExt = false
             if bx_dir == DIR_UP
-                if high > bx_top
-                    bx_top       := high
-                    bx_extreme   := high
+                if close > bx_extreme
+                    bx_extreme    := close
                     bx_extremeIdx := time
-                    bxNewExt     := true
+                    bxNewExt      := true
             else
-                if low < bx_bottom
-                    bx_bottom    := low
-                    bx_extreme   := low
+                if close < bx_extreme
+                    bx_extreme    := close
                     bx_extremeIdx := time
-                    bxNewExt     := true
+                    bxNewExt      := true
 
             if bxNewExt
                 bx_barsSince := 0
@@ -214,6 +221,8 @@ if barstate.isconfirmed
                     bxConf := high >= bx_confirmLvl
                 if bxConf
                     bx_phase := PHASE_CONFIRMED
+                    // Línea vertical en la vela de confirmación
+                    bx_confirmVL := line.new(time, bx_bottom, time, bx_top, color=BX_VCONFIRM_COLOR, style=line.style_dashed, width=2, xloc=xloc.bar_time)
                     if bx_dir == DIR_UP
                         bx_retrace    := low
                         bx_retraceIdx := time
@@ -274,6 +283,7 @@ if barstate.isconfirmed
                     box.set_border_color(bx_boxDraw, color.new(color.gray, 40))
                 bx_boxDraw := na
                 bx_midLine := na
+                bx_confirmVL := na
 
                 // Crear NUEVA caja desde la ruptura
                 if bxBreak == 1
@@ -291,7 +301,7 @@ if barstate.isconfirmed
                         bx_retraceIdx := na
                         bx_bottom     := rP
                         bx_top        := high
-                        bx_extreme    := high
+                        bx_extreme    := close
                         bx_extremeIdx := time
                     else
                         rP = nz(bx_retrace, bx_top)
@@ -306,7 +316,7 @@ if barstate.isconfirmed
                         bx_retraceIdx := na
                         bx_top        := rP
                         bx_bottom     := low
-                        bx_extreme    := low
+                        bx_extreme    := close
                         bx_extremeIdx := time
                 else
                     // REVERSIÓN → nueva caja dirección contraria, anchor=extremo
@@ -322,7 +332,7 @@ if barstate.isconfirmed
                         bx_retraceIdx := na
                         bx_top        := bx_top
                         bx_bottom     := low
-                        bx_extreme    := low
+                        bx_extreme    := close
                         bx_extremeIdx := time
                     else
                         eI = nz(bx_extremeIdx, time)
@@ -336,7 +346,7 @@ if barstate.isconfirmed
                         bx_retraceIdx := na
                         bx_bottom     := bx_bottom
                         bx_top        := high
-                        bx_extreme    := high
+                        bx_extreme    := close
                         bx_extremeIdx := time
 
                 bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
@@ -357,6 +367,9 @@ if barstate.isconfirmed
                 line.set_xy2(bx_midLine, time, bx_confirmLvl)
             else
                 bx_midLine := line.new(bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, color=BX_50_COLOR, style=BX_50_STYLE, width=1, xloc=xloc.bar_time)
+            if not na(bx_confirmVL)
+                line.set_y1(bx_confirmVL, bx_bottom)
+                line.set_y2(bx_confirmVL, bx_top)
 
 // ── PASO 9: LIVE UPDATE (cada tick) ─────────────────────────────────────────
 // Expande visualmente la caja en tiempo real sin cambiar la lógica de estado.
@@ -366,6 +379,9 @@ if i_bxEnabled and bx_phase != PHASE_NONE and not na(bx_boxDraw)
     box.set_right(bx_boxDraw, time)
     box.set_top(bx_boxDraw, bxLiveTop)
     box.set_bottom(bx_boxDraw, bxLiveBottom)
+    if not na(bx_confirmVL)
+        line.set_y1(bx_confirmVL, bxLiveBottom)
+        line.set_y2(bx_confirmVL, bxLiveTop)
     if not na(bx_midLine)
         bxLiveConfirm = bx_dir == DIR_UP ? bxLiveTop - (bxLiveTop - bxLiveBottom) * i_bxConfirmRatio : bxLiveBottom + (bxLiveTop - bxLiveBottom) * i_bxConfirmRatio
         line.set_xy1(bx_midLine, bx_startIdx, bxLiveConfirm)
