@@ -30,19 +30,16 @@
 // ║    Se rastrean lastHigh y lastLow por separado.                          ║
 // ║                                                                          ║
 // ║    5. Cuando llega un HIGH:                                              ║
-// ║       a) Si existe lastLow Y HIGH > LOW → crear caja + actualizar lastH  ║
-// ║       b) Si no existe lastLow → actualizar lastH (primer pivot)          ║
-// ║       c) Si invertido (HIGH < LOW) → NO actualizar (lastH anterior vive) ║
+// ║       - SIEMPRE actualizar lastH (nuevo HIGH reemplaza anterior)         ║
+// ║       - Si existe lastLow Y HIGH > LOW → crear caja                      ║
 // ║                                                                          ║
 // ║    6. Cuando llega un LOW:                                               ║
-// ║       a) Si existe lastHigh Y HIGH > LOW → crear caja + actualizar lastL ║
-// ║       b) Si no existe lastHigh → actualizar lastL (primer pivot)         ║
-// ║       c) Si invertido → NO actualizar (lastL anterior vive)              ║
+// ║       - SIEMPRE actualizar lastL (nuevo LOW reemplaza anterior)          ║
+// ║       - Si existe lastHigh Y HIGH > LOW → crear caja                     ║
 // ║                                                                          ║
-// ║    Regla clave: un pivot solo reemplaza al anterior de su tipo SI logra   ║
-// ║    crear caja. Si es invertido, el anterior sigue vivo para futuros.     ║
-// ║    Ej: LOW(5) → H1(10) → LOW2(15=invertido) → H2(20)                   ║
-// ║    LOW2 no reemplaza LOW(5), así que H2 crea caja con LOW(5).           ║
+// ║    Regla: un LOW genera cajas con todos los HIGHs hasta que llegue otro  ║
+// ║    LOW. Un HIGH genera cajas con todos los LOWs hasta otro HIGH.         ║
+// ║    No se crean cajas invertidas (HIGH < LOW).                            ║
 // ║                                                                          ║
 // ║    7. EXTENDER: cada barra, extender boxRight hasta bar_index actual     ║
 // ║                                                                          ║
@@ -174,28 +171,19 @@ f_pvAddBox(int _leftT, float _top, float _bot) =>
 if i_pvEnabled and i_pvShowPB
     _pivT = st_pivT
 
-    // ── PASO 5: Pivot HIGH → caja con lastLow si HIGH > LOW ──
-    // Solo reemplaza lastHigh si crea caja o no hay lastLow aún.
-    // Si es invertido (HIGH < LOW), no reemplaza → el anterior sigue vivo.
+    // ── PASO 5: Pivot HIGH → siempre actualizar lastH, crear caja si no invertido ──
     if not na(st_ph)
         if not na(pv_pbLastL) and st_ph > pv_pbLastL
             f_pvAddBox(math.min(pv_pbLastLT, _pivT), st_ph, pv_pbLastL)
-            pv_pbLastH  := st_ph
-            pv_pbLastHT := _pivT
-        else if na(pv_pbLastL)
-            pv_pbLastH  := st_ph
-            pv_pbLastHT := _pivT
+        pv_pbLastH  := st_ph
+        pv_pbLastHT := _pivT
 
-    // ── PASO 6: Pivot LOW → caja con lastHigh si HIGH > LOW ──
-    // Solo reemplaza lastLow si crea caja o no hay lastHigh aún.
+    // ── PASO 6: Pivot LOW → siempre actualizar lastL, crear caja si no invertido ──
     if not na(st_pl)
         if not na(pv_pbLastH) and pv_pbLastH > st_pl
             f_pvAddBox(math.min(pv_pbLastHT, _pivT), pv_pbLastH, st_pl)
-            pv_pbLastL  := st_pl
-            pv_pbLastLT := _pivT
-        else if na(pv_pbLastH)
-            pv_pbLastL  := st_pl
-            pv_pbLastLT := _pivT
+        pv_pbLastL  := st_pl
+        pv_pbLastLT := _pivT
 
     // ── PASO 7-8: Extender Pivot Boxes activas; eliminar al break ──
     int _j = array.size(pv_pbBoxes) - 1

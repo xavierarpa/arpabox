@@ -1,0 +1,191 @@
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  ARPABOX — PIVOT BOXES (Test aislado)                                    ║
+// ║  Solo pivots + cajas. Sin AB Lines.                                      ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+//@version=5
+indicator("ArpaBox — Pivot Boxes [Test]", overlay=true, shorttitle="PB Test",
+         max_boxes_count=500, max_lines_count=500, max_labels_count=500)
+
+// ── INPUTS ──────────────────────────────────────────────────────────────────
+GRP = "▸ Pivot Boxes"
+i_lookback = input.int(1, "Swing Lookback", group=GRP, minval=1,
+     tooltip="Velas a cada lado para confirmar pivot")
+i_showAB   = input.bool(true, "Mostrar AB Lines", group=GRP,
+     tooltip="Líneas horizontales desde cada pivot hasta que el precio las rompe")
+i_showLinks = input.bool(true, "Mostrar Links H↔L", group=GRP,
+     tooltip="Líneas diagonales entre pivots opuestos")
+
+// ── Colores ──
+GRP_COL = "▸ Colores"
+COL_RAW    = input.color(color.new(color.yellow, 20), "Raw Pivots", group=GRP_COL)
+COL_PB_BRD = input.color(color.new(color.yellow, 30), "Box Borde",  group=GRP_COL)
+COL_PB_BG  = input.color(color.new(color.yellow, 90), "Box Fondo",  group=GRP_COL)
+
+// ── STATE — AB Lines ────────────────────────────────────────────────────────
+var line[]  ab_lines  = array.new_line()
+var float[] ab_levels = array.new_float()
+var bool[]  ab_supp   = array.new_bool()    // true=soporte, false=resistencia
+
+// ── STATE — Pivot IDs ───────────────────────────────────────────────────────
+var int id_h = 0
+var int id_l = 0
+
+// ── STATE — Last H / Last L (para links) ─────────────────────────────────
+var float lastH  = na       // precio del último HIGH
+var int   lastHB = na       // bar_index del último HIGH
+var float lastL  = na       // precio del último LOW
+var int   lastLB = na       // bar_index del último LOW
+
+// ── STATE — Anchor H / Anchor L (para white lines) ──────────────────────
+// Solo se actualizan cuando el link NO es invertido.
+// Si hay inversión, el anchor se preserva y genera línea blanca al siguiente opuesto.
+var float anchorH  = na
+var int   anchorHB = na
+var float anchorL  = na
+var int   anchorLB = na
+
+// ── STATE — Pivot Boxes ─────────────────────────────────────────────────────
+var box[]   pb_boxes = array.new_box()
+var float[] pb_tops  = array.new_float()
+var float[] pb_bots  = array.new_float()
+
+// ── FUNCIÓN: Crear caja entre dos pivots ────────────────────────────────────
+// _leftT  : timestamp del pivot más antiguo (borde izquierdo)
+// _top    : precio del HIGH
+// _bot    : precio del LOW
+// Crea la caja con xloc.bar_time yo la registra en los arrays de tracking.
+f_addBox(int _leftT, float _top, float _bot) =>
+    _bx = box.new(_leftT, _top, time, _bot,
+         border_color=COL_PB_BRD, bgcolor=COL_PB_BG,
+         border_width=1, border_style=line.style_solid,
+         xloc=xloc.bar_time)
+    array.push(pb_boxes, _bx)
+    array.push(pb_tops, _top)
+    array.push(pb_bots, _bot)
+
+// ── FUNCIÓN: Detectar en qué vela se rompió un nivel ───────────────────────
+// _level  : precio del pivot
+// _isSupp : true = soporte (roto si low < level), false = resistencia (roto si high > level)
+// Recorre desde la vela del pivot (lookback-1 barras atrás) hasta la actual (0).
+// Retorna el índice [k] de la vela que rompió, o -1 si no se ha roto.
+f_findBreak(float _level, bool _isSupp) =>
+    int _breakK = -1
+    if i_lookback > 1
+        for k = i_lookback - 1 to 0
+            _broken = _isSupp ? low[k] < _level : high[k] > _level
+            if _broken
+                _breakK := k
+                break
+    _breakK
+
+// ── FUNCIÓN: Crear AB Line desde un pivot ───────────────────────────────────
+// Crea línea horizontal en el nivel del pivot. Si f_findBreak detecta que ya
+// se rompió en el lookback window, la marca como BROKEN de inmediato.
+COL_AB_ACTIVE = color.new(#ffa600, 60)
+COL_AB_BROKEN = color.new(color.gray, 60)
+COL_LINK      = color.new(#ffa600, 20)
+COL_LINK_INV_H = color.new(color.green, 20)    // H debajo de L
+COL_LINK_INV_L = color.new(color.red, 20)      // L por encima de H
+COL_LINK_WHITE = color.new(color.blue, 20)      // anchor preservado tras inversión
+
+f_addAB(float _level, bool _isSupp) =>
+    _ln = line.new(time[i_lookback], _level, time, _level,
+         color=COL_AB_ACTIVE, style=line.style_solid, width=1,
+         xloc=xloc.bar_time)
+    _breakK = f_findBreak(_level, _isSupp)
+    if _breakK >= 0
+        line.set_x2(_ln, time[_breakK])
+        line.set_color(_ln, COL_AB_BROKEN)
+    else
+        array.push(ab_lines, _ln)
+        array.push(ab_levels, _level)
+        array.push(ab_supp, _isSupp)
+
+// ── FUNCIÓN: Dibujar link diagonal entre dos pivots ────────────────────────
+// Un H se conecta con todos los L hasta el siguiente H.
+// Un L se conecta con todos los H hasta el siguiente L.
+f_drawLink(int _x1, float _y1, int _x2, float _y2, color _col) =>
+    line.new(_x1, _y1, _x2, _y2, color=_col, width=2)
+
+// ── DETECCIÓN DE PIVOTS ─────────────────────────────────────────────────────
+ph = ta.pivothigh(high, i_lookback, i_lookback)
+pl = ta.pivotlow(low, i_lookback, i_lookback)
+_pivBI = bar_index[i_lookback]
+
+// ── LINKS H↔L: Dibujar y actualizar lastH / lastL ────────────────────────
+if i_showLinks
+    if not na(ph)
+        // Nuevo HIGH: link regular desde lastL
+        if not na(lastL)
+            _col = ph < lastL ? COL_LINK_INV_H : COL_LINK
+            f_drawLink(lastLB, lastL, _pivBI, ph, _col)
+        // White line: si anchorL fue preservado por una inversión anterior
+        if not na(anchorL) and anchorLB != lastLB
+            f_drawLink(anchorLB, anchorL, _pivBI, ph, COL_LINK_WHITE)
+        // Actualizar lastH siempre
+        lastH  := ph
+        lastHB := _pivBI
+        // Anchor solo si NO invertido
+        if na(lastL) or ph > lastL
+            anchorH  := ph
+            anchorHB := _pivBI
+            anchorL  := lastL
+            anchorLB := lastLB
+    if not na(pl)
+        // Nuevo LOW: link regular desde lastH
+        if not na(lastH)
+            _col = pl > lastH ? COL_LINK_INV_L : COL_LINK
+            f_drawLink(lastHB, lastH, _pivBI, pl, _col)
+        // White line: si anchorH fue preservado por una inversión anterior
+        if not na(anchorH) and anchorHB != lastHB
+            f_drawLink(anchorHB, anchorH, _pivBI, pl, COL_LINK_WHITE)
+        // Actualizar lastL siempre
+        lastL  := pl
+        lastLB := _pivBI
+        // Anchor solo si NO invertido
+        if na(lastH) or lastH > pl
+            anchorL  := pl
+            anchorLB := _pivBI
+            anchorH  := lastH
+            anchorHB := lastHB
+
+// ── PIVOT IDs: Label con H1, H2... / L1, L2... ───────────────────────────
+_atr = ta.atr(14)
+_off = nz(_atr) * 0.1
+if not na(ph)
+    id_h += 1
+    label.new(bar_index[i_lookback], ph + _off, "H" + str.tostring(id_h),
+         style=label.style_label_down, textcolor=COL_RAW, color=color.new(color.black, 100), size=size.normal)
+if not na(pl)
+    id_l += 1
+    label.new(bar_index[i_lookback], pl - _off, "L" + str.tostring(id_l),
+         style=label.style_label_up, textcolor=COL_RAW, color=color.new(color.black, 100), size=size.normal)
+
+// ── AB LINES: Crear desde cada pivot ────────────────────────────────────────
+if i_showAB
+    if not na(ph)
+        f_addAB(ph, false)
+    if not na(pl)
+        f_addAB(pl, true)
+
+// ── AB LINES: Extender activas + detectar break ────────────────────────────
+if i_showAB
+    int _i = array.size(ab_lines) - 1
+    while _i >= 0
+        _ln = array.get(ab_lines, _i)
+        _lv = array.get(ab_levels, _i)
+        _sp = array.get(ab_supp, _i)
+        line.set_x2(_ln, time)
+        _broken = _sp ? low < _lv : high > _lv
+        if _broken
+            line.set_color(_ln, COL_AB_BROKEN)
+            array.remove(ab_lines, _i)
+            array.remove(ab_levels, _i)
+            array.remove(ab_supp, _i)
+        _i -= 1
+
+// ── RAW PIVOTS ──────────────────────────────────────────────────────────────
+plotshape(not na(ph), title="PH", location=location.abovebar,
+     style=shape.triangledown, color=COL_RAW, size=size.tiny, offset=-i_lookback)
+plotshape(not na(pl), title="PL", location=location.belowbar,
+     style=shape.triangleup, color=COL_RAW, size=size.tiny, offset=-i_lookback)
