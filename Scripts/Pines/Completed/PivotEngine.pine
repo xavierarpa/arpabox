@@ -26,20 +26,16 @@
 // ║              si resistencia y high > nivel → roto                         ║
 // ║       Cambiar color → AB_BROKEN, remover del tracking                    ║
 // ║                                                                          ║
-// ║  PIVOT BOXES (cada pivot genera una caja, sin huecos):                   ║
-// ║    5. PASO 0: Esperar primer pivot → guardar como punto A                ║
-// ║       (val1, t1, isHigh)                                                 ║
+// ║  PIVOT BOXES (1 HIGH + 1 LOW = 1 caja):                                 ║
+// ║    5. Esperar primer pivot → guardar como pending (val, t, bi, isHigh)   ║
 // ║                                                                          ║
-// ║    6. MISMO TIPO: dos pivots seguidos del mismo tipo →                   ║
-// ║       Crear caja desde el último pivot opuesto (pv_pbOppVal/T)           ║
-// ║       hasta el pivot actual (rellena el hueco entre mismos tipos).       ║
-// ║       Después sobreescribir punto A (actualizar val1/t1).                ║
+// ║    6. MISMO TIPO consecutivo → actualizar pending al último              ║
+// ║       (regla: siempre se toma el último pivot de ese lado)               ║
+// ║       No se crea caja.                                                   ║
 // ║                                                                          ║
-// ║    7. TIPO OPUESTO: HIGH→LOW o LOW→HIGH →                               ║
-// ║       Guardar punto A actual como último opuesto (pv_pbOppVal/T).        ║
-// ║       Crear caja: top=max(val1,val2), bot=min(val1,val2)                 ║
-// ║       left=t1, right=time                                                ║
-// ║       El pivot actual pasa a ser el nuevo punto A                         ║
+// ║    7. TIPO OPUESTO → crear caja solo si HIGH > LOW (nunca invertida)     ║
+// ║       top=HIGH, bot=LOW, left=t del pending                              ║
+// ║       El nuevo pivot pasa a ser el pending                               ║
 // ║                                                                          ║
 // ║    8. EXTENDER: cada barra, extender boxRight hasta time actual          ║
 // ║                                                                          ║
@@ -89,15 +85,14 @@ var float[] pv_abLevels = array.new_float()  // Nivel de precio
 var bool[]  pv_abSupp   = array.new_bool()   // true=soporte, false=resistencia
 
 // ── STATE — Pivot Boxes ─────────────────────────────────────────────────────
-// Máquina de pares: esperar pivot → guardar → al llegar opuesto → crear caja
-// Cuando llegan 2 pivots del mismo tipo seguidos, se crea una caja adicional
-// desde el último pivot opuesto al nuevo pivot (evita gaps sin cobertura).
-var int     pv_pbStep   = 0       // 0=esperando primer pivot, 1=punto A registrado
-var bool    pv_pbIsHigh = false   // true si el último pivot guardado fue high
-var float   pv_pbVal1   = na      // Precio del primer pivot del par
-var int     pv_pbT1     = na      // Timestamp del primer pivot del par
-var float   pv_pbOppVal = na      // Precio del último pivot opuesto (para cajas same-type)
-var int     pv_pbOppT   = na      // Timestamp del último pivot opuesto
+// Lógica simple: 1 HIGH + 1 LOW = 1 caja.
+// Mismo tipo consecutivo → actualizar pending al último (regla 3.4).
+// Tipo opuesto → crear caja solo si HIGH > LOW (nunca invertida).
+var int     pv_pbStep   = 0       // 0=esperando primer pivot, 1=pending registrado
+var bool    pv_pbIsHigh = false   // true si el pending es HIGH
+var float   pv_pbVal1   = na      // Precio del pending
+var int     pv_pbT1     = na      // Timestamp del pending
+var int     pv_pbBI1    = na      // Bar index del pending
 var box[]   pv_pbBoxes  = array.new_box()    // Cajas activas
 var float[] pv_pbTops   = array.new_float()  // Borde superior de cada caja
 var float[] pv_pbBots   = array.new_float()  // Borde inferior de cada caja
@@ -149,125 +144,75 @@ if i_pvEnabled and i_pvShowAB
                     array.remove(pv_abSupp, _li)
                     break
 
-// ── PASO 5-9: PIVOT BOXES — Pares de pivots opuestos ───────────────────────
+// ── PASO 5-9: PIVOT BOXES — 1 HIGH + 1 LOW = 1 caja ────────────────────────
+// Función auxiliar: crear caja y verificar break en barras intermedias
+f_pvAddBox(int _leftBI, float _top, float _bot) =>
+    _bx = box.new(_leftBI, _top, bar_index, _bot, border_color=PV_PB_BRD_COL,
+         bgcolor=PV_PB_BG_COL, border_width=1, border_style=line.style_solid,
+         xloc=xloc.bar_index)
+    array.push(pv_pbBoxes, _bx)
+    array.push(pv_pbTops, _top)
+    array.push(pv_pbBots, _bot)
+    // Verificar si barras del lookback window ya rompieron la caja
+    if i_pvLookback > 1
+        for k = i_pvLookback - 1 to 1
+            if high[k] > _top or low[k] < _bot
+                box.set_right(_bx, bar_index - k)
+                _li = array.size(pv_pbBoxes) - 1
+                array.remove(pv_pbBoxes, _li)
+                array.remove(pv_pbTops, _li)
+                array.remove(pv_pbBots, _li)
+                break
+
 if i_pvEnabled and i_pvShowPB
+    _pivBI = bar_index - i_pvLookback
+
     // ── Pivot HIGH detectado ──
     if not na(st_ph)
         if pv_pbStep == 0
-            // PASO 5: Primer pivot → guardar como punto A
+            // Primer pivot → guardar como pending
             pv_pbVal1   := st_ph
             pv_pbT1     := st_pivT
+            pv_pbBI1    := _pivBI
             pv_pbIsHigh := true
             pv_pbStep   := 1
         else if pv_pbIsHigh
-            // PASO 6: Mismo tipo (HIGH→HIGH) → crear caja desde último opuesto
-            // y sobreescribir punto A
-            if not na(pv_pbOppVal)
-                _top = math.max(pv_pbOppVal, st_ph)
-                _bot = math.min(pv_pbOppVal, st_ph)
-                _bx  = box.new(pv_pbOppT, _top, time, _bot, border_color=PV_PB_BRD_COL,
-                     bgcolor=PV_PB_BG_COL, border_width=1, border_style=line.style_solid,
-                     xloc=xloc.bar_time)
-                array.push(pv_pbBoxes, _bx)
-                array.push(pv_pbTops, _top)
-                array.push(pv_pbBots, _bot)
-                // Lookback: verificar si barras intermedias ya rompieron la caja
-                if i_pvLookback > 1
-                    for k = i_pvLookback - 1 to 1
-                        if high[k] > _top or low[k] < _bot
-                            box.set_right(_bx, time[k])
-                            _li = array.size(pv_pbBoxes) - 1
-                            array.remove(pv_pbBoxes, _li)
-                            array.remove(pv_pbTops, _li)
-                            array.remove(pv_pbBots, _li)
-                            break
+            // Mismo tipo (HIGH→HIGH) → actualizar pending al último (regla 3.4)
             pv_pbVal1 := st_ph
             pv_pbT1   := st_pivT
+            pv_pbBI1  := _pivBI
         else
-            // PASO 7: Tipo opuesto (LOW→HIGH) → crear caja
-            // Guardar LOW como último opuesto antes de sobreescribir
-            pv_pbOppVal := pv_pbVal1
-            pv_pbOppT   := pv_pbT1
-            _top = math.max(pv_pbVal1, st_ph)
-            _bot = math.min(pv_pbVal1, st_ph)
-            _bx  = box.new(pv_pbT1, _top, time, _bot, border_color=PV_PB_BRD_COL,
-                 bgcolor=PV_PB_BG_COL, border_width=1, border_style=line.style_solid,
-                 xloc=xloc.bar_time)
-            array.push(pv_pbBoxes, _bx)
-            array.push(pv_pbTops, _top)
-            array.push(pv_pbBots, _bot)
-            // Lookback: verificar si barras intermedias ya rompieron la caja
-            if i_pvLookback > 1
-                for k = i_pvLookback - 1 to 1
-                    if high[k] > _top or low[k] < _bot
-                        box.set_right(_bx, time[k])
-                        _li = array.size(pv_pbBoxes) - 1
-                        array.remove(pv_pbBoxes, _li)
-                        array.remove(pv_pbTops, _li)
-                        array.remove(pv_pbBots, _li)
-                        break
-            // El HIGH actual pasa a ser el nuevo punto A
+            // Tipo opuesto (LOW→HIGH) → crear caja si HIGH > LOW (no invertida)
+            if st_ph > pv_pbVal1
+                f_pvAddBox(pv_pbBI1, st_ph, pv_pbVal1)
+            // El HIGH pasa a ser el nuevo pending
             pv_pbVal1   := st_ph
             pv_pbT1     := st_pivT
+            pv_pbBI1    := _pivBI
             pv_pbIsHigh := true
-    // ── Pivot LOW detectado ── (espejo)
+
+    // ── Pivot LOW detectado ──
     if not na(st_pl)
         if pv_pbStep == 0
-            // PASO 5: Primer pivot → guardar como punto A
+            // Primer pivot → guardar como pending
             pv_pbVal1   := st_pl
             pv_pbT1     := st_pivT
+            pv_pbBI1    := _pivBI
             pv_pbIsHigh := false
             pv_pbStep   := 1
         else if not pv_pbIsHigh
-            // PASO 6: Mismo tipo (LOW→LOW) → crear caja desde último opuesto
-            // y sobreescribir punto A
-            if not na(pv_pbOppVal)
-                _top = math.max(pv_pbOppVal, st_pl)
-                _bot = math.min(pv_pbOppVal, st_pl)
-                _bx  = box.new(pv_pbOppT, _top, time, _bot, border_color=PV_PB_BRD_COL,
-                     bgcolor=PV_PB_BG_COL, border_width=1, border_style=line.style_solid,
-                     xloc=xloc.bar_time)
-                array.push(pv_pbBoxes, _bx)
-                array.push(pv_pbTops, _top)
-                array.push(pv_pbBots, _bot)
-                // Lookback: verificar si barras intermedias ya rompieron la caja
-                if i_pvLookback > 1
-                    for k = i_pvLookback - 1 to 1
-                        if high[k] > _top or low[k] < _bot
-                            box.set_right(_bx, time[k])
-                            _li = array.size(pv_pbBoxes) - 1
-                            array.remove(pv_pbBoxes, _li)
-                            array.remove(pv_pbTops, _li)
-                            array.remove(pv_pbBots, _li)
-                            break
+            // Mismo tipo (LOW→LOW) → actualizar pending al último (regla 3.4)
             pv_pbVal1 := st_pl
             pv_pbT1   := st_pivT
+            pv_pbBI1  := _pivBI
         else
-            // PASO 7: Tipo opuesto (HIGH→LOW) → crear caja
-            // Guardar HIGH como último opuesto antes de sobreescribir
-            pv_pbOppVal := pv_pbVal1
-            pv_pbOppT   := pv_pbT1
-            _top = math.max(pv_pbVal1, st_pl)
-            _bot = math.min(pv_pbVal1, st_pl)
-            _bx  = box.new(pv_pbT1, _top, time, _bot, border_color=PV_PB_BRD_COL,
-                 bgcolor=PV_PB_BG_COL, border_width=1, border_style=line.style_solid,
-                 xloc=xloc.bar_time)
-            array.push(pv_pbBoxes, _bx)
-            array.push(pv_pbTops, _top)
-            array.push(pv_pbBots, _bot)
-            // Lookback: verificar si barras intermedias ya rompieron la caja
-            if i_pvLookback > 1
-                for k = i_pvLookback - 1 to 1
-                    if high[k] > _top or low[k] < _bot
-                        box.set_right(_bx, time[k])
-                        _li = array.size(pv_pbBoxes) - 1
-                        array.remove(pv_pbBoxes, _li)
-                        array.remove(pv_pbTops, _li)
-                        array.remove(pv_pbBots, _li)
-                        break
-            // El LOW actual pasa a ser el nuevo punto A
+            // Tipo opuesto (HIGH→LOW) → crear caja si HIGH > LOW (no invertida)
+            if pv_pbVal1 > st_pl
+                f_pvAddBox(pv_pbBI1, pv_pbVal1, st_pl)
+            // El LOW pasa a ser el nuevo pending
             pv_pbVal1   := st_pl
             pv_pbT1     := st_pivT
+            pv_pbBI1    := _pivBI
             pv_pbIsHigh := false
 
     // ── PASO 8-9: Extender Pivot Boxes activas; eliminar al break ──
@@ -276,7 +221,7 @@ if i_pvEnabled and i_pvShowPB
         _bx  = array.get(pv_pbBoxes, _j)
         _top = array.get(pv_pbTops, _j)
         _bot = array.get(pv_pbBots, _j)
-        box.set_right(_bx, time)              // PASO 8: extender borde derecho
+        box.set_right(_bx, bar_index)         // PASO 8: extender borde derecho
         if high > _top or low < _bot           // PASO 9: breakout → remover
             array.remove(pv_pbBoxes, _j)
             array.remove(pv_pbTops, _j)

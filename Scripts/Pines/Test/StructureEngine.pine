@@ -2,56 +2,32 @@
 // ║  ARPABOX — STRUCTURE ENGINE (Test aislado)                               ║
 // ║                                                                          ║
 // ║  ZigZag sobre pivots con clasificación HH/HL/LH/LL y cajas por          ║
-// ║  breakouts estructurales.                                                ║
+// ║  breakouts estructurales (modelo array como PivotEngine).                ║
 // ║                                                                          ║
 // ║  PASOS DE CONSTRUCCIÓN:                                                  ║
 // ║                                                                          ║
-// ║  DETECCIÓN DE PIVOTS (cada barra, sin barstate.isconfirmed):             ║
-// ║    1. ta.pivothigh(high, lookback, lookback) → st_ph (o na)              ║
-// ║       ta.pivotlow(low, lookback, lookback)  → st_pl (o na)              ║
-// ║       Los pivots se confirman con DELAY de lookback barras               ║
+// ║  DETECCIÓN DE PIVOTS (cada barra):                                       ║
+// ║    1. ta.pivothigh / ta.pivotlow con delay de lookback barras            ║
 // ║                                                                          ║
 // ║  ZIGZAG + CLASIFICACIÓN:                                                ║
-// ║    2. PRIMER PIVOT (st_dir == 0):                                        ║
-// ║       HIGH → st_swH = valor, st_dir = 1, label "High"                   ║
-// ║       LOW  → st_swL = valor, st_dir = -1, label "Low"                   ║
+// ║    2. PRIMER PIVOT (st_dir == 0): guardar y asignar dirección            ║
+// ║    3. ALTERNANCIA: clasificar (HH/HL/LH/LL), dibujar label + zigzag     ║
+// ║       · Si HH → caja alcista (top=HH, bot=retrace HL seleccionado)      ║
+// ║       · Si LL → caja bajista (top=retrace LH seleccionado, bot=LL)      ║
+// ║       · Si HL/LH → acumular como retrace para futura caja               ║
+// ║    4. REESCRITURA: si nuevo pivot >= anterior del mismo tipo,            ║
+// ║       reclasificar y crear/actualizar caja si aplica                     ║
 // ║                                                                          ║
-// ║    3. ALTERNANCIA (dir cambia de signo):                                 ║
-// ║       Ej: st_dir=1 (último HIGH), llega LOW:                             ║
-// ║       a) Clasificar: f_clsLow(pl, swL) → "HL" / "LL"                    ║
-// ║       b) Dibujar label + zigzag line (HIGH → LOW)                        ║
-// ║       c) Si LL → evaluar caja bajista (paso 6)                           ║
-// ║       d) Si no LL → acumular retrace                                     ║
-// ║       e) Actualizar: swLprev=swL, swL=pl, dir=-1                        ║
-// ║       Simétrico para HIGH tras LOW (paso 5)                              ║
+// ║  CAJAS (modelo array + retrace seleccionable):                           ║
+// ║    • Solo se crean en breakouts: HH (alcista) o LL (bajista)             ║
+// ║    • Base = retrace seleccionado (Primero/Último/Más profundo)           ║
+// ║    • Fallback: si no hay retrace tracked, usa último swing opuesto       ║
+// ║    • Se extienden cada barra hasta que precio rompe un borde             ║
+// ║    • Breakout inesperado (dirección opuesta) → color amarillo            ║
 // ║                                                                          ║
-// ║    4. REESCRITURA (dos pivots consecutivos del mismo tipo):              ║
-// ║       Ej: st_dir=1, llega otro HIGH:                                     ║
-// ║       • Si nuevo_ph >= swH → sobreescribir, clasificar vs swHprev        ║
-// ║         Posible HH → caja alcista con reescritura                        ║
-// ║       • Si nuevo_ph < swH → solo acumular retrace                        ║
-// ║                                                                          ║
-// ║  CREACIÓN DE CAJAS:                                                      ║
-// ║    5. CAJA ALCISTA (cuando HH):                                          ║
-// ║       a) f_canBreakUp(ph, frozen, activeBox, activeTop)                  ║
-// ║       b) [bVal, bT] = f_bullRetrace(retMode, retHL, aBot, swL, swLt)    ║
-// ║       c) Congelar caja anterior si existe                                ║
-// ║       d) Crear: top=HH, bottom=retrace                                  ║
-// ║       e) Guardar base para reescritura futura                            ║
-// ║                                                                          ║
-// ║    6. CAJA BAJISTA (cuando LL):                                          ║
-// ║       a) f_canBreakDown(pl, frozen, activeBox, activeBot)                ║
-// ║       b) [bVal, bT] = f_bearRetrace(retMode, retLH, aTop, swH, swHt)    ║
-// ║       c) Congelar caja anterior                                          ║
-// ║       d) Crear: top=retrace, bottom=LL                                   ║
-// ║                                                                          ║
-// ║    7. REESCRITURA DE CAJA:                                               ║
-// ║       Si ya existe boxBaseT → borrar caja + recrear con misma base       ║
-// ║       pero nuevo extremo. Si no → crear desde cero (paso 5/6).           ║
-// ║                                                                          ║
-// ║  EXTENSIÓN Y CONGELACIÓN:                                                ║
-// ║    8. Cada barra (si caja activa no congelada):                          ║
-// ║       Extender borde derecho + congelar si precio rompe extremo           ║
+// ║  EXTENSIÓN Y BREAK (cada barra):                                        ║
+// ║    5. Recorrer array de cajas activas, extender derecha                  ║
+// ║    6. Si precio rompe borde → congelar, detectar si es inesperado        ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 //@version=5
 indicator("ArpaBox — Structure Engine [Test]", overlay=true, shorttitle="ST Test",
@@ -64,15 +40,18 @@ i_stEnabled   = input.bool(true,       "Activar",           group=GRP_STR,
      "Componentes:\n" +
      "1. ZigZag: conecta pivots alternos (HIGH→LOW→HIGH) con líneas direccionales. " +
      "Clasifica cada punto como HH, HL, LH o LL.\n\n" +
-     "2. Structure Boxes: cajas creadas en breakouts estructurales (HH alcista, LL bajista). " +
-     "Base = retrace configurado, extremo = nivel de ruptura. " +
-     "Se congelan cuando el precio rompe el extremo.\n\n" +
+     "2. Structure Boxes: cajas en breakouts estructurales (HH o LL). " +
+     "Base = retrace seleccionado, extremo = nivel de ruptura. " +
+     "Se congelan cuando el precio rompe un borde.\n\n" +
      "3. Labels: etiquetas HH/HL/LH/LL en cada pivot clasificado.")
 i_stLookback  = input.int(1,          "Swing Lookback",    group=GRP_STR, minval=1, maxval=50,
      tooltip="Velas a cada lado para confirmar pivot. Más alto = menos pivots, más grueso")
 i_stRetMode   = input.string("Último", "Retrace para caja", group=GRP_STR,
      options=["Primero","Último","Más profundo"],
-     tooltip="Qué retroceso usar como base de la caja")
+     tooltip="Qué retroceso usar como base de la caja.\n" +
+     "Primero: el primer HL/LH tras el breakout anterior.\n" +
+     "Último: el HL/LH más reciente antes del nuevo breakout.\n" +
+     "Más profundo: el HL más bajo (alcista) o LH más alto (bajista).")
 
 // ── Visual ──
 GRP_VIS = "▸ Visual"
@@ -92,6 +71,8 @@ ST_DN_BRD_COL   = input.color(color.new(color.red,  40), "Borde Bajista", group=
 ST_BULL_LBL_COL = input.color(color.teal,                "Label Alcista", group=GRP_COL)
 ST_BEAR_LBL_COL = input.color(color.red,                 "Label Bajista", group=GRP_COL)
 ST_50_COL       = input.color(color.new(color.white, 50), "Línea 50%",    group=GRP_COL)
+ST_UNEXP_BRD_COL = input.color(color.new(#ffb700, 40), "Borde Inesperado", group=GRP_COL)
+ST_UNEXP_BOX_COL = input.color(color.new(#ffb700, 85), "Box Inesperado",   group=GRP_COL)
 var string ST_50_STYLE = line.style_dashed
 
 // ── TYPES ───────────────────────────────────────────────────────────────────
@@ -115,25 +96,17 @@ var int   st_swHbi   = na
 var float st_swL     = na     // Último swing low
 var int   st_swLt    = na
 var int   st_swLbi   = na
-var float st_swHprev = na     // High anterior (para reescritura)
-var float st_swLprev = na     // Low anterior (para reescritura)
+var float st_swHprev = na     // High anterior (para clasificación en reescritura)
+var float st_swLprev = na     // Low anterior (para clasificación en reescritura)
 var label st_pLbl    = na
 var line  st_pZZ     = na
 
-// Box: caja de estructura activa
-var box   st_activeBox  = na
-var line  st_activeMid  = na
-var float st_activeTop  = na
-var float st_activeBot  = na
-var bool  st_boxFrozen  = true
-var float st_boxBaseVal = na     // Base para reescritura
-var int   st_boxBaseT   = na
-
-// Structure memory
-var float st_prevHH  = na
-var int   st_prevHHt = na
-var float st_prevLL  = na
-var int   st_prevLLt = na
+// Boxes: arrays paralelos (como PivotEngine)
+var box[]   st_boxes = array.new_box()
+var line[]  st_mids  = array.new_line()
+var float[] st_tops  = array.new_float()
+var float[] st_bots  = array.new_float()
+var bool[]  st_bulls = array.new_bool()     // true=alcista, false=bajista
 
 // Retrace tracking
 var RetState st_retHL = RetState.new()   // HL retraces entre HHs (para cajas alcistas)
@@ -145,7 +118,7 @@ f_clsHigh(float _ph, float _ref) =>
     na(_ref) ? "High" : _ph > _ref ? "HH" : "LH"
 
 f_clsLow(float _pl, float _ref) =>
-    na(_pl) ? "Low" : _pl > _ref ? "HL" : "LL"
+    na(_ref) ? "Low" : _pl > _ref ? "HL" : "LL"
 
 f_isHH(string _cls) => _cls == "HH" or _cls == "High"
 f_isLL(string _cls) => _cls == "LL" or _cls == "Low"
@@ -180,11 +153,18 @@ f_resetRet(RetState _ret) =>
     _ret.lastVal  := na
     _ret.lastT    := na
 
+// Selecciona valor del retrace según modo.
+// Si el modo elegido no tiene valor, prueba los demás campos antes del fallback.
 f_selectRet(string _mode, RetState _ret, float _fallback) =>
     float _v = switch _mode
         "Primero"       => _ret.firstVal
         "Último"        => _ret.lastVal
         "Más profundo"  => _ret.deepVal
+        => _ret.lastVal
+    // Si no hay valor para el modo, intentar cualquier retrace disponible
+    _v := na(_v) ? _ret.firstVal : _v
+    _v := na(_v) ? _ret.deepVal  : _v
+    _v := na(_v) ? _ret.lastVal  : _v
     na(_v) ? _fallback : _v
 
 f_selectRetT(string _mode, RetState _ret, int _fallback) =>
@@ -192,13 +172,12 @@ f_selectRetT(string _mode, RetState _ret, int _fallback) =>
         "Primero"       => _ret.firstT
         "Último"        => _ret.lastT
         "Más profundo"  => _ret.deepT
+        => _ret.lastT
+    // Si no hay timestamp para el modo, intentar cualquier retrace disponible
+    _t := na(_t) ? _ret.firstT : _t
+    _t := na(_t) ? _ret.deepT  : _t
+    _t := na(_t) ? _ret.lastT  : _t
     na(_t) ? _fallback : _t
-
-f_clampBull(float _val, float _floor) =>
-    na(_floor) ? _val : math.max(_val, _floor)
-
-f_clampBear(float _val, float _ceil) =>
-    na(_ceil) ? _val : math.min(_val, _ceil)
 
 // ── FUNCTIONS — Drawing ─────────────────────────────────────────────────────
 
@@ -227,55 +206,58 @@ f_zzLine(int _fromT, float _fromV, int _toT, float _toV, bool _isUp) =>
         _result := line.new(_fromT, _fromV, _toT, _toV, color=_col, width=2, xloc=xloc.bar_time)
     _result
 
-// ── FUNCTIONS — Box Lifecycle ───────────────────────────────────────────────
+// ── FUNCTIONS — Box ─────────────────────────────────────────────────────────
 
-f_canBreakUp(float _ph, bool _frozen, box _bx, float _top) =>
-    _frozen or na(_bx) or _ph > _top
-
-f_canBreakDown(float _pl, bool _frozen, box _bx, float _bot) =>
-    _frozen or na(_bx) or _pl < _bot
-
-f_bullRetrace(string _mode, RetState _ret, float _aBot, float _swL, int _swLt) =>
-    if na(_ret.firstVal)
-        [float(na), int(na)]
-    else
-        _fb  = na(_aBot) ? _swL : _aBot
-        _val = f_clampBull(f_selectRet(_mode, _ret, _fb), _aBot)
-        _t   = f_selectRetT(_mode, _ret, _swLt)
-        [_val, _t]
-
-f_bearRetrace(string _mode, RetState _ret, float _aTop, float _swH, int _swHt) =>
-    if na(_ret.firstVal)
-        [float(na), int(na)]
-    else
-        _fb  = na(_aTop) ? _swH : _aTop
-        _val = f_clampBear(f_selectRet(_mode, _ret, _fb), _aTop)
-        _t   = f_selectRetT(_mode, _ret, _swHt)
-        [_val, _t]
-
-f_stNewBox(int _left, float _top, int _right, float _bot, bool _isBull) =>
+// Crea caja y la añade a los arrays de tracking.
+// Verifica si barras intermedias (lookback) ya la rompieron.
+f_stAddBox(int _leftT, float _top, float _bot, bool _isBull) =>
     _brdCol = _isBull ? ST_UP_BRD_COL : ST_DN_BRD_COL
     _bgCol  = _isBull ? ST_UP_BOX_COL : ST_DN_BOX_COL
-    _bx     = box.new(_left, _top, _right, _bot, border_color=_brdCol, bgcolor=_bgCol, border_width=1, xloc=xloc.bar_time)
+    _bx     = box.new(_leftT, _top, time, _bot, border_color=_brdCol, bgcolor=_bgCol,
+         border_width=1, xloc=xloc.bar_time)
     line _mid = na
     if i_stShow50
         _midV = _bot + (_top - _bot) * 0.5
-        _mid := line.new(_left, _midV, _right, _midV, color=ST_50_COL, style=ST_50_STYLE, width=1, xloc=xloc.bar_time)
-    [_bx, _mid]
+        _mid := line.new(_leftT, _midV, time, _midV, color=ST_50_COL, style=ST_50_STYLE,
+             width=1, xloc=xloc.bar_time)
+    array.push(st_boxes, _bx)
+    array.push(st_mids, _mid)
+    array.push(st_tops, _top)
+    array.push(st_bots, _bot)
+    array.push(st_bulls, _isBull)
+    // Lookback: verificar si barras intermedias ya rompieron la caja
+    if i_stLookback > 1
+        for k = i_stLookback - 1 to 1
+            if high[k] > _top or low[k] < _bot
+                box.set_right(_bx, time[k])
+                if not na(_mid)
+                    line.set_x2(_mid, time[k])
+                if (_isBull and low[k] < _bot) or (not _isBull and high[k] > _top)
+                    box.set_border_color(_bx, ST_UNEXP_BRD_COL)
+                    box.set_bgcolor(_bx, ST_UNEXP_BOX_COL)
+                _li = array.size(st_boxes) - 1
+                array.remove(st_boxes, _li)
+                array.remove(st_mids, _li)
+                array.remove(st_tops, _li)
+                array.remove(st_bots, _li)
+                array.remove(st_bulls, _li)
+                break
 
-f_stFreezeBox(box _bx, line _mid, int _rightT) =>
-    box.set_right(_bx, _rightT)
-    if not na(_mid)
-        line.set_x2(_mid, _rightT)
+// Crea caja alcista: top=HH, bot=retrace HL seleccionado (fallback=swL)
+f_stBullBox(float _hh, int _hhT) =>
+    _bot = f_selectRet(i_stRetMode, st_retHL, st_swL)
+    _botT = f_selectRetT(i_stRetMode, st_retHL, st_swLt)
+    if i_stShowBoxes and not na(_botT)
+        f_stAddBox(_botT, _hh, _bot, true)
+    f_resetRet(st_retHL)  // Solo resetear el retrace consumido, NO st_retLH
 
-f_stExtendBox(box _bx, line _mid, int _rightT) =>
-    box.set_right(_bx, _rightT)
-    if not na(_mid)
-        line.set_x2(_mid, _rightT)
-
-f_stDeleteBox(box _bx, line _mid) =>
-    box.delete(_bx)
-    line.delete(_mid)
+// Crea caja bajista: top=retrace LH seleccionado (fallback=swH), bot=LL
+f_stBearBox(float _ll, int _llT) =>
+    _top = f_selectRet(i_stRetMode, st_retLH, st_swH)
+    _topT = f_selectRetT(i_stRetMode, st_retLH, st_swHt)
+    if i_stShowBoxes and not na(_topT)
+        f_stAddBox(_topT, _top, _ll, false)
+    f_resetRet(st_retLH)  // Solo resetear el retrace consumido, NO st_retHL
 
 // ── PIVOT DETECTION ─────────────────────────────────────────────────────────
 // PASO 1: Detectar pivots con delay de lookback barras
@@ -305,35 +287,11 @@ if i_stEnabled and not na(st_ph)
         st_pLbl := f_highLabel(st_pivBI, st_ph, cls)
         st_pZZ  := f_zzLine(st_swLt, st_swL, st_pivT, st_ph, true)
 
-        // PASO 5: Si HH → evaluar CAJA ALCISTA
         if isHH
-            st_prevHH  := st_ph
-            st_prevHHt := st_pivT
-            if f_canBreakUp(st_ph, st_boxFrozen, st_activeBox, st_activeTop)
-                [bVal, bT] = f_bullRetrace(i_stRetMode, st_retHL, st_activeBot, st_swL, st_swLt)
-                if not na(st_activeBox) and not st_boxFrozen
-                    f_stFreezeBox(st_activeBox, st_activeMid, st_pivT)
-                    st_boxFrozen := true
-                if i_stShowBoxes and not na(bT)
-                    [newBx, newMid] = f_stNewBox(bT, st_ph, st_pivT, bVal, true)
-                    st_activeBox  := newBx
-                    st_activeMid  := newMid
-                    st_activeTop  := st_ph
-                    st_activeBot  := bVal
-                    st_boxFrozen  := false
-                    st_boxBaseVal := bVal
-                    st_boxBaseT   := bT
-                else
-                    st_activeBox  := na
-                    st_activeMid  := na
-                    st_boxFrozen  := true
-                    st_boxBaseVal := na
-                    st_boxBaseT   := na
-                f_resetRet(st_retHL)
-                f_resetRet(st_retLH)
-            else
-                f_trackHigh(st_retLH, st_ph, st_pivT)
+            // HH → caja alcista con retrace
+            f_stBullBox(st_ph, st_pivT)
         else
+            // LH → acumular como retrace para futura caja bajista
             f_trackHigh(st_retLH, st_ph, st_pivT)
 
         st_swHprev := st_swH
@@ -342,7 +300,7 @@ if i_stEnabled and not na(st_ph)
         st_swHbi   := st_pivBI
         st_dir     := 1
 
-    // PASO 4: Reescritura — High tras High
+    // PASO 4: Reescritura — High tras High (si nuevo >= anterior)
     else
         if st_ph >= st_swH
             cls  = f_clsHigh(st_ph, st_swHprev)
@@ -351,47 +309,17 @@ if i_stEnabled and not na(st_ph)
             line.delete(st_pZZ)
             st_pLbl := f_highLabel(st_pivBI, st_ph, cls)
             st_pZZ  := f_zzLine(st_swLt, st_swL, st_pivT, st_ph, true)
+
             if isHH
-                st_prevHH  := st_ph
-                st_prevHHt := st_pivT
-                if f_canBreakUp(st_ph, st_boxFrozen, st_activeBox, st_activeTop)
-                    // PASO 7: Reescritura de caja
-                    if not na(st_activeBox) and not na(st_boxBaseT)
-                        f_stDeleteBox(st_activeBox, st_activeMid)
-                        [newBx, newMid] = f_stNewBox(st_boxBaseT, st_ph, st_pivT, st_boxBaseVal, true)
-                        st_activeBox := newBx
-                        st_activeMid := newMid
-                        st_activeTop := st_ph
-                    else
-                        [bVal, bT] = f_bullRetrace(i_stRetMode, st_retHL, st_activeBot, st_swL, st_swLt)
-                        if not na(st_activeBox) and not st_boxFrozen
-                            f_stFreezeBox(st_activeBox, st_activeMid, st_pivT)
-                            st_boxFrozen := true
-                        if i_stShowBoxes and not na(bT)
-                            [newBx, newMid] = f_stNewBox(bT, st_ph, st_pivT, bVal, true)
-                            st_activeBox  := newBx
-                            st_activeMid  := newMid
-                            st_activeTop  := st_ph
-                            st_activeBot  := bVal
-                            st_boxFrozen  := false
-                            st_boxBaseVal := bVal
-                            st_boxBaseT   := bT
-                        else
-                            st_activeBox  := na
-                            st_activeMid  := na
-                            st_boxFrozen  := true
-                            st_boxBaseVal := na
-                            st_boxBaseT   := na
-                        f_resetRet(st_retHL)
-                        f_resetRet(st_retLH)
-                else
-                    f_trackHigh(st_retLH, st_ph, st_pivT)
+                f_stBullBox(st_ph, st_pivT)
             else
                 f_trackHigh(st_retLH, st_ph, st_pivT)
+
             st_swH   := st_ph
             st_swHt  := st_pivT
             st_swHbi := st_pivBI
         else
+            // High menor que el actual → acumular como retrace LH
             f_trackHigh(st_retLH, st_ph, st_pivT)
 
 // ── MAIN LOGIC — PIVOT LOW ─────────────────────────────────────────────────
@@ -415,35 +343,11 @@ if i_stEnabled and not na(st_pl)
         st_pLbl := f_lowLabel(st_pivBI, st_pl, cls)
         st_pZZ  := f_zzLine(st_swHt, st_swH, st_pivT, st_pl, false)
 
-        // PASO 6: Si LL → evaluar CAJA BAJISTA
         if isLL
-            st_prevLL  := st_pl
-            st_prevLLt := st_pivT
-            if f_canBreakDown(st_pl, st_boxFrozen, st_activeBox, st_activeBot)
-                [bVal, bT] = f_bearRetrace(i_stRetMode, st_retLH, st_activeTop, st_swH, st_swHt)
-                if not na(st_activeBox) and not st_boxFrozen
-                    f_stFreezeBox(st_activeBox, st_activeMid, st_pivT)
-                    st_boxFrozen := true
-                if i_stShowBoxes and not na(bT)
-                    [newBx, newMid] = f_stNewBox(bT, bVal, st_pivT, st_pl, false)
-                    st_activeBox  := newBx
-                    st_activeMid  := newMid
-                    st_activeTop  := bVal
-                    st_activeBot  := st_pl
-                    st_boxFrozen  := false
-                    st_boxBaseVal := bVal
-                    st_boxBaseT   := bT
-                else
-                    st_activeBox  := na
-                    st_activeMid  := na
-                    st_boxFrozen  := true
-                    st_boxBaseVal := na
-                    st_boxBaseT   := na
-                f_resetRet(st_retHL)
-                f_resetRet(st_retLH)
-            else
-                f_trackLow(st_retHL, st_pl, st_pivT)
+            // LL → caja bajista con retrace
+            f_stBearBox(st_pl, st_pivT)
         else
+            // HL → acumular como retrace para futura caja alcista
             f_trackLow(st_retHL, st_pl, st_pivT)
 
         st_swLprev := st_swL
@@ -452,7 +356,7 @@ if i_stEnabled and not na(st_pl)
         st_swLbi   := st_pivBI
         st_dir     := -1
 
-    // PASO 4: Reescritura — Low tras Low
+    // PASO 4: Reescritura — Low tras Low (si nuevo <= anterior)
     else
         if st_pl <= st_swL
             cls  = f_clsLow(st_pl, st_swLprev)
@@ -461,62 +365,39 @@ if i_stEnabled and not na(st_pl)
             line.delete(st_pZZ)
             st_pLbl := f_lowLabel(st_pivBI, st_pl, cls)
             st_pZZ  := f_zzLine(st_swHt, st_swH, st_pivT, st_pl, false)
+
             if isLL
-                st_prevLL  := st_pl
-                st_prevLLt := st_pivT
-                if f_canBreakDown(st_pl, st_boxFrozen, st_activeBox, st_activeBot)
-                    // PASO 7: Reescritura de caja bajista
-                    if not na(st_activeBox) and not na(st_boxBaseT)
-                        f_stDeleteBox(st_activeBox, st_activeMid)
-                        [newBx, newMid] = f_stNewBox(st_boxBaseT, st_boxBaseVal, st_pivT, st_pl, false)
-                        st_activeBox := newBx
-                        st_activeMid := newMid
-                        st_activeBot := st_pl
-                    else
-                        [bVal, bT] = f_bearRetrace(i_stRetMode, st_retLH, st_activeTop, st_swH, st_swHt)
-                        if not na(st_activeBox) and not st_boxFrozen
-                            f_stFreezeBox(st_activeBox, st_activeMid, st_pivT)
-                            st_boxFrozen := true
-                        if i_stShowBoxes and not na(bT)
-                            [newBx, newMid] = f_stNewBox(bT, bVal, st_pivT, st_pl, false)
-                            st_activeBox  := newBx
-                            st_activeMid  := newMid
-                            st_activeTop  := bVal
-                            st_activeBot  := st_pl
-                            st_boxFrozen  := false
-                            st_boxBaseVal := bVal
-                            st_boxBaseT   := bT
-                        else
-                            st_activeBox  := na
-                            st_activeMid  := na
-                            st_boxFrozen  := true
-                            st_boxBaseVal := na
-                            st_boxBaseT   := na
-                        f_resetRet(st_retHL)
-                        f_resetRet(st_retLH)
-                else
-                    f_trackLow(st_retHL, st_pl, st_pivT)
+                f_stBearBox(st_pl, st_pivT)
             else
                 f_trackLow(st_retHL, st_pl, st_pivT)
+
             st_swL   := st_pl
             st_swLt  := st_pivT
             st_swLbi := st_pivBI
         else
+            // Low mayor que el actual → acumular como retrace HL
             f_trackLow(st_retHL, st_pl, st_pivT)
 
-// ── PASO 8: Extensión y congelación ─────────────────────────────────────────
-if i_stEnabled and not na(st_activeBox) and not st_boxFrozen
-    f_stExtendBox(st_activeBox, st_activeMid, time)
-    _stBroken = false
-    if high > st_activeTop or low < st_activeBot
-        _stBroken := true
-    // Lookback: verificar si barras intermedias ya rompieron la caja
-    // (el pivot se detecta con delay, las barras intermedias no se verificaron)
-    if not _stBroken and i_stLookback > 1
-        for k = i_stLookback - 1 to 1
-            if high[k] > st_activeTop or low[k] < st_activeBot
-                f_stFreezeBox(st_activeBox, st_activeMid, time[k])
-                _stBroken := true
-                break
-    if _stBroken
-        st_boxFrozen := true
+// ── PASO 5: Extensión y break de cajas activas ─────────────────────────────
+if i_stEnabled and i_stShowBoxes
+    int _j = array.size(st_boxes) - 1
+    while _j >= 0
+        _bx   = array.get(st_boxes, _j)
+        _mid  = array.get(st_mids, _j)
+        _top  = array.get(st_tops, _j)
+        _bot  = array.get(st_bots, _j)
+        _bull = array.get(st_bulls, _j)
+        box.set_right(_bx, time)
+        if not na(_mid)
+            line.set_x2(_mid, time)
+        if high > _top or low < _bot
+            // Breakout inesperado: alcista rompe por abajo, bajista rompe por arriba
+            if (_bull and low < _bot) or (not _bull and high > _top)
+                box.set_border_color(_bx, ST_UNEXP_BRD_COL)
+                box.set_bgcolor(_bx, ST_UNEXP_BOX_COL)
+            array.remove(st_boxes, _j)
+            array.remove(st_mids, _j)
+            array.remove(st_tops, _j)
+            array.remove(st_bots, _j)
+            array.remove(st_bulls, _j)
+        _j -= 1
