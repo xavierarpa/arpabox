@@ -50,6 +50,10 @@ var float anchorL  = na
 var int   anchorLB = na
 var int   anchorLT = na
 
+// ── STATE — Record tracking (gris si no supera récord) ───────────────────
+var float deepestL = na     // L más profundo desde último H
+var float highestH = na     // H más alto desde último L
+
 // ── STATE — Pivot Boxes ─────────────────────────────────────────────────────
 var box[]   pb_boxes = array.new_box()
 var float[] pb_tops  = array.new_float()
@@ -93,6 +97,7 @@ COL_LINK      = color.new(#ffa600, 20)
 COL_LINK_INV_H = color.new(color.green, 20)    // H debajo de L
 COL_LINK_INV_L = color.new(color.red, 20)      // L por encima de H
 COL_LINK_WHITE = color.new(color.blue, 20)      // anchor preservado tras inversión
+COL_LINK_GRAY  = color.new(color.gray, 20)      // no supera récord del grupo
 
 f_addAB(float _level, bool _isSupp) =>
     _ln = line.new(time[i_lookback], _level, time, _level,
@@ -124,11 +129,19 @@ if i_showLinks
     if not na(ph)
         // Nuevo HIGH: link regular desde lastL
         if not na(lastL)
-            _col = ph < lastL ? COL_LINK_INV_H : COL_LINK
+            _inverted = ph < lastL
+            _beatsRecord = na(highestH) or ph > highestH
+            _col = _inverted ? COL_LINK_INV_H : _beatsRecord ? COL_LINK : COL_LINK_GRAY
             f_drawLink(lastLB, lastL, _pivBI, ph, _col)
-            // Caja solo para links normales (H > L)
-            if ph > lastL
+            // Caja solo para links normales que superan récord
+            if not _inverted and _beatsRecord
                 f_addBox(math.min(lastLT, _pivT), ph, lastL, COL_PB_BRD, COL_PB_BG)
+        // Actualizar highestH
+        if na(highestH) or ph > highestH
+            highestH := ph
+        // Reset deepestL cuando llega un H no invertido
+        if na(lastL) or ph > lastL
+            deepestL := na
         // Blue line: si anchorL fue preservado por una inversión anterior
         if not na(anchorL) and anchorLB != lastLB
             f_drawLink(anchorLB, anchorL, _pivBI, ph, COL_LINK_WHITE)
@@ -150,11 +163,19 @@ if i_showLinks
     if not na(pl)
         // Nuevo LOW: link regular desde lastH
         if not na(lastH)
-            _col = pl > lastH ? COL_LINK_INV_L : COL_LINK
+            _inverted = pl > lastH
+            _beatsRecord = na(deepestL) or pl < deepestL
+            _col = _inverted ? COL_LINK_INV_L : _beatsRecord ? COL_LINK : COL_LINK_GRAY
             f_drawLink(lastHB, lastH, _pivBI, pl, _col)
-            // Caja solo para links normales (H > L)
-            if lastH > pl
+            // Caja solo para links normales que superan récord
+            if not _inverted and _beatsRecord
                 f_addBox(math.min(lastHT, _pivT), lastH, pl, COL_PB_BRD, COL_PB_BG)
+        // Actualizar deepestL
+        if na(deepestL) or pl < deepestL
+            deepestL := pl
+        // Reset highestH cuando llega un L no invertido
+        if na(lastH) or lastH > pl
+            highestH := na
         // Blue line: si anchorH fue preservado por una inversión anterior
         if not na(anchorH) and anchorHB != lastHB
             f_drawLink(anchorHB, anchorH, _pivBI, pl, COL_LINK_WHITE)
