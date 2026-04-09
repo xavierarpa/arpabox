@@ -319,15 +319,25 @@ if barstate.isconfirmed
                 bx_dir        := DIR_UP
                 bx_anchor     := aP
                 bx_startIdx   := aI
-                bx_barsSince  := 0
-                bx_locked     := false
                 bx_retrace    := na
                 bx_retraceIdx := na
                 bx_bottom     := aP
                 bx_top        := aP
                 bx_extreme    := aP
                 bx_extremeIdx := aI
-                bx_confirmLvl := calcConfirmLevel(aP, aP, DIR_UP, i_bxConfirmRatio)
+                // Incorporar barras entre swing y detección (con lookback > 1
+                // las barras intermedias ya pasaron y BUILDING no las ve)
+                bxLastExp = i_bxLookback
+                for j = i_bxLookback to 0
+                    if high[j] > bx_top
+                        bx_top := high[j]
+                        bxLastExp := j
+                    if close[j] > bx_extreme
+                        bx_extreme    := close[j]
+                        bx_extremeIdx := time[j]
+                bx_barsSince  := bxLastExp
+                bx_locked     := bxLastExp >= i_bxLookback
+                bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, DIR_UP, i_bxConfirmRatio)
 
             else if bxFoundHigh and not bxFoundLow
                 // Swing HIGH → caja DIR_DOWN (anchor arriba, extremo abajo)
@@ -337,15 +347,25 @@ if barstate.isconfirmed
                 bx_dir        := DIR_DOWN
                 bx_anchor     := aP
                 bx_startIdx   := aI
-                bx_barsSince  := 0
-                bx_locked     := false
                 bx_retrace    := na
                 bx_retraceIdx := na
                 bx_top        := aP
                 bx_bottom     := aP
                 bx_extreme    := aP
                 bx_extremeIdx := aI
-                bx_confirmLvl := calcConfirmLevel(aP, aP, DIR_DOWN, i_bxConfirmRatio)
+                // Incorporar barras entre swing y detección (con lookback > 1
+                // las barras intermedias ya pasaron y BUILDING no las ve)
+                bxLastExp = i_bxLookback
+                for j = i_bxLookback to 0
+                    if low[j] < bx_bottom
+                        bx_bottom := low[j]
+                        bxLastExp := j
+                    if close[j] < bx_extreme
+                        bx_extreme    := close[j]
+                        bx_extremeIdx := time[j]
+                bx_barsSince  := bxLastExp
+                bx_locked     := bxLastExp >= i_bxLookback
+                bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, DIR_DOWN, i_bxConfirmRatio)
 
         // ────────────────────────────────────────────────────────────────
         // PASO 5: BUILDING → Expandir, Lock, Confirmar
@@ -430,39 +450,86 @@ if barstate.isconfirmed
             if not bx_locked and bx_barsSince >= i_bxLookback
                 bx_locked := true
 
-            // ── 5c) CONFIRMAR ────────────────────────────────────────
-            // Solo si el lock está activo.  Recalculamos confirmLvl
-            // (puede haber cambiado si el borde se expandió antes del
-            // lock) y evaluamos:
-            //   DIR_UP:   ¿low <= confirmLvl?  (mecha bajó lo suficiente)
-            //   DIR_DOWN: ¿high >= confirmLvl? (mecha subió lo suficiente)
-            //
-            // Usamos mechas, no close, porque un wick que toca el nivel
-            // ya demuestra que el precio exploró esa zona — hubo
-            // interés real en ese precio.
-            //
-            // Al confirmar:
-            //   – Cambiamos fase a CONFIRMED
-            //   – Dibujamos línea vertical (marca visual del momento exacto)
-            //   – Inicializamos bx_retrace con el low/high actual (primer
-            //     candidato para anchor de la siguiente caja)
-            if bx_locked
-                bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
-                bxConf = false
+            // ── Break durante BUILDING ──────────────────────────────
+            // Si el precio cruza el borde opuesto antes de confirmar,
+            // es una ruptura (siempre reversión, ya que rompe contra
+            // la dirección de construcción).
+            bxBuildBreak = false
+            if bx_dir == DIR_UP and low < bx_bottom
+                bxBuildBreak := true
+            else if bx_dir == DIR_DOWN and high > bx_top
+                bxBuildBreak := true
+
+            if bxBuildBreak
+                // Cerrar caja como BROKEN
+                if not na(bx_boxDraw)
+                    box.set_right(bx_boxDraw, time)
+                    box.set_bgcolor(bx_boxDraw, BX_BROKEN_COLOR)
+                    box.set_border_color(bx_boxDraw, color.new(color.gray, 40))
+                if not na(bx_midLine)
+                    line.set_x2(bx_midLine, time)
+                if not na(bx_confirmVL)
+                    line.set_y1(bx_confirmVL, bx_bottom)
+                    line.set_y2(bx_confirmVL, bx_top)
+                bx_boxDraw   := na
+                bx_midLine   := na
+                bx_confirmVL := na
+
+                // Reversión
                 if bx_dir == DIR_UP
-                    bxConf := low <= bx_confirmLvl
+                    eI = nz(bx_extremeIdx, time)
+                    bx_phase      := PHASE_BUILDING
+                    bx_dir        := DIR_DOWN
+                    bx_anchor     := bx_top
+                    bx_startIdx   := eI
+                    bx_barsSince  := 0
+                    bx_locked     := false
+                    bx_retrace    := na
+                    bx_retraceIdx := na
+                    bx_top        := bx_top
+                    bx_bottom     := low
+                    bx_extreme    := close
+                    bx_extremeIdx := time
                 else
-                    bxConf := high >= bx_confirmLvl
-                if bxConf
-                    bx_phase := PHASE_CONFIRMED
-                    // Línea vertical en la vela de confirmación
-                    bx_confirmVL := line.new(time, bx_bottom, time, bx_top, color=BX_VCONFIRM_COLOR, style=line.style_dashed, width=2, xloc=xloc.bar_time)
+                    eI = nz(bx_extremeIdx, time)
+                    bx_phase      := PHASE_BUILDING
+                    bx_dir        := DIR_UP
+                    bx_anchor     := bx_bottom
+                    bx_startIdx   := eI
+                    bx_barsSince  := 0
+                    bx_locked     := false
+                    bx_retrace    := na
+                    bx_retraceIdx := na
+                    bx_bottom     := bx_bottom
+                    bx_top        := high
+                    bx_extreme    := close
+                    bx_extremeIdx := time
+
+                bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
+
+            else
+                // ── 5c) CONFIRMAR ────────────────────────────────────
+                // Solo si el lock está activo.  Recalculamos confirmLvl
+                // (puede haber cambiado si el borde se expandió antes del
+                // lock) y evaluamos:
+                //   DIR_UP:   ¿low <= confirmLvl?  (mecha bajó lo suficiente)
+                //   DIR_DOWN: ¿high >= confirmLvl? (mecha subió lo suficiente)
+                if bx_locked
+                    bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
+                    bxConf = false
                     if bx_dir == DIR_UP
-                        bx_retrace    := low
-                        bx_retraceIdx := time
+                        bxConf := low <= bx_confirmLvl
                     else
-                        bx_retrace    := high
-                        bx_retraceIdx := time
+                        bxConf := high >= bx_confirmLvl
+                    if bxConf
+                        bx_phase := PHASE_CONFIRMED
+                        bx_confirmVL := line.new(time, bx_bottom, time, bx_top, color=BX_VCONFIRM_COLOR, style=line.style_dashed, width=2, xloc=xloc.bar_time)
+                        if bx_dir == DIR_UP
+                            bx_retrace    := low
+                            bx_retraceIdx := time
+                        else
+                            bx_retrace    := high
+                            bx_retraceIdx := time
 
             // Dibujar caja
             if bx_phase != PHASE_NONE
