@@ -18,8 +18,10 @@ i_showLinks = input.bool(true, "Mostrar Links H↔L", group=GRP,
 // ── Colores ──
 GRP_COL = "▸ Colores"
 COL_RAW    = input.color(color.new(color.yellow, 20), "Raw Pivots", group=GRP_COL)
-COL_PB_BRD = input.color(color.new(color.yellow, 30), "Box Borde",  group=GRP_COL)
-COL_PB_BG  = input.color(color.new(color.yellow, 90), "Box Fondo",  group=GRP_COL)
+COL_PB_BRD     = input.color(color.new(color.yellow, 30), "Box Borde",  group=GRP_COL)
+COL_PB_BG      = input.color(color.new(color.yellow, 90), "Box Fondo",  group=GRP_COL)
+COL_PB_BLUE_BRD = color.new(color.blue, 30)
+COL_PB_BLUE_BG  = color.new(color.blue, 90)
 
 // ── STATE — AB Lines ────────────────────────────────────────────────────────
 var line[]  ab_lines  = array.new_line()
@@ -33,16 +35,20 @@ var int id_l = 0
 // ── STATE — Last H / Last L (para links) ─────────────────────────────────
 var float lastH  = na       // precio del último HIGH
 var int   lastHB = na       // bar_index del último HIGH
+var int   lastHT = na       // timestamp del último HIGH
 var float lastL  = na       // precio del último LOW
 var int   lastLB = na       // bar_index del último LOW
+var int   lastLT = na       // timestamp del último LOW
 
 // ── STATE — Anchor H / Anchor L (para white lines) ──────────────────────
 // Solo se actualizan cuando el link NO es invertido.
 // Si hay inversión, el anchor se preserva y genera línea blanca al siguiente opuesto.
 var float anchorH  = na
 var int   anchorHB = na
+var int   anchorHT = na
 var float anchorL  = na
 var int   anchorLB = na
+var int   anchorLT = na
 
 // ── STATE — Pivot Boxes ─────────────────────────────────────────────────────
 var box[]   pb_boxes = array.new_box()
@@ -54,9 +60,9 @@ var float[] pb_bots  = array.new_float()
 // _top    : precio del HIGH
 // _bot    : precio del LOW
 // Crea la caja con xloc.bar_time yo la registra en los arrays de tracking.
-f_addBox(int _leftT, float _top, float _bot) =>
+f_addBox(int _leftT, float _top, float _bot, color _brd, color _bg) =>
     _bx = box.new(_leftT, _top, time, _bot,
-         border_color=COL_PB_BRD, bgcolor=COL_PB_BG,
+         border_color=_brd, bgcolor=_bg,
          border_width=1, border_style=line.style_solid,
          xloc=xloc.bar_time)
     array.push(pb_boxes, _bx)
@@ -111,6 +117,7 @@ f_drawLink(int _x1, float _y1, int _x2, float _y2, color _col) =>
 ph = ta.pivothigh(high, i_lookback, i_lookback)
 pl = ta.pivotlow(low, i_lookback, i_lookback)
 _pivBI = bar_index[i_lookback]
+_pivT  = time[i_lookback]
 
 // ── LINKS H↔L: Dibujar y actualizar lastH / lastL ────────────────────────
 if i_showLinks
@@ -119,35 +126,53 @@ if i_showLinks
         if not na(lastL)
             _col = ph < lastL ? COL_LINK_INV_H : COL_LINK
             f_drawLink(lastLB, lastL, _pivBI, ph, _col)
-        // White line: si anchorL fue preservado por una inversión anterior
+            // Caja solo para links normales (H > L)
+            if ph > lastL
+                f_addBox(math.min(lastLT, _pivT), ph, lastL, COL_PB_BRD, COL_PB_BG)
+        // Blue line: si anchorL fue preservado por una inversión anterior
         if not na(anchorL) and anchorLB != lastLB
             f_drawLink(anchorLB, anchorL, _pivBI, ph, COL_LINK_WHITE)
+            // Caja azul si H > L
+            if ph > anchorL
+                f_addBox(math.min(anchorLT, _pivT), ph, anchorL, COL_PB_BLUE_BRD, COL_PB_BLUE_BG)
         // Actualizar lastH siempre
         lastH  := ph
         lastHB := _pivBI
+        lastHT := _pivT
         // Anchor solo si NO invertido
         if na(lastL) or ph > lastL
             anchorH  := ph
             anchorHB := _pivBI
+            anchorHT := _pivT
             anchorL  := lastL
             anchorLB := lastLB
+            anchorLT := lastLT
     if not na(pl)
         // Nuevo LOW: link regular desde lastH
         if not na(lastH)
             _col = pl > lastH ? COL_LINK_INV_L : COL_LINK
             f_drawLink(lastHB, lastH, _pivBI, pl, _col)
-        // White line: si anchorH fue preservado por una inversión anterior
+            // Caja solo para links normales (H > L)
+            if lastH > pl
+                f_addBox(math.min(lastHT, _pivT), lastH, pl, COL_PB_BRD, COL_PB_BG)
+        // Blue line: si anchorH fue preservado por una inversión anterior
         if not na(anchorH) and anchorHB != lastHB
             f_drawLink(anchorHB, anchorH, _pivBI, pl, COL_LINK_WHITE)
+            // Caja azul si H > L
+            if anchorH > pl
+                f_addBox(math.min(anchorHT, _pivT), anchorH, pl, COL_PB_BLUE_BRD, COL_PB_BLUE_BG)
         // Actualizar lastL siempre
         lastL  := pl
         lastLB := _pivBI
+        lastLT := _pivT
         // Anchor solo si NO invertido
         if na(lastH) or lastH > pl
             anchorL  := pl
             anchorLB := _pivBI
+            anchorLT := _pivT
             anchorH  := lastH
             anchorHB := lastHB
+            anchorHT := lastHT
 
 // ── PIVOT IDs: Label con H1, H2... / L1, L2... ───────────────────────────
 _atr = ta.atr(14)
