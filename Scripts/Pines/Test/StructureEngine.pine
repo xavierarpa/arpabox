@@ -59,7 +59,15 @@ indicator("ArpaBox — Structure Engine [Test]", overlay=true, shorttitle="ST Te
 
 // ── INPUTS ──────────────────────────────────────────────────────────────────
 GRP_STR = "▸ Structure Engine"
-i_stEnabled   = input.bool(true,       "Activar",           group=GRP_STR)
+i_stEnabled   = input.bool(true,       "Activar",           group=GRP_STR,
+     tooltip="Motor de estructura de mercado (ZigZag + cajas por breakout).\n\n" +
+     "Componentes:\n" +
+     "1. ZigZag: conecta pivots alternos (HIGH→LOW→HIGH) con líneas direccionales. " +
+     "Clasifica cada punto como HH, HL, LH o LL.\n\n" +
+     "2. Structure Boxes: cajas creadas en breakouts estructurales (HH alcista, LL bajista). " +
+     "Base = retrace configurado, extremo = nivel de ruptura. " +
+     "Se congelan cuando el precio rompe el extremo.\n\n" +
+     "3. Labels: etiquetas HH/HL/LH/LL en cada pivot clasificado.")
 i_stLookback  = input.int(1,          "Swing Lookback",    group=GRP_STR, minval=1, maxval=50,
      tooltip="Velas a cada lado para confirmar pivot. Más alto = menos pivots, más grueso")
 i_stRetMode   = input.string("Último", "Retrace para caja", group=GRP_STR,
@@ -499,5 +507,16 @@ if i_stEnabled and not na(st_pl)
 // ── PASO 8: Extensión y congelación ─────────────────────────────────────────
 if i_stEnabled and not na(st_activeBox) and not st_boxFrozen
     f_stExtendBox(st_activeBox, st_activeMid, time)
+    _stBroken = false
     if high > st_activeTop or low < st_activeBot
+        _stBroken := true
+    // Lookback: verificar si barras intermedias ya rompieron la caja
+    // (el pivot se detecta con delay, las barras intermedias no se verificaron)
+    if not _stBroken and i_stLookback > 1
+        for k = i_stLookback - 1 to 1
+            if high[k] > st_activeTop or low[k] < st_activeBot
+                f_stFreezeBox(st_activeBox, st_activeMid, time[k])
+                _stBroken := true
+                break
+    if _stBroken
         st_boxFrozen := true
