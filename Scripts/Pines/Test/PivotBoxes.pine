@@ -209,6 +209,21 @@ if i_showAB
             array.remove(ab_supp, _i)
         _i -= 1
 
+// ── PIVOT BOXES: Extender activas + break cuando AB colisiona ──────────────
+// Cada caja se extiende cada barra. Se rompe cuando el precio cruza
+// su top (resistencia H) o su bot (soporte L), es decir, cuando su AB colisiona.
+int _j = array.size(pb_boxes) - 1
+while _j >= 0
+    _bx  = array.get(pb_boxes, _j)
+    _top = array.get(pb_tops, _j)
+    _bot = array.get(pb_bots, _j)
+    box.set_right(_bx, time)
+    if high > _top or low < _bot
+        array.remove(pb_boxes, _j)
+        array.remove(pb_tops, _j)
+        array.remove(pb_bots, _j)
+    _j -= 1
+
 // ── RAW PIVOTS ──────────────────────────────────────────────────────────────
 plotshape(not na(ph), title="PH", location=location.abovebar,
      style=shape.triangledown, color=COL_RAW, size=size.tiny, offset=-i_lookback)
