@@ -116,28 +116,25 @@ COL_BEAR_BG  = input.color(color.new(color.red,   88),  "Bear (HH→LL) Fondo", 
 // ║                                                                          ║
 // ║  st_deepL (LOW más profundo — se usa como BOT de bull boxes):            ║
 // ║    · Se ACTUALIZA con cada LOW (HL o LL) si es más bajo que el actual    ║
-// ║    · Se RESETEA a na en DOS momentos:                                    ║
-// ║      1) Al confirmar patrón bajista (LL tras HH/LH) → reset, luego      ║
-// ║         inmediatamente re-trackea con el nuevo LL                        ║
-// ║      2) Tras crear una bull box exitosamente → nuevo tramo limpio        ║
+// ║    · Se RESETEA a na en UN solo momento:                                  ║
+// ║      Tras crear una bull box exitosamente → nuevo tramo limpio            ║
 // ║    · Se LEE al crear bull box: si "Más profundo" y no na → usa deepL    ║
 // ║      como bot; si na → fallback a st_swL (último Low del zigzag)        ║
 // ║                                                                          ║
 // ║  st_deepH (HIGH más alto — se usa como TOP de bear boxes):               ║
 // ║    · Se ACTUALIZA con cada HIGH (HH o LH) si es más alto que el actual  ║
-// ║    · Se RESETEA a na en DOS momentos:                                    ║
-// ║      1) Al confirmar patrón alcista (HH tras LL/HL) → reset, luego      ║
-// ║         inmediatamente re-trackea con el nuevo HH                        ║
-// ║      2) Tras crear una bear box exitosamente → nuevo tramo limpio        ║
+// ║    · Se RESETEA a na en UN solo momento:                                  ║
+// ║      Tras crear una bear box exitosamente → nuevo tramo limpio            ║
 // ║    · Se LEE al crear bear box: si "Más profundo" y no na → usa deepH    ║
 // ║      como top; si na → fallback a st_swH (último High del zigzag)       ║
 // ║                                                                          ║
-// ║  Ejemplo st_deepL en secuencia LL434→HH467→HL506→HL507→HH468:           ║
-// ║    LL434 confirmado  →  bear pattern → reset deepL, track → deepL=LL434 ║
-// ║    HH467 confirmado  →  bull box(bot=LL434) → reset deepL=na            ║
-// ║    HL506 confirmado  →  track: HL506<na → deepL=HL506                   ║
-// ║    HL507 confirmado  →  track: HL507>HL506 → deepL=HL506 (sin cambio)   ║
-// ║    HH468 confirmado  →  bull box(bot=HL506) → reset deepL=na            ║
+// ║  Ejemplo st_deepL en secuencia LL461→LH528→HL550→LH529→LL462→HH506:  ║
+// ║    LL461 confirmado  →  track: deepL=na → deepL=LL461                   ║
+// ║    LH528 confirmado  →  HIGH, no efecto en deepL                         ║
+// ║    HL550 confirmado  →  track: HL550>LL461 → sin cambio, deepL=LL461    ║
+// ║    LH529 confirmado  →  HIGH, no efecto en deepL                         ║
+// ║    LL462 confirmado  →  track: LL462>LL461 → sin cambio, deepL=LL461    ║
+// ║    HH506 confirmado  →  bull box(bot=LL461) → reset deepL=na            ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
@@ -424,15 +421,9 @@ if not na(ph)
         st_pBox    := na
 
         // 3. DEEP TRACKING — st_deepH (para futuras BEAR boxes)
-        //    Si es patrón alcista (HH tras LL/HL) → resetear deepH porque
-        //    el tramo descendente anterior ya terminó. El nuevo HH inicia un tramo nuevo.
-        if _cls == "HH" and (st_clsL == "LL" or st_clsL == "HL")
-            st_deepH  := na
-            st_deepHt := na
         //    Trackear TODOS los HIGHs (HH y LH) como candidatos a deepH.
         //    Si este HIGH supera el actual, actualizamos.
-        //    NOTA: el reset justo arriba garantiza que tras patrón alcista,
-        //    deepH arranca fresco con el valor del HH actual.
+        //    Solo se resetea tras crear una bear box exitosamente.
         if na(st_deepH) or ph > st_deepH
             st_deepH  := ph
             st_deepHt := _pivT
@@ -506,9 +497,6 @@ if not na(ph)
             st_clsH := _cls
 
             // 4. DEEP TRACKING — misma lógica que alternancia (B)
-            if _cls == "HH" and (st_clsL == "LL" or st_clsL == "HL")
-                st_deepH  := na
-                st_deepHt := na
             if na(st_deepH) or ph > st_deepH
                 st_deepH  := ph
                 st_deepHt := _pivT
@@ -567,15 +555,9 @@ if not na(pl)
         st_pBox    := na
 
         // 3. DEEP TRACKING — st_deepL (para futuras BULL boxes)
-        //    Si es patrón bajista (LL tras HH/LH) → resetear deepL porque
-        //    el tramo ascendente anterior ya terminó. El nuevo LL inicia un tramo nuevo.
-        if _cls == "LL" and (st_clsH == "HH" or st_clsH == "LH")
-            st_deepL  := na
-            st_deepLt := na
         //    Trackear TODOS los LOWs (LL y HL) como candidatos a deepL.
         //    Si este LOW es más bajo que el actual, actualizamos.
-        //    NOTA: el reset justo arriba garantiza que tras patrón bajista,
-        //    deepL arranca fresco con el valor del LL actual.
+        //    Solo se resetea tras crear una bull box exitosamente.
         if na(st_deepL) or pl < st_deepL
             st_deepL  := pl
             st_deepLt := _pivT
@@ -647,9 +629,6 @@ if not na(pl)
             st_clsL := _cls
 
             // 4. DEEP TRACKING — misma lógica que alternancia (B)
-            if _cls == "LL" and (st_clsH == "HH" or st_clsH == "LH")
-                st_deepL  := na
-                st_deepLt := na
             if na(st_deepL) or pl < st_deepL
                 st_deepL  := pl
                 st_deepLt := _pivT
