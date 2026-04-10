@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -37,6 +38,7 @@ def main() -> None:
         return
 
     # Wizard interactivo (loop hasta Salir / Ctrl+C)
+    os.system("cls" if os.name == "nt" else "clear")
     ui.banner()
 
     while True:

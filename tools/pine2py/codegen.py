@@ -597,6 +597,7 @@ class PythonGenerator:
             "ta.pivotlow": "ta.pivotlow",
             "ta.sma": "ta.sma",
             "ta.change": "rt.ta_change",
+            "ta.atr": "rt.ta_atr",
             # nz/na como funciones
             "nz": "nz",
             "na": "na",
@@ -616,6 +617,8 @@ class PythonGenerator:
             "line_mod.set_x2": "rt.line_set_x2",
             "line_mod.set_color": "rt.line_set_color",
             "line_mod.set_style": "rt.line_set_style",
+            "line_mod.set_y1": "rt.line_set_y1",
+            "line_mod.set_y2": "rt.line_set_y2",
             "line_mod.delete": "rt.line_delete",
             "label_mod.new": "rt.label_new",
             "label_mod.delete": "rt.label_delete",
@@ -628,6 +631,9 @@ class PythonGenerator:
             "array_mod.get": "rt.array_get",
             "array_mod.remove": "rt.array_remove",
             "array_mod.size": "rt.array_size",
+            "array_mod.from": "rt.array_from",
+            "array_mod.set": "rt.array_set",
+            "array_mod.last": "rt.array_last",
             # str
             "str_mod.tostring": "str_tostring",
             # input

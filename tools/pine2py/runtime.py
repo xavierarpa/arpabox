@@ -780,6 +780,37 @@ class PineRuntime:
         return self._inputs.get(key, default)
 
     # ─── ta.change — stateful per call-site ──────────────────────────────
+    def ta_atr(self, length: int) -> float | None:
+        """ta.atr(length) — Average True Range (Wilder's smoothing)."""
+        h = self.high
+        l = self.low
+        c = self.close
+        if len(h) < 2:
+            return None
+        # Calcular TR series
+        key = "_ta_atr_series"
+        tr_series: list[float] = self.state.get(key, [])
+        cur_h = _unwrap(h[-1])
+        cur_l = _unwrap(l[-1])
+        prev_c = _unwrap(c[-2]) if len(c) >= 2 else cur_l
+        if _na_check(cur_h) or _na_check(cur_l) or _na_check(prev_c):
+            tr_series.append(0.0)
+        else:
+            tr_val = max(cur_h - cur_l, abs(cur_h - prev_c), abs(cur_l - prev_c))
+            tr_series.append(tr_val)
+        self.state[key] = tr_series
+        if len(tr_series) < length:
+            return None
+        # Wilder's RMA: primera vez SMA, luego exponential
+        atr_key = "_ta_atr_val"
+        prev_atr = self.state.get(atr_key)
+        if prev_atr is None:
+            atr_val = sum(tr_series[-length:]) / length
+        else:
+            atr_val = (prev_atr * (length - 1) + tr_series[-1]) / length
+        self.state[atr_key] = atr_val
+        return atr_val
+
     def ta_change(self, value: Any) -> Any:
         """ta.change(source) — retorna source - source[1].
 
@@ -920,6 +951,22 @@ class PineRuntime:
                 ln.style = _unwrap(style)
                 return
 
+    def line_set_y1(self, lid: int | None, y: float) -> None:
+        if lid is None:
+            return
+        for ln in self.lines:
+            if ln.id == lid:
+                ln.y1 = _unwrap(y)
+                return
+
+    def line_set_y2(self, lid: int | None, y: float) -> None:
+        if lid is None:
+            return
+        for ln in self.lines:
+            if ln.id == lid:
+                ln.y2 = _unwrap(y)
+                return
+
     def line_delete(self, lid: int | None) -> None:
         if lid is None:
             return
@@ -964,6 +1011,18 @@ class PineRuntime:
 
     def array_size(self, arr: list | None) -> int:
         return len(arr) if arr is not None else 0
+
+    def array_from(self, *args: Any) -> list:
+        return list(args)
+
+    def array_set(self, arr: list | None, idx: int, val: Any) -> None:
+        if arr is not None and 0 <= idx < len(arr):
+            arr[idx] = val
+
+    def array_last(self, arr: list | None) -> Any:
+        if arr and len(arr) > 0:
+            return arr[-1]
+        return None
 
     # ─── Plot operations ─────────────────────────────────────────────────
     def plot(self, value: Any, title: str = "", **kwargs: Any) -> None:

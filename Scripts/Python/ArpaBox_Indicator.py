@@ -68,17 +68,22 @@ def st_clsLow(rt: PineRuntime, _pl: float | None, _ref: float | None):
 def st_colForCls(rt: PineRuntime, _cls: str | None):
     open = rt.open; high = rt.high; low = rt.low; close = rt.close
     time = rt.time; bar_index = rt.bar_index
+    ST_COL_HH = rt.state.get('ST_COL_HH')
+    ST_COL_HL = rt.state.get('ST_COL_HL')
+    ST_COL_LH = rt.state.get('ST_COL_LH')
+    ST_COL_LL = rt.state.get('ST_COL_LL')
+    ST_COL_INIT = rt.state.get('ST_COL_INIT')
     _sw_val = _cls
     if _sw_val == 'HH':
-        ST_COL_HH
+        return ST_COL_HH
     elif _sw_val == 'HL':
-        ST_COL_HL
+        return ST_COL_HL
     elif _sw_val == 'LH':
-        ST_COL_LH
+        return ST_COL_LH
     elif _sw_val == 'LL':
-        ST_COL_LL
+        return ST_COL_LL
     else:
-        ST_COL_INIT
+        return ST_COL_INIT
 
 
 def st_idxCls(rt: PineRuntime, _cls: str | None):
@@ -86,15 +91,15 @@ def st_idxCls(rt: PineRuntime, _cls: str | None):
     time = rt.time; bar_index = rt.bar_index
     _sw_val = _cls
     if _sw_val == 'HH':
-        0
+        return 0
     elif _sw_val == 'HL':
-        1
+        return 1
     elif _sw_val == 'LH':
-        2
+        return 2
     elif _sw_val == 'LL':
-        3
+        return 3
     else:
-        0
+        return 0
 
 
 def st_incCls(rt: PineRuntime, _cls: str | None):
@@ -103,7 +108,7 @@ def st_incCls(rt: PineRuntime, _cls: str | None):
     st_ids = rt.state.get('st_ids')
     _i = st_idxCls(rt, _cls)
     _v = _add(rt.array_get(st_ids, _i), 1)
-    array_mod.set(st_ids, _i, _v)
+    rt.array_set(st_ids, _i, _v)
     return _v
 
 
@@ -112,7 +117,7 @@ def st_decCls(rt: PineRuntime, _cls: str | None):
     time = rt.time; bar_index = rt.bar_index
     st_ids = rt.state.get('st_ids')
     _i = st_idxCls(rt, _cls)
-    return array_mod.set(st_ids, _i, _sub(rt.array_get(st_ids, _i), 1))
+    return rt.array_set(st_ids, _i, _sub(rt.array_get(st_ids, _i), 1))
 
 
 def st_drawLink(rt: PineRuntime, _fromT: int | None, _fromV: float | None, _toT: int | None, _toV: float | None, _cls: str | None):
@@ -398,7 +403,7 @@ def pine_main(rt: PineRuntime) -> None:
         rt.state['st_pCls'] = None
     st_pCls = rt.state['st_pCls']
     if 'st_ids' not in rt.state:
-        rt.state['st_ids'] = array_mod.from(0, 0, 0, 0)
+        rt.state['st_ids'] = rt.array_from(0, 0, 0, 0)
     st_ids = rt.state['st_ids']
     if 'st_clsH' not in rt.state:
         rt.state['st_clsH'] = None
@@ -721,8 +726,8 @@ def pine_main(rt: PineRuntime) -> None:
                     if (not na(bx_midLine)):
                         rt.line_set_x2(bx_midLine, time)
                     if (not na(bx_confirmVL)):
-                        line_mod.set_y1(bx_confirmVL, bx_bottom)
-                        line_mod.set_y2(bx_confirmVL, bx_top)
+                        rt.line_set_y1(bx_confirmVL, bx_bottom)
+                        rt.line_set_y2(bx_confirmVL, bx_top)
                     bx_boxDraw = None
                     bx_midLine = None
                     bx_confirmVL = None
@@ -816,8 +821,8 @@ def pine_main(rt: PineRuntime) -> None:
                     if (not na(bx_midLine)):
                         rt.line_set_x2(bx_midLine, time)
                     if (not na(bx_confirmVL)):
-                        line_mod.set_y1(bx_confirmVL, bx_bottom)
-                        line_mod.set_y2(bx_confirmVL, bx_top)
+                        rt.line_set_y1(bx_confirmVL, bx_bottom)
+                        rt.line_set_y2(bx_confirmVL, bx_top)
                     bx_boxDraw = None
                     bx_midLine = None
                     bx_confirmVL = None
@@ -898,8 +903,8 @@ def pine_main(rt: PineRuntime) -> None:
                 else:
                     bx_midLine = rt.line_new(bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, color=BX_50_COLOR, style=BX_50_STYLE, width=1, xloc=rt.xloc.bar_time)
                 if (not na(bx_confirmVL)):
-                    line_mod.set_y1(bx_confirmVL, bx_bottom)
-                    line_mod.set_y2(bx_confirmVL, bx_top)
+                    rt.line_set_y1(bx_confirmVL, bx_bottom)
+                    rt.line_set_y2(bx_confirmVL, bx_top)
     if barstate.isconfirmed:
         if i_bbEnabled:
             if (bb_phase == PHASE_NONE):
@@ -992,8 +997,8 @@ def pine_main(rt: PineRuntime) -> None:
                         rt.box_set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
                         rt.box_set_border_color(bb_boxDraw, color.new(color.gray, 40))
                     if (not na(bb_confirmVL)):
-                        line_mod.set_y1(bb_confirmVL, bb_bottom)
-                        line_mod.set_y2(bb_confirmVL, bb_top)
+                        rt.line_set_y1(bb_confirmVL, bb_bottom)
+                        rt.line_set_y2(bb_confirmVL, bb_top)
                     bb_boxDraw = None
                     bb_confirmVL = None
                     if (bb_dir == DIR_UP):
@@ -1079,8 +1084,8 @@ def pine_main(rt: PineRuntime) -> None:
                         rt.box_set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
                         rt.box_set_border_color(bb_boxDraw, color.new(color.gray, 40))
                     if (not na(bb_confirmVL)):
-                        line_mod.set_y1(bb_confirmVL, bb_bottom)
-                        line_mod.set_y2(bb_confirmVL, bb_top)
+                        rt.line_set_y1(bb_confirmVL, bb_bottom)
+                        rt.line_set_y2(bb_confirmVL, bb_top)
                     bb_boxDraw = None
                     bb_confirmVL = None
                     if (bbBreak == 1):
@@ -1155,8 +1160,8 @@ def pine_main(rt: PineRuntime) -> None:
                 else:
                     bb_boxDraw = rt.box_new(bb_startIdx, bb_top, time, bb_bottom, border_color=bbBrd2, bgcolor=bbCol2, border_width=1, xloc=rt.xloc.bar_time)
                 if (not na(bb_confirmVL)):
-                    line_mod.set_y1(bb_confirmVL, bb_bottom)
-                    line_mod.set_y2(bb_confirmVL, bb_top)
+                    rt.line_set_y1(bb_confirmVL, bb_bottom)
+                    rt.line_set_y2(bb_confirmVL, bb_top)
     st_ph = ta.pivothigh(high, i_stLookback, i_stLookback)
     rt.state['st_ph'] = st_ph
     st_pl = ta.pivotlow(low, i_stLookback, i_stLookback)
@@ -1200,7 +1205,7 @@ def pine_main(rt: PineRuntime) -> None:
                     st_addBox(rt, pine_math.min(_boxBotT, st_pivT), st_ph, _boxBot, ST_BULL_BRD, ST_BULL_BG)
                     st_pBoxTop = st_ph
                     st_pBoxBot = _boxBot
-                    st_pBox = array_mod.last(st_boxes)
+                    st_pBox = rt.array_last(st_boxes)
                     st_deepL = None
                     st_deepLt = None
             st_swHprev = st_swH
@@ -1243,7 +1248,7 @@ def pine_main(rt: PineRuntime) -> None:
                         st_addBox(rt, pine_math.min(_boxBotT, st_pivT), st_ph, _boxBot, ST_BULL_BRD, ST_BULL_BG)
                         st_pBoxTop = st_ph
                         st_pBoxBot = _boxBot
-                        st_pBox = array_mod.last(st_boxes)
+                        st_pBox = rt.array_last(st_boxes)
                         st_deepL = None
                         st_deepLt = None
                 st_swH = st_ph
@@ -1284,7 +1289,7 @@ def pine_main(rt: PineRuntime) -> None:
                     st_addBox(rt, pine_math.min(_boxTopT, st_pivT), _boxTop, st_pl, ST_BEAR_BRD, ST_BEAR_BG)
                     st_pBoxTop = _boxTop
                     st_pBoxBot = st_pl
-                    st_pBox = array_mod.last(st_boxes)
+                    st_pBox = rt.array_last(st_boxes)
                     st_deepH = None
                     st_deepHt = None
             st_swLprev = st_swL
@@ -1327,7 +1332,7 @@ def pine_main(rt: PineRuntime) -> None:
                         st_addBox(rt, pine_math.min(_boxTopT, st_pivT), _boxTop, st_pl, ST_BEAR_BRD, ST_BEAR_BG)
                         st_pBoxTop = _boxTop
                         st_pBoxBot = st_pl
-                        st_pBox = array_mod.last(st_boxes)
+                        st_pBox = rt.array_last(st_boxes)
                         st_deepH = None
                         st_deepHt = None
                 st_swL = st_pl
@@ -1409,7 +1414,7 @@ def pine_main(rt: PineRuntime) -> None:
             pv_anchorH = pv_lastH
             pv_anchorHB = pv_lastHB
             pv_anchorHT = pv_lastHT
-    _atr = ta.atr(14)
+    _atr = rt.ta_atr(14)
     rt.state['_atr'] = _atr
     _off = _mul(nz(_atr), 0.1)
     rt.state['_off'] = _off
@@ -1459,8 +1464,8 @@ def pine_main(rt: PineRuntime) -> None:
         rt.box_set_top(bx_boxDraw, bxLiveTop)
         rt.box_set_bottom(bx_boxDraw, bxLiveBottom)
         if (not na(bx_confirmVL)):
-            line_mod.set_y1(bx_confirmVL, bxLiveBottom)
-            line_mod.set_y2(bx_confirmVL, bxLiveTop)
+            rt.line_set_y1(bx_confirmVL, bxLiveBottom)
+            rt.line_set_y2(bx_confirmVL, bxLiveTop)
         if (not na(bx_midLine)):
             bxLiveConfirm = (_sub(bxLiveTop, _mul(_sub(bxLiveTop, bxLiveBottom), i_bxConfirmRatio)) if (bx_dir == DIR_UP) else _add(bxLiveBottom, _mul(_sub(bxLiveTop, bxLiveBottom), i_bxConfirmRatio)))
             rt.line_set_xy1(bx_midLine, bx_startIdx, bxLiveConfirm)
@@ -1472,8 +1477,8 @@ def pine_main(rt: PineRuntime) -> None:
         rt.box_set_top(bb_boxDraw, bbLiveTop)
         rt.box_set_bottom(bb_boxDraw, bbLiveBottom)
         if (not na(bb_confirmVL)):
-            line_mod.set_y1(bb_confirmVL, bbLiveBottom)
-            line_mod.set_y2(bb_confirmVL, bbLiveTop)
+            rt.line_set_y1(bb_confirmVL, bbLiveBottom)
+            rt.line_set_y2(bb_confirmVL, bbLiveTop)
     ma500 = ta.sma(close, 500)
     rt.state['ma500'] = ma500
     rt.plot(ma500, 'MA500', color=color.new('#ffffff', 0), linewidth=4)
