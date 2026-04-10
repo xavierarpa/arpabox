@@ -1,0 +1,143 @@
+{
+    "output": "Scripts/Pines/ArpaBox_Indicator.pine",
+    "indicator_name": "Arpa Box Indicator v4",
+    "shorttitle": "ArpaBox v4",
+    "max_boxes_count": 500,
+    "max_labels_count": 500,
+    "max_lines_count": 500,
+
+    "shared_constants": [
+        "PHASE_NONE", "PHASE_BUILDING", "PHASE_CONFIRMED",
+        "DIR_UP", "DIR_DOWN"
+    ],
+    "shared_functions": [
+        "isSwingLow", "isSwingHigh", "calcConfirmLevel"
+    ],
+
+    "extra_tail": "// ═══════════════════════════════════════════════════════════════════════════\n// MA 500\n// ═══════════════════════════════════════════════════════════════════════════\nma500 = ta.sma(close, 500)\nplot(ma500, \"MA500\", color=color.new(#ffffff, 0), linewidth=4)\n",
+
+    "engines": [
+        {
+            "name": "Box Engine",
+            "file": "Scripts/Pines/SubIndicators/BoxEngine.pine",
+            "prefix": "bx",
+            "renames": {
+                "GRP_COL": "GRP_BX_COL"
+            }
+        },
+        {
+            "name": "Bubble Engine",
+            "file": "Scripts/Pines/SubIndicators/BubbleEngine.pine",
+            "prefix": "bb",
+            "renames": {
+                "GRP_COL": "GRP_BB_COL"
+            }
+        },
+        {
+            "name": "Structure Engine",
+            "file": "Scripts/Pines/SubIndicators/StructureEngine.pine",
+            "prefix": "st",
+            "renames": {
+                "GRP_LK":       "GRP_ST_LK",
+                "GRP_LBL":      "GRP_ST_LBL",
+                "GRP_BX":       "GRP_ST_BX",
+                "GRP":          "GRP_ST",
+                "i_lookback":   "i_stLookback",
+                "i_showLK":     "i_stShowLK",
+                "i_lkWidth":    "i_stLkWidth",
+                "i_showLabels": "i_stShowLabels",
+                "i_showBoxes":  "i_stShowBoxes",
+                "i_bxWidth":    "i_stBxWidth",
+                "i_bxRetrace":  "i_stRetMode",
+                "COL_HH":       "ST_COL_HH",
+                "COL_HL":       "ST_COL_HL",
+                "COL_LH":       "ST_COL_LH",
+                "COL_LL":       "ST_COL_LL",
+                "COL_INIT":     "ST_COL_INIT",
+                "COL_BULL_BRD": "ST_BULL_BRD",
+                "COL_BULL_BG":  "ST_BULL_BG",
+                "COL_BEAR_BRD": "ST_BEAR_BRD",
+                "COL_BEAR_BG":  "ST_BEAR_BG",
+                "ids":          "st_ids",
+                "sb_boxes":     "st_boxes",
+                "sb_tops":      "st_tops",
+                "sb_bots":      "st_bots",
+                "f_clsHigh":    "st_clsHigh",
+                "f_clsLow":     "st_clsLow",
+                "f_colForCls":  "st_colForCls",
+                "f_idxCls":     "st_idxCls",
+                "f_incCls":     "st_incCls",
+                "f_decCls":     "st_decCls",
+                "f_drawLink":   "st_drawLink",
+                "f_labelH":     "st_labelH",
+                "f_labelL":     "st_labelL",
+                "f_addBox":     "st_addBox",
+                "f_isContained":"st_isContained",
+                "ph":           "st_ph",
+                "pl":           "st_pl",
+                "_pivBI":       "st_pivBI",
+                "_pivT":        "st_pivT"
+            }
+        },
+        {
+            "name": "Pivot Engine",
+            "file": "Scripts/Pines/SubIndicators/PivotEngine.pine",
+            "prefix": "pv",
+            "renames": {
+                "GRP_AB":           "GRP_PV_AB",
+                "GRP_LK":           "GRP_PV_LK",
+                "GRP_BX":           "GRP_PV_BX",
+                "GRP":              "GRP_PV",
+                "i_lookback":       "i_pvLookback",
+                "i_showAB":         "i_pvShowAB",
+                "i_abWidth":        "i_pvAbWidth",
+                "i_showLinks":      "i_pvShowLinks",
+                "i_lkWidth":        "i_pvLkWidth",
+                "i_showBoxes":      "i_pvShowBoxes",
+                "i_bxWidth":        "i_pvBxWidth",
+                "COL_RAW":          "PV_COL_RAW",
+                "COL_AB_ACTIVE":    "PV_AB_ACTIVE",
+                "COL_AB_BROKEN":    "PV_AB_BROKEN",
+                "COL_LINK_INV_H":   "PV_COL_LINK_INV_H",
+                "COL_LINK_INV_L":   "PV_COL_LINK_INV_L",
+                "COL_LINK_WHITE":   "PV_COL_LINK_WHITE",
+                "COL_LINK_GRAY":    "PV_COL_LINK_GRAY",
+                "COL_LINK":         "PV_COL_LINK",
+                "COL_PB_BLUE_BRD":  "PV_PB_BLUE_BRD",
+                "COL_PB_BLUE_BG":   "PV_PB_BLUE_BG",
+                "COL_PB_BRD":       "PV_PB_BRD",
+                "COL_PB_BG":        "PV_PB_BG",
+                "ab_lines":         "pv_abLines",
+                "ab_levels":        "pv_abLevels",
+                "ab_supp":          "pv_abSupp",
+                "id_h":             "pv_idH",
+                "id_l":             "pv_idL",
+                "lastHB":           "pv_lastHB",
+                "lastHT":           "pv_lastHT",
+                "lastH":            "pv_lastH",
+                "lastLB":           "pv_lastLB",
+                "lastLT":           "pv_lastLT",
+                "lastL":            "pv_lastL",
+                "anchorHB":         "pv_anchorHB",
+                "anchorHT":         "pv_anchorHT",
+                "anchorH":          "pv_anchorH",
+                "anchorLB":         "pv_anchorLB",
+                "anchorLT":         "pv_anchorLT",
+                "anchorL":          "pv_anchorL",
+                "deepestL":         "pv_deepestL",
+                "highestH":         "pv_highestH",
+                "pb_boxes":         "pv_pbBoxes",
+                "pb_tops":          "pv_pbTops",
+                "pb_bots":          "pv_pbBots",
+                "f_addBox":         "pv_addBox",
+                "f_findBreak":      "pv_findBreak",
+                "f_addAB":          "pv_addAB",
+                "f_drawLink":       "pv_drawLink",
+                "ph":               "pv_ph",
+                "pl":               "pv_pl",
+                "_pivBI":           "pv_pivBI",
+                "_pivT":            "pv_pivT"
+            }
+        }
+    ]
+}

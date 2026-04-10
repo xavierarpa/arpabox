@@ -1,361 +1,475 @@
 // ╔══════════════════════════════════════════════════════════════════════════╗
-// ║                      ARPABOX INDICATOR v3                                ║
+// ║                      ARPABOX INDICATOR v4                                ║
 // ║                                                                          ║
-// ║  Indicador multi-motor para TradingView que implementa la estrategia     ║
-// ║  ArpaBox de detección de zonas de consolidación y estructura de mercado.  ║
+// ║  Indicador multi-motor para TradingView.                                 ║
+// ║  Generado automáticamente por pines2pine.                                ║
 // ║                                                                          ║
 // ║  MOTORES:                                                                ║
-// ║  1. Box Engine    — Detecta cajas de consolidación clásicas.             ║
-// ║                     Busca swings (puntos de giro), construye una caja    ║
-// ║                     entre el anchor y el extremo, la confirma cuando     ║
-// ║                     el precio retrocede un % del rango, y la rompe       ║
-// ║                     cuando el precio sale por arriba o abajo.            ║
-// ║                     Máquina de estados: NONE → BUILDING → CONFIRMED      ║
-// ║                     Tras rotura inicia nueva caja desde el retrace.      ║
-// ║                                                                          ║
-// ║  2. Bubble Engine — Micro-cajas con mecánica "lock-break".               ║
-// ║                     Similar al Box Engine pero con dimensiones           ║
-// ║                     CONGELADAS una vez bloqueadas (lock). Si el precio   ║
-// ║                     supera el extremo lock → rotura de continuación.     ║
-// ║                     Si rompe en dirección contraria → rotura de fallo.   ║
-// ║                     Diseñado para capturar tendencias con micro-paradas. ║
-// ║                                                                          ║
-// ║  3. Structure Engine — ZigZag sobre pivots con clasificación HH/HL/LH/LL║
-// ║                     Detecta pivots (swing high/low) y clasifica cada     ║
-// ║                     uno como Higher High, Higher Low, Lower High o       ║
-// ║                     Lower Low respecto al anterior del mismo tipo.       ║
-// ║                     En breakouts estructurales (HH o LL) crea cajas     ║
-// ║                     de consolidación basadas en el retrace intermedio.   ║
-// ║                     Dibuja opcionalmente líneas ZigZag y etiquetas.      ║
-// ║                                                                          ║
-// ║  4. Pivot Engine  — Visualización de niveles derivados de los pivots:    ║
-// ║                     · AB Lines: líneas horizontales desde cada pivot     ║
-// ║                       que se extienden hasta que el precio las rompe     ║
-// ║                       (soporte/resistencia dinámica).                    ║
-// ║                     · Pivot Boxes: cajas entre pivots opuestos           ║
-// ║                       consecutivos (high→low o low→high).               ║
-// ║                     · Raw Pivots: triángulos en cada pivot detectado.    ║
-// ║                                                                          ║
-// ║  VISUALIZACIÓN:                                                          ║
-// ║  - Cajas BUILDING = púrpura semi-transparente                            ║
-// ║  - Cajas CONFIRMED = azul                                                ║
-// ║  - Cajas BROKEN = gris                                                   ║
-// ║  - Línea 50% dentro de cada caja activa                                  ║
-// ║  - MA500 como filtro macro de tendencia (línea blanca gruesa)            ║
-// ║                                                                          ║
-// ║  NOTA: El indicador se ejecuta con overlay=true (se pinta sobre el       ║
-// ║  chart de precios, no en un panel separado).                             ║
-// ║  max_boxes/labels/lines = 500 para permitir suficientes objetos gráficos.║
+// ║  1. Box Engine                                              ║
+// ║  2. Bubble Engine                                           ║
+// ║  3. Structure Engine                                        ║
+// ║  4. Pivot Engine                                            ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 //@version=5
-indicator("Arpa Box Indicator v3", overlay=true, shorttitle="ArpaBox Indicator v3",
+indicator("Arpa Box Indicator v4", overlay=true, shorttitle="ArpaBox v4",
          max_boxes_count=500, max_labels_count=500, max_lines_count=500)
 
-// ============================================================================
-// INPUTS — Parámetros configurables por el usuario desde el panel de ajustes
-// ============================================================================
-// Cada motor tiene su propio grupo de inputs. Los toggles visuales permiten
-// activar/desactivar cada componente gráfico independientemente.
+// ═══════════════════════════════════════════════════════════════════════════
+// INPUTS
+// ═══════════════════════════════════════════════════════════════════════════
 
-// ── Box Engine ──────────────────────────────────────────────────────────────
-// Motor principal de detección de cajas de consolidación.
-// - Swing Lookback: cuántas velas a cada lado se requieren para confirmar
-//   un swing high/low. Con 1 el motor es muy sensible (más cajas, más pequeñas).
-//   Con valores altos se filtran movimientos menores y se detectan solo swings grandes.
-// - Confirm Ratio: qué porcentaje del rango de la caja debe retroceder el precio
-//   para pasar de BUILDING a CONFIRMED. 0.50 = el precio debe volver al 50% del rango.
+// ── Box Engine ────────────────────────────────────────────────────
+// Parámetros configurables por el usuario desde el panel de TradingView.
+//
+// • Activar:       Encender/apagar todo el motor.
+// • Swing Lookback: Cuántas barras a cada lado se examinan para definir un
+//                   pivot.  Con 1 basta que la barra tenga el low más bajo
+//                   que sus dos vecinas (o el high más alto) para ser swing.
+//                   Valores más altos filtran ruido pero pierden pivots.
+// • Confirm Ratio:  Proporción del rango (top − bottom) que el precio debe
+//                   retroceder para que la caja pase de BUILDING a CONFIRMED.
+//                   0.50 = el precio debe volver al 50% del rango.
+//                   Valores más bajos confirman más rápido (más sensible).
+//                   Valores más altos requieren un retroceso más profundo.
 GRP_BOX = "▸ Box Engine"
-i_bxEnabled      = input.bool(true,    "Activar",         group=GRP_BOX, tooltip="Activa/desactiva toda la detección de cajas de consolidación")
-i_bxLookback     = input.int(1,        "Swing Lookback",  group=GRP_BOX, minval=1, maxval=100, tooltip="Velas a cada lado para detectar swing high/low. 1 = más sensible, más cajas")
-i_bxConfirmRatio = input.float(0.50,   "Confirm Ratio",   group=GRP_BOX, minval=0.01, maxval=0.99, step=0.05, tooltip="Proporción del rango que debe retroceder el precio para confirmar la caja (0.50 = 50%)")
+i_bxEnabled      = input.bool(true,    "Activar",         group=GRP_BOX,
+     tooltip="Motor de cajas de consolidación.\n\n" +
+     "Ciclo de vida:\n" +
+     "1. BUILDING (púrpura): Se detectó un swing y la caja se está formando. " +
+     "El extremo aún puede expandirse con nuevas velas.\n\n" +
+     "2. CONFIRMED (azul): El precio retrocedió lo suficiente (Confirm Ratio). " +
+     "Zona de consolidación válida, esperamos ruptura.\n\n" +
+     "3. BROKEN (gris): Una mecha superó el borde de la caja. " +
+     "Se congela y se inicia una nueva caja desde el retrace o el extremo.")
+i_bxLookback     = input.int(1,        "Swing Lookback",  group=GRP_BOX, minval=1, maxval=100,
+     tooltip="Velas a cada lado para detectar swing high/low. 1 = más sensible")
+i_bxConfirmRatio = input.float(0.50,   "Confirm Ratio",   group=GRP_BOX, minval=0, maxval=1, step=0.05,
+     tooltip="Proporción del rango que debe retroceder el precio para confirmar (0.50 = 50%)")
 
-// ── Bubble Engine ───────────────────────────────────────────────────────────
-//  Mecánica "lock-break": una vez que el extremo se bloquea (lock), las
-//  dimensiones de la burbuja quedan CONGELADAS. Cualquier nuevo extremo
-//  más allá del lock se trata como ROTURA inmediata, no como expansión.
-GRP_BUB = "▸ Bubble Engine"
-i_bbEnabled      = input.bool(false,    "Activar",         group=GRP_BUB, tooltip="Activa/desactiva las micro-cajas burbuja con mecánica lock-break")
-i_bbLookback     = input.int(1,        "Swing Lookback",  group=GRP_BUB, minval=1, maxval=100, tooltip="1 = máxima sensibilidad, burbujas micro")
-i_bbConfirmRatio = input.float(0.50,   "Confirm Ratio",   group=GRP_BUB, minval=0.01, maxval=0.99, step=0.01, tooltip="0.50 = clásico, 0.382 = Fib 38.2%")
-
-// ── Structure Engine ────────────────────────────────────────────────────────
-// Motor de análisis de estructura de mercado basado en ZigZag.
-// Detecta pivots y los clasifica como HH (Higher High), HL (Higher Low),
-// LH (Lower High) o LL (Lower Low) comparando con el pivot anterior del
-// mismo tipo. En breakouts estructurales (cuando aparece un HH o LL) crea
-// cajas de consolidación cuya base es el retrace intermedio.
-//
-// - Swing Lookback: compartido con el Pivot Engine. Determina la sensibilidad
-//   de detección de pivots (ta.pivothigh / ta.pivotlow).
-// - Retrace para caja: qué retrace usar como límite inferior/superior de la
-//   caja. "Primero" = el primer retrace tras el último breakout estructural;
-//   "Último" = el retrace más reciente antes del nuevo breakout;
-//   "Más profundo" = el retrace que llegó más lejos.
-GRP_STR = "▸ Structure Engine"
-i_stEnabled   = input.bool(true,       "Activar",           group=GRP_STR, tooltip="Activa/desactiva el análisis de estructura HH/HL/LH/LL y cajas por breakout")
-i_stLookback  = input.int(1,          "Swing Lookback",    group=GRP_STR, minval=1, maxval=50, tooltip="Velas a cada lado para confirmar pivote. Compartido con Pivot Engine.")
-i_stRetMode   = input.string("Último", "Retrace para caja", group=GRP_STR, options=["Primero","Último","Más profundo"], tooltip="Qué retroceso usar como base de la caja:\n· Primero = primer retrace tras estructura\n· Último = último retrace antes del breakout\n· Más profundo = retrace más extremo")
-
-// ── Pivot Engine ────────────────────────────────────────────────────────────
-// Motor de visualización de niveles derivados de los pivots del Structure Engine.
-// NO tiene su propio Swing Lookback; usa el mismo que el Structure Engine.
-// Genera tres tipos de visualización (cada uno con su toggle):
-//   · AB Lines: líneas horizontales de soporte/resistencia desde cada pivot
-//   · Pivot Boxes: cajas que abarcan entre dos pivots opuestos consecutivos
-//   · Raw Pivots: triángulos simples marcando cada pivot detectado
-GRP_PIV = "▸ Pivot Engine"
-i_pvEnabled = input.bool(true, "Activar",      group=GRP_PIV, tooltip="Usa el Swing Lookback del Structure Engine")
-
-// ── Visual — Toggles ────────────────────────────────────────────────────────
-// Controles individuales para mostrar/ocultar cada componente gráfico.
-// Permiten personalizar qué información se ve en el chart sin desactivar
-// el motor subyacente (los cálculos siguen ocurriendo, solo no se dibujan).
-GRP_VIS = "▸ Visual"
-i_stShowZZ     = input.bool(false, "Structure — ZigZag",        group=GRP_VIS, tooltip="Dibuja líneas ZigZag conectando los pivots de estructura")
-i_stShowBoxes  = input.bool(true,  "Structure — Boxes",         group=GRP_VIS, tooltip="Dibuja cajas de consolidación generadas por breakouts estructurales")
-i_stShow50     = input.bool(false,  "Structure — Línea 50%",     group=GRP_VIS, tooltip="Línea punteada en el 50% de cada caja de estructura")
-i_stShowLabels = input.bool(false,  "Structure — Labels HH/HL",  group=GRP_VIS, tooltip="Muestra etiquetas HH/HL/LH/LL en cada pivot de estructura")
-i_pvShowAB     = input.bool(true,  "Pivot — AB Levels",         group=GRP_VIS, tooltip="Línea horizontal desde cada pivot hasta que el precio la rompe")
-i_pvShowPB     = input.bool(false,  "Pivot — Pivot Boxes",       group=GRP_VIS, tooltip="Caja entre pivots opuestos consecutivos, se extiende hasta breakout")
-i_pvShowRaw    = input.bool(false, "Pivot — Raw Pivots",        group=GRP_VIS, tooltip="Triángulos en cada pivot detectado (sin filtrar por estructura)")
-
-// ── Colores ─────────────────────────────────────────────────────────────────
-// Paleta de colores configurable para cada componente visual.
-// Los valores por defecto siguen la convención ArpaBox:
-//   · BUILDING = púrpura (en construcción, aún no confirmada)
-//   · CONFIRMED = azul (retrace suficiente, zona válida)
-//   · BROKEN = gris (ya fue rota por el precio)
-//   · Alcista = teal/verde-azulado, Bajista = rojo
-// La transparencia (segundo param de color.new) controla la opacidad:
-//   0 = totalmente opaco, 100 = totalmente transparente.
-GRP_COL = "▸ Colores"
-// Box Engine
-BX_BUILD_COLOR   = input.color(color.new(color.purple, 75), "Box — Building",   group=GRP_COL, tooltip="Color de la caja mientras se está construyendo")
-BX_CONFIRM_COLOR = input.color(color.new(color.blue,   70), "Box — Confirmed",  group=GRP_COL, tooltip="Color de la caja una vez confirmada")
-BX_BROKEN_COLOR  = input.color(color.new(color.gray,   80), "Box — Broken",     group=GRP_COL, tooltip="Color de la caja tras ser rota")
-BX_50_COLOR      = input.color(color.new(color.yellow, 30), "Box — Línea 50%",  group=GRP_COL, tooltip="Color de la línea del 50% dentro de la caja")
+// ── Colores ──
+// Cada fase tiene su color para identificación visual instantánea.
+// La línea confirm ratio (amarilla punteada) muestra el nivel exacto
+// que la mecha debe alcanzar para confirmar.
+// La línea vertical blanca marca el momento preciso de confirmación.
+GRP_BX_COL = "▸ Colores"
+BX_BUILD_COLOR   = input.color(color.new(color.purple, 75), "Building",   group=GRP_BX_COL,
+     tooltip="Caja en construcción: se detectó un swing anchor y el extremo aún puede expandirse con cada nueva vela")
+BX_CONFIRM_COLOR = input.color(color.new(color.blue,   70), "Confirmed",  group=GRP_BX_COL,
+     tooltip="Caja confirmada: el precio retrocedió al menos el Confirm Ratio del rango. Zona de consolidación válida, esperando ruptura")
+BX_BROKEN_COLOR  = input.color(color.new(color.gray,   80), "Broken",     group=GRP_BX_COL,
+     tooltip="Caja rota: una mecha superó el top (break up) o perforó el bottom (break down). La caja se congela")
+BX_50_COLOR      = input.color(color.new(color.yellow, 30), "Línea Confirm Ratio",  group=GRP_BX_COL,
+     tooltip="Línea punteada en el nivel de confirmación de la caja. Coincide con el Confirm Ratio configurado")
+BX_VCONFIRM_COLOR = input.color(color.new(#ffffff, 0), "Línea Confirm (vertical)", group=GRP_BX_COL,
+     tooltip="Línea vertical que marca la vela exacta donde la caja pasa de BUILDING a CONFIRMED")
 var string BX_50_STYLE = line.style_dashed
-// Bubble Engine
-BB_BUILD_COLOR   = input.color(color.new(color.purple, 85), "Bubble — Building",  group=GRP_COL, tooltip="Color de la burbuja en construcción")
-BB_CONFIRM_COLOR = input.color(color.new(color.blue,   80), "Bubble — Confirmed", group=GRP_COL, tooltip="Color de la burbuja confirmada")
-BB_BROKEN_COLOR  = input.color(color.new(color.gray,   90), "Bubble — Broken",    group=GRP_COL, tooltip="Color de la burbuja rota")
-BB_50_COLOR      = input.color(color.new(color.white,  50), "Bubble — Línea 50%", group=GRP_COL, tooltip="Color de la línea del 50% de la burbuja")
-var string BB_50_STYLE = line.style_dotted
-// Structure Engine
-ST_ZZ_UP_COL    = input.color(color.new(color.teal, 20), "Structure — ZZ Alcista",    group=GRP_COL, tooltip="Color del ZigZag en tramos alcistas")
-ST_ZZ_DN_COL    = input.color(color.new(color.red,  20), "Structure — ZZ Bajista",    group=GRP_COL, tooltip="Color del ZigZag en tramos bajistas")
-ST_UP_BOX_COL   = input.color(color.new(color.teal, 85), "Structure — Box Alcista",   group=GRP_COL, tooltip="Fondo de caja alcista (breakout al alza)")
-ST_DN_BOX_COL   = input.color(color.new(color.red,  85), "Structure — Box Bajista",   group=GRP_COL, tooltip="Fondo de caja bajista (breakout a la baja)")
-ST_UP_BRD_COL   = input.color(color.new(color.teal, 40), "Structure — Borde Alcista", group=GRP_COL, tooltip="Borde de caja alcista")
-ST_DN_BRD_COL   = input.color(color.new(color.red,  40), "Structure — Borde Bajista", group=GRP_COL, tooltip="Borde de caja bajista")
-ST_BULL_LBL_COL = input.color(color.teal,                "Structure — Label Alcista", group=GRP_COL, tooltip="Color de etiquetas HH/HL")
-ST_BEAR_LBL_COL = input.color(color.red,                 "Structure — Label Bajista", group=GRP_COL, tooltip="Color de etiquetas LH/LL")
-ST_50_COL       = input.color(color.new(color.white, 50), "Structure — Línea 50%",    group=GRP_COL, tooltip="Color de la línea del 50% en cajas de estructura")
-var string ST_50_STYLE = line.style_dashed
-// Pivot Engine
-PV_AB_ACTIVE_COL = input.color(color.new(#ffa600, 60), "Pivot — AB Activo",  group=GRP_COL, tooltip="Color de línea AB mientras no ha sido rota")
-PV_AB_BROKEN_COL = input.color(color.new(color.gray,   60), "Pivot — AB Roto",    group=GRP_COL, tooltip="Color de línea AB una vez que el precio la rompe")
-PV_PB_BRD_COL   = input.color(color.new(color.yellow,  30), "Pivot — PB Borde",   group=GRP_COL, tooltip="Color del borde de las Pivot Boxes")
-PV_PB_BG_COL    = input.color(color.new(color.yellow,  90), "Pivot — PB Fondo",   group=GRP_COL, tooltip="Color de fondo de las Pivot Boxes")
-PV_RAW_COL      = input.color(color.new(color.yellow,  20), "Pivot — Raw Pivots", group=GRP_COL, tooltip="Color de los triángulos de pivots sin filtrar")
-var string PV_AB_ACTIVE_STYLE = line.style_solid
-var string PV_AB_BROKEN_STYLE = line.style_solid
 
-// ============================================================================
-// TYPES — Tipos personalizados (UDT) usados por el indicador
-// ============================================================================
 
-// RetState: Rastrea los retrocesos (retraces) entre breakouts estructurales.
-// Cuando el Structure Engine detecta un HH y espera al siguiente, los pivots
-// intermedios (HL) se registran aquí como retraces. Al llegar el nuevo HH,
-// se elige uno de estos retraces como base de la caja según i_stRetMode.
+// ── Bubble Engine ─────────────────────────────────────────────────
+GRP_BB = "▸ Bubble Engine"
+i_bbEnabled      = input.bool(true,    "Activar",         group=GRP_BB,
+     tooltip="Motor de burbujas (BoxEngine con ratio=0).\n\n" +
+     "Ciclo de vida:\n" +
+     "1. BUILDING (púrpura): Se detectó un swing y la burbuja se está formando.\n\n" +
+     "2. CONFIRMED (azul): El lock se activó (el precio dejó de empujar). " +
+     "Con ratio=0, la confirmación es inmediata al lock.\n\n" +
+     "3. BROKEN (gris): Una mecha superó el borde. " +
+     "Se congela y se inicia una nueva burbuja.")
+i_bbLookback     = input.int(1,        "Swing Lookback",  group=GRP_BB, minval=1, maxval=100,
+     tooltip="Velas a cada lado para detectar swing high/low. 1 = más sensible")
+
+// Confirm Ratio fijo a 0 — NO es un input editable.
+// Con ratio=0, confirmLvl = borde extremo → confirma al instante del lock.
+BB_CONFIRM_RATIO = 0.0
+
+// ── Colores ──
+GRP_BB_COL = "▸ Colores"
+BB_BUILD_COLOR   = input.color(color.new(color.purple, 75), "Building",   group=GRP_BB_COL,
+     tooltip="Burbuja en construcción: se detectó un swing anchor y el extremo aún puede expandirse")
+BB_CONFIRM_COLOR = input.color(color.new(color.blue,   70), "Confirmed",  group=GRP_BB_COL,
+     tooltip="Burbuja confirmada: el lock se activó. Con ratio=0, confirma inmediatamente")
+BB_BROKEN_COLOR  = input.color(color.new(color.gray,   80), "Broken",     group=GRP_BB_COL,
+     tooltip="Burbuja rota: una mecha superó el top o perforó el bottom. Se congela")
+BB_VCONFIRM_COLOR = input.color(color.new(#ffffff, 0), "Línea Confirm (vertical)", group=GRP_BB_COL,
+     tooltip="Línea vertical que marca la vela exacta donde la burbuja se confirma (lock activado)")
+
+
+// ── Structure Engine ──────────────────────────────────────────────
+GRP_ST = "▸ General"
+i_stLookback = input.int(1, "Swing Lookback", group=GRP_ST, minval=1, maxval=50,
+     tooltip="Velas a cada lado para confirmar pivot")
+
+// ── Links ──
+GRP_ST_LK     = "▸ Links"
+i_stShowLK   = input.bool(true, "Mostrar Links", group=GRP_ST_LK)
+i_stLkWidth  = input.int(2, "Grosor", group=GRP_ST_LK, minval=1, maxval=5)
+ST_COL_HH     = input.color(color.new(color.green, 20),  "HH — Breakout alcista",  group=GRP_ST_LK)
+ST_COL_HL     = input.color(color.new(color.teal, 20),    "HL — Retrace alcista",   group=GRP_ST_LK)
+ST_COL_LH     = input.color(color.new(color.orange, 20),  "LH — Retrace bajista",  group=GRP_ST_LK)
+ST_COL_LL     = input.color(color.new(color.red, 20),     "LL — Breakout bajista",  group=GRP_ST_LK)
+ST_COL_INIT   = input.color(color.new(color.gray, 40),    "Inicial (sin ref)",      group=GRP_ST_LK)
+
+// ── Labels ──
+GRP_ST_LBL      = "▸ Labels"
+i_stShowLabels = input.bool(true, "Mostrar Labels", group=GRP_ST_LBL)
+
+// ── Boxes ──
+GRP_ST_BX       = "▸ Boxes"
+i_stShowBoxes  = input.bool(true, "Mostrar Boxes", group=GRP_ST_BX)
+i_stBxWidth    = input.int(1, "Grosor borde", group=GRP_ST_BX, minval=1, maxval=5)
+i_stRetMode  = input.string("Último", "Retrace para caja", group=GRP_ST_BX,
+     options=["Último", "Más profundo"],
+     tooltip="'Último' usa el último LL/HH. 'Más profundo' usa el LL/HH más extremo del tramo.")
+ST_BULL_BRD = input.color(color.new(color.green, 30),  "Bull (LL→HH) Borde", group=GRP_ST_BX)
+ST_BULL_BG  = input.color(color.new(color.green, 88),  "Bull (LL→HH) Fondo", group=GRP_ST_BX)
+ST_BEAR_BRD = input.color(color.new(color.red,   30),  "Bear (HH→LL) Borde", group=GRP_ST_BX)
+ST_BEAR_BG  = input.color(color.new(color.red,   88),  "Bear (HH→LL) Fondo", group=GRP_ST_BX)
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  MÁQUINA DE ESTADOS                                                      ║
+// ║                                                                          ║
+// ║  st_dir controla qué tipo de pivot esperamos:                            ║
+// ║                                                                          ║
+// ║    ┌──────────┐  pivot HIGH   ┌──────────┐  pivot LOW   ┌──────────┐    ║
+// ║    │  INIT    │──────────────▶│  DIR = 1 │─────────────▶│  DIR =-1 │    ║
+// ║    │  dir = 0 │  pivot LOW   │  espera L│  pivot HIGH  │  espera H│    ║
+// ║    │          │──────────────▶│          │◀─────────────│          │    ║
+// ║    └──────────┘               └────┬─────┘              └────┬─────┘    ║
+// ║                                    │ H >= H actual          │ L <= L    ║
+// ║                                    └── REESCRITURA ──┐      └── REESCRITURA
+// ║                                       (borra label+  │         (borra label+
+// ║                                        link previo,  │          link previo,
+// ║                                        reclasifica)  │          reclasifica)
+// ║                                                                          ║
+// ║  CLASIFICACIÓN (compara con el swing anterior DEL MISMO TIPO):           ║
+// ║    HH = High > previo High  →  breakout alcista                          ║
+// ║    LH = High < previo High  →  retrace bajista                           ║
+// ║    HL = Low  > previo Low   →  retrace alcista                           ║
+// ║    LL = Low  < previo Low   →  breakout bajista                          ║
+// ║                                                                          ║
+// ║  BOXES — Ciclo de vida completo:                                        ║
+// ║                                                                          ║
+// ║  1. FORMACIÓN: una caja nace al confirmar un patrón estructural:         ║
+// ║     · Bull box: HH confirma tras (LL o HL).                               ║
+// ║       Top = precio del HH.                                               ║
+// ║       Bot = según modo:                                                   ║
+// ║         "Último"       → st_swL (el LOW inmediatamente anterior)           ║
+// ║         "Más profundo" → st_deepL (el LOW más bajo desde la última box)  ║
+// ║                          Si deepL es na → fallback a st_swL.              ║
+// ║     · Bear box: LL confirma tras (HH o LH).                               ║
+// ║       Bot = precio del LL.                                               ║
+// ║       Top = según modo:                                                   ║
+// ║         "Último"       → st_swH (el HIGH inmediatamente anterior)          ║
+// ║         "Más profundo" → st_deepH (el HIGH más alto desde la última box) ║
+// ║                          Si deepH es na → fallback a st_swH.              ║
+// ║     · Filtros antes de crearla:                                           ║
+// ║       a) st_isContained: no crear si ya existe una caja que la envuelve   ║
+// ║       b) st_addBox limpia cajas viejas engullidas por la nueva             ║
+// ║                                                                          ║
+// ║  2. CRECIMIENTO: cada barra, PASO 3 extiende el borde derecho (set_right)║
+// ║     La caja crece indefinidamente mientras el precio se mantenga dentro.  ║
+// ║                                                                          ║
+// ║  3. MUERTE — la caja puede morir de DOS formas:                           ║
+// ║     a) BREAK (PASO 3): high > top o low < bot → eliminada de arrays.     ║
+// ║        La caja visual queda en el chart hasta el punto de ruptura.        ║
+// ║     b) INVALIDACIÓN (reescritura): si el pivot que creó la caja se        ║
+// ║        reescribe con una clasificación que NO es box-triggering            ║
+// ║        (ej: HH se reescribe como LH, o LL como HL), la caja              ║
+// ║        se borra visualmente y se elimina de arrays.                       ║
+// ║        Tracking con st_pBoxTop/st_pBoxBot.                                ║
+// ║                                                                          ║
+// ║  4. NUEVO TRAMO: tras crear una caja, st_deepL/H se resetea a na,        ║
+// ║     iniciando un tracking fresco para la próxima caja del mismo tipo.    ║
+// ║                                                                          ║
+// ║  DEEP TRACKING — Ciclo de vida de st_deepL y st_deepH:                  ║
+// ║                                                                          ║
+// ║  st_deepL (LOW más profundo — se usa como BOT de bull boxes):            ║
+// ║    · Se ACTUALIZA con cada LOW (HL o LL) si es más bajo que el actual    ║
+// ║    · Se RESETEA a na en UN solo momento:                                  ║
+// ║      Tras crear una bull box exitosamente → nuevo tramo limpio            ║
+// ║    · Se LEE al crear bull box: si "Más profundo" y no na → usa deepL    ║
+// ║      como bot; si na → fallback a st_swL (último Low del zigzag)        ║
+// ║                                                                          ║
+// ║  st_deepH (HIGH más alto — se usa como TOP de bear boxes):               ║
+// ║    · Se ACTUALIZA con cada HIGH (HH o LH) si es más alto que el actual  ║
+// ║    · Se RESETEA a na en UN solo momento:                                  ║
+// ║      Tras crear una bear box exitosamente → nuevo tramo limpio            ║
+// ║    · Se LEE al crear bear box: si "Más profundo" y no na → usa deepH    ║
+// ║      como top; si na → fallback a st_swH (último High del zigzag)       ║
+// ║                                                                          ║
+// ║  Ejemplo st_deepL en secuencia LL461→LH528→HL550→LH529→LL462→HH506:  ║
+// ║    LL461 confirmado  →  track: deepL=na → deepL=LL461                   ║
+// ║    LH528 confirmado  →  HIGH, no efecto en deepL                         ║
+// ║    HL550 confirmado  →  track: HL550>LL461 → sin cambio, deepL=LL461    ║
+// ║    LH529 confirmado  →  HIGH, no efecto en deepL                         ║
+// ║    LL462 confirmado  →  track: LL462>LL461 → sin cambio, deepL=LL461    ║
+// ║    HH506 confirmado  →  bull box(bot=LL461) → reset deepL=na            ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+
+// ── Pivot Engine ──────────────────────────────────────────────────
+GRP_PV = "▸ General"
+i_pvLookback = input.int(1, "Swing Lookback", group=GRP_PV, minval=1,
+     tooltip="Velas a cada lado para confirmar pivot")
+PV_COL_RAW    = input.color(color.new(color.yellow, 20), "Raw Pivots", group=GRP_PV)
+
+// ── AB Lines ──
+GRP_PV_AB     = "▸ AB Lines"
+i_pvShowAB   = input.bool(true, "Mostrar AB Lines", group=GRP_PV_AB,
+     tooltip="Líneas horizontales desde cada pivot hasta que el precio las rompe")
+i_pvAbWidth  = input.int(1, "Grosor", group=GRP_PV_AB, minval=1, maxval=5)
+PV_AB_ACTIVE = input.color(color.new(#ffa600, 60), "Activa",  group=GRP_PV_AB)
+PV_AB_BROKEN = input.color(color.new(color.gray, 60), "Rota",    group=GRP_PV_AB)
+
+// ── Links ──
+GRP_PV_LK     = "▸ Links H↔L"
+i_pvShowLinks = input.bool(true, "Mostrar Links", group=GRP_PV_LK,
+     tooltip="Líneas diagonales entre pivots opuestos")
+i_pvLkWidth  = input.int(2, "Grosor", group=GRP_PV_LK, minval=1, maxval=5)
+PV_COL_LINK       = input.color(color.new(#ffa600, 20),    "Normal (naranja)",  group=GRP_PV_LK)
+PV_COL_LINK_INV_H = input.color(color.new(color.green, 20), "Invertido H<L (verde)", group=GRP_PV_LK)
+PV_COL_LINK_INV_L = input.color(color.new(color.red, 20),   "Invertido L>H (rojo)",  group=GRP_PV_LK)
+PV_COL_LINK_WHITE = input.color(color.new(color.blue, 20),  "Anchor (azul)",   group=GRP_PV_LK)
+PV_COL_LINK_GRAY  = input.color(color.new(color.gray, 20),  "Sin récord (gris)", group=GRP_PV_LK)
+
+// ── Boxes ──
+GRP_PV_BX     = "▸ Boxes"
+i_pvShowBoxes = input.bool(true, "Mostrar Boxes", group=GRP_PV_BX,
+     tooltip="Cajas entre pivots H↔L")
+i_pvBxWidth  = input.int(1, "Grosor borde", group=GRP_PV_BX, minval=1, maxval=5)
+PV_PB_BRD      = input.color(color.new(color.yellow, 30), "Normal Borde",  group=GRP_PV_BX)
+PV_PB_BG       = input.color(color.new(color.yellow, 90), "Normal Fondo",  group=GRP_PV_BX)
+PV_PB_BLUE_BRD = input.color(color.new(color.blue, 30),   "Anchor Borde",  group=GRP_PV_BX)
+PV_PB_BLUE_BG  = input.color(color.new(color.blue, 90),   "Anchor Fondo",  group=GRP_PV_BX)
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CONSTANTS
+// ═══════════════════════════════════════════════════════════════════════════
+var int PHASE_NONE      = 0    // Sin caja activa — buscando siguiente swing
+var int PHASE_BUILDING  = 1    // Caja en construcción — bordes pueden expandirse
+var int PHASE_CONFIRMED = 2    // Caja confirmada — congelada, esperando ruptura
+var int DIR_UP   = 1           // Anchor = swing low (abajo),  extremo crece arriba
+var int DIR_DOWN = -1          // Anchor = swing high (arriba), extremo crece abajo
+// Fases de la máquina de estados y direcciones.
+// Usar constantes con nombre evita "números mágicos" en el código.
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ── Box Engine ────────────────────────────────────────────────────
+// Variables `var` persisten entre barras (Pine las preserva automáticamente).
 //
-// Campos:
-//   firstVal / firstT  → Primer retrace detectado (valor y timestamp)
-//   deepVal  / deepT   → Retrace más profundo/extremo (min para HL, max para LH)
-//   lastVal  / lastT   → Último retrace detectado antes del breakout
-type RetState
-    float firstVal = na
-    int   firstT   = na
-    float deepVal  = na
-    int   deepT    = na
-    float lastVal  = na
-    int   lastT    = na
-
-// ============================================================================
-// CONSTANTS — Valores fijos usados en la máquina de estados
-// ============================================================================
-
-// Fases de la máquina de estados de las cajas (Box Engine y Bubble Engine):
-//   PHASE_NONE      = No hay caja activa, esperando un nuevo swing anchor
-//   PHASE_BUILDING  = Caja en construcción, el extremo aún puede expandirse
-//   PHASE_CONFIRMED = El precio retrocedió lo suficiente (confirmRatio),
-//                     la caja es válida y esperamos su rotura
-var int PHASE_NONE      = 0
-var int PHASE_BUILDING  = 1
-var int PHASE_CONFIRMED = 2
-
-// Dirección de la caja:
-//   DIR_UP   = El anchor fue un swing low, el extremo está arriba (caja alcista)
-//   DIR_DOWN = El anchor fue un swing high, el extremo está abajo (caja bajista)
-var int DIR_UP   = 1
-var int DIR_DOWN = -1
-
-// ============================================================================
-// BOX ENGINE — STATE (variables persistentes entre barras con `var`)
-// ============================================================================
-// Todas usan `var` para mantener su valor entre barras (no se reinician).
-
-var int   bx_phase       = PHASE_NONE   // Fase actual: NONE, BUILDING o CONFIRMED
-var int   bx_dir         = 0            // Dirección: DIR_UP (+1) o DIR_DOWN (-1), 0=sin inicializar
-var float bx_top         = na           // Borde superior actual de la caja
-var float bx_bottom      = na           // Borde inferior actual de la caja
-var float bx_anchor      = na           // Precio del swing que originó la caja (punto de partida)
-var float bx_extreme     = na           // Extremo opuesto al anchor (high si DIR_UP, low si DIR_DOWN)
-var int   bx_extremeIdx  = na           // Timestamp del extremo (para posicionar la caja gráficamente)
-var float bx_confirmLvl  = na           // Nivel de precio que debe alcanzar el retrace para confirmar
-var float bx_retrace     = na           // Valor del retrace más profundo tras confirmación
-var int   bx_retraceIdx  = na           // Timestamp del retrace (se usa como anchor de la siguiente caja)
+// ANATOMÍA DE UNA CAJA:
+//
+//   bx_top ─────────────────────────────── borde superior (high más alto)
+//   │                                    │
+//   │    bx_confirmLvl ┈┈┈┈┈┈┈┈┈┈┈┈┈┈   │  nivel confirm ratio (línea amarilla)
+//   │                                    │
+//   bx_bottom ──────────────────────────── borde inferior (anchor en DIR_UP)
+//   ▲                                    ▲
+//   bx_startIdx                          time (borde derecho)
+//
+// VARIABLES DE SEGUIMIENTO:
+//
+//   bx_extreme / bx_extremeIdx:
+//     El cierre (close) más extremo alcanzado en la dirección de la caja.
+//     NO define los bordes visuales (eso lo hace high/low).
+//     Su propósito es servir como anchor de la siguiente caja en caso de
+//     REVERSIÓN.  ¿Por qué close y no high?  Porque el close es donde el
+//     mercado "aceptó" quedarse — es un punto de referencia más estable
+//     para anclar la siguiente estructura.
+//
+//   bx_retrace / bx_retraceIdx:
+//     El retrace más profundo DESPUÉS de confirmación (low más bajo en
+//     DIR_UP, high más alto en DIR_DOWN).  Si la caja rompe en
+//     CONTINUACIÓN, este punto será el anchor de la nueva caja.
+//     ¿Por qué?  Porque el retrace marca dónde el precio encontró
+//     soporte/resistencia dentro de la consolidación — es el punto
+//     natural desde donde construir la siguiente caja.
+//
+//   bx_barsSince / bx_locked:
+//     Contador de barras desde la última expansión de BORDE (high/low).
+//     Cuando alcanza `lookback`, se activa el lock.
+//     CRUCIALMENTE: solo la expansión de borde resetea el contador.
+//     Un nuevo close extreme NO lo resetea (ver "Decisiones de Diseño"
+//     punto 2 en el header).
+//
+var int   bx_phase       = PHASE_NONE   // Fase actual de la máquina de estados
+var int   bx_dir         = 0            // Dirección: DIR_UP o DIR_DOWN
+var float bx_top         = na           // Borde superior — definido por high (mechas)
+var float bx_bottom      = na           // Borde inferior — definido por low (mechas), o anchor
+var float bx_anchor      = na           // Precio del swing que originó la caja
+var float bx_extreme     = na           // Close más extremo (para anchor en reversión)
+var int   bx_extremeIdx  = na           // Timestamp del close extremo
+var float bx_confirmLvl  = na           // Nivel de confirmación: top - rango*ratio (DIR_UP)
+var float bx_retrace     = na           // Retrace más profundo post-confirmación
+var int   bx_retraceIdx  = na           // Timestamp del retrace más profundo
 var int   bx_startIdx    = na           // Timestamp del inicio de la caja (borde izquierdo)
-var int   bx_barsSince   = 0            // Barras desde el último nuevo extremo (para activar lock)
-var bool  bx_locked      = false        // true = el extremo se ha "bloqueado" y ya no se expande
-var box   bx_boxDraw     = na           // Referencia al objeto gráfico box actual
-var line  bx_midLine     = na           // Referencia a la línea del 50% dentro de la caja
+var int   bx_barsSince   = 0            // Barras sin expansión de borde (high/low)
+var bool  bx_locked      = false        // true = borde no ha avanzado en `lookback` barras
+var box   bx_boxDraw     = na           // Referencia gráfica: rectángulo de la caja
+var line  bx_midLine     = na           // Referencia gráfica: línea confirm ratio (amarilla)
+var line  bx_confirmVL   = na           // Referencia gráfica: línea vertical de confirmación
 
-// ============================================================================
-// BUBBLE ENGINE — STATE (micro-cajas con mecánica lock-break)
-// ============================================================================
-// Similar al Box Engine pero con comportamiento lock-break:
-// Una vez que el extremo se bloquea (bb_locked=true), las dimensiones quedan
-// CONGELADAS. Si el precio supera el extremo lock → rotura de continuación (LB↑/LB↓).
-// Si el precio rompe en dirección contraria → rotura de fallo (LBF↑/LBF↓).
-// El deep retrace (bb_deepRetrace) se usa como anchor de la siguiente burbuja.
 
-var int   bb_phase          = PHASE_NONE   // Fase actual de la burbuja
-var int   bb_dir            = 0            // Dirección de la burbuja
-var float bb_top            = na           // Borde superior
-var float bb_bottom         = na           // Borde inferior
-var float bb_anchor         = na           // Swing anchor original
-var float bb_extreme        = na           // Extremo opuesto al anchor
-var int   bb_extremeIdx     = na           // Timestamp del extremo
-var float bb_confirmLvl     = na           // Nivel de confirmación por retrace
-var float bb_retrace        = na           // Retrace tras confirmación (para siguiente burbuja)
-var int   bb_retraceIdx     = na           // Timestamp del retrace
-var int   bb_startIdx       = na           // Timestamp inicio (borde izquierdo)
-var int   bb_barsSince      = 0            // Barras desde último extremo nuevo
-var bool  bb_locked         = false        // true = dimensiones congeladas, esperando lock-break
-var float bb_deepRetrace    = na           // Retrace más profundo DURANTE la fase de building/locked
-var int   bb_deepRetraceIdx = na           // Timestamp del deep retrace
-var box   bb_boxDraw        = na           // Referencia al objeto gráfico box
-var line  bb_midLine        = na           // Referencia a la línea del 50%
+// ── Bubble Engine ─────────────────────────────────────────────────
+var int   bb_phase       = PHASE_NONE
+var int   bb_dir         = 0
+var float bb_top         = na
+var float bb_bottom      = na
+var float bb_anchor      = na
+var float bb_extreme     = na
+var int   bb_extremeIdx  = na
+var float bb_confirmLvl  = na
+var float bb_retrace     = na
+var int   bb_retraceIdx  = na
+var int   bb_startIdx    = na
+var int   bb_barsSince   = 0
+var bool  bb_locked      = false
+var box   bb_boxDraw     = na
+var line  bb_confirmVL   = na
 
-// ============================================================================
-// STRUCTURE ENGINE — STATE
-// ============================================================================
 
-// ── ZigZag ── Estado del zigzag para alternar entre pivots high y low
-// El zigzag funciona alternando entre swing highs y swing lows. st_dir indica
-// cuál fue el último tipo de pivot procesado:
-//   0 = sin inicializar, 1 = último fue HIGH, -1 = último fue LOW
-// Esto asegura que siempre se alternen: H → L → H → L (o viceversa).
-// Cuando llegan dos highs consecutivos, se queda con el mayor (reescritura).
-var int   st_dir     = 0      // 0=init, 1=last HIGH, -1=last LOW
-var float st_swH     = na     // Valor del último swing high aceptado en el zigzag
-var int   st_swHt    = na     // Timestamp del último swing high (para xloc.bar_time)
-var int   st_swHbi   = na     // Bar_index del último swing high (para posicionar labels)
-var float st_swL     = na     // Valor del último swing low aceptado
-var int   st_swLt    = na     // Timestamp del último swing low
-var int   st_swLbi   = na     // Bar_index del último swing low
-var float st_swHprev = na     // Swing high anterior al actual (para clasificar HH tras reescritura)
-var float st_swLprev = na     // Swing low anterior al actual (para clasificar LL tras reescritura)
-var label st_pLbl    = na     // Label gráfico del último pivot (se borra si se reescribe)
-var line  st_pZZ     = na     // Línea zigzag del último tramo (se borra si se reescribe)
+// ── Structure Engine ──────────────────────────────────────────────
 
-// ── Box ── Estado de la caja de estructura activa
-// Cuando se detecta un breakout estructural (HH o LL), se crea una caja de
-// consolidación desde el retrace intermedio hasta el nuevo extremo.
-// La caja se extiende barra a barra hasta que el precio la rompe (freeze).
-var box   st_activeBox  = na     // Referencia a la caja gráfica activa
-var line  st_activeMid  = na     // Línea del 50% de la caja activa
-var float st_activeTop  = na     // Borde superior de la caja activa
-var float st_activeBot  = na     // Borde inferior de la caja activa
-var bool  st_boxFrozen  = true   // true = la caja ya no se extiende (fue rota o cerrada)
-var float st_boxBaseVal = na     // Valor base de la caja (para recalcular si el breakout sube)
-var int   st_boxBaseT   = na     // Timestamp base (borde izquierdo de la caja)
+// ── Dirección del zigzag ──
+// 0  = sin pivots aún (estado inicial)
+// 1  = último pivot fue HIGH → esperamos un LOW (alternancia) o un HIGH >= (reescritura)
+// -1 = último pivot fue LOW  → esperamos un HIGH (alternancia) o un LOW <= (reescritura)
+var int st_dir = 0
 
-// ── Structure memory ── Historial de breakouts para clasificación futura
-// Se guarda el último HH y LL confirmados para poder clasificar los siguientes
-// pivots comparándolos con estos valores de referencia.
-var float st_prevHH  = na     // Precio del último Higher High confirmado
-var int   st_prevHHt = na     // Timestamp del último HH
-var float st_prevLL  = na     // Precio del último Lower Low confirmado
-var int   st_prevLLt = na     // Timestamp del último LL
+// ── Swing actual de cada lado ──
+// Se actualizan al confirmar alternancia (B) o reescritura (C)
+// st_swH/L  = precio del pivot
+// st_swHt/Lt = timestamp (para xloc=xloc.bar_time en links y boxes)
+// st_swHbi/Lbi = bar_index (para posicionar labels)
+var float st_swH   = na
+var int   st_swHt  = na
+var int   st_swHbi = na
+var float st_swL   = na
+var int   st_swLt  = na
+var int   st_swLbi = na
 
-// ── Retrace tracking ── Registro de retraces entre breakouts
-// st_retHL: rastrea los retraces de tipo HL (Higher Low) entre dos HH consecutivos.
-//           Se usan para definir la base de la caja alcista.
-// st_retLH: rastrea los retraces de tipo LH (Lower High) entre dos LL consecutivos.
-//           Se usan para definir el techo de la caja bajista.
-var RetState st_retHL = RetState.new()
-var RetState st_retLH = RetState.new()
+// ── Swing PREVIO del mismo tipo ──
+// Se usa SOLO en reescritura (C) para clasificar correctamente.
+// Cuando un H se reescribe, comparamos el nuevo H con st_swHprev (no con st_swH
+// que es el que estamos borrando). Se actualiza justo antes de que st_swH cambie.
+var float st_swHprev = na
+var float st_swLprev = na
 
-// ============================================================================
-// PIVOT ENGINE — STATE
-// ============================================================================
+// ── Último dibujo (para reescritura) ──
+// En reescritura (C) borramos el label y link anterior antes de redibujar.
+// st_pCls guarda la clasificación del label borrado para decrementar su contador.
+var label  st_pLbl = na     // Último label dibujado
+var line   st_pLK  = na     // Último link dibujado
+var string st_pCls = na     // Clasificación del último pivot ("HH","HL","LH","LL")
 
-// ── AB Lines (Soporte/Resistencia dinámica) ──
-// Por cada pivot detectado se crea una línea horizontal que se extiende
-// hacia la derecha. Cuando el precio la rompe (high > resistencia o low < soporte),
-// la línea cambia de color a PV_AB_BROKEN_COL y deja de extenderse.
-// Se usan tres arrays paralelos para mantener el estado de cada línea:
-var line[]  pv_abLines  = array.new_line()   // Referencias a las líneas gráficas activas
-var float[] pv_abLevels = array.new_float()  // Nivel de precio de cada línea
-var bool[]  pv_abSupp   = array.new_bool()   // true = soporte (pivot low), false = resistencia (pivot high)
+// ── Contadores secuenciales por clasificación ──
+// Índices: [0]=HH, [1]=HL, [2]=LH, [3]=LL
+// Se incrementan en st_incCls al clasificar un pivot.
+// Se decrementan en st_decCls al reescribir (para reusar el ID).
+// Usamos array porque Pine Script no permite modificar scalares `var int` dentro de funciones.
+var int[] st_ids = array.from(0, 0, 0, 0)
 
-// ── Pivot Boxes (cajas entre pivots opuestos) ──
-// Esperamos un pivot, guardamos su valor, y cuando llega un pivot del tipo
-// opuesto (high→low o low→high), creamos una caja que abarca ambos.
-// La caja se extiende barra a barra hasta que el precio rompe por arriba o abajo.
-var int     pv_pbStep   = 0       // 0 = esperando primer pivot, 1 = primer pivot registrado
-var bool    pv_pbIsHigh = false    // true si el último pivot guardado fue un high
-var float   pv_pbVal1   = na       // Precio del primer pivot del par
-var int     pv_pbT1     = na       // Timestamp del primer pivot del par
-var box[]   pv_pbBoxes  = array.new_box()    // Cajas activas (se extienden cada barra)
-var float[] pv_pbTops   = array.new_float()  // Borde superior de cada caja activa
-var float[] pv_pbBots   = array.new_float()  // Borde inferior de cada caja activa
+// ── Clasificación CONFIRMADA de cada lado ──
+// st_clsH = última clasificación asignada a un HIGH ("HH" o "LH")
+// st_clsL = última clasificación asignada a un LOW  ("HL" o "LL")
+// Se usan para decidir si se crea box:
+//   Bull box requiere: _cls=="HH" AND (st_clsL=="LL" OR st_clsL=="HL")
+//   Bear box requiere: _cls=="LL" AND (st_clsH=="HH" OR st_clsH=="LH")
+var string st_clsH = na
+var string st_clsL = na
 
-// ============================================================================
-// SHARED PIVOT DETECTION (Structure + Pivot engines)
-// ============================================================================
-// Detección compartida de pivots usando ta.pivothigh/pivotlow de Pine Script.
-// Estos built-ins buscan un máximo/mínimo local mirando `i_stLookback` velas
-// a cada lado. Devuelven el valor del pivot con un DELAY de `i_stLookback` barras
-// (porque necesitan ver las barras futuras para confirmar que es un pivot real).
+// ── Deep tracking: retrace más profundo del tramo ──
+// Ver diagrama de ciclo de vida en la sección MÁQUINA DE ESTADOS arriba.
 //
-// IMPORTANTE: El pivot se confirma `i_stLookback` barras DESPUÉS de que ocurrió.
-// Por eso st_pivT y st_pivBI apuntan a `[i_stLookback]` barras atrás, que es
-// donde realmente se formó el pivot en el chart.
+// st_deepL  = LOW más profundo (precio) desde el último reset
+// st_deepLt = timestamp de ese LOW
+//   → Se usa como BOT de bull boxes cuando modo="Más profundo"
+//   → Se actualiza con CADA low (HL y LL), no solo LL
+//   → Se resetea: (1) al confirmar patrón bajista, (2) tras crear bull box
 //
-// st_ph: valor del pivot high (na si no hay pivot en esta barra)
-// st_pl: valor del pivot low (na si no hay pivot en esta barra)
-// st_pivT: timestamp real del pivot (i_stLookback barras atrás)
-// st_pivBI: bar_index real del pivot (para posicionar labels)
-st_ph    = ta.pivothigh(high, i_stLookback, i_stLookback)
-st_pl    = ta.pivotlow(low, i_stLookback, i_stLookback)
-st_pivT  = time[i_stLookback]
-st_pivBI = bar_index[i_stLookback]
+// st_deepH  = HIGH más alto (precio) desde el último reset
+// st_deepHt = timestamp de ese HIGH
+//   → Se usa como TOP de bear boxes cuando modo="Más profundo"
+//   → Se actualiza con CADA high (HH y LH), no solo HH
+//   → Se resetea: (1) al confirmar patrón alcista, (2) tras crear bear box
+var float  st_deepL  = na
+var int    st_deepLt = na
+var float  st_deepH  = na
+var int    st_deepHt = na
 
-// ============================================================================
-// PURE FUNCTIONS — Box / Bubble engines
-// ============================================================================
-// Funciones auxiliares sin efectos secundarios usadas por los motores
-// Box y Bubble para detectar swings y calcular niveles.
+// ── Structure Boxes: 3 arrays paralelos ──
+// st_boxes[i] = objeto box (para extender/borrar visualmente)
+// st_tops[i]  = precio del top de la caja (para detectar break y containment)
+// st_bots[i]  = precio del bot de la caja (idem)
+// Se extienden cada barra en PASO 3. Se eliminan si price rompe top o bot.
+var box[]   st_boxes = array.new_box()
+var float[] st_tops  = array.new_float()
+var float[] st_bots  = array.new_float()
 
-// isSwingLow(lb)
-// Detecta si la vela `lb` barras atrás es un swing low (mínimo local).
-// Verifica que low[lb] sea el mínimo absoluto en la ventana de 2*lb+1 velas.
-// Devuelve true si es un swing low válido.
-// NOTA: Requiere al menos lb*2 barras de historia para funcionar.
+// ── Última caja creada por el pivot actual (para invalidación en reescritura) ──
+// Si en reescritura el pivot anterior creó una caja, la borramos siempre
+// (será reemplazada si la clasificación sigue, o eliminada si cambió).
+// st_pBox guarda la referencia directa al box para poder hacer box.delete()
+// incluso si PASO 3 ya la rompió y la sacó de los arrays de tracking.
+// Se resetean en cada alternancia B (nuevo pivot) y en init A.
+var float st_pBoxTop = na
+var float st_pBoxBot = na
+var box   st_pBox    = na     // Referencia directa al box (para borrar aunque PASO 3 lo haya roto)
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+
+// ── Pivot Engine ──────────────────────────────────────────────────
+
+// AB Lines: arrays paralelos (línea, nivel, ¿es soporte?)
+var line[]  pv_abLines  = array.new_line()
+var float[] pv_abLevels = array.new_float()
+var bool[]  pv_abSupp   = array.new_bool()
+
+// Contadores secuenciales para labels H1,H2… / L1,L2…
+var int pv_idH = 0
+var int pv_idL = 0
+
+// Último pivot de cada tipo — siempre se actualiza al detectar pivot
+var float pv_lastH  = na       // precio
+var int   pv_lastHB = na       // bar_index
+var int   pv_lastHT = na       // timestamp
+var float pv_lastL  = na
+var int   pv_lastLB = na
+var int   pv_lastLT = na
+
+// Anchor: se congela cuando un link es invertido.
+// El anchor preservado genera una línea azul hacia el siguiente pivot opuesto.
+var float pv_anchorH  = na
+var int   pv_anchorHB = na
+var int   pv_anchorHT = na
+var float pv_anchorL  = na
+var int   pv_anchorLB = na
+var int   pv_anchorLT = na
+
+// Récord del grupo: rastrea el H más alto / L más profundo de pivots
+// consecutivos del mismo tipo. Se resetea al cambiar de tipo.
+// Si un nuevo pivot no supera récord → link gris, sin caja.
+var float pv_deepestL = na
+var float pv_highestH = na
+
+// Pivot Boxes: arrays paralelos (caja, top, bot) para extensión y break
+var box[]   pv_pbBoxes = array.new_box()
+var float[] pv_pbTops  = array.new_float()
+var float[] pv_pbBots  = array.new_float()
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+
+// ═══════════════════════════════════════════════════════════════════════════
+// FUNCTIONS
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ── Compartidas (Box & Bubble) ────────────────────────────────
 isSwingLow(int lb) =>
     result = false
     if bar_index >= lb * 2
@@ -367,11 +481,6 @@ isSwingLow(int lb) =>
                 break
         result := isLowest
     result
-
-// isSwingHigh(lb)
-// Detecta si la vela `lb` barras atrás es un swing high (máximo local).
-// Verifica que high[lb] sea el máximo absoluto en la ventana de 2*lb+1 velas.
-// Devuelve true si es un swing high válido.
 isSwingHigh(int lb) =>
     result = false
     if bar_index >= lb * 2
@@ -383,374 +492,454 @@ isSwingHigh(int lb) =>
                 break
         result := isHighest
     result
-
-// calcConfirmLevel(bTop, bBottom, dir, ratio)
-// Calcula el nivel de precio que el retrace debe alcanzar para confirmar la caja.
-// Para DIR_UP: el precio debe bajar desde bTop un `ratio` del rango total.
-//   Ejemplo: bTop=100, bBottom=90, ratio=0.5 → 100 - 10*0.5 = 95
-// Para DIR_DOWN: el precio debe subir desde bBottom un `ratio` del rango total.
-//   Ejemplo: bTop=100, bBottom=90, ratio=0.5 → 90 + 10*0.5 = 95
 calcConfirmLevel(float bTop, float bBottom, int dir, float ratio) =>
     h = bTop - bBottom
     dir == DIR_UP ? bTop - h * ratio : bBottom + h * ratio
 
-// ============================================================================
-// STRUCTURE FUNCTIONS — Classification
-// ============================================================================
-// Funciones para clasificar cada pivot en la secuencia HH/HL/LH/LL.
+// ── Box Engine ────────────────────────────────────────────────────
+// Funciones sin side-effects.  Reciben datos, devuelven resultado.
+// No modifican variables de estado.
 
-// f_clsHigh: Clasifica un pivot high comparando con el último high (_ref).
-//   Si no hay referencia previa → "High" (primer high del zigzag).
-//   Si el nuevo es mayor      → "HH" (Higher High — estructura alcista).
-//   Si el nuevo es menor/igual → "LH" (Lower High — estructura bajista).
-f_clsHigh(float _ph, float _ref) =>
+// isSwingLow(lb) — Detecta si la vela `lb` barras atrás es un swing low.
+//
+//  Un swing low es un mínimo local: la vela central tiene el low más bajo
+//  en una ventana de (2*lb + 1) velas.  El parámetro `lb` (lookback)
+//  define cuántas barras a cada lado se comparan.
+//
+//  Con lb=1:  se compara con 1 barra antes y 1 después → ventana de 3.
+//  Con lb=5:  ventana de 11 barras → filtro más estricto, menos pivots.
+//
+//  El swing se detecta `lb` barras en el pasado (no en la barra actual),
+//  porque necesitamos las barras posteriores para confirmar que es un
+//  mínimo local.  Esto introduce un retardo de `lb` barras, que es
+//  inevitable por principio: no puedes confirmar un pivot sin ver lo
+//  que vino después.
+
+// isSwingHigh(lb) — Mismo concepto que isSwingLow, pero para máximos.
+//  Detecta si high[lb] es el mayor high en la ventana de 2*lb+1 barras.
+
+// calcConfirmLevel — Calcula el precio que la mecha debe alcanzar para
+//  confirmar la caja.
+//
+//  El concepto: si una caja DIR_UP tiene top=100 y bottom=50 con ratio=0.5,
+//  el precio debe retroceder al 50% del rango → confirmLvl = 100 - 25 = 75.
+//  Es decir, "el mercado subió de 50 a 100, y luego volvió a 75: hay
+//  consolidación, no tendencia pura."
+//
+//  Para DIR_DOWN es simétrico: bottom + rango * ratio.
+//
+//  Cuanto mayor el ratio, más profundo debe ser el retroceso.
+//  Con ratio=0.5, el precio debe cruzar la mitad del rango.
+//  Con ratio=0.618, debe llegar al nivel Fibonacci 61.8%.
+
+
+
+// ── Bubble Engine ─────────────────────────────────────────────────
+
+
+
+
+// ── Structure Engine ──────────────────────────────────────────────
+
+st_clsHigh(float _ph, float _ref) =>
     na(_ref) ? "High" : _ph > _ref ? "HH" : "LH"
 
-// f_clsLow: Clasifica un pivot low comparando con el último low (_ref).
-//   Si no hay referencia previa → "Low" (primer low del zigzag).
-//   Si el nuevo es mayor        → "HL" (Higher Low — estructura alcista).
-//   Si el nuevo es menor/igual  → "LL" (Lower Low — estructura bajista).
-f_clsLow(float _pl, float _ref) =>
-    na(_pl) ? "Low" : _pl > _ref ? "HL" : "LL"
+st_clsLow(float _pl, float _ref) =>
+    na(_ref) ? "Low" : _pl > _ref ? "HL" : "LL"
 
-// Helpers: Verifican si la clasificación es alcista (HH/High) o bajista (LL/Low)
-f_isHH(string _cls) => _cls == "HH" or _cls == "High"
-f_isLL(string _cls) => _cls == "LL" or _cls == "Low"
+// Color según clasificación
+st_colForCls(string _cls) =>
+    switch _cls
+        "HH"   => ST_COL_HH
+        "HL"   => ST_COL_HL
+        "LH"   => ST_COL_LH
+        "LL"   => ST_COL_LL
+        => ST_COL_INIT
 
-// ============================================================================
-// STRUCTURE FUNCTIONS — Retrace (tracking y selección)
-// ============================================================================
-// Estas funciones gestionan el registro de retraces intermedios entre breakouts.
-// El flujo es:
-//   1. Cada vez que aparece un pivot intermedio (ej: HL entre dos HH),
-//      se llama a f_trackLow/f_trackHigh para registrarlo.
-//   2. Cuando ocurre un breakout (nuevo HH o LL), se llama a f_selectRet
-//      para elegir cuál retrace usar como base de la caja, según i_stRetMode.
-//   3. Se llama a f_resetRet para limpiar el tracking y empezar de nuevo.
+// Índice en array st_ids según clasificación
+st_idxCls(string _cls) =>
+    switch _cls
+        "HH" => 0
+        "HL" => 1
+        "LH" => 2
+        "LL" => 3
+        => 0
 
-// f_trackLow: Registra un pivot low como retrace candidato.
-//   - Si es el primero, lo guarda como firstVal.
-//   - Si es más bajo que el deepVal actual, lo guarda como deepVal.
-//   - Siempre actualiza lastVal con el último valor visto.
-f_trackLow(RetState _ret, float _val, int _t) =>
-    if na(_ret.firstVal)
-        _ret.firstVal := _val
-        _ret.firstT   := _t
-    if na(_ret.deepVal) or _val < _ret.deepVal
-        _ret.deepVal := _val
-        _ret.deepT   := _t
-    _ret.lastVal := _val
-    _ret.lastT   := _t
+// Incrementar contador y devolver el ID
+st_incCls(string _cls) =>
+    int _i = st_idxCls(_cls)
+    int _v = array.get(st_ids, _i) + 1
+    array.set(st_ids, _i, _v)
+    _v
 
-// f_trackHigh: Registra un pivot high como retrace candidato.
-//   - Si es el primero, lo guarda como firstVal.
-//   - Si es más alto que el deepVal actual, lo guarda como deepVal.
-//   - Siempre actualiza lastVal.
-f_trackHigh(RetState _ret, float _val, int _t) =>
-    if na(_ret.firstVal)
-        _ret.firstVal := _val
-        _ret.firstT   := _t
-    if na(_ret.deepVal) or _val > _ret.deepVal
-        _ret.deepVal := _val
-        _ret.deepT   := _t
-    _ret.lastVal := _val
-    _ret.lastT   := _t
+// Decrementar contador (para reescritura)
+st_decCls(string _cls) =>
+    int _i = st_idxCls(_cls)
+    array.set(st_ids, _i, array.get(st_ids, _i) - 1)
 
-// f_resetRet: Limpia todos los campos del RetState para empezar un nuevo
-//   ciclo de tracking tras un breakout estructural.
-f_resetRet(RetState _ret) =>
-    _ret.firstVal := na
-    _ret.firstT   := na
-    _ret.deepVal  := na
-    _ret.deepT    := na
-    _ret.lastVal  := na
-    _ret.lastT    := na
+// Link entre dos pivots, color según clasificación del destino
+st_drawLink(int _fromT, float _fromV, int _toT, float _toV, string _cls) =>
+    line _ln = na
+    if i_stShowLK and not na(_fromT)
+        _ln := line.new(_fromT, _fromV, _toT, _toV,
+             color=st_colForCls(_cls), width=i_stLkWidth, xloc=xloc.bar_time)
+    _ln
 
-// f_selectRet: Elige el valor del retrace según el modo configurado:
-//   "Primero"       → primer retrace tras el último breakout
-//   "Último"        → retrace más reciente antes del nuevo breakout
-//   "Más profundo"  → retrace que llegó más lejos (mínimo para HL, máximo para LH)
-//   Si no hay retrace registrado, devuelve _fallback.
-f_selectRet(string _mode, RetState _ret, float _fallback) =>
-    float _v = switch _mode
-        "Primero"       => _ret.firstVal
-        "Último"        => _ret.lastVal
-        "Más profundo"  => _ret.deepVal
-    na(_v) ? _fallback : _v
-
-// f_selectRetT: Igual que f_selectRet pero devuelve el timestamp (para posición gráfica).
-f_selectRetT(string _mode, RetState _ret, int _fallback) =>
-    int _t = switch _mode
-        "Primero"       => _ret.firstT
-        "Último"        => _ret.lastT
-        "Más profundo"  => _ret.deepT
-    na(_t) ? _fallback : _t
-
-// f_clampBull: Asegura que un valor alcista no sea menor que un piso (_floor).
-//   Usado para que la base de una caja alcista no quede por debajo del borde
-//   inferior de la caja anterior (evitar solapamientos inválidos).
-f_clampBull(float _val, float _floor) =>
-    na(_floor) ? _val : math.max(_val, _floor)
-
-// f_clampBear: Asegura que un valor bajista no sea mayor que un techo (_ceil).
-//   Usado para que el techo de una caja bajista no quede por encima del borde
-//   superior de la caja anterior.
-f_clampBear(float _val, float _ceil) =>
-    na(_ceil) ? _val : math.min(_val, _ceil)
-
-// ============================================================================
-// STRUCTURE FUNCTIONS — Drawing (creación de objetos gráficos)
-// ============================================================================
-// Funciones que crean labels, líneas de zigzag y otros elementos visuales
-// para el Structure Engine. Todas respetan los toggles de visibilidad.
-
-// f_highLabel: Crea un label encima de un pivot high con su clasificación (HH/LH).
-//   Color verde-azulado para HH/High (alcista), rojo para LH (bajista).
-//   Solo dibuja si i_stShowLabels está activado.
-f_highLabel(int _bi, float _price, string _cls) =>
+// Label HIGH (encima) — muestra "CLS" + debajo el ID
+st_labelH(int _bi, float _price, string _cls, int _id) =>
     label _lbl = na
     if i_stShowLabels
-        _bull = _cls == "HH" or _cls == "High"
-        _col  = _bull ? ST_BULL_LBL_COL : ST_BEAR_LBL_COL
-        _lbl := label.new(_bi, _price, _cls, color=color.new(_col, 60), textcolor=color.white,
-             size=size.tiny, style=label.style_label_down)
+        _txt = _id > 0 ? _cls + "\n" + str.tostring(_id) : _cls
+        _lbl := label.new(_bi, _price, _txt,
+             color=color.new(st_colForCls(_cls), 60), textcolor=color.white,
+             size=size.small, style=label.style_label_down)
     _lbl
 
-// f_lowLabel: Crea un label debajo de un pivot low con su clasificación (HL/LL).
-//   Color verde-azulado para HL (alcista), rojo para LL (bajista).
-//   Solo dibuja si i_stShowLabels está activado.
-f_lowLabel(int _bi, float _price, string _cls) =>
+// Label LOW (debajo) — muestra "CLS" + encima el ID
+st_labelL(int _bi, float _price, string _cls, int _id) =>
     label _lbl = na
     if i_stShowLabels
-        _bull = _cls == "HL"
-        _col  = _bull ? ST_BULL_LBL_COL : ST_BEAR_LBL_COL
-        _lbl := label.new(_bi, _price, _cls, color=color.new(_col, 60), textcolor=color.white,
-             size=size.tiny, style=label.style_label_up)
+        _txt = _id > 0 ? _cls + "\n" + str.tostring(_id) : _cls
+        _lbl := label.new(_bi, _price, _txt,
+             color=color.new(st_colForCls(_cls), 60), textcolor=color.white,
+             size=size.small, style=label.style_label_up)
     _lbl
 
-// f_zzLine: Dibuja un segmento del zigzag desde un pivot hasta el siguiente.
-//   Usa xloc.bar_time para posicionar por timestamp (más preciso que bar_index).
-//   Color teal para tramos alcistas, rojo para bajistas.
-//   Solo dibuja si i_stShowZZ está activado.
-f_zzLine(int _fromT, float _fromV, int _toT, float _toV, bool _isUp) =>
-    line _result = na
-    if i_stShowZZ and not na(_fromT)
-        _col    = _isUp ? ST_ZZ_UP_COL : ST_ZZ_DN_COL
-        _result := line.new(_fromT, _fromV, _toT, _toV, color=_col, width=2, xloc=xloc.bar_time)
-    _result
+// Crear caja y registrar en arrays para tracking.
+// Después elimina cajas pre-existentes que queden contenidas dentro de la nueva.
+st_addBox(int _leftT, float _top, float _bot, color _brd, color _bg) =>
+    _bx = box.new(_leftT, _top, time, _bot,
+         border_color=_brd, bgcolor=_bg,
+         border_width=i_stBxWidth, border_style=line.style_solid,
+         xloc=xloc.bar_time)
+    // Limpiar cajas viejas engullidas por la nueva
+    int _k = array.size(st_boxes) - 1
+    while _k >= 0
+        if array.get(st_tops, _k) <= _top and array.get(st_bots, _k) >= _bot
+            box.delete(array.get(st_boxes, _k))
+            array.remove(st_boxes, _k)
+            array.remove(st_tops,  _k)
+            array.remove(st_bots,  _k)
+        _k -= 1
+    array.push(st_boxes, _bx)
+    array.push(st_tops,  _top)
+    array.push(st_bots,  _bot)
 
-// ============================================================================
-// STRUCTURE FUNCTIONS — Box Lifecycle (ciclo de vida de cajas de estructura)
-// ============================================================================
-// Funciones para decidir cuándo crear, extender, congelar o eliminar cajas
-// del Structure Engine.
+// ¿La caja propuesta está contenida dentro de una activa?
+st_isContained(float _top, float _bot) =>
+    bool _hit = false
+    if array.size(st_tops) > 0
+        for _k = 0 to array.size(st_tops) - 1
+            if array.get(st_tops, _k) >= _top and array.get(st_bots, _k) <= _bot
+                _hit := true
+                break
+    _hit
 
-// f_canBreakUp: ¿Este pivot high supone un breakout alcista?
-//   Devuelve true si: la caja ya está congelada, no hay caja activa,
-//   o el pivot high está por encima del borde superior de la caja.
-f_canBreakUp(float _ph, bool _frozen, box _bx, float _top) =>
-    _frozen or na(_bx) or _ph > _top
+// ╔══════════════════════════════════════════════════════════════════════════╗
 
-// f_canBreakDown: ¿Este pivot low supone un breakout bajista?
-//   Devuelve true si: la caja ya está congelada, no hay caja activa,
-//   o el pivot low está por debajo del borde inferior de la caja.
-f_canBreakDown(float _pl, bool _frozen, box _bx, float _bot) =>
-    _frozen or na(_bx) or _pl < _bot
+// ── Pivot Engine ──────────────────────────────────────────────────
 
-// f_bullRetrace: Calcula la base (borde inferior) de una caja alcista.
-//   Usa el retrace seleccionado según _mode (Primero/Último/Más profundo).
-//   Aplica clamp para que no quede por debajo del borde inferior de la caja anterior.
-//   Si no hay retrace registrado (_ret.firstVal es na), devuelve [na, na]
-//   indicando que no hay zona de consolidación → no se crea caja.
-f_bullRetrace(string _mode, RetState _ret, float _aBot, float _swL, int _swLt) =>
-    // Sin retrace registrado no hay zona de consolidación → no crear caja
-    if na(_ret.firstVal)
-        [float(na), int(na)]
+// pv_addBox — Crea una caja entre dos pivots y la registra para tracking.
+// _leftT: timestamp del pivot más antiguo (borde izquierdo, xloc.bar_time)
+// _top/_bot: precio del HIGH y LOW respectivamente
+// _brd/_bg: colores de borde y fondo
+pv_addBox(int _leftT, float _top, float _bot, color _brd, color _bg) =>
+    _bx = box.new(_leftT, _top, time, _bot,
+         border_color=_brd, bgcolor=_bg,
+         border_width=i_pvBxWidth, border_style=line.style_solid,
+         xloc=xloc.bar_time)
+    array.push(pv_pbBoxes, _bx)
+    array.push(pv_pbTops, _top)
+    array.push(pv_pbBots, _bot)
+
+// pv_findBreak — Busca si un nivel S/R ya fue roto dentro del lookback window.
+// Recorre desde lookback-1 hasta la barra actual. Retorna el índice [k] de la
+// vela que rompió, o -1 si el nivel sigue intacto.
+pv_findBreak(float _level, bool _isSupp) =>
+    int _breakK = -1
+    if i_pvLookback > 1
+        for k = i_pvLookback - 1 to 0
+            _broken = _isSupp ? low[k] < _level : high[k] > _level
+            if _broken
+                _breakK := k
+                break
+    _breakK
+
+// pv_addAB — Crea una AB Line horizontal en el nivel del pivot.
+// Si pv_findBreak detecta ruptura inmediata, la marca como BROKEN.
+// Si no, la registra en los arrays para extensión barra a barra.
+pv_addAB(float _level, bool _isSupp) =>
+    _ln = line.new(time[i_pvLookback], _level, time, _level,
+         color=PV_AB_ACTIVE, style=line.style_solid, width=i_pvAbWidth,
+         xloc=xloc.bar_time)
+    _breakK = pv_findBreak(_level, _isSupp)
+    if _breakK >= 0
+        line.set_x2(_ln, time[_breakK])
+        line.set_color(_ln, PV_AB_BROKEN)
     else
-        _fb  = na(_aBot) ? _swL : _aBot
-        _val = f_clampBull(f_selectRet(_mode, _ret, _fb), _aBot)
-        _t   = f_selectRetT(_mode, _ret, _swLt)
-        [_val, _t]
+        array.push(pv_abLines, _ln)
+        array.push(pv_abLevels, _level)
+        array.push(pv_abSupp, _isSupp)
 
-// f_bearRetrace: Calcula el techo (borde superior) de una caja bajista.
-//   Similé a f_bullRetrace pero para breakouts a la baja.
-//   Aplica clamp para que no quede por encima del borde superior de la caja anterior.
-f_bearRetrace(string _mode, RetState _ret, float _aTop, float _swH, int _swHt) =>
-    // Sin retrace registrado no hay zona de consolidación → no crear caja
-    if na(_ret.firstVal)
-        [float(na), int(na)]
-    else
-        _fb  = na(_aTop) ? _swH : _aTop
-        _val = f_clampBear(f_selectRet(_mode, _ret, _fb), _aTop)
-        _t   = f_selectRetT(_mode, _ret, _swHt)
-        [_val, _t]
+// pv_drawLink — Dibuja línea diagonal entre dos pivots.
+pv_drawLink(int _x1, float _y1, int _x2, float _y2, color _col) =>
+    line.new(_x1, _y1, _x2, _y2, color=_col, width=i_pvLkWidth)
 
-// f_stNewBox: Crea una nueva caja de estructura con su línea del 50%.
-//   _left/_right: timestamps (borde izquierdo y derecho).
-//   _top/_bot: niveles de precio.
-//   _isBull: true para cajas alcistas (verde-azulado), false para bajistas (rojo).
-//   Devuelve [box, line] para almacenar las referencias.
-f_stNewBox(int _left, float _top, int _right, float _bot, bool _isBull) =>
-    _brdCol = _isBull ? ST_UP_BRD_COL : ST_DN_BRD_COL
-    _bgCol  = _isBull ? ST_UP_BOX_COL : ST_DN_BOX_COL
-    _bx     = box.new(_left, _top, _right, _bot, border_color=_brdCol, bgcolor=_bgCol, border_width=1, xloc=xloc.bar_time)
-    line _mid = na
-    if i_stShow50
-        _midV = _bot + (_top - _bot) * 0.5
-        _mid := line.new(_left, _midV, _right, _midV, color=ST_50_COL, style=ST_50_STYLE, width=1, xloc=xloc.bar_time)
-    [_bx, _mid]
+// ╔══════════════════════════════════════════════════════════════════════════╗
 
-// f_stFreezeBox: Congela una caja fijando su borde derecho.
-//   Se llama cuando un nuevo breakout cierra la caja anterior.
-f_stFreezeBox(box _bx, line _mid, int _rightT) =>
-    box.set_right(_bx, _rightT)
-    if not na(_mid)
-        line.set_x2(_mid, _rightT)
+// ═══════════════════════════════════════════════════════════════════════════
+// MAIN LOGIC
+// ═══════════════════════════════════════════════════════════════════════════
 
-// f_stExtendBox: Extiende el borde derecho de la caja al timestamp actual.
-//   Se llama cada barra mientras la caja no esté congelada.
-f_stExtendBox(box _bx, line _mid, int _rightT) =>
-    box.set_right(_bx, _rightT)
-    if not na(_mid)
-        line.set_x2(_mid, _rightT)
-
-// f_stDeleteBox: Elimina una caja y su línea del 50% del chart.
-//   Se usa cuando un HH consecutivo reemplaza la caja anterior (reescritura).
-f_stDeleteBox(box _bx, line _mid) =>
-    box.delete(_bx)
-    line.delete(_mid)
-
-// ============================================================================
-// MAIN LOGIC — BOX + BUBBLE (barstate.isconfirmed)
-// ============================================================================
-// IMPORTANTE: Todo este bloque solo se ejecuta cuando la barra está CONFIRMADA
-// (cerrada). Esto evita falsos positivos por mechas intrabar que podrían
-// activar transiciones de estado erróneas. La actualización visual en tiempo
-// real se maneja en la sección LIVE UPDATE más abajo.
+// ── Box Engine ────────────────────────────────────────────────────
+// Todo el procesamiento lógico ocurre SOLO cuando la barra está CONFIRMADA
+// (cerrada).  Esto es fundamental:
+//   – Evita que mechas intrabarra (wicks temporales) disparen transiciones.
+//   – Garantiza que high, low y close son valores definitivos.
+//   – En timeframes altos (yearly), una barra no confirmada puede durar
+//     meses.  Solo al cierre (31 dic) se evalúa la lógica.
 if barstate.isconfirmed
-
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    //  BOX ENGINE — Máquina de estados para cajas de consolidación
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    // Flujo de estados:
-    //   PHASE_NONE → Detecta swing low/high → PHASE_BUILDING
-    //   PHASE_BUILDING → Expande extremo, lock tras `lookback` barras sin nuevo
-    //                    extremo, confirma si retrace alcanza confirmLvl → PHASE_CONFIRMED
-    //   PHASE_CONFIRMED → Espera rotura (close fuera de la caja) → BROKEN
-    //                     La nueva caja empieza desde el retrace o extremo de la rota.
     if i_bxEnabled
 
-        // ── A) PHASE_NONE → buscar anchor ──
-        // Cuando no hay caja activa, buscamos un swing (punto de giro) que
-        // sirva como "anchor" (punto de partida) de la nueva caja.
-        // Si encontramos un swing LOW (sin high simultáneo) → caja DIR_UP
-        //   (el anchor es el mínimo, esperamos que el precio suba para definir el extremo superior)
-        // Si encontramos un swing HIGH (sin low simultáneo) → caja DIR_DOWN
-        //   (el anchor es el máximo, esperamos que el precio baje)
-        // Si ambos ocurren en la misma barra, no hacemos nada (ambigüedad).
+        // ────────────────────────────────────────────────────────────────
+        // PASO 1-4: PHASE_NONE → Buscar anchor (swing low o high)
+        //
+        // La caja necesita un punto de origen: un pivot.  Un swing low
+        // indica que el mercado tocó fondo y empezó a subir (DIR_UP).
+        // Un swing high indica que el mercado tocó techo y bajó (DIR_DOWN).
+        //
+        // Si se detectan AMBOS a la vez (swing low Y high en la misma
+        // barra), se ignoran — es ambiguo y no queremos apostar por una
+        // dirección sin claridad.
+        //
+        // Al crear la caja, top = bottom = anchor = precio del swing.
+        // La caja nace como un punto y crecerá con las barras siguientes.
+        // ────────────────────────────────────────────────────────────────
         if bx_phase == PHASE_NONE
             bxFoundLow  = isSwingLow(i_bxLookback)
             bxFoundHigh = isSwingHigh(i_bxLookback)
 
             if bxFoundLow and not bxFoundHigh
-                // Swing LOW encontrado → iniciar caja ALCISTA (DIR_UP)
-                // El anchor es el punto más bajo; la caja crecerá hacia arriba.
-                aP = low[i_bxLookback]        // Precio del swing low (lookback barras atrás)
-                aI = time[i_bxLookback]        // Timestamp del swing low
+                // Swing LOW → caja DIR_UP (anchor abajo, extremo arriba)
+                aP = low[i_bxLookback]
+                aI = time[i_bxLookback]
                 bx_phase      := PHASE_BUILDING
                 bx_dir        := DIR_UP
                 bx_anchor     := aP
-                bx_startIdx   := aI            // Borde izquierdo de la caja
-                bx_barsSince  := 0             // Reset contador de barras sin nuevo extremo
-                bx_locked     := false         // Aún no está bloqueado
-                bx_retrace    := na            // Sin retrace todavía
+                bx_startIdx   := aI
+                bx_retrace    := na
                 bx_retraceIdx := na
-                bx_bottom     := aP            // Borde inferior = anchor
-                bx_top        := aP            // Borde superior = anchor (se expandirá)
-                bx_extreme    := aP            // Extremo actual = anchor
+                bx_bottom     := aP
+                bx_top        := aP
+                bx_extreme    := aP
                 bx_extremeIdx := aI
-                bx_confirmLvl := calcConfirmLevel(aP, aP, DIR_UP, i_bxConfirmRatio)  // Se recalculará al expandir
+                // Incorporar barras entre swing y detección (con lookback > 1
+                // las barras intermedias ya pasaron y BUILDING no las ve)
+                bxLastExp = i_bxLookback
+                for j = i_bxLookback to 0
+                    if high[j] > bx_top
+                        bx_top := high[j]
+                        bxLastExp := j
+                    if close[j] > bx_extreme
+                        bx_extreme    := close[j]
+                        bx_extremeIdx := time[j]
+                bx_barsSince  := bxLastExp
+                bx_locked     := bxLastExp >= i_bxLookback
+                bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, DIR_UP, i_bxConfirmRatio)
 
             else if bxFoundHigh and not bxFoundLow
-                // Swing HIGH encontrado → iniciar caja BAJISTA (DIR_DOWN)
-                // El anchor es el punto más alto; la caja crecerá hacia abajo.
-                aP = high[i_bxLookback]       // Precio del swing high
-                aI = time[i_bxLookback]        // Timestamp del swing high
+                // Swing HIGH → caja DIR_DOWN (anchor arriba, extremo abajo)
+                aP = high[i_bxLookback]
+                aI = time[i_bxLookback]
                 bx_phase      := PHASE_BUILDING
                 bx_dir        := DIR_DOWN
                 bx_anchor     := aP
                 bx_startIdx   := aI
-                bx_barsSince  := 0
-                bx_locked     := false
                 bx_retrace    := na
                 bx_retraceIdx := na
-                bx_top        := aP            // Borde superior = anchor
-                bx_bottom     := aP            // Borde inferior = anchor (se expandirá hacia abajo)
+                bx_top        := aP
+                bx_bottom     := aP
                 bx_extreme    := aP
                 bx_extremeIdx := aI
-                bx_confirmLvl := calcConfirmLevel(aP, aP, DIR_DOWN, i_bxConfirmRatio)
+                // Incorporar barras entre swing y detección (con lookback > 1
+                // las barras intermedias ya pasaron y BUILDING no las ve)
+                bxLastExp = i_bxLookback
+                for j = i_bxLookback to 0
+                    if low[j] < bx_bottom
+                        bx_bottom := low[j]
+                        bxLastExp := j
+                    if close[j] < bx_extreme
+                        bx_extreme    := close[j]
+                        bx_extremeIdx := time[j]
+                bx_barsSince  := bxLastExp
+                bx_locked     := bxLastExp >= i_bxLookback
+                bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, DIR_DOWN, i_bxConfirmRatio)
 
-        // ── B) BUILDING ──
-        // En esta fase la caja se está construyendo. El extremo opuesto al anchor
-        // se expande con cada nuevo high (DIR_UP) o low (DIR_DOWN).
-        // Tras `lookback` barras sin nuevo extremo, el extremo se "bloquea" (lock).
-        // Una vez bloqueado, se calcula el nivel de confirmación y si el precio
-        // retrocede lo suficiente, la caja pasa a CONFIRMED.
+        // ────────────────────────────────────────────────────────────────
+        // PASO 5: BUILDING → Expandir, Lock, Confirmar
+        //
+        // Esta es la fase más compleja.  La caja está viva, creciendo.
+        // Tres sub-pasos se ejecutan en orden estricto cada barra:
+        //
+        //   5a) EXPANDIR — ¿el borde creció?  ¿el close hizo nuevo extremo?
+        //   5b) LOCK     — ¿ya pasaron suficientes barras sin crecimiento?
+        //   5c) CONFIRMAR — ¿el precio retrocedió al confirmLvl?
+        //
+        // El orden importa porque lock depende de si hubo expansión, y
+        // confirm depende de si hay lock activo.
+        // ────────────────────────────────────────────────────────────────
         else if bx_phase == PHASE_BUILDING
 
-            // --- Expansión del extremo ---
-            // Si el precio hace un nuevo máximo (DIR_UP) o mínimo (DIR_DOWN),
-            // actualizamos el borde de la caja y reseteamos el contador.
-            bxNewExt = false
+            // ── 5a) EXPANDIR ────────────────────────────────────────
+            //
+            // Dos seguimientos independientes con propósitos distintos:
+            //
+            // 1. BORDE (bxBorderExp):  ¿La mecha superó el borde actual?
+            //    DIR_UP:  ¿high > bx_top?   → el techo sube.
+            //    DIR_DOWN: ¿low < bx_bottom? → el suelo baja.
+            //    Si sí → bxBorderExp = true.  Esto afecta al LOCK.
+            //
+            // 2. CLOSE EXTREME (bxNewExt):  ¿El close hizo nuevo máximo/mínimo?
+            //    Se registra para tener un punto de referencia estable
+            //    (el cierre, no la mecha) como anchor de la siguiente
+            //    caja en caso de REVERSIÓN.  NO afecta al lock.
+            //
+            // ¿Por qué separar borde y close extreme?
+            // Porque una barra puede cerrar más alto que la anterior
+            // (nuevo close extreme) pero su mecha no superar el borde
+            // actual.  En ese caso, el mercado NO está empujando más
+            // allá del territorio conocido — no hay razón para resetear
+            // el lock.
+            //
+            // Bordes visuales se expanden con high/low (mechas)
+            bxBorderExp = false
             if bx_dir == DIR_UP
                 if high > bx_top
-                    bx_top       := high       // Expandir borde superior
-                    bx_extreme   := high
-                    bx_extremeIdx := time
-                    bxNewExt     := true
+                    bx_top := high
+                    bxBorderExp := true
             else
                 if low < bx_bottom
-                    bx_bottom    := low        // Expandir borde inferior
-                    bx_extreme   := low
+                    bx_bottom := low
+                    bxBorderExp := true
+
+            // Extreme se actualiza con close (para anchor de siguiente caja)
+            bxNewExt = false
+            if bx_dir == DIR_UP
+                if close > bx_extreme
+                    bx_extreme    := close
                     bx_extremeIdx := time
-                    bxNewExt     := true
-
-            if bxNewExt
-                bx_barsSince := 0              // Reset: nuevo extremo encontrado
-                bx_locked    := false          // Desbloquear si había lock parcial
+                    bxNewExt      := true
             else
-                bx_barsSince += 1              // Incrementar barras sin nuevo extremo
+                if close < bx_extreme
+                    bx_extreme    := close
+                    bx_extremeIdx := time
+                    bxNewExt      := true
 
-            // --- Lock: bloquear el extremo ---
-            // Si pasan `lookback` barras sin nuevo extremo, el extremo se bloquea.
-            // Esto significa que el precio ya no está en tendencia y empezó a
-            // retroceder/consolidar.
+            // ── LOCK RESET ──────────────────────────────────────────
+            // El lock se resetea SOLO si el borde se expandió (high/low).
+            // Close extreme solo rastrea posición para el anchor de la
+            // siguiente caja — es información pasiva, no afecta la
+            // detección de consolidación.
+            //
+            // Si borde no avanzó → barsSince sube.  El mercado lleva
+            // una barra más sin conquistar nuevo territorio.
+            if bxBorderExp
+                bx_barsSince := 0
+                bx_locked    := false
+            else
+                bx_barsSince += 1
+
+            // ── 5b) LOCK ────────────────────────────────────────────
+            // Si han pasado `lookback` barras sin que el borde avance,
+            // el mercado dejó de empujar en la dirección de la caja.
+            // El extremo se "bloquea": ya no esperamos que crezca más.
+            // A partir de aquí, cualquier retrace al confirmLvl valida
+            // la caja como zona de consolidación.
             if not bx_locked and bx_barsSince >= i_bxLookback
                 bx_locked := true
 
-            // --- Confirmación ---
-            // Una vez bloqueado, verificamos si el precio retrocedió lo suficiente
-            // (hasta confirmLvl) para confirmar la caja como zona de consolidación válida.
-            if bx_locked
-                bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
-                bxConf = false
-                if bx_dir == DIR_UP
-                    bxConf := low <= bx_confirmLvl    // Precio bajó al nivel de confirmación
-                else
-                    bxConf := high >= bx_confirmLvl   // Precio subió al nivel de confirmación
-                if bxConf
-                    bx_phase := PHASE_CONFIRMED
-                    // Registrar el retrace actual (se usará como anchor de la siguiente caja)
-                    if bx_dir == DIR_UP
-                        bx_retrace    := low
-                        bx_retraceIdx := time
-                    else
-                        bx_retrace    := high
-                        bx_retraceIdx := time
+            // ── Break durante BUILDING ──────────────────────────────
+            // Si el precio cruza el borde opuesto antes de confirmar,
+            // es una ruptura (siempre reversión, ya que rompe contra
+            // la dirección de construcción).
+            bxBuildBreak = false
+            if bx_dir == DIR_UP and low < bx_bottom
+                bxBuildBreak := true
+            else if bx_dir == DIR_DOWN and high > bx_top
+                bxBuildBreak := true
 
-            // --- Dibujar caja ---
-            // Actualiza o crea el objeto gráfico de la caja y su línea del 50%.
-            // El color cambia según la fase (púrpura para BUILDING, azul para CONFIRMED).
+            if bxBuildBreak
+                // Cerrar caja como BROKEN
+                if not na(bx_boxDraw)
+                    box.set_right(bx_boxDraw, time)
+                    box.set_bgcolor(bx_boxDraw, BX_BROKEN_COLOR)
+                    box.set_border_color(bx_boxDraw, color.new(color.gray, 40))
+                if not na(bx_midLine)
+                    line.set_x2(bx_midLine, time)
+                if not na(bx_confirmVL)
+                    line.set_y1(bx_confirmVL, bx_bottom)
+                    line.set_y2(bx_confirmVL, bx_top)
+                bx_boxDraw   := na
+                bx_midLine   := na
+                bx_confirmVL := na
+
+                // Reversión
+                if bx_dir == DIR_UP
+                    eI = nz(bx_extremeIdx, time)
+                    bx_phase      := PHASE_BUILDING
+                    bx_dir        := DIR_DOWN
+                    bx_anchor     := bx_top
+                    bx_startIdx   := eI
+                    bx_barsSince  := 0
+                    bx_locked     := false
+                    bx_retrace    := na
+                    bx_retraceIdx := na
+                    bx_top        := bx_top
+                    bx_bottom     := low
+                    bx_extreme    := close
+                    bx_extremeIdx := time
+                else
+                    eI = nz(bx_extremeIdx, time)
+                    bx_phase      := PHASE_BUILDING
+                    bx_dir        := DIR_UP
+                    bx_anchor     := bx_bottom
+                    bx_startIdx   := eI
+                    bx_barsSince  := 0
+                    bx_locked     := false
+                    bx_retrace    := na
+                    bx_retraceIdx := na
+                    bx_bottom     := bx_bottom
+                    bx_top        := high
+                    bx_extreme    := close
+                    bx_extremeIdx := time
+
+                bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
+
+            else
+                // ── 5c) CONFIRMAR ────────────────────────────────────
+                // Solo si el lock está activo.  Recalculamos confirmLvl
+                // (puede haber cambiado si el borde se expandió antes del
+                // lock) y evaluamos:
+                //   DIR_UP:   ¿low <= confirmLvl?  (mecha bajó lo suficiente)
+                //   DIR_DOWN: ¿high >= confirmLvl? (mecha subió lo suficiente)
+                if bx_locked
+                    bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
+                    bxConf = false
+                    if bx_dir == DIR_UP
+                        bxConf := low <= bx_confirmLvl
+                    else
+                        bxConf := high >= bx_confirmLvl
+                    if bxConf
+                        bx_phase := PHASE_CONFIRMED
+                        bx_confirmVL := line.new(time, bx_bottom, time, bx_top, color=BX_VCONFIRM_COLOR, style=line.style_dashed, width=2, xloc=xloc.bar_time)
+                        if bx_dir == DIR_UP
+                            bx_retrace    := low
+                            bx_retraceIdx := time
+                        else
+                            bx_retrace    := high
+                            bx_retraceIdx := time
+
+            // Dibujar caja
             if bx_phase != PHASE_NONE
                 bxCol    = bx_phase == PHASE_BUILDING ? BX_BUILD_COLOR : BX_CONFIRM_COLOR
                 bxBrd    = bx_phase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
@@ -762,32 +951,36 @@ if barstate.isconfirmed
                     box.set_border_color(bx_boxDraw, bxBrd)
                 else
                     bx_boxDraw := box.new(bx_startIdx, bx_top, time, bx_bottom, border_color=bxBrd, bgcolor=bxCol, border_width=1, xloc=xloc.bar_time)
-                bxMid = bx_bottom + (bx_top - bx_bottom) * 0.5
                 if not na(bx_midLine)
-                    line.set_xy1(bx_midLine, bx_startIdx, bxMid)
-                    line.set_xy2(bx_midLine, time, bxMid)
+                    line.set_xy1(bx_midLine, bx_startIdx, bx_confirmLvl)
+                    line.set_xy2(bx_midLine, time, bx_confirmLvl)
                 else
-                    bx_midLine := line.new(bx_startIdx, bxMid, time, bxMid, color=BX_50_COLOR, style=BX_50_STYLE, width=1, xloc=xloc.bar_time)
+                    bx_midLine := line.new(bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, color=BX_50_COLOR, style=BX_50_STYLE, width=1, xloc=xloc.bar_time)
 
-        // ── C) CONFIRMED — Esperando rotura ──
-        // La caja está confirmada como zona de consolidación válida.
-        // Ahora esperamos a que el precio rompa por arriba o por abajo.
+        // ────────────────────────────────────────────────────────────────
+        // PASO 6-8: CONFIRMED → Ruptura y transición
         //
-        // Mientras tanto, seguimos rastreando el retrace más profundo porque
-        // se usará como anchor de la siguiente caja tras la rotura.
+        // La caja está confirmada.  Ya no crece.  Ahora esperamos que
+        // el precio salga de ella.  Mientras tanto, rastreamos el
+        // retrace más profundo (será útil como anchor si hay continuación).
         //
-        // Tipos de rotura (bxBreak):
-        //   1  = Rotura en la MISMA dirección de la caja (continuación)
-        //        DIR_UP + close > top → nueva caja UP desde retrace
-        //        DIR_DOWN + close < bottom → nueva caja DOWN desde retrace
-        //  -1  = Rotura en dirección CONTRARIA (reversión)
-        //        DIR_UP + close < bottom → nueva caja DOWN desde extremo top
-        //        DIR_DOWN + close > top → nueva caja UP desde extremo bottom
+        // La ruptura se detecta por MECHA, igual que la confirmación:
+        //   – high > top  → ruptura alcista
+        //   – low < bottom → ruptura bajista
         //
-        // IMPORTANTE: Se usa `close` (no high/low) para confirmar la rotura,
-        // evitando falsas roturas por mechas.
+        // Según la dirección de la ruptura vs la dirección de la caja:
+        //   – Misma dirección = CONTINUACIÓN (el mercado retomó la tendencia)
+        //   – Dirección opuesta = REVERSIÓN (el mercado cambió de sentido)
+        // ────────────────────────────────────────────────────────────────
         else if bx_phase == PHASE_CONFIRMED
-            // Actualizar retrace más profundo dentro de la caja confirmada
+            // ── PASO 6: Retrace más profundo ───────────────────────
+            // Mientras la caja está confirmada, el precio se mueve
+            // dentro de ella.  Rastreamos el punto más profundo al que
+            // llegó (low más bajo en DIR_UP, high más alto en DIR_DOWN).
+            // Este punto será el anchor de la siguiente caja si la
+            // ruptura es en CONTINUACIÓN.  ¿Por qué?  Porque el retrace
+            // marca dónde el precio encontró soporte/resistencia real
+            // dentro de la consolidación.
             if bx_dir == DIR_UP
                 if na(bx_retrace) or low < bx_retrace
                     bx_retrace    := low
@@ -797,42 +990,72 @@ if barstate.isconfirmed
                     bx_retrace    := high
                     bx_retraceIdx := time
 
-            // Detectar rotura: close FUERA de la caja
+            // ── PASO 7: Detectar ruptura ────────────────────────────
+            // Evaluamos por MECHA (high/low), no por close.
+            // Consistente con la confirmación: si la mecha perfora el
+            // borde, el nivel se rompió.
+            //
+            // bxBreak encoding:
+            //   0  = sin rotura (el precio sigue dentro)
+            //   1  = continuación (rompe en la dirección de la caja)
+            //  -1  = reversión (rompe contra la dirección de la caja)
             bxBreak = 0    // 0=sin rotura, 1=continuación, -1=reversión
             if bx_dir == DIR_UP
-                if close > bx_top         // Rotura alcista (continuación de DIR_UP)
+                if high > bx_top
                     bxBreak := 1
-                else if close < bx_bottom // Rotura bajista (reversión de DIR_UP)
+                else if low < bx_bottom
                     bxBreak := -1
             else
-                if close < bx_bottom      // Rotura bajista (continuación de DIR_DOWN)
+                if low < bx_bottom
                     bxBreak := 1
-                else if close > bx_top    // Rotura alcista (reversión de DIR_DOWN)
+                else if high > bx_top
                     bxBreak := -1
 
+            // ── PASO 8: Transición tras ruptura ────────────────────
+            // Tres acciones atómicas:
+            //
+            //  A) CERRAR caja vieja:
+            //     – Fijar borde derecho en la barra actual (time)
+            //     – Cambiar color a BROKEN (gris)
+            //     – Soltar referencias gráficas (:= na) para no
+            //       modificarla más.  La caja queda congelada en el chart.
+            //
+            //  B) CREAR caja nueva:
+            //     Depends de si es continuación o reversión:
+            //
+            //     CONTINUACIÓN (bxBreak == 1):
+            //       La tendencia previa continúa tras la pausa.
+            //       Anchor = retrace más profundo (donde el precio
+            //       encontró soporte/resistencia dentro de la caja).
+            //       Dirección = misma que la caja anterior.
+            //
+            //     REVERSIÓN (bxBreak == -1):
+            //       La tendencia cambió de sentido.
+            //       Anchor = extremo de la caja vieja (el techo o suelo).
+            //       Dirección = opuesta a la caja anterior.
+            //       Se usa bx_extremeIdx (timestamp del close extremo)
+            //       como inicio de la nueva caja.
+            //
+            //  C) CALCULAR confirmLvl de la nueva caja.
             if bxBreak != 0
-                // --- Marcar caja como BROKEN ---
-                // Cambiar color a gris y poner label informativo con dirección y altura.
+                // ── A) Marcar caja como BROKEN y cerrar borde derecho ──
                 if not na(bx_boxDraw)
+                    box.set_right(bx_boxDraw, time)
                     box.set_bgcolor(bx_boxDraw, BX_BROKEN_COLOR)
                     box.set_border_color(bx_boxDraw, color.new(color.gray, 40))
-                if not na(bx_boxDraw)
-                    bxDirTxt = bx_dir == DIR_UP ? "UP" : "DN"
-                    bxHtTxt  = str.tostring(bx_top - bx_bottom, format.mintick)
-                    label.new(bar_index, bx_dir == DIR_UP ? bx_top : bx_bottom, bxDirTxt + " | H:" + bxHtTxt, color=color.new(color.gray, 60), textcolor=color.white, size=size.tiny, style=bx_dir == DIR_UP ? label.style_label_down : label.style_label_up)
-                // Soltar referencias gráficas (la caja rota queda en el chart pero ya no se modifica)
+                if not na(bx_midLine)
+                    line.set_x2(bx_midLine, time)
+                if not na(bx_confirmVL)
+                    line.set_y1(bx_confirmVL, bx_bottom)
+                    line.set_y2(bx_confirmVL, bx_top)
                 bx_boxDraw := na
                 bx_midLine := na
+                bx_confirmVL := na
 
-                // --- Transición: iniciar NUEVA caja desde la rotura ---
-                // bxBreak == 1: Continuación → nueva caja en la MISMA dirección,
-                //   anchor = retrace más profundo de la caja rota.
-                // bxBreak == -1: Reversión → nueva caja en dirección CONTRARIA,
-                //   anchor = extremo de la caja rota (top o bottom).
+                // ── B) Crear NUEVA caja desde la ruptura ───────────
                 if bxBreak == 1
+                    // CONTINUACIÓN → nueva caja misma dirección, anchor=retrace
                     if bx_dir == DIR_UP
-                        // CONTINUACIÓN ALCISTA: caja UP rota por arriba
-                        // Nueva caja UP desde el retrace → el retrace es el nuevo piso
                         rP = nz(bx_retrace, bx_bottom)
                         rI = nz(bx_retraceIdx, time)
                         bx_phase      := PHASE_BUILDING
@@ -845,11 +1068,9 @@ if barstate.isconfirmed
                         bx_retraceIdx := na
                         bx_bottom     := rP
                         bx_top        := high
-                        bx_extreme    := high
+                        bx_extreme    := close
                         bx_extremeIdx := time
                     else
-                        // CONTINUACIÓN BAJISTA: caja DOWN rota por abajo
-                        // Nueva caja DOWN desde el retrace (nuevo techo)
                         rP = nz(bx_retrace, bx_top)
                         rI = nz(bx_retraceIdx, time)
                         bx_phase      := PHASE_BUILDING
@@ -862,13 +1083,11 @@ if barstate.isconfirmed
                         bx_retraceIdx := na
                         bx_top        := rP
                         bx_bottom     := low
-                        bx_extreme    := low
+                        bx_extreme    := close
                         bx_extremeIdx := time
                 else
-                    // REVERSIÓN: la caja se rompió en dirección contraria
+                    // REVERSIÓN → nueva caja dirección contraria, anchor=extremo
                     if bx_dir == DIR_UP
-                        // Caja UP rota por ABAJO → nueva caja DOWN
-                        // Anchor = borde superior (extremo) de la caja rota
                         eI = nz(bx_extremeIdx, time)
                         bx_phase      := PHASE_BUILDING
                         bx_dir        := DIR_DOWN
@@ -880,11 +1099,9 @@ if barstate.isconfirmed
                         bx_retraceIdx := na
                         bx_top        := bx_top
                         bx_bottom     := low
-                        bx_extreme    := low
+                        bx_extreme    := close
                         bx_extremeIdx := time
                     else
-                        // Caja DOWN rota por ARRIBA → nueva caja UP
-                        // Anchor = borde inferior (extremo) de la caja rota
                         eI = nz(bx_extremeIdx, time)
                         bx_phase      := PHASE_BUILDING
                         bx_dir        := DIR_UP
@@ -896,13 +1113,16 @@ if barstate.isconfirmed
                         bx_retraceIdx := na
                         bx_bottom     := bx_bottom
                         bx_top        := high
-                        bx_extreme    := high
+                        bx_extreme    := close
                         bx_extremeIdx := time
 
+                // ── C) confirmLvl calculado para la nueva caja ──────
                 bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
 
-            // --- Dibujar caja nueva (post-rotura, ahora en BUILDING) ---
-            // O actualizar la caja existente si sigue en CONFIRMED sin rotura.
+            // ── DIBUJAR caja (post-ruptura o actualización) ─────────
+            // Después de la transición, si la fase es BUILDING (nueva
+            // caja recién creada) se dibuja.  Si no hubo ruptura y sigue
+            // en CONFIRMED, se actualiza la caja actual (borde derecho).
             bxCol2 = bx_phase == PHASE_BUILDING ? BX_BUILD_COLOR : BX_CONFIRM_COLOR
             bxBrd2 = bx_phase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
             if not na(bx_boxDraw)
@@ -913,36 +1133,22 @@ if barstate.isconfirmed
                 box.set_border_color(bx_boxDraw, bxBrd2)
             else
                 bx_boxDraw := box.new(bx_startIdx, bx_top, time, bx_bottom, border_color=bxBrd2, bgcolor=bxCol2, border_width=1, xloc=xloc.bar_time)
-            bxMid2 = bx_bottom + (bx_top - bx_bottom) * 0.5
             if not na(bx_midLine)
-                line.set_xy1(bx_midLine, bx_startIdx, bxMid2)
-                line.set_xy2(bx_midLine, time, bxMid2)
+                line.set_xy1(bx_midLine, bx_startIdx, bx_confirmLvl)
+                line.set_xy2(bx_midLine, time, bx_confirmLvl)
             else
-                bx_midLine := line.new(bx_startIdx, bxMid2, time, bxMid2, color=BX_50_COLOR, style=BX_50_STYLE, width=1, xloc=xloc.bar_time)
+                bx_midLine := line.new(bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, color=BX_50_COLOR, style=BX_50_STYLE, width=1, xloc=xloc.bar_time)
+            if not na(bx_confirmVL)
+                line.set_y1(bx_confirmVL, bx_bottom)
+                line.set_y2(bx_confirmVL, bx_top)
 
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    //  BUBBLE ENGINE — Lock-Break (micro-cajas de tendencia)
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    // El Bubble Engine funciona igual que el Box Engine en las fases
-    // NONE y BUILDING, pero con una mecánica especial de "lock-break":
-    //
-    // Cuando el extremo se bloquea (lock), las DIMENSIONES de la burbuja
-    // quedan CONGELADAS. A partir de ahí:
-    //   · Si el precio supera el extremo lock por ARRIBA (DIR_UP) o ABAJO (DIR_DOWN)
-    //     → Lock-Break de CONTINUACIÓN (LB↑ o LB↓): la tendencia continúa,
-    //       se inicia nueva burbuja desde el deep retrace.
-    //   · Si el precio rompe en la dirección CONTRARIA (close fuera del lado opuesto)
-    //     → Lock-Break de FALLO (LBF↑ o LBF↓): falló la continuación,
-    //       se inicia nueva burbuja en dirección contraria desde el extremo.
-    //   · Si ningún lock-break ocurre pero el retrace alcanza confirmLvl
-    //     → Confirmación normal (como en Box Engine).
-    //
-    // DIFERENCIA CLAVE vs Box Engine: en la fase locked, el precio puede
-    // seguir haciendo deep retraces, pero la caja NO se expande.
+
+
+// ── Bubble Engine ─────────────────────────────────────────────────
+if barstate.isconfirmed
     if i_bbEnabled
 
-        // ── A) PHASE_NONE → buscar anchor ──
-        // Idéntico al Box Engine: buscar swing low/high como punto de partida.
+        // ── PHASE_NONE → Buscar anchor (swing) ─────────────────────
         if bb_phase == PHASE_NONE
             bbFoundLow  = isSwingLow(i_bbLookback)
             bbFoundHigh = isSwingHigh(i_bbLookback)
@@ -950,248 +1156,172 @@ if barstate.isconfirmed
             if bbFoundLow and not bbFoundHigh
                 aP = low[i_bbLookback]
                 aI = time[i_bbLookback]
-                bb_phase          := PHASE_BUILDING
-                bb_dir            := DIR_UP
-                bb_anchor         := aP
-                bb_startIdx       := aI
-                bb_barsSince      := 0
-                bb_locked         := false
-                bb_deepRetrace    := na
-                bb_deepRetraceIdx := na
-                bb_retrace        := na
-                bb_retraceIdx     := na
-                bb_bottom         := aP
-                bb_top            := aP
-                bb_extreme        := aP
-                bb_extremeIdx     := aI
-                bb_confirmLvl     := calcConfirmLevel(aP, aP, DIR_UP, i_bbConfirmRatio)
+                bb_phase      := PHASE_BUILDING
+                bb_dir        := DIR_UP
+                bb_anchor     := aP
+                bb_startIdx   := aI
+                bb_retrace    := na
+                bb_retraceIdx := na
+                bb_bottom     := aP
+                bb_top        := aP
+                bb_extreme    := aP
+                bb_extremeIdx := aI
+                // Incorporar barras entre swing y detección (con lookback > 1
+                // las barras intermedias ya pasaron y BUILDING no las ve)
+                bbLastExp = i_bbLookback
+                for j = i_bbLookback to 0
+                    if high[j] > bb_top
+                        bb_top := high[j]
+                        bbLastExp := j
+                    if close[j] > bb_extreme
+                        bb_extreme    := close[j]
+                        bb_extremeIdx := time[j]
+                bb_barsSince  := bbLastExp
+                bb_locked     := bbLastExp >= i_bbLookback
+                bb_confirmLvl := calcConfirmLevel(bb_top, bb_bottom, DIR_UP, BB_CONFIRM_RATIO)
 
             else if bbFoundHigh and not bbFoundLow
                 aP = high[i_bbLookback]
                 aI = time[i_bbLookback]
-                bb_phase          := PHASE_BUILDING
-                bb_dir            := DIR_DOWN
-                bb_anchor         := aP
-                bb_startIdx       := aI
-                bb_barsSince      := 0
-                bb_locked         := false
-                bb_deepRetrace    := na
-                bb_deepRetraceIdx := na
-                bb_retrace        := na
-                bb_retraceIdx     := na
-                bb_top            := aP
-                bb_bottom         := aP
-                bb_extreme        := aP
-                bb_extremeIdx     := aI
-                bb_confirmLvl     := calcConfirmLevel(aP, aP, DIR_DOWN, i_bbConfirmRatio)
+                bb_phase      := PHASE_BUILDING
+                bb_dir        := DIR_DOWN
+                bb_anchor     := aP
+                bb_startIdx   := aI
+                bb_retrace    := na
+                bb_retraceIdx := na
+                bb_top        := aP
+                bb_bottom     := aP
+                bb_extreme    := aP
+                bb_extremeIdx := aI
+                // Incorporar barras entre swing y detección (con lookback > 1
+                // las barras intermedias ya pasaron y BUILDING no las ve)
+                bbLastExp = i_bbLookback
+                for j = i_bbLookback to 0
+                    if low[j] < bb_bottom
+                        bb_bottom := low[j]
+                        bbLastExp := j
+                    if close[j] < bb_extreme
+                        bb_extreme    := close[j]
+                        bb_extremeIdx := time[j]
+                bb_barsSince  := bbLastExp
+                bb_locked     := bbLastExp >= i_bbLookback
+                bb_confirmLvl := calcConfirmLevel(bb_top, bb_bottom, DIR_DOWN, BB_CONFIRM_RATIO)
 
-        // ── B) BUILDING — con lock-break ──
-        // Fase de construcción similar al Box Engine pero con dos sub-estados:
-        //   · DESBLOQUEADO (bb_locked=false): el extremo puede expandirse.
-        //     Cuando pasan `lookback` barras sin nuevo extremo → se bloquea.
-        //   · BLOQUEADO (bb_locked=true): dimensiones congeladas.
-        //     Ahora pueden pasar tres cosas:
-        //     1) Lock-break continuación: precio supera el extremo lock
-        //     2) Lock-break fallo: precio rompe por el lado contrario
-        //     3) Confirmación normal: retrace alcanza confirmLvl
+        // ── BUILDING → Expandir, Lock, Confirmar ────────────────────
         else if bb_phase == PHASE_BUILDING
 
-            if not bb_locked
-                // ╌╌ DESBLOQUEADO: expandir extremo ╌╌
-                // Mientras no estemos bloqueados, el extremo se expande con cada
-                // nuevo high (DIR_UP) o low (DIR_DOWN). Si hay nuevo extremo,
-                // se resetea el deep retrace y el contador de barras.
-                bbNewExt = false
+            // ── Expandir bordes (mechas) ──
+            bbBorderExp = false
+            if bb_dir == DIR_UP
+                if high > bb_top
+                    bb_top := high
+                    bbBorderExp := true
+            else
+                if low < bb_bottom
+                    bb_bottom := low
+                    bbBorderExp := true
+
+            // ── Extreme (close) ──
+            bbNewExt = false
+            if bb_dir == DIR_UP
+                if close > bb_extreme
+                    bb_extreme    := close
+                    bb_extremeIdx := time
+                    bbNewExt      := true
+            else
+                if close < bb_extreme
+                    bb_extreme    := close
+                    bb_extremeIdx := time
+                    bbNewExt      := true
+
+            // ── Lock reset ──
+            if bbBorderExp
+                bb_barsSince := 0
+                bb_locked    := false
+            else
+                bb_barsSince += 1
+
+            // ── Lock ──
+            if not bb_locked and bb_barsSince >= i_bbLookback
+                bb_locked := true
+
+            // ── Break durante BUILDING ──
+            // Si el precio cruza el borde opuesto antes de confirmar,
+            // es una ruptura (siempre reversión, ya que rompe contra
+            // la dirección de construcción).
+            bbBuildBreak = false
+            if bb_dir == DIR_UP and low < bb_bottom
+                bbBuildBreak := true
+            else if bb_dir == DIR_DOWN and high > bb_top
+                bbBuildBreak := true
+
+            if bbBuildBreak
+                // Cerrar burbuja como BROKEN
+                if not na(bb_boxDraw)
+                    box.set_right(bb_boxDraw, time)
+                    box.set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
+                    box.set_border_color(bb_boxDraw, color.new(color.gray, 40))
+                if not na(bb_confirmVL)
+                    line.set_y1(bb_confirmVL, bb_bottom)
+                    line.set_y2(bb_confirmVL, bb_top)
+                bb_boxDraw   := na
+                bb_confirmVL := na
+
+                // Reversión
                 if bb_dir == DIR_UP
-                    if high > bb_top
-                        bb_top       := high
-                        bb_extreme   := high
-                        bb_extremeIdx := time
-                        bbNewExt     := true
+                    eI = nz(bb_extremeIdx, time)
+                    bb_phase      := PHASE_BUILDING
+                    bb_dir        := DIR_DOWN
+                    bb_anchor     := bb_top
+                    bb_startIdx   := eI
+                    bb_barsSince  := 0
+                    bb_locked     := false
+                    bb_retrace    := na
+                    bb_retraceIdx := na
+                    bb_top        := bb_top
+                    bb_bottom     := low
+                    bb_extreme    := close
+                    bb_extremeIdx := time
                 else
-                    if low < bb_bottom
-                        bb_bottom    := low
-                        bb_extreme   := low
-                        bb_extremeIdx := time
-                        bbNewExt     := true
+                    eI = nz(bb_extremeIdx, time)
+                    bb_phase      := PHASE_BUILDING
+                    bb_dir        := DIR_UP
+                    bb_anchor     := bb_bottom
+                    bb_startIdx   := eI
+                    bb_barsSince  := 0
+                    bb_locked     := false
+                    bb_retrace    := na
+                    bb_retraceIdx := na
+                    bb_bottom     := bb_bottom
+                    bb_top        := high
+                    bb_extreme    := close
+                    bb_extremeIdx := time
 
-                if bbNewExt
-                    bb_deepRetrace    := na
-                    bb_deepRetraceIdx := na
-                    bb_barsSince      := 0
-                else
-                    bb_barsSince += 1
-                    if bb_dir == DIR_UP
-                        if na(bb_deepRetrace) or low < bb_deepRetrace
-                            bb_deepRetrace    := low
-                            bb_deepRetraceIdx := time
-                    else
-                        if na(bb_deepRetrace) or high > bb_deepRetrace
-                            bb_deepRetrace    := high
-                            bb_deepRetraceIdx := time
-
-                // Lock check: tras `lookback` barras sin nuevo extremo, bloquear
-                if bb_barsSince >= i_bbLookback
-                    bb_locked     := true
-                    bb_confirmLvl := calcConfirmLevel(bb_top, bb_bottom, bb_dir, i_bbConfirmRatio)
+                bb_confirmLvl := calcConfirmLevel(bb_top, bb_bottom, bb_dir, BB_CONFIRM_RATIO)
 
             else
-                // ╌╌ BLOQUEADO: dimensiones congeladas ╌╌
-                // La caja ya no se expande. Seguimos rastreando el deep retrace
-                // (se usará como anchor de la siguiente burbuja en un lock-break).
-                if bb_dir == DIR_UP
-                    if na(bb_deepRetrace) or low < bb_deepRetrace
-                        bb_deepRetrace    := low
-                        bb_deepRetraceIdx := time
-                else
-                    if na(bb_deepRetrace) or high > bb_deepRetrace
-                        bb_deepRetrace    := high
-                        bb_deepRetraceIdx := time
-
-                // bbLB = flag para saber si hubo un lock-break en esta barra
-                // (necesario para no ejecutar la confirmación normal si ya hubo LB)
-                bbLB = false
-
-                // Lock-break CONTINUACIÓN: el precio superó el extremo bloqueado
-                // Esto indica que la tendencia original continúa con fuerza.
-                // Se crea nueva burbuja en la misma dirección, usando el deep
-                // retrace como anchor (punto de partida de la nueva burbuja).
-                // Label "LB↑" o "LB↓" marca el punto de lock-break en el chart.
-                if bb_dir == DIR_UP and high > bb_top
-                    bbLB := true
-                    if not na(bb_boxDraw)
-                        box.set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
-                        box.set_border_color(bb_boxDraw, color.new(color.gray, 70))
-                    bb_boxDraw := na
-                    bb_midLine := na
-                    label.new(bar_index, bb_top, "LB↑", color=color.new(color.teal, 60), textcolor=color.white, size=size.tiny, style=label.style_label_down)
-                    rP = nz(bb_deepRetrace, low)
-                    rI = nz(bb_deepRetraceIdx, time)
-                    bb_phase          := PHASE_BUILDING
-                    bb_dir            := DIR_UP
-                    bb_anchor         := rP
-                    bb_startIdx       := rI
-                    bb_barsSince      := 0
-                    bb_locked         := false
-                    bb_deepRetrace    := na
-                    bb_deepRetraceIdx := na
-                    bb_retrace        := na
-                    bb_retraceIdx     := na
-                    bb_bottom         := rP
-                    bb_top            := high
-                    bb_extreme        := high
-                    bb_extremeIdx     := time
-                    bb_confirmLvl     := calcConfirmLevel(high, rP, DIR_UP, i_bbConfirmRatio)
-
-                else if bb_dir == DIR_DOWN and low < bb_bottom
-                    // Lock-break CONTINUACIÓN bajista: precio bajó del lock
-                    bbLB := true
-                    if not na(bb_boxDraw)
-                        box.set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
-                        box.set_border_color(bb_boxDraw, color.new(color.gray, 70))
-                    bb_boxDraw := na
-                    bb_midLine := na
-                    label.new(bar_index, bb_bottom, "LB↓", color=color.new(color.teal, 60), textcolor=color.white, size=size.tiny, style=label.style_label_up)
-                    rP = nz(bb_deepRetrace, high)
-                    rI = nz(bb_deepRetraceIdx, time)
-                    bb_phase          := PHASE_BUILDING
-                    bb_dir            := DIR_DOWN
-                    bb_anchor         := rP
-                    bb_startIdx       := rI
-                    bb_barsSince      := 0
-                    bb_locked         := false
-                    bb_deepRetrace    := na
-                    bb_deepRetraceIdx := na
-                    bb_retrace        := na
-                    bb_retraceIdx     := na
-                    bb_top            := rP
-                    bb_bottom         := low
-                    bb_extreme        := low
-                    bb_extremeIdx     := time
-                    bb_confirmLvl     := calcConfirmLevel(rP, low, DIR_DOWN, i_bbConfirmRatio)
-
-                // Lock-break FALLO: el precio rompe por el lado CONTRARIO al lock.
-                // Esto indica que la tendencia original falló. Se crea una nueva
-                // burbuja en dirección CONTRARIA, usando el extremo lock como anchor.
-                // Label "LBF↑" o "LBF↓" marca el fallo en el chart (color naranja).
-                if not bbLB
-                    if bb_dir == DIR_UP and close < bb_bottom
-                        // Fallo alcista: se esperaba continuación UP pero rompió por abajo
-                        bbLB := true
-                        if not na(bb_boxDraw)
-                            box.set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
-                            box.set_border_color(bb_boxDraw, color.new(color.gray, 70))
-                        bb_boxDraw := na
-                        bb_midLine := na
-                        label.new(bar_index, bb_bottom, "LBF↓", color=color.new(color.orange, 60), textcolor=color.white, size=size.tiny, style=label.style_label_up)
-                        eI = nz(bb_extremeIdx, time)
-                        bb_phase          := PHASE_BUILDING
-                        bb_dir            := DIR_DOWN
-                        bb_anchor         := bb_top
-                        bb_startIdx       := eI
-                        bb_barsSince      := 0
-                        bb_locked         := false
-                        bb_deepRetrace    := na
-                        bb_deepRetraceIdx := na
-                        bb_retrace        := na
-                        bb_retraceIdx     := na
-                        bb_top            := bb_top
-                        bb_bottom         := low
-                        bb_extreme        := low
-                        bb_extremeIdx     := time
-                        bb_confirmLvl     := calcConfirmLevel(bb_top, low, DIR_DOWN, i_bbConfirmRatio)
-
-                    else if bb_dir == DIR_DOWN and close > bb_top
-                        // Fallo bajista: se esperaba continuación DOWN pero rompió por arriba
-                        bbLB := true
-                        if not na(bb_boxDraw)
-                            box.set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
-                            box.set_border_color(bb_boxDraw, color.new(color.gray, 70))
-                        bb_boxDraw := na
-                        bb_midLine := na
-                        label.new(bar_index, bb_top, "LBF↑", color=color.new(color.orange, 60), textcolor=color.white, size=size.tiny, style=label.style_label_down)
-                        eI = nz(bb_extremeIdx, time)
-                        bb_phase          := PHASE_BUILDING
-                        bb_dir            := DIR_UP
-                        bb_anchor         := bb_bottom
-                        bb_startIdx       := eI
-                        bb_barsSince      := 0
-                        bb_locked         := false
-                        bb_deepRetrace    := na
-                        bb_deepRetraceIdx := na
-                        bb_retrace        := na
-                        bb_retraceIdx     := na
-                        bb_bottom         := bb_bottom
-                        bb_top            := high
-                        bb_extreme        := high
-                        bb_extremeIdx     := time
-                        bb_confirmLvl     := calcConfirmLevel(high, bb_bottom, DIR_UP, i_bbConfirmRatio)
-
-                // Confirmación NORMAL (solo si no hubo lock-break en esta barra)
-                // Si el deep retrace alcanzó el confirmLvl, la burbuja se confirma
-                // como zona de consolidación válida. Funciona igual que en el Box Engine.
-                if not bbLB
+                // ── Confirmar ──
+                if bb_locked
+                    bb_confirmLvl := calcConfirmLevel(bb_top, bb_bottom, bb_dir, BB_CONFIRM_RATIO)
                     bbConf = false
                     if bb_dir == DIR_UP
-                        bbRetLvl = nz(bb_deepRetrace, low)
-                        bbConf := bbRetLvl <= bb_confirmLvl
+                        bbConf := low <= bb_confirmLvl
                     else
-                        bbRetLvl = nz(bb_deepRetrace, high)
-                        bbConf := bbRetLvl >= bb_confirmLvl
+                        bbConf := high >= bb_confirmLvl
                     if bbConf
                         bb_phase := PHASE_CONFIRMED
+                        bb_confirmVL := line.new(time, bb_bottom, time, bb_top, color=BB_VCONFIRM_COLOR, style=line.style_dashed, width=2, xloc=xloc.bar_time)
                         if bb_dir == DIR_UP
-                            bb_retrace    := nz(bb_deepRetrace, low)
-                            bb_retraceIdx := nz(bb_deepRetraceIdx, time)
+                            bb_retrace    := low
+                            bb_retraceIdx := time
                         else
-                            bb_retrace    := nz(bb_deepRetrace, high)
-                            bb_retraceIdx := nz(bb_deepRetraceIdx, time)
+                            bb_retrace    := high
+                            bb_retraceIdx := time
 
-            // Dibujar burbuja: borde punteado (dotted) para distinguir visualmente del Box Engine.
-            // Púrpura para BUILDING, azul para CONFIRMED.
+            // ── Dibujar burbuja ──
             if bb_phase != PHASE_NONE
-                bbCol = bb_phase == PHASE_BUILDING ? BB_BUILD_COLOR : BB_CONFIRM_COLOR
-                bbBrd = bb_phase == PHASE_BUILDING ? color.new(color.purple, 50) : color.new(color.blue, 40)
+                bbCol    = bb_phase == PHASE_BUILDING ? BB_BUILD_COLOR : BB_CONFIRM_COLOR
+                bbBrd    = bb_phase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
                 if not na(bb_boxDraw)
                     box.set_right(bb_boxDraw, time)
                     box.set_top(bb_boxDraw, bb_top)
@@ -1199,19 +1329,11 @@ if barstate.isconfirmed
                     box.set_bgcolor(bb_boxDraw, bbCol)
                     box.set_border_color(bb_boxDraw, bbBrd)
                 else
-                    bb_boxDraw := box.new(bb_startIdx, bb_top, time, bb_bottom, border_color=bbBrd, bgcolor=bbCol, border_width=1, border_style=line.style_dotted, xloc=xloc.bar_time)
-                bbMid = bb_bottom + (bb_top - bb_bottom) * 0.5
-                if not na(bb_midLine)
-                    line.set_xy1(bb_midLine, bb_startIdx, bbMid)
-                    line.set_xy2(bb_midLine, time, bbMid)
-                else
-                    bb_midLine := line.new(bb_startIdx, bbMid, time, bbMid, color=BB_50_COLOR, style=BB_50_STYLE, width=1, xloc=xloc.bar_time)
+                    bb_boxDraw := box.new(bb_startIdx, bb_top, time, bb_bottom, border_color=bbBrd, bgcolor=bbCol, border_width=1, xloc=xloc.bar_time)
 
-        // ── C) CONFIRMED — Esperando rotura de la burbuja ──
-        // Igual que en el Box Engine: se actualiza el retrace y se espera
-        // a que el precio rompa por arriba o abajo. La lógica de transición
-        // (continuación/reversión) es idéntica al Box Engine.
+        // ── CONFIRMED → Ruptura y transición ────────────────────────
         else if bb_phase == PHASE_CONFIRMED
+            // ── Retrace más profundo ──
             if bb_dir == DIR_UP
                 if na(bb_retrace) or low < bb_retrace
                     bb_retrace    := low
@@ -1221,6 +1343,7 @@ if barstate.isconfirmed
                     bb_retrace    := high
                     bb_retraceIdx := time
 
+            // ── Detectar ruptura ──
             bbBreak = 0
             if bb_dir == DIR_UP
                 if high > bb_top
@@ -1233,87 +1356,88 @@ if barstate.isconfirmed
                 else if high > bb_top
                     bbBreak := -1
 
+            // ── Transición ──
             if bbBreak != 0
+                // Cerrar burbuja vieja
                 if not na(bb_boxDraw)
+                    box.set_right(bb_boxDraw, time)
                     box.set_bgcolor(bb_boxDraw, BB_BROKEN_COLOR)
-                    box.set_border_color(bb_boxDraw, color.new(color.gray, 70))
-                bb_boxDraw := na
-                bb_midLine := na
+                    box.set_border_color(bb_boxDraw, color.new(color.gray, 40))
+                if not na(bb_confirmVL)
+                    line.set_y1(bb_confirmVL, bb_bottom)
+                    line.set_y2(bb_confirmVL, bb_top)
+                bb_boxDraw   := na
+                bb_confirmVL := na
 
+                // Crear nueva burbuja
                 if bbBreak == 1
+                    // CONTINUACIÓN
                     if bb_dir == DIR_UP
                         rP = nz(bb_retrace, bb_bottom)
                         rI = nz(bb_retraceIdx, time)
-                        bb_phase          := PHASE_BUILDING
-                        bb_dir            := DIR_UP
-                        bb_anchor         := rP
-                        bb_startIdx       := rI
-                        bb_barsSince      := 0
-                        bb_locked         := false
-                        bb_deepRetrace    := na
-                        bb_deepRetraceIdx := na
-                        bb_retrace        := na
-                        bb_retraceIdx     := na
-                        bb_bottom         := rP
-                        bb_top            := high
-                        bb_extreme        := high
-                        bb_extremeIdx     := time
+                        bb_phase      := PHASE_BUILDING
+                        bb_dir        := DIR_UP
+                        bb_anchor     := rP
+                        bb_startIdx   := rI
+                        bb_barsSince  := 0
+                        bb_locked     := false
+                        bb_retrace    := na
+                        bb_retraceIdx := na
+                        bb_bottom     := rP
+                        bb_top        := high
+                        bb_extreme    := close
+                        bb_extremeIdx := time
                     else
                         rP = nz(bb_retrace, bb_top)
                         rI = nz(bb_retraceIdx, time)
-                        bb_phase          := PHASE_BUILDING
-                        bb_dir            := DIR_DOWN
-                        bb_anchor         := rP
-                        bb_startIdx       := rI
-                        bb_barsSince      := 0
-                        bb_locked         := false
-                        bb_deepRetrace    := na
-                        bb_deepRetraceIdx := na
-                        bb_retrace        := na
-                        bb_retraceIdx     := na
-                        bb_top            := rP
-                        bb_bottom         := low
-                        bb_extreme        := low
-                        bb_extremeIdx     := time
+                        bb_phase      := PHASE_BUILDING
+                        bb_dir        := DIR_DOWN
+                        bb_anchor     := rP
+                        bb_startIdx   := rI
+                        bb_barsSince  := 0
+                        bb_locked     := false
+                        bb_retrace    := na
+                        bb_retraceIdx := na
+                        bb_top        := rP
+                        bb_bottom     := low
+                        bb_extreme    := close
+                        bb_extremeIdx := time
                 else
+                    // REVERSIÓN
                     if bb_dir == DIR_UP
                         eI = nz(bb_extremeIdx, time)
-                        bb_phase          := PHASE_BUILDING
-                        bb_dir            := DIR_DOWN
-                        bb_anchor         := bb_top
-                        bb_startIdx       := eI
-                        bb_barsSince      := 0
-                        bb_locked         := false
-                        bb_deepRetrace    := na
-                        bb_deepRetraceIdx := na
-                        bb_retrace        := na
-                        bb_retraceIdx     := na
-                        bb_top            := bb_top
-                        bb_bottom         := low
-                        bb_extreme        := low
-                        bb_extremeIdx     := time
+                        bb_phase      := PHASE_BUILDING
+                        bb_dir        := DIR_DOWN
+                        bb_anchor     := bb_top
+                        bb_startIdx   := eI
+                        bb_barsSince  := 0
+                        bb_locked     := false
+                        bb_retrace    := na
+                        bb_retraceIdx := na
+                        bb_top        := bb_top
+                        bb_bottom     := low
+                        bb_extreme    := close
+                        bb_extremeIdx := time
                     else
                         eI = nz(bb_extremeIdx, time)
-                        bb_phase          := PHASE_BUILDING
-                        bb_dir            := DIR_UP
-                        bb_anchor         := bb_bottom
-                        bb_startIdx       := eI
-                        bb_barsSince      := 0
-                        bb_locked         := false
-                        bb_deepRetrace    := na
-                        bb_deepRetraceIdx := na
-                        bb_retrace        := na
-                        bb_retraceIdx     := na
-                        bb_bottom         := bb_bottom
-                        bb_top            := high
-                        bb_extreme        := high
-                        bb_extremeIdx     := time
+                        bb_phase      := PHASE_BUILDING
+                        bb_dir        := DIR_UP
+                        bb_anchor     := bb_bottom
+                        bb_startIdx   := eI
+                        bb_barsSince  := 0
+                        bb_locked     := false
+                        bb_retrace    := na
+                        bb_retraceIdx := na
+                        bb_bottom     := bb_bottom
+                        bb_top        := high
+                        bb_extreme    := close
+                        bb_extremeIdx := time
 
-                bb_confirmLvl := calcConfirmLevel(bb_top, bb_bottom, bb_dir, i_bbConfirmRatio)
+                bb_confirmLvl := calcConfirmLevel(bb_top, bb_bottom, bb_dir, BB_CONFIRM_RATIO)
 
-            // Draw bubble
+            // ── Dibujar (post-ruptura o actualización) ──
             bbCol2 = bb_phase == PHASE_BUILDING ? BB_BUILD_COLOR : BB_CONFIRM_COLOR
-            bbBrd2 = bb_phase == PHASE_BUILDING ? color.new(color.purple, 50) : color.new(color.blue, 40)
+            bbBrd2 = bb_phase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
             if not na(bb_boxDraw)
                 box.set_right(bb_boxDraw, time)
                 box.set_top(bb_boxDraw, bb_top)
@@ -1321,490 +1445,583 @@ if barstate.isconfirmed
                 box.set_bgcolor(bb_boxDraw, bbCol2)
                 box.set_border_color(bb_boxDraw, bbBrd2)
             else
-                bb_boxDraw := box.new(bb_startIdx, bb_top, time, bb_bottom, border_color=bbBrd2, bgcolor=bbCol2, border_width=1, border_style=line.style_dotted, xloc=xloc.bar_time)
-            bbMid2 = bb_bottom + (bb_top - bb_bottom) * 0.5
-            if not na(bb_midLine)
-                line.set_xy1(bb_midLine, bb_startIdx, bbMid2)
-                line.set_xy2(bb_midLine, time, bbMid2)
-            else
-                bb_midLine := line.new(bb_startIdx, bbMid2, time, bbMid2, color=BB_50_COLOR, style=BB_50_STYLE, width=1, xloc=xloc.bar_time)
+                bb_boxDraw := box.new(bb_startIdx, bb_top, time, bb_bottom, border_color=bbBrd2, bgcolor=bbCol2, border_width=1, xloc=xloc.bar_time)
+            if not na(bb_confirmVL)
+                line.set_y1(bb_confirmVL, bb_bottom)
+                line.set_y2(bb_confirmVL, bb_top)
 
-// ============================================================================
-// MAIN LOGIC — STRUCTURE ENGINE (every bar, no requiere barstate.isconfirmed)
-// ============================================================================
-// El Structure Engine se ejecuta en CADA barra (no solo las confirmadas)
-// porque usa ta.pivothigh/pivotlow que ya tienen un delay natural de
-// `i_stLookback` barras (el pivot se confirma mirando barras futuras).
-//
-// FLUJO DEL ZIGZAG:
-// 1. Se alternan pivots HIGH y LOW (st_dir indica cuál fue el último).
-// 2. Si llega un HIGH y el último fue LOW (st_dir == -1) → alternancia normal.
-//    Se clasifica el HIGH como HH o LH comparando con el high anterior.
-// 3. Si llega un HIGH y el último también fue HIGH (st_dir == 1) → reescritura.
-//    Solo se reescribe si el nuevo HIGH es >= al anterior (nos quedamos con el mayor).
-// 4. La misma lógica aplica para LOWs.
-//
-// CREACIÓN DE CAJAS:
-// Cuando se detecta un HH (breakout alcista), se calcula el retrace intermedio
-// (HL entre el HH anterior y el actual) y se crea una caja desde ese retrace
-// hasta el nuevo HH. Lo mismo para LL (breakout bajista) con el retrace LH.
 
-// ── Pivot HIGH ──
-// Se ejecuta cuando ta.pivothigh devuelve un valor (no na), es decir,
-// se confirmó un nuevo swing high `i_stLookback` barras atrás.
-if i_stEnabled and not na(st_ph)
+
+// ── Structure Engine ──────────────────────────────────────────────
+st_ph = ta.pivothigh(high, i_stLookback, i_stLookback)
+st_pl = ta.pivotlow(low, i_stLookback, i_stLookback)
+st_pivBI = bar_index[i_stLookback]
+st_pivT  = time[i_stLookback]
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  PASO 2 — Links: Alternancia + Reescritura + Clasificación               ║
+// ║                                                                          ║
+// ║  Para cada pivot detectado (st_ph o st_pl), hay 3 casos posibles:              ║
+// ║                                                                          ║
+// ║  A) INIT (st_dir == 0)                                                   ║
+// ║     → Primer pivot del chart. Solo guarda precio/tiempo, pone dir.       ║
+// ║     → Dibuja label "High"/"Low" sin ID (no hay referencia previa).       ║
+// ║     → No crea link ni box.                                               ║
+// ║                                                                          ║
+// ║  B) ALTERNANCIA (tipo opuesto al esperado: H tras L, o L tras H)         ║
+// ║     → Clasificar comparando con el swing anterior del mismo tipo:        ║
+// ║       · st_clsHigh(st_ph, st_swH) → "HH" si st_ph > st_swH, "LH" si no        ║
+// ║       · st_clsLow(st_pl, st_swL)  → "HL" si st_pl > st_swL, "LL" si no         ║
+// ║     → Dibujar label + link + incrementar contador                        ║
+// ║     → Deep tracking: actualizar st_deepH o st_deepL                      ║
+// ║     → Box: si el patrón aplica, crear caja                               ║
+// ║     → Actualizar st_swH/L, st_swHprev/Lprev, st_dir                     ║
+// ║                                                                          ║
+// ║  C) REESCRITURA (mismo tipo, supera o iguala al actual)                  ║
+// ║     → Se activa si: HIGH y st_ph >= st_swH, o LOW y st_pl <= st_swL            ║
+// ║     → Borrar label+link anterior. Decrementar contador del borrado.      ║
+// ║     → Re-clasificar comparando con st_swHprev/Lprev (NO con st_swH/L    ║
+// ║       porque ése es el pivot que estamos reemplazando).                   ║
+// ║     → Redibujar label + link + incrementar nuevo contador                ║
+// ║     → Deep tracking + Box: misma lógica que alternancia                  ║
+// ║     → Actualizar st_swH/L (st_swHprev/Lprev NO cambia: sigue siendo     ║
+// ║       la referencia correcta para futuras reescrituras).                  ║
+// ║     → st_dir NO cambia (seguimos esperando el mismo tipo opuesto).       ║
+// ║     → Si NO supera: se ignora completamente.                             ║
+// ║                                                                          ║
+// ║  ORDEN DENTRO DE B/C (para HIGH):                                        ║
+// ║    1. Clasificar + dibujar label + link                                  ║
+// ║    2. Si HH + patrón alcista → reset st_deepH (nuevo tramo)              ║
+// ║    3. Tracking: actualizar st_deepH si st_ph > actual (todos los HIGHs)     ║
+// ║    4. Si HH + patrón alcista + showBoxes →                               ║
+// ║       a. Elegir bot: "Más profundo" ? st_deepL : st_swL                  ║
+// ║       b. Si no está contenida → crear bull box                           ║
+// ║       c. Tras crear → reset st_deepL (nuevo tramo)                       ║
+// ║    5. Actualizar st_swH, st_swHprev, st_dir                              ║
+// ║                                                                          ║
+// ║  ORDEN DENTRO DE B/C (para LOW):                                         ║
+// ║    1. Clasificar + dibujar label + link                                  ║
+// ║    2. Si LL + patrón bajista → reset st_deepL (nuevo tramo)              ║
+// ║    3. Tracking: actualizar st_deepL si st_pl < actual (todos los LOWs)      ║
+// ║    4. Si LL + patrón bajista + showBoxes →                               ║
+// ║       a. Elegir top: "Más profundo" ? st_deepH : st_swH                  ║
+// ║       b. Si no está contenida → crear bear box                           ║
+// ║       c. Tras crear → reset st_deepH (nuevo tramo)                       ║
+// ║    5. Actualizar st_swL, st_swLprev, st_dir                              ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+
+// ── PIVOT HIGH ──────────────────────────────────────────────────────────────
+if not na(st_ph)
+
+    // A) Primer pivot HIGH
     if st_dir == 0
-        // PRIMER PIVOT del zigzag: no hay referencia previa para clasificar.
-        // Simplemente lo guardamos como el primer high y ponemos st_dir = 1.
         st_swH   := st_ph
         st_swHt  := st_pivT
         st_swHbi := st_pivBI
         st_dir   := 1
         label.delete(st_pLbl)
-        line.delete(st_pZZ)
-        st_pLbl := f_highLabel(st_pivBI, st_ph, "High")
-        st_pZZ  := na
+        line.delete(st_pLK)
+        st_pLbl := st_labelH(st_pivBI, st_ph, "High", 0)
+        st_pCls := na
+        st_clsH := na
+        st_pLK  := na
+        st_pBoxTop := na
+        st_pBoxBot := na
+        st_pBox    := na
 
+    // ── B) ALTERNANCIA — High tras Low ──
+    // st_dir == -1 → el último pivot fue LOW, ahora llega un HIGH: es alternancia válida.
+    // Clasificamos comparando con st_swH (el HIGH anterior, no el LOW que acabamos de dejar).
     else if st_dir == -1
-        // ALTERNANCIA NORMAL: High tras Low
-        // Clasificamos el nuevo high compar\u00e1ndolo con el high anterior (st_swH):
-        //   HH = Higher High (estructura alcista) → puede generar caja
-        //   LH = Lower High (estructura bajista) → se registra como retrace
-        cls  = f_clsHigh(st_ph, st_swH)
-        isHH = f_isHH(cls)
-        st_pLbl := f_highLabel(st_pivBI, st_ph, cls)      // Label: HH, LH, o High
-        st_pZZ  := f_zzLine(st_swLt, st_swL, st_pivT, st_ph, true)  // Línea zigzag desde Low→High
-        if isHH
-            // BREAKOUT ALCISTA: Higher High detectado
-            st_prevHH  := st_ph         // Guardar como referencia para clasificaciones futuras
-            st_prevHHt := st_pivT
-            if f_canBreakUp(st_ph, st_boxFrozen, st_activeBox, st_activeTop)
-                // El HH supera la caja activa (o no hay caja) → crear nueva caja
-                // La base de la caja es el retrace HL acumulado entre el HH anterior y este
-                [bVal, bT] = f_bullRetrace(i_stRetMode, st_retHL, st_activeBot, st_swL, st_swLt)
-                // Congelar la caja anterior si existía y no estaba congelada
-                if not na(st_activeBox) and not st_boxFrozen
-                    f_stFreezeBox(st_activeBox, st_activeMid, st_pivT)
-                    st_boxFrozen := true
-                // Crear nueva caja si hay retrace válido
-                if i_stShowBoxes and not na(bT)
-                    [newBx, newMid] = f_stNewBox(bT, st_ph, st_pivT, bVal, true)
-                    st_activeBox  := newBx      // Nueva caja activa
-                    st_activeMid  := newMid     // Línea del 50%
-                    st_activeTop  := st_ph      // Techo = HH
-                    st_activeBot  := bVal       // Piso = retrace HL
-                    st_boxFrozen  := false      // La caja se extiende cada barra
-                    st_boxBaseVal := bVal       // Guardar base para reescritura
-                    st_boxBaseT   := bT
-                else
-                    // Sin retrace válido → no se crea caja, limpiar estado
-                    st_activeBox  := na
-                    st_activeMid  := na
-                    st_boxFrozen  := true
-                    st_boxBaseVal := na
-                    st_boxBaseT   := na
-                // Limpiar retraces acumulados tras crear (o intentar) la caja
-                f_resetRet(st_retHL)
-                f_resetRet(st_retLH)
-            else
-                // No es breakout → registrar como retrace LH para futuras cajas bajistas
-                f_trackHigh(st_retLH, st_ph, st_pivT)
-        else
-            // No es HH → es LH → registrar como retrace para cajas bajistas
-            f_trackHigh(st_retLH, st_ph, st_pivT)
-        // Actualizar estado del zigzag: el último pivot procesado fue un HIGH
-        st_swHprev := st_swH       // Guardar high anterior (para clasificar reescrituras)
-        st_swH     := st_ph        // Nuevo high actual
+        // 1. Clasificar: st_ph vs st_swH → "HH" o "LH"
+        _cls = st_clsHigh(st_ph, st_swH)
+        _id  = st_incCls(_cls)
+        // 2. Dibujar label (encima del pivot) y link (desde último LOW hasta este HIGH)
+        st_pLbl := st_labelH(st_pivBI, st_ph, _cls, _id)
+        st_pLK  := st_drawLink(st_swLt, st_swL, st_pivT, st_ph, _cls)
+        st_pCls := _cls
+        st_clsH := _cls   // Guardar clasificación HIGH para futuras condiciones de box
+        st_pBoxTop := na   // Nuevo pivot: limpiar referencia de caja anterior
+        st_pBoxBot := na
+        st_pBox    := na
+
+        // 3. DEEP TRACKING — st_deepH (para futuras BEAR boxes)
+        //    Trackear TODOS los HIGHs (HH y LH) como candidatos a deepH.
+        //    Si este HIGH supera el actual, actualizamos.
+        //    Solo se resetea tras crear una bear box exitosamente.
+        if na(st_deepH) or st_ph > st_deepH
+            st_deepH  := st_ph
+            st_deepHt := st_pivT
+
+        // 4. BULL BOX — HH confirma patrón alcista con LL/HL previo
+        //    Top de la caja  = st_ph (el HH confirmado)
+        //    Bot de la caja  = según modo:
+        //      "Último"       → st_swL (el LOW que acabamos de alternar desde)
+        //      "Más profundo" → st_deepL si existe (el LOW más bajo del tramo),
+        //                        fallback a st_swL si deepL es na
+        if _cls == "HH" and (st_clsL == "LL" or st_clsL == "HL") and i_stShowBoxes
+            _boxBot  = i_stRetMode == "Más profundo" and not na(st_deepL) ? st_deepL : st_swL
+            _boxBotT = i_stRetMode == "Más profundo" and not na(st_deepLt) ? st_deepLt : st_swLt
+            // Solo crear si la caja NO está contenida dentro de una activa
+            if not st_isContained(st_ph, _boxBot)
+                st_addBox(math.min(_boxBotT, st_pivT), st_ph, _boxBot, ST_BULL_BRD, ST_BULL_BG)
+                // Trackear caja para posible invalidación en reescritura
+                st_pBoxTop := st_ph
+                st_pBoxBot := _boxBot
+                st_pBox    := array.last(st_boxes)
+                // Reset deepL — el tramo ascendente terminó con esta bull box.
+                // Los próximos LOWs empezarán un nuevo tracking desde cero.
+                st_deepL  := na
+                st_deepLt := na
+
+        // 5. Actualizar estado del zigzag
+        st_swHprev := st_swH    // Guardar para futuras reescrituras
+        st_swH     := st_ph        // Nuevo swing HIGH actual
         st_swHt    := st_pivT
         st_swHbi   := st_pivBI
-        st_dir     := 1            // Último pivot = HIGH
+        st_dir     := 1         // Ahora esperamos un LOW
 
+    // ── C) REESCRITURA — High tras High (solo si >= actual) ──
+    // st_dir == 1 → el último pivot fue HIGH, y llega OTRO HIGH.
+    // Solo lo procesamos si st_ph >= st_swH (supera o iguala el HIGH actual).
+    // Si st_ph < st_swH → se ignora completamente (el zigzag no cambia).
     else
-        // REESCRITURA: High tras High (st_dir ya era 1)
-        // Solo reescribimos si el nuevo high es >= al anterior.
-        // Esto asegura que en una secuencia de highs consecutivos,
-        // nos quedamos con el MÁS ALTO (el verdadero swing high).
-        // Para clasificar, comparamos con st_swHprev (el high anterior al reescrito).
         if st_ph >= st_swH
-            cls  = f_clsHigh(st_ph, st_swHprev)
-            isHH = f_isHH(cls)
-            // Borrar label y zigzag anterior (se reemplazarán por los nuevos)
+            // 1. Revertir el contador del label que vamos a borrar.
+            //    Si el pivot anterior era "HH" con ID 5, decrementamos HH para
+            //    que el nuevo pivot pueda reutilizar el ID correcto.
+            if not na(st_pCls)
+                st_decCls(st_pCls)
+            // 2. Re-clasificar contra st_swHprev (NO st_swH, que es el que borramos)
+            _cls = st_clsHigh(st_ph, st_swHprev)
+            _id  = st_incCls(_cls)
+
+            // 2b. INVALIDACIÓN DE CAJA: si el pivot anterior creó bull box,
+            //     borrarla. Si _cls sigue HH se reemplazará; si cambió a LH, desaparece.
+            if st_pCls == "HH" and not na(st_pBoxTop)
+                // Borrar visualmente (funciona incluso si PASO 3 ya la rompió)
+                if not na(st_pBox)
+                    box.delete(st_pBox)
+                // Limpiar de arrays de tracking si aún está presente
+                if array.size(st_tops) > 0
+                    for _k = 0 to array.size(st_tops) - 1
+                        if array.get(st_tops, _k) == st_pBoxTop and array.get(st_bots, _k) == st_pBoxBot
+                            array.remove(st_boxes, _k)
+                            array.remove(st_tops, _k)
+                            array.remove(st_bots, _k)
+                            break
+            st_pBoxTop := na
+            st_pBoxBot := na
+            st_pBox    := na
+            // 3. Borrar dibujos anteriores y redibujar
             label.delete(st_pLbl)
-            line.delete(st_pZZ)
-            st_pLbl := f_highLabel(st_pivBI, st_ph, cls)
-            st_pZZ  := f_zzLine(st_swLt, st_swL, st_pivT, st_ph, true)
-            if isHH
-                st_prevHH  := st_ph
-                st_prevHHt := st_pivT
-                if f_canBreakUp(st_ph, st_boxFrozen, st_activeBox, st_activeTop)
-                    if not na(st_activeBox) and not na(st_boxBaseT)
-                        // REESCRITURA de caja: el HH consecutivo supera al anterior.
-                        // Eliminamos la caja anterior y creamos una nueva con el
-                        // mismo base pero techo actualizado al nuevo HH.
-                        f_stDeleteBox(st_activeBox, st_activeMid)
-                        [newBx, newMid] = f_stNewBox(st_boxBaseT, st_ph, st_pivT, st_boxBaseVal, true)
-                        st_activeBox := newBx
-                        st_activeMid := newMid
-                        st_activeTop := st_ph
-                    else
-                        // No hay caja previa reescribible → crear desde cero
-                        [bVal, bT] = f_bullRetrace(i_stRetMode, st_retHL, st_activeBot, st_swL, st_swLt)
-                        if not na(st_activeBox) and not st_boxFrozen
-                            f_stFreezeBox(st_activeBox, st_activeMid, st_pivT)
-                            st_boxFrozen := true
-                        if i_stShowBoxes and not na(bT)
-                            [newBx, newMid] = f_stNewBox(bT, st_ph, st_pivT, bVal, true)
-                            st_activeBox  := newBx
-                            st_activeMid  := newMid
-                            st_activeTop  := st_ph
-                            st_activeBot  := bVal
-                            st_boxFrozen  := false
-                            st_boxBaseVal := bVal
-                            st_boxBaseT   := bT
-                        else
-                            st_activeBox  := na
-                            st_activeMid  := na
-                            st_boxFrozen  := true
-                            st_boxBaseVal := na
-                            st_boxBaseT   := na
-                        f_resetRet(st_retHL)
-                        f_resetRet(st_retLH)
-                else
-                    f_trackHigh(st_retLH, st_ph, st_pivT)
-            else
-                f_trackHigh(st_retLH, st_ph, st_pivT)
-            // Actualizar high (reescrito)
+            line.delete(st_pLK)
+            st_pLbl := st_labelH(st_pivBI, st_ph, _cls, _id)
+            st_pLK  := st_drawLink(st_swLt, st_swL, st_pivT, st_ph, _cls)
+            st_pCls := _cls
+            st_clsH := _cls
+
+            // 4. DEEP TRACKING — misma lógica que alternancia (B)
+            if na(st_deepH) or st_ph > st_deepH
+                st_deepH  := st_ph
+                st_deepHt := st_pivT
+
+            // 5. BULL BOX — misma lógica que alternancia (B)
+            if _cls == "HH" and (st_clsL == "LL" or st_clsL == "HL") and i_stShowBoxes
+                _boxBot  = i_stRetMode == "Más profundo" and not na(st_deepL) ? st_deepL : st_swL
+                _boxBotT = i_stRetMode == "Más profundo" and not na(st_deepLt) ? st_deepLt : st_swLt
+                if not st_isContained(st_ph, _boxBot)
+                    st_addBox(math.min(_boxBotT, st_pivT), st_ph, _boxBot, ST_BULL_BRD, ST_BULL_BG)
+                    st_pBoxTop := st_ph
+                    st_pBoxBot := _boxBot
+                    st_pBox    := array.last(st_boxes)
+                    st_deepL  := na
+                    st_deepLt := na
+
+            // 6. Actualizar swing (st_swHprev NO cambia — sigue siendo la ref correcta)
             st_swH   := st_ph
             st_swHt  := st_pivT
             st_swHbi := st_pivBI
-        else
-            // El nuevo high NO supera al anterior → no reescribir, solo registrar como retrace
-            f_trackHigh(st_retLH, st_ph, st_pivT)
+            // st_dir sigue = 1 (seguimos esperando un LOW)
 
-// ── Pivot LOW ──
-// Espejo simétrico del bloque Pivot HIGH, pero para lows.
-// Detecta LL (Lower Low) y crea cajas bajistas sobre retrocesos.
-if i_stEnabled and not na(st_pl)
-    // ── CASO 1: Primer low del zigzag (st_dir == 0) ──
-    // Idéntico al primer high: inicializa swingLow y fija dirección -1.
+// ── PIVOT LOW ───────────────────────────────────────────────────────────────
+if not na(st_pl)
+
+    // A) Primer pivot LOW
     if st_dir == 0
         st_swL   := st_pl
         st_swLt  := st_pivT
         st_swLbi := st_pivBI
-        st_dir   := -1            // dirección zigzag → bajista
+        st_dir   := -1
         label.delete(st_pLbl)
-        line.delete(st_pZZ)
-        st_pLbl := f_lowLabel(st_pivBI, st_pl, "Low")
-        st_pZZ  := na
+        line.delete(st_pLK)
+        st_pLbl := st_labelL(st_pivBI, st_pl, "Low", 0)
+        st_pCls := na
+        st_clsL := na
+        st_pLK  := na
+        st_pBoxTop := na
+        st_pBoxBot := na
+        st_pBox    := na
 
-    // ── CASO 2: Alternancia — último tramo era HIGH, ahora llega LOW ──
-    // Clasifica el low vs. el último swingLow (HL / LL / etc.).
+    // ── B) ALTERNANCIA — Low tras High ──
+    // st_dir == 1 → el último pivot fue HIGH, ahora llega un LOW: alternancia válida.
+    // Clasificamos comparando con st_swL (el LOW anterior).
     else if st_dir == 1
-        cls  = f_clsLow(st_pl, st_swL)    // clasificar: HL, LL, EL, etc.
-        isLL = f_isLL(cls)                 // ¿es un Lower Low estructural?
-        st_pLbl := f_lowLabel(st_pivBI, st_pl, cls)
-        st_pZZ  := f_zzLine(st_swHt, st_swH, st_pivT, st_pl, false)  // zigzag HIGH→LOW
-        // ── Si es LL: posible caja bajista ──
-        if isLL
-            st_prevLL  := st_pl
-            st_prevLLt := st_pivT
-            // ¿El LL rompe por debajo de la caja activa? (breakout bajista)
-            if f_canBreakDown(st_pl, st_boxFrozen, st_activeBox, st_activeBot)
-                // Seleccionar punto de retroceso (techo de la caja bajista)
-                // usando el retrace LH acumulado o el último swingHigh
-                [bVal, bT] = f_bearRetrace(i_stRetMode, st_retLH, st_activeTop, st_swH, st_swHt)
-                // Congelar caja anterior antes de crear la nueva
-                if not na(st_activeBox) and not st_boxFrozen
-                    f_stFreezeBox(st_activeBox, st_activeMid, st_pivT)
-                    st_boxFrozen := true
-                // Crear nueva caja bajista: top=retrace, bottom=LL
-                if i_stShowBoxes and not na(bT)
-                    [newBx, newMid] = f_stNewBox(bT, bVal, st_pivT, st_pl, false)  // false = bajista
-                    st_activeBox  := newBx
-                    st_activeMid  := newMid
-                    st_activeTop  := bVal
-                    st_activeBot  := st_pl
-                    st_boxFrozen  := false
-                    st_boxBaseVal := bVal     // base para posible reescritura futura
-                    st_boxBaseT   := bT
-                else
-                    // Sin retrace válido → limpiar caja activa
-                    st_activeBox  := na
-                    st_activeMid  := na
-                    st_boxFrozen  := true
-                    st_boxBaseVal := na
-                    st_boxBaseT   := na
-                // Resetear ambos acumuladores de retrace (bull y bear)
-                f_resetRet(st_retHL)
-                f_resetRet(st_retLH)
-            else
-                // No rompe → registrar como retrace para futuras clasificaciones
-                f_trackLow(st_retHL, st_pl, st_pivT)
-        else
-            // No es LL → solo acumular retrace
-            f_trackLow(st_retHL, st_pl, st_pivT)
-        // Actualizar estado zigzag: avanzar swingLow y cambiar dirección
-        st_swLprev := st_swL
-        st_swL     := st_pl
+        // 1. Clasificar: st_pl vs st_swL → "HL" o "LL"
+        _cls = st_clsLow(st_pl, st_swL)
+        _id  = st_incCls(_cls)
+        // 2. Dibujar label (debajo del pivot) y link (desde último HIGH hasta este LOW)
+        st_pLbl := st_labelL(st_pivBI, st_pl, _cls, _id)
+        st_pLK  := st_drawLink(st_swHt, st_swH, st_pivT, st_pl, _cls)
+        st_pCls := _cls
+        st_clsL := _cls   // Guardar clasificación LOW para futuras condiciones de box
+        st_pBoxTop := na   // Nuevo pivot: limpiar referencia de caja anterior
+        st_pBoxBot := na
+        st_pBox    := na
+
+        // 3. DEEP TRACKING — st_deepL (para futuras BULL boxes)
+        //    Trackear TODOS los LOWs (LL y HL) como candidatos a deepL.
+        //    Si este LOW es más bajo que el actual, actualizamos.
+        //    Solo se resetea tras crear una bull box exitosamente.
+        if na(st_deepL) or st_pl < st_deepL
+            st_deepL  := st_pl
+            st_deepLt := st_pivT
+
+        // 4. BEAR BOX — LL confirma patrón bajista con HH/LH previo
+        //    Bot de la caja  = st_pl (el LL confirmado)
+        //    Top de la caja  = según modo:
+        //      "Último"       → st_swH (el HIGH que acabamos de alternar desde)
+        //      "Más profundo" → st_deepH si existe (el HIGH más alto del tramo),
+        //                        fallback a st_swH si deepH es na
+        if _cls == "LL" and (st_clsH == "HH" or st_clsH == "LH") and i_stShowBoxes
+            _boxTop  = i_stRetMode == "Más profundo" and not na(st_deepH) ? st_deepH : st_swH
+            _boxTopT = i_stRetMode == "Más profundo" and not na(st_deepHt) ? st_deepHt : st_swHt
+            // Solo crear si la caja NO está contenida dentro de una activa
+            if not st_isContained(_boxTop, st_pl)
+                st_addBox(math.min(_boxTopT, st_pivT), _boxTop, st_pl, ST_BEAR_BRD, ST_BEAR_BG)
+                // Trackear caja para posible invalidación en reescritura
+                st_pBoxTop := _boxTop
+                st_pBoxBot := st_pl
+                st_pBox    := array.last(st_boxes)
+                // Reset deepH — el tramo descendente terminó con esta bear box.
+                // Los próximos HIGHs empezarán un nuevo tracking desde cero.
+                st_deepH  := na
+                st_deepHt := na
+
+        // 5. Actualizar estado del zigzag
+        st_swLprev := st_swL    // Guardar para futuras reescrituras
+        st_swL     := st_pl        // Nuevo swing LOW actual
         st_swLt    := st_pivT
         st_swLbi   := st_pivBI
-        st_dir     := -1          // dirección → bajista (espera próximo HIGH)
+        st_dir     := -1        // Ahora esperamos un HIGH
 
-    // ── CASO 3: Reescritura — dos lows consecutivos (st_dir ya es -1) ──
-    // Mismo tramo bajista. Si el nuevo low es más profundo, se reescribe la caja.
+    // ── C) REESCRITURA — Low tras Low (solo si <= actual) ──
+    // st_dir == -1 → el último pivot fue LOW, y llega OTRO LOW.
+    // Solo lo procesamos si st_pl <= st_swL (supera o iguala el LOW actual hacia abajo).
+    // Si st_pl > st_swL → se ignora completamente.
     else
-        // Solo reescribir si el nuevo low supera al anterior (más bajo)
         if st_pl <= st_swL
-            cls  = f_clsLow(st_pl, st_swLprev)    // clasificar vs. penúltimo low
-            isLL = f_isLL(cls)
-            // Borrar label y zigzag anteriores (se sobreescribe el tramo)
+            // 1. Revertir contador del label que vamos a borrar
+            if not na(st_pCls)
+                st_decCls(st_pCls)
+            // 2. Re-clasificar contra st_swLprev (NO st_swL, que es el que borramos)
+            _cls = st_clsLow(st_pl, st_swLprev)
+            _id  = st_incCls(_cls)
+
+            // 2b. INVALIDACIÓN DE CAJA: si el pivot anterior creó bear box,
+            //     borrarla. Si _cls sigue LL se reemplazará; si cambió a HL, desaparece.
+            if st_pCls == "LL" and not na(st_pBoxTop)
+                // Borrar visualmente (funciona incluso si PASO 3 ya la rompió)
+                if not na(st_pBox)
+                    box.delete(st_pBox)
+                // Limpiar de arrays de tracking si aún está presente
+                if array.size(st_tops) > 0
+                    for _k = 0 to array.size(st_tops) - 1
+                        if array.get(st_tops, _k) == st_pBoxTop and array.get(st_bots, _k) == st_pBoxBot
+                            array.remove(st_boxes, _k)
+                            array.remove(st_tops, _k)
+                            array.remove(st_bots, _k)
+                            break
+            st_pBoxTop := na
+            st_pBoxBot := na
+            st_pBox    := na
+            // 3. Borrar dibujos anteriores y redibujar
             label.delete(st_pLbl)
-            line.delete(st_pZZ)
-            st_pLbl := f_lowLabel(st_pivBI, st_pl, cls)
-            st_pZZ  := f_zzLine(st_swHt, st_swH, st_pivT, st_pl, false)
-            if isLL
-                st_prevLL  := st_pl
-                st_prevLLt := st_pivT
-                if f_canBreakDown(st_pl, st_boxFrozen, st_activeBox, st_activeBot)
-                    // REESCRITURA: si ya existe caja con base guardada, borrar y recrear
-                    // manteniendo el mismo techo (boxBaseVal/boxBaseT) pero con nuevo suelo (LL)
-                    if not na(st_activeBox) and not na(st_boxBaseT)
-                        f_stDeleteBox(st_activeBox, st_activeMid)
-                        [newBx, newMid] = f_stNewBox(st_boxBaseT, st_boxBaseVal, st_pivT, st_pl, false)
-                        st_activeBox := newBx
-                        st_activeMid := newMid
-                        st_activeBot := st_pl     // nuevo suelo más profundo
-                    else
-                        // Sin caja previa → crear desde cero con retrace
-                        [bVal, bT] = f_bearRetrace(i_stRetMode, st_retLH, st_activeTop, st_swH, st_swHt)
-                        if not na(st_activeBox) and not st_boxFrozen
-                            f_stFreezeBox(st_activeBox, st_activeMid, st_pivT)
-                            st_boxFrozen := true
-                        if i_stShowBoxes and not na(bT)
-                            [newBx, newMid] = f_stNewBox(bT, bVal, st_pivT, st_pl, false)
-                            st_activeBox  := newBx
-                            st_activeMid  := newMid
-                            st_activeTop  := bVal
-                            st_activeBot  := st_pl
-                            st_boxFrozen  := false
-                            st_boxBaseVal := bVal
-                            st_boxBaseT   := bT
-                        else
-                            st_activeBox  := na
-                            st_activeMid  := na
-                            st_boxFrozen  := true
-                            st_boxBaseVal := na
-                            st_boxBaseT   := na
-                        f_resetRet(st_retHL)
-                        f_resetRet(st_retLH)
-                else
-                    // LL pero no rompe caja → registrar retrace
-                    f_trackLow(st_retHL, st_pl, st_pivT)
-            else
-                // No es LL reescrito → solo acumular retrace
-                f_trackLow(st_retHL, st_pl, st_pivT)
-            // Actualizar swingLow al nuevo low más profundo
+            line.delete(st_pLK)
+            st_pLbl := st_labelL(st_pivBI, st_pl, _cls, _id)
+            st_pLK  := st_drawLink(st_swHt, st_swH, st_pivT, st_pl, _cls)
+            st_pCls := _cls
+            st_clsL := _cls
+
+            // 4. DEEP TRACKING — misma lógica que alternancia (B)
+            if na(st_deepL) or st_pl < st_deepL
+                st_deepL  := st_pl
+                st_deepLt := st_pivT
+
+            // 5. BEAR BOX — misma lógica que alternancia (B)
+            if _cls == "LL" and (st_clsH == "HH" or st_clsH == "LH") and i_stShowBoxes
+                _boxTop  = i_stRetMode == "Más profundo" and not na(st_deepH) ? st_deepH : st_swH
+                _boxTopT = i_stRetMode == "Más profundo" and not na(st_deepHt) ? st_deepHt : st_swHt
+                if not st_isContained(_boxTop, st_pl)
+                    st_addBox(math.min(_boxTopT, st_pivT), _boxTop, st_pl, ST_BEAR_BRD, ST_BEAR_BG)
+                    st_pBoxTop := _boxTop
+                    st_pBoxBot := st_pl
+                    st_pBox    := array.last(st_boxes)
+                    st_deepH  := na
+                    st_deepHt := na
+
+            // 6. Actualizar swing (st_swLprev NO cambia)
             st_swL   := st_pl
             st_swLt  := st_pivT
             st_swLbi := st_pivBI
-        else
-            // El nuevo low NO supera al anterior → no reescribir, solo registrar como retrace
-            f_trackLow(st_retHL, st_pl, st_pivT)
+            // st_dir sigue = -1 (seguimos esperando un HIGH)
 
-// ── Structure box extension & freeze por precio ──
-// Mientras la caja estructura esté activa y no congelada:
-//   1. Extender su borde derecho hasta la barra actual
-//   2. Si el precio rompe algún extremo (high > top o low < bot), congelar
-//      para que la caja deje de crecer visualmente
-if i_stEnabled and not na(st_activeBox) and not st_boxFrozen
-    f_stExtendBox(st_activeBox, st_activeMid, time)
-    if high > st_activeTop or low < st_activeBot
-        st_boxFrozen := true
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  PASO 3 — Structure Boxes: Extender activas + detectar break             ║
+// ║                                                                          ║
+// ║  Cada barra, iteramos TODAS las cajas activas (de atrás hacia adelante   ║
+// ║  para poder eliminar sin romper índices):                                 ║
+// ║                                                                          ║
+// ║  1. Extender: mover el borde derecho de la caja a la barra actual        ║
+// ║  2. Break: si el precio actual rompe top o bot, eliminar la caja         ║
+// ║     · high > top → break por arriba (bull breakout de bear box,          ║
+// ║       o extensión fallida de bull box)                                    ║
+// ║     · low < bot  → break por abajo (bear breakout de bull box,           ║
+// ║       o extensión fallida de bear box)                                    ║
+// ║                                                                          ║
+// ║  NOTA: al hacer break solo se elimina de los arrays de tracking.         ║
+// ║  La caja visual permanece en el chart hasta el punto donde se rompió     ║
+// ║  (el último set_right fue la barra actual, que es donde termina).        ║
+// ║                                                                          ║
+// ║  Las cajas fantasma de pivots reescritos se borran con st_pBox              ║
+// ║  (referencia directa, funciona aunque PASO 3 ya haya roto la caja).         ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+int _j = array.size(st_boxes) - 1
+while _j >= 0
+    _bx  = array.get(st_boxes, _j)
+    _top = array.get(st_tops, _j)
+    _bot = array.get(st_bots, _j)
 
-// ============================================================================
-// MAIN LOGIC — PIVOT ENGINE (every bar)
-// ============================================================================
-// El Pivot Engine es una capa de VISUALIZACIÓN que utiliza los pivots
-// detectados por el Structure Engine (st_ph / st_pl) para dibujar:
-//   • AB Lines: líneas horizontales en cada pivot que se extienden hasta romperse
-//   • Pivot Boxes: cajas entre pivots consecutivos opuestos (HIGH→LOW o LOW→HIGH)
-//   • Raw Pivots: triángulos en el chart (via plotshape, fuera de este bloque)
+    // Extender borde derecho a la barra actual
+    box.set_right(_bx, time)
 
-// ── AB Lines: crear en cada pivot ──
-// Cada vez que aparece un nuevo pivot, se crea una línea horizontal en su nivel.
-// La línea se extiende barra a barra hasta que el precio la rompe.
-// Roja = resistencia (pivot high), Verde = soporte (pivot low).
-if i_pvEnabled and i_pvShowAB
-    // Pivot HIGH detectado → crear línea de resistencia
-    if not na(st_ph)
-        _abLn = line.new(st_pivT, st_ph, time, st_ph, color=PV_AB_ACTIVE_COL, style=PV_AB_ACTIVE_STYLE, width=1, xloc=xloc.bar_time)
-        array.push(pv_abLines, _abLn)      // guardar referencia para extender/eliminar
-        array.push(pv_abLevels, st_ph)      // nivel de precio de la línea
-        array.push(pv_abSupp, false)         // false = resistencia (no es soporte)
-    // Pivot LOW detectado → crear línea de soporte
-    if not na(st_pl)
-        _abLn = line.new(st_pivT, st_pl, time, st_pl, color=PV_AB_ACTIVE_COL, style=PV_AB_ACTIVE_STYLE, width=1, xloc=xloc.bar_time)
-        array.push(pv_abLines, _abLn)
-        array.push(pv_abLevels, st_pl)
-        array.push(pv_abSupp, true)          // true = soporte
+    // ¿Break? Si el precio supera cualquier extremo, la caja muere
+    if high > _top or low < _bot
+        array.remove(st_boxes, _j)
+        array.remove(st_tops, _j)
+        array.remove(st_bots, _j)
 
-// ── Pivot Boxes: caja entre pivots opuestos ──
-// Algoritmo: esperar un pivot, luego cuando llega el OPUESTO, dibujar caja.
-// Si llegan dos del mismo tipo seguidos, se sobreescribe (actualiza val1/t1).
-// El resultado son cajas que conectan cada par HIGH↔LOW consecutivo.
-if i_pvEnabled and i_pvShowPB
-    // ── Pivot HIGH detectado ──
-    if not na(st_ph)
-        if pv_pbStep == 0
-            // Primer pivot del par: almacenar como punto A
-            pv_pbVal1   := st_ph
-            pv_pbT1     := st_pivT
-            pv_pbIsHigh := true
-            pv_pbStep   := 1       // marcar que tenemos un punto A
-        else if pv_pbIsHigh
-            // Mismo tipo que el anterior (HIGH→HIGH): sobreescribir punto A
-            pv_pbVal1 := st_ph
-            pv_pbT1   := st_pivT
-        else
-            // Tipo opuesto (LOW→HIGH): crear caja entre ambos pivots
-            _top = math.max(pv_pbVal1, st_ph)   // el mayor de ambos valores
-            _bot = math.min(pv_pbVal1, st_ph)   // el menor de ambos valores
-            _bx  = box.new(pv_pbT1, _top, time, _bot, border_color=PV_PB_BRD_COL, bgcolor=PV_PB_BG_COL, border_width=1, border_style=line.style_dotted, xloc=xloc.bar_time)
-            array.push(pv_pbBoxes, _bx)    // guardar para extensión/breakout
-            array.push(pv_pbTops, _top)
-            array.push(pv_pbBots, _bot)
-            // El HIGH actual pasa a ser el nuevo punto A (para la siguiente caja)
-            pv_pbVal1   := st_ph
-            pv_pbT1     := st_pivT
-            pv_pbIsHigh := true
-    // ── Pivot LOW detectado ── (misma lógica espejo)
-    if not na(st_pl)
-        if pv_pbStep == 0
-            // Primer pivot del par: almacenar como punto A
-            pv_pbVal1   := st_pl
-            pv_pbT1     := st_pivT
-            pv_pbIsHigh := false
-            pv_pbStep   := 1
-        else if not pv_pbIsHigh
-            // Mismo tipo (LOW→LOW): sobreescribir punto A
-            pv_pbVal1 := st_pl
-            pv_pbT1   := st_pivT
-        else
-            // Tipo opuesto (HIGH→LOW): crear caja entre ambos pivots
-            _top = math.max(pv_pbVal1, st_pl)
-            _bot = math.min(pv_pbVal1, st_pl)
-            _bx  = box.new(pv_pbT1, _top, time, _bot, border_color=PV_PB_BRD_COL, bgcolor=PV_PB_BG_COL, border_width=1, border_style=line.style_dotted, xloc=xloc.bar_time)
-            array.push(pv_pbBoxes, _bx)
-            array.push(pv_pbTops, _top)
-            array.push(pv_pbBots, _bot)
-            // El LOW actual pasa a ser el nuevo punto A
-            pv_pbVal1   := st_pl
-            pv_pbT1     := st_pivT
-            pv_pbIsHigh := false
-    // ── Extender Pivot Boxes activas; eliminar cuando se rompen ──
-    // Recorre TODAS las cajas activas de atrás hacia adelante.
-    // Extiende el borde derecho a la barra actual.
-    // Si el precio rompe (high > top o low < bot), la caja se elimina del tracking.
-    int _j = array.size(pv_pbBoxes) - 1
-    while _j >= 0
-        _bx  = array.get(pv_pbBoxes, _j)
-        _top = array.get(pv_pbTops, _j)
-        _bot = array.get(pv_pbBots, _j)
-        box.set_right(_bx, time)              // extender borde derecho
-        if high > _top or low < _bot           // breakout → dejar de trackear
-            array.remove(pv_pbBoxes, _j)
-            array.remove(pv_pbTops, _j)
-            array.remove(pv_pbBots, _j)
-        _j -= 1
+    _j -= 1
 
-// ── AB Lines: extender activas, congelar cuando se rompen ──
-// Recorre todas las líneas AB activas de atrás hacia adelante.
-// Extiende cada línea y comprueba si el precio la rompió:
-//   • Soporte roto si low < nivel
-//   • Resistencia rota si high > nivel
-// Al romperse, se cambia color/estilo a "broken" y se deja de trackear.
-if i_pvEnabled and i_pvShowAB
+
+// ── Pivot Engine ──────────────────────────────────────────────────
+pv_ph = ta.pivothigh(high, i_pvLookback, i_pvLookback)
+pv_pl = ta.pivotlow(low, i_pvLookback, i_pvLookback)
+pv_pivBI = bar_index[i_pvLookback]
+pv_pivT  = time[i_pvLookback]
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  PASO 2 — Links H↔L + State tracking + Creación de cajas               ║
+// ║                                                                          ║
+// ║  Para cada nuevo pivot:                                                  ║
+// ║  1) Evaluar tipo de link (invertido / récord / normal / gris)            ║
+// ║  2) Dibujar link si i_pvShowLinks                                          ║
+// ║  3) Crear caja si i_pvShowBoxes y cumple condiciones                       ║
+// ║  4) Actualizar estado (pv_lastH/L, anchors, récord)                         ║
+// ║                                                                          ║
+// ║  El state siempre se actualiza independiente de los toggles visuales.    ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+if not na(pv_ph)
+    // ── Nuevo HIGH: evaluar link desde pv_lastL ──
+    if not na(pv_lastL)
+        _inverted = pv_ph < pv_lastL
+        _beatsRecord = na(pv_highestH) or pv_ph > pv_highestH
+        if i_pvShowLinks
+            _col = _inverted ? PV_COL_LINK_INV_H : _beatsRecord ? PV_COL_LINK : PV_COL_LINK_GRAY
+            pv_drawLink(pv_lastLB, pv_lastL, pv_pivBI, pv_ph, _col)
+        // Caja solo para links normales que superan récord
+        if i_pvShowBoxes and not _inverted and _beatsRecord
+            pv_addBox(math.min(pv_lastLT, pv_pivT), pv_ph, pv_lastL, PV_PB_BRD, PV_PB_BG)
+    // Actualizar récord del grupo de HIGHs
+    if na(pv_highestH) or pv_ph > pv_highestH
+        pv_highestH := pv_ph
+    // H no invertido → nuevo grupo de LOWs, resetear pv_deepestL
+    if na(pv_lastL) or pv_ph > pv_lastL
+        pv_deepestL := na
+    // Anchor: si pv_anchorL fue preservado por una inversión anterior → link azul
+    if not na(pv_anchorL) and pv_anchorLB != pv_lastLB
+        if i_pvShowLinks
+            pv_drawLink(pv_anchorLB, pv_anchorL, pv_pivBI, pv_ph, PV_COL_LINK_WHITE)
+        // Caja azul si H > L
+        if i_pvShowBoxes and pv_ph > pv_anchorL
+            pv_addBox(math.min(pv_anchorLT, pv_pivT), pv_ph, pv_anchorL, PV_PB_BLUE_BRD, PV_PB_BLUE_BG)
+    // pv_lastH siempre se actualiza
+    pv_lastH  := pv_ph
+    pv_lastHB := pv_pivBI
+    pv_lastHT := pv_pivT
+    // Anchor solo se actualiza si el link NO fue invertido
+    if na(pv_lastL) or pv_ph > pv_lastL
+        pv_anchorH  := pv_ph
+        pv_anchorHB := pv_pivBI
+        pv_anchorHT := pv_pivT
+        pv_anchorL  := pv_lastL
+        pv_anchorLB := pv_lastLB
+        pv_anchorLT := pv_lastLT
+if not na(pv_pl)
+    // ── Nuevo LOW: evaluar link desde pv_lastH ──
+    if not na(pv_lastH)
+        _inverted = pv_pl > pv_lastH
+        _beatsRecord = na(pv_deepestL) or pv_pl < pv_deepestL
+        if i_pvShowLinks
+            _col = _inverted ? PV_COL_LINK_INV_L : _beatsRecord ? PV_COL_LINK : PV_COL_LINK_GRAY
+            pv_drawLink(pv_lastHB, pv_lastH, pv_pivBI, pv_pl, _col)
+        // Caja solo para links normales que superan récord
+        if i_pvShowBoxes and not _inverted and _beatsRecord
+            pv_addBox(math.min(pv_lastHT, pv_pivT), pv_lastH, pv_pl, PV_PB_BRD, PV_PB_BG)
+    // Actualizar récord del grupo de LOWs
+    if na(pv_deepestL) or pv_pl < pv_deepestL
+        pv_deepestL := pv_pl
+    // L no invertido → nuevo grupo de HIGHs, resetear pv_highestH
+    if na(pv_lastH) or pv_lastH > pv_pl
+        pv_highestH := na
+    // Anchor: si pv_anchorH fue preservado por una inversión anterior → link azul
+    if not na(pv_anchorH) and pv_anchorHB != pv_lastHB
+        if i_pvShowLinks
+            pv_drawLink(pv_anchorHB, pv_anchorH, pv_pivBI, pv_pl, PV_COL_LINK_WHITE)
+        // Caja azul si H > L
+        if i_pvShowBoxes and pv_anchorH > pv_pl
+            pv_addBox(math.min(pv_anchorHT, pv_pivT), pv_anchorH, pv_pl, PV_PB_BLUE_BRD, PV_PB_BLUE_BG)
+    // pv_lastL siempre se actualiza
+    pv_lastL  := pv_pl
+    pv_lastLB := pv_pivBI
+    pv_lastLT := pv_pivT
+    // Anchor solo se actualiza si el link NO fue invertido
+    if na(pv_lastH) or pv_lastH > pv_pl
+        pv_anchorL  := pv_pl
+        pv_anchorLB := pv_pivBI
+        pv_anchorLT := pv_pivT
+        pv_anchorH  := pv_lastH
+        pv_anchorHB := pv_lastHB
+        pv_anchorHT := pv_lastHT
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  PASO 3 — Pivot IDs: Labels secuenciales H1,H2… / L1,L2…               ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+_atr = ta.atr(14)
+_off = nz(_atr) * 0.1
+if not na(pv_ph)
+    pv_idH += 1
+    label.new(bar_index[i_pvLookback], pv_ph + _off, "H" + str.tostring(pv_idH),
+         style=label.style_label_down, textcolor=PV_COL_RAW, color=color.new(color.black, 100), size=size.normal)
+if not na(pv_pl)
+    pv_idL += 1
+    label.new(bar_index[i_pvLookback], pv_pl - _off, "L" + str.tostring(pv_idL),
+         style=label.style_label_up, textcolor=PV_COL_RAW, color=color.new(color.black, 100), size=size.normal)
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  PASO 4 — AB Lines: Crear desde cada pivot + extender + break            ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+if i_pvShowAB
+    if not na(pv_ph)
+        pv_addAB(pv_ph, false)
+    if not na(pv_pl)
+        pv_addAB(pv_pl, true)
+
+// Extender AB Lines activas cada barra. Si precio cruza nivel → marcar BROKEN.
+if i_pvShowAB
     int _i = array.size(pv_abLines) - 1
     while _i >= 0
         _ln = array.get(pv_abLines, _i)
         _lv = array.get(pv_abLevels, _i)
         _sp = array.get(pv_abSupp, _i)
-        line.set_x2(_ln, time)                 // extender borde derecho
-        _broken = _sp ? low < _lv : high > _lv // soporte: low < nivel; resistencia: high > nivel
+        line.set_x2(_ln, time)
+        _broken = _sp ? low < _lv : high > _lv
         if _broken
-            line.set_color(_ln, PV_AB_BROKEN_COL)    // cambiar a color "roto"
-            line.set_style(_ln, PV_AB_BROKEN_STYLE)  // cambiar a estilo "roto"
-            array.remove(pv_abLines, _i)              // dejar de trackear
+            line.set_color(_ln, PV_AB_BROKEN)
+            array.remove(pv_abLines, _i)
             array.remove(pv_abLevels, _i)
             array.remove(pv_abSupp, _i)
         _i -= 1
 
-// ============================================================================
-// LIVE UPDATE — Box + Bubble (every bar)
-// ============================================================================
-// Esta sección se ejecuta en CADA barra (no solo en confirmed).
-// Su propósito es actualizar visualmente las cajas en tiempo real,
-// expandiendo bordes mientras la barra aún no ha cerrado.
-// NOTA: La lógica de estado (confirmación, ruptura, etc.) ocurre
-// SOLO en barstate.isconfirmed. Aquí solo se mueve la caja gráficamente.
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  PASO 5 — Pivot Boxes: Extender activas + break                          ║
+// ║  Cada caja se extiende barra a barra. Se rompe si high > top o low < bot ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+int _j = array.size(pv_pbBoxes) - 1
+while _j >= 0
+    _bx  = array.get(pv_pbBoxes, _j)
+    _top = array.get(pv_pbTops, _j)
+    _bot = array.get(pv_pbBots, _j)
+    box.set_right(_bx, time)
+    if high > _top or low < _bot
+        array.remove(pv_pbBoxes, _j)
+        array.remove(pv_pbTops, _j)
+        array.remove(pv_pbBots, _j)
+    _j -= 1
 
-// ── Box Engine Live Update ──
-// Expande la caja visual en el eje Y según la dirección:
-//   • DIR_UP: el top puede subir con high intrabarra
-//   • DIR_DOWN: el bottom puede bajar con low intrabarra
-// Siempre extiende el borde derecho al time actual.
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  PASO 6 — Raw Pivots: Triángulos ▲▼ en cada swing                        ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+plotshape(not na(pv_ph), title="PH", location=location.abovebar,
+     style=shape.triangledown, color=PV_COL_RAW, size=size.tiny, offset=-i_pvLookback)
+plotshape(not na(pv_pl), title="PL", location=location.belowbar,
+     style=shape.triangleup, color=PV_COL_RAW, size=size.tiny, offset=-i_pvLookback)
+
+// ═══════════════════════════════════════════════════════════════════════════
+// LIVE UPDATE (every tick)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ── Box Engine ──
+//
+// Este bloque se ejecuta en CADA TICK (no solo en barras confirmadas).
+// Su propósito es puramente visual: dar feedback en tiempo real.
+//
+// En BUILDING:
+//   – El borde derecho se extiende al tick actual.
+//   – Top/bottom se expanden con la mecha actual (preview).
+//   – La línea confirmLvl se recalcula y reposiciona.
+//   Esto permite ver cómo la caja crece en tiempo real antes de que
+//   la barra cierre.  Son valores provisionales — la lógica real solo
+//   usa barras confirmadas (isconfirmed).
+//
+// En CONFIRMED:
+//   – El borde derecho se extiende (la caja sigue "viva" en tiempo).
+//   – Top/bottom NO cambian — la caja está congelada verticalmente.
+//   La caja ya definió su zona de consolidación.  Si la expandíeramos,
+//   perdería su significado como rango fijo que el precio debe romper.
+//
+// Nota: bx_confirmVL (línea vertical) se ajusta en alto para que
+// siempre cubra el rango completo de la caja.
 if i_bxEnabled and bx_phase != PHASE_NONE and not na(bx_boxDraw)
-    bxLiveTop    = bx_dir == DIR_UP   ? math.max(bx_top, high) : bx_top
-    bxLiveBottom = bx_dir == DIR_DOWN ? math.min(bx_bottom, low) : bx_bottom
+    bxLiveTop    = bx_phase == PHASE_BUILDING and bx_dir == DIR_UP   ? math.max(bx_top, high) : bx_top
+    bxLiveBottom = bx_phase == PHASE_BUILDING and bx_dir == DIR_DOWN ? math.min(bx_bottom, low) : bx_bottom
     box.set_right(bx_boxDraw, time)
     box.set_top(bx_boxDraw, bxLiveTop)
     box.set_bottom(bx_boxDraw, bxLiveBottom)
-    // Actualizar línea media (midline) si existe
+    if not na(bx_confirmVL)
+        line.set_y1(bx_confirmVL, bxLiveBottom)
+        line.set_y2(bx_confirmVL, bxLiveTop)
     if not na(bx_midLine)
-        bxLiveMid = bxLiveBottom + (bxLiveTop - bxLiveBottom) * 0.5
-        line.set_xy1(bx_midLine, bx_startIdx, bxLiveMid)
-        line.set_xy2(bx_midLine, time, bxLiveMid)
+        bxLiveConfirm = bx_dir == DIR_UP ? bxLiveTop - (bxLiveTop - bxLiveBottom) * i_bxConfirmRatio : bxLiveBottom + (bxLiveTop - bxLiveBottom) * i_bxConfirmRatio
+        line.set_xy1(bx_midLine, bx_startIdx, bxLiveConfirm)
+        line.set_xy2(bx_midLine, time, bxLiveConfirm)
 
-// ── Bubble Engine Live Update ──
-// Similar al Box Engine pero con la restricción de lock-break:
-//   • Si bb_locked == true: las dimensiones están congeladas
-//     → solo se extiende el borde derecho (sin expandir Y)
-//   • Si bb_locked == false: puede expandir como el Box Engine
+
+// ── Bubble Engine ──
 if i_bbEnabled and bb_phase != PHASE_NONE and not na(bb_boxDraw)
-    bbLiveTop    = bb_top
-    bbLiveBottom = bb_bottom
-    if not bb_locked
-        // Solo expandir si la burbuja NO está bloqueada
-        if bb_dir == DIR_UP
-            bbLiveTop := math.max(bb_top, high)
-        if bb_dir == DIR_DOWN
-            bbLiveBottom := math.min(bb_bottom, low)
+    bbLiveTop    = bb_phase == PHASE_BUILDING and bb_dir == DIR_UP   ? math.max(bb_top, high) : bb_top
+    bbLiveBottom = bb_phase == PHASE_BUILDING and bb_dir == DIR_DOWN ? math.min(bb_bottom, low) : bb_bottom
     box.set_right(bb_boxDraw, time)
     box.set_top(bb_boxDraw, bbLiveTop)
     box.set_bottom(bb_boxDraw, bbLiveBottom)
-    // Actualizar línea media (midline) si existe
-    if not na(bb_midLine)
-        bbLiveMid = bbLiveBottom + (bbLiveTop - bbLiveBottom) * 0.5
-        line.set_xy1(bb_midLine, bb_startIdx, bbLiveMid)
-        line.set_xy2(bb_midLine, time, bbLiveMid)
+    if not na(bb_confirmVL)
+        line.set_y1(bb_confirmVL, bbLiveBottom)
+        line.set_y2(bb_confirmVL, bbLiveTop)
 
-// ============================================================================
-// PIVOT ENGINE — Raw Pivots (plotshape at global scope)
-// ============================================================================
-// Dibuja triángulos pequeños en cada pivot detectado por ta.pivothigh/pivotlow.
-// Se usa offset=-i_stLookback para posicionar el triángulo en la barra correcta
-// (los pivots se detectan con retraso de lookback barras).
-// ▼ = pivot high (encima de la barra), ▲ = pivot low (debajo de la barra)
-plotshape(i_pvEnabled and i_pvShowRaw and not na(st_ph), title="Raw PH", location=location.abovebar,
-     style=shape.triangledown, color=PV_RAW_COL, size=size.tiny, offset=-i_stLookback)
-plotshape(i_pvEnabled and i_pvShowRaw and not na(st_pl), title="Raw PL", location=location.belowbar,
-     style=shape.triangleup, color=PV_RAW_COL, size=size.tiny, offset=-i_stLookback)
 
-// ============================================================================
-// MA 500 — Media Móvil Simple de 500 períodos
-// ============================================================================
-// Filtro macro de tendencia: si el precio está por encima → tendencia alcista,
-// por debajo → bajista. Se usa como confirmación adicional para las señales.
-// Línea gruesa blanca (linewidth=4) para visibilidad en el chart.
+// ═══════════════════════════════════════════════════════════════════════════
+// MA 500
+// ═══════════════════════════════════════════════════════════════════════════
 ma500 = ta.sma(close, 500)
 plot(ma500, "MA500", color=color.new(#ffffff, 0), linewidth=4)
+

@@ -1,0 +1,9 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// MA 500
+// ═══════════════════════════════════════════════════════════════════════════
+
+//@version=5
+indicator("ArpaBox — Structure Engine", overlay=true, shorttitle="Structure", max_lines_count=500, max_labels_count=500, max_boxes_count=500)
+
+ma500 = ta.sma(close, 500)
+plot(ma500, "MA500", color=color.new(#ffffff, 0), linewidth=4)
