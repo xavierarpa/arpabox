@@ -1,4 +1,4 @@
-"""Núcleo de fusión: parsea SubIndicadores, aplica renames y ensambla el .pine unificado."""
+"""Núcleo de fusión: parsea SubIndicadores con pine2py y ensambla el .pine unificado."""
 
 from __future__ import annotations
 
@@ -6,6 +6,10 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from tools.pine2py import ast_nodes as ast
+from tools.pine2py.lexer import TT, tokenize
+from tools.pine2py.parser import parse
 
 
 # ── Tipos de sección reconocidos ────────────────────────────────────────────
@@ -72,7 +76,147 @@ def load_manifest(path: str, base_dir: Path | None = None) -> Manifest:
     )
 
 
-# ── Detección de secciones ──────────────────────────────────────────────────
+# ── Análisis con pine2py ────────────────────────────────────────────────────
+
+def _is_input_value(node: ast.Node | None) -> bool:
+    """True si el nodo es una llamada ``input.*(…)``."""
+    # FuncCall con DotAccess: input.bool(...)
+    if isinstance(node, ast.FuncCall) and isinstance(node.func, ast.DotAccess):
+        if isinstance(node.func.obj, ast.Identifier) and node.func.obj.name == "input":
+            return True
+    # MethodCall: input.bool(...)
+    if isinstance(node, ast.MethodCall):
+        if isinstance(node.obj, ast.Identifier) and node.obj.name == "input":
+            return True
+    return False
+
+
+def _collect_global_locals(stmts: list[ast.Node], out: list[str]) -> None:
+    """Recoge nombres de VarDecl locales en scope global.
+
+    Incluye tipadas y no-tipadas.  Excluye var/varip, inputs y constantes
+    (UPPER_CASE).  Recorre recursivamente bloques if/for/while pero NO
+    cuerpos de funciones.
+    """
+    for stmt in stmts:
+        if isinstance(stmt, ast.VarDecl):
+            if stmt.is_var or stmt.is_varip:
+                continue
+            if _is_input_value(stmt.value):
+                continue
+            if re.match(r"^[A-Z][A-Z_0-9]+$", stmt.name):
+                continue
+            out.append(stmt.name)
+        elif isinstance(stmt, ast.IfStmt):
+            _collect_global_locals(stmt.body, out)
+            for _, body in stmt.elseif_clauses:
+                _collect_global_locals(body, out)
+            _collect_global_locals(stmt.else_body, out)
+        elif isinstance(stmt, ast.ForStmt):
+            _collect_global_locals(stmt.body, out)
+        elif isinstance(stmt, ast.WhileStmt):
+            _collect_global_locals(stmt.body, out)
+
+
+def extract_symbols(source: str) -> dict[str, list[str]]:
+    """Parsea source con pine2py y clasifica todos los símbolos top-level.
+
+    Retorna ``{"inputs": [...], "constants": [...], "vars": [...],
+               "functions": [...], "locals": [...]}``.
+    """
+    tokens = tokenize(source)
+    prog = parse(tokens)
+
+    result: dict[str, list[str]] = {
+        "inputs": [],
+        "constants": [],
+        "vars": [],
+        "functions": [],
+        "locals": [],
+    }
+
+    for stmt in prog.statements:
+        if isinstance(stmt, ast.IndicatorDecl):
+            continue
+
+        if isinstance(stmt, ast.VarDecl):
+            if _is_input_value(stmt.value):
+                result["inputs"].append(stmt.name)
+            elif stmt.is_var or stmt.is_varip:
+                result["vars"].append(stmt.name)
+            elif re.match(r"^[A-Z][A-Z_0-9]+$", stmt.name):
+                result["constants"].append(stmt.name)
+            else:
+                result["locals"].append(stmt.name)
+            continue
+
+        if isinstance(stmt, ast.FuncDef):
+            result["functions"].append(stmt.name)
+            continue
+
+        # Variables locales tipadas dentro de bloques de control
+        if isinstance(stmt, (ast.IfStmt, ast.ForStmt, ast.WhileStmt)):
+            _collect_global_locals([stmt], result["locals"])
+
+    return result
+
+
+def extract_local_decls(source: str) -> set[str]:
+    """Extrae nombres de variables locales tipadas del scope global.
+
+    Solo VarDecl con type_hint y sin var/varip.  Excluye cuerpos de funciones
+    (están scoped) e IndicatorDecl.
+    """
+    tokens = tokenize(source)
+    prog = parse(tokens)
+
+    names: list[str] = []
+    for stmt in prog.statements:
+        if isinstance(stmt, (ast.IndicatorDecl, ast.FuncDef)):
+            continue
+        _collect_global_locals([stmt], names)
+
+    return set(names)
+
+
+def find_body_start(source: str) -> int:
+    """Retorna la línea (1-indexed) donde termina el header.
+
+    Usa el lexer de pine2py para localizar el cierre de ``indicator()``
+    o ``strategy()``.  El cuerpo empieza en ``source.splitlines()[retval:]``.
+    """
+    tokens = tokenize(source)
+    last_header_line = 0
+
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+
+        # //@version → parte del header
+        if tok.type == TT.ANNOTATION and "version" in tok.value:
+            last_header_line = max(last_header_line, tok.line)
+            i += 1
+            continue
+
+        # indicator() o strategy() → buscar cierre de paréntesis
+        if tok.type == TT.IDENT and tok.value in ("indicator", "strategy"):
+            if i + 1 < len(tokens) and tokens[i + 1].type == TT.LPAREN:
+                depth = 0
+                for j in range(i + 1, len(tokens)):
+                    if tokens[j].type == TT.LPAREN:
+                        depth += 1
+                    elif tokens[j].type == TT.RPAREN:
+                        depth -= 1
+                        if depth == 0:
+                            last_header_line = max(last_header_line, tokens[j].line)
+                            break
+                break
+        i += 1
+
+    return last_header_line
+
+
+# ── Detección de secciones (por comentarios) ────────────────────────────────
 
 def _detect_section(line: str) -> str | None:
     """Detecta si una línea marca el inicio de una sección conocida.
@@ -134,37 +278,6 @@ def _parse_sections(text: str) -> dict[str, list[str]]:
     return sections
 
 
-# ── Extracción del body (sin header/indicator) ──────────────────────────────
-
-def _strip_header(text: str) -> str:
-    """Elimina todo antes (e incluyendo) la llamada indicator()/strategy().
-
-    También elimina la línea //@version=N.
-    """
-    lines = text.splitlines()
-    start_idx = 0
-    in_call = False
-
-    for i, line in enumerate(lines):
-        stripped = line.strip()
-
-        # Detectar //@version
-        if stripped.startswith("//@version"):
-            start_idx = i + 1
-            continue
-
-        # Detectar inicio de indicator()/strategy()
-        if re.match(r"^(?:indicator|strategy)\s*\(", stripped):
-            in_call = True
-
-        if in_call:
-            if ")" in line:
-                start_idx = i + 1
-                in_call = False
-
-    return "\n".join(lines[start_idx:])
-
-
 # ── Renombrado ──────────────────────────────────────────────────────────────
 
 def _apply_renames(text: str, renames: dict[str, str]) -> str:
@@ -176,7 +289,6 @@ def _apply_renames(text: str, renames: dict[str, str]) -> str:
     if not renames:
         return text
 
-    # Ordenar por longitud descendente del nombre original
     sorted_renames = sorted(renames.items(), key=lambda kv: len(kv[0]), reverse=True)
 
     for old, new in sorted_renames:
@@ -193,7 +305,6 @@ def _strip_shared_constants(lines: list[str], already_defined: set[str]) -> list
     for line in lines:
         skip = False
         for sym in list(already_defined):
-            # Buscar: var int PHASE_NONE = ...  o  var int DIR_UP = ...
             if re.search(r"\b" + re.escape(sym) + r"\b", line) and "var " in line:
                 skip = True
                 break
@@ -206,9 +317,6 @@ def _parse_function_blocks(lines: list[str]) -> list[tuple[str | None, list[str]
     """Parsea líneas de sección FUNCTIONS en bloques de funciones.
 
     Retorna [(func_name | None, [líneas]), ...].
-    - func_name: nombre de la función si el bloque comienza con ``name(...) =>``
-    - None: contenido intermedio (comentarios, líneas en blanco entre funciones)
-
     El cuerpo de una función Pine Script se define por indentación:
     todo lo que comience con espacios/tabs después del ``=>`` pertenece al cuerpo.
     """
@@ -228,7 +336,6 @@ def _parse_function_blocks(lines: list[str]) -> list[tuple[str | None, list[str]
     for line in lines:
         stripped = line.strip()
 
-        # Detectar definición de función en columna 0
         is_func_def = False
         if stripped and not line[0:1].isspace() and not stripped.startswith("//"):
             m = re.match(r"^(\w+)\s*\(", stripped)
@@ -242,11 +349,9 @@ def _parse_function_blocks(lines: list[str]) -> list[tuple[str | None, list[str]
             buf.append(line)
             in_body = True
         elif in_body:
-            # El cuerpo continúa mientras las líneas estén indentadas
             if line[0:1] in (" ", "\t"):
                 buf.append(line)
             else:
-                # Línea no indentada → fin del cuerpo
                 flush()
                 buf.append(line)
         else:
@@ -265,7 +370,6 @@ def _strip_shared_functions(
 
     Retorna (shared_lines, specific_lines).
     Las funciones compartidas solo se incluyen la primera vez.
-    Usa _parse_function_blocks para detección correcta de límites.
     """
     blocks = _parse_function_blocks(lines)
     shared_lines: list[str] = []
@@ -276,57 +380,10 @@ def _strip_shared_functions(
             if func_name not in already_defined:
                 already_defined.add(func_name)
                 shared_lines.extend(block_lines)
-            # Si ya fue emitida, se descarta silenciosamente
         else:
             specific_lines.extend(block_lines)
 
     return shared_lines, specific_lines
-
-
-# ── Escáner de símbolos ─────────────────────────────────────────────────────
-
-def scan_symbols(text: str) -> dict[str, list[str]]:
-    """Escanea un archivo Pine para encontrar símbolos definidos a nivel top.
-
-    Retorna {"vars": [...], "inputs": [...], "functions": [...], "constants": [...]}.
-    """
-    symbols: dict[str, list[str]] = {
-        "vars": [],
-        "inputs": [],
-        "functions": [],
-        "constants": [],
-    }
-
-    for line in text.splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("//"):
-            continue
-
-        # var TYPE name = ...
-        m = re.match(r"^var\s+\w+(?:\[\])?\s+(\w+)\s*=", stripped)
-        if m:
-            symbols["vars"].append(m.group(1))
-            continue
-
-        # name = input.TYPE(...)
-        m = re.match(r"^(\w+)\s*=\s*input\.", stripped)
-        if m:
-            symbols["inputs"].append(m.group(1))
-            continue
-
-        # func(params) =>
-        m = re.match(r"^(\w+)\s*\(.*?\)\s*=>", stripped)
-        if m:
-            symbols["functions"].append(m.group(1))
-            continue
-
-        # UPPER_CASE = ... (constant assignment, not var)
-        m = re.match(r"^([A-Z][A-Z_0-9]+)\s*=\s*", stripped)
-        if m and "input." not in stripped:
-            symbols["constants"].append(m.group(1))
-            continue
-
-    return symbols
 
 
 # ── Header del archivo fusionado ────────────────────────────────────────────
@@ -336,9 +393,11 @@ def _generate_header(manifest: Manifest, engine_names: list[str]) -> str:
     engine_list = "\n".join(
         f"// ║  {i+1}. {name:<56s}║" for i, name in enumerate(engine_names)
     )
+    title = manifest.indicator_name
+    padded_title = title.center(72)
     return f"""\
 // ╔══════════════════════════════════════════════════════════════════════════╗
-// ║                      ARPABOX INDICATOR v4                                ║
+// ║{padded_title}║
 // ║                                                                          ║
 // ║  Indicador multi-motor para TradingView.                                 ║
 // ║  Generado automáticamente por pines2pine.                                ║
@@ -352,37 +411,61 @@ indicator("{manifest.indicator_name}", overlay=true, shorttitle="{manifest.short
 """
 
 
+def _strip_section_marker(lines: list[str]) -> str:
+    """Elimina marcadores de sección decorativos al inicio del bloque."""
+    if not lines:
+        return ""
+
+    start = 0
+    while start < len(lines):
+        s = lines[start].strip()
+        if _detect_section(lines[start]) is not None:
+            start += 1
+            continue
+        if re.match(r"^//\s*[╔╚═]+", s):
+            start += 1
+            continue
+        break
+
+    return "\n".join(lines[start:])
+
+
 # ── Fusión principal ────────────────────────────────────────────────────────
 
 def merge_engines(manifest: Manifest, base_dir: Path | None = None) -> str:
-    """Lee, parsea, renombra y fusiona todos los motores."""
+    """Lee, parsea con pine2py, renombra y fusiona todos los motores."""
     base = base_dir or Path.cwd()
 
-    # Recopilar secciones de cada motor
+    # Fase 1: leer fuentes, extraer locals (AST) y preparar secciones
     all_sections: dict[str, dict[str, list[str]]] = {}
+    engine_locals: dict[str, set[str]] = {}
 
     for engine in manifest.engines:
         filepath = base / engine.file
         source = filepath.read_text(encoding="utf-8")
 
-        # Quitar header e indicator()
-        body = _strip_header(source)
+        # Extraer variables locales ANTES de renames (AST sobre fuente original)
+        engine_locals[engine.name] = extract_local_decls(source)
 
-        # Aplicar renames
+        # Quitar header con pine2py (version + indicator/strategy)
+        body_start = find_body_start(source)
+        body = "\n".join(source.splitlines()[body_start:])
+
+        # Aplicar renames del manifest
         body = _apply_renames(body, engine.renames)
 
-        # Parsear secciones
+        # Parsear secciones por comentarios
         sections = _parse_sections(body)
         all_sections[engine.name] = sections
 
-    # Construir la salida
+    # Fase 2: construir la salida
     parts: list[str] = []
 
     # 1) Header
     engine_names = [e.name for e in manifest.engines]
     parts.append(_generate_header(manifest, engine_names))
 
-    # 2) INPUTS — todas las secciones de inputs agrupadas
+    # 2) INPUTS
     parts.append("// ═══════════════════════════════════════════════════════════════════════════")
     parts.append("// INPUTS")
     parts.append("// ═══════════════════════════════════════════════════════════════════════════")
@@ -391,12 +474,11 @@ def merge_engines(manifest: Manifest, base_dir: Path | None = None) -> str:
         section_lines = all_sections[engine.name]["INPUTS"]
         if section_lines:
             parts.append(f"// ── {engine.name} " + "─" * max(1, 60 - len(engine.name)) + "──")
-            # Quitar el marcador de sección original (primera línea)
             content = _strip_section_marker(section_lines)
             parts.append(content)
             parts.append("")
 
-    # 3) CONSTANTS — compartidas, solo una vez
+    # 3) CONSTANTS — compartidas solo una vez
     parts.append("// ═══════════════════════════════════════════════════════════════════════════")
     parts.append("// CONSTANTS")
     parts.append("// ═══════════════════════════════════════════════════════════════════════════")
@@ -408,7 +490,6 @@ def merge_engines(manifest: Manifest, base_dir: Path | None = None) -> str:
             continue
         cleaned = _strip_section_marker(section_lines).splitlines()
         if manifest.shared_constants:
-            # Emitir constantes compartidas la primera vez
             if not first_constants_emitted:
                 shared = [
                     ln for ln in cleaned
@@ -422,7 +503,6 @@ def merge_engines(manifest: Manifest, base_dir: Path | None = None) -> str:
                     for s in manifest.shared_constants:
                         defined_constants.add(s)
                     first_constants_emitted = True
-            # Strip compartidas DESPUÉS de actualizar defined_constants
             non_shared = _strip_shared_constants(cleaned, defined_constants)
             non_empty = [ln for ln in non_shared if ln.strip()]
             if non_empty:
@@ -431,7 +511,7 @@ def merge_engines(manifest: Manifest, base_dir: Path | None = None) -> str:
             parts.append("\n".join(cleaned))
     parts.append("")
 
-    # 4) STATE — bloques por motor
+    # 4) STATE
     parts.append("// ═══════════════════════════════════════════════════════════════════════════")
     parts.append("// STATE")
     parts.append("// ═══════════════════════════════════════════════════════════════════════════")
@@ -480,23 +560,62 @@ def merge_engines(manifest: Manifest, base_dir: Path | None = None) -> str:
         parts.append("// ═══════════════════════════════════════════════════════════════════════════")
         if shared_func_parts:
             parts.append("")
-            parts.append("// ── Compartidas (Box & Bubble) " + "─" * 30 + "──")
+            parts.append("// ── Compartidas " + "─" * 44 + "──")
             parts.append("\n".join(shared_func_parts))
             parts.append("")
         if engine_func_parts:
             parts.append("\n".join(engine_func_parts))
 
-    # 6) LOGIC — cada motor con su sección separada
+    # 6) LOGIC — con auto-resolución de colisiones via AST
+    logic_texts: dict[str, str] = {}
+    for engine in manifest.engines:
+        section_lines = all_sections[engine.name]["LOGIC"]
+        if section_lines:
+            logic_texts[engine.name] = _strip_section_marker(section_lines)
+
+    # Mapear nombres originales → efectivos (post-rename) por motor
+    engine_locals_effective: dict[str, set[str]] = {}
+    for engine in manifest.engines:
+        engine_locals_effective[engine.name] = {
+            engine.renames.get(name, name)
+            for name in engine_locals.get(engine.name, set())
+        }
+
+    # Detectar colisiones en nombres efectivos
+    eff_to_engines: dict[str, list[str]] = {}
+    for ename, names in engine_locals_effective.items():
+        for name in names:
+            eff_to_engines.setdefault(name, []).append(ename)
+
+    colliding_locals = {
+        name for name, engines in eff_to_engines.items()
+        if len(engines) > 1
+    }
+
+    # Auto-prefixar colisiones en el texto LOGIC (ya renombrado)
+    engine_prefix_map = {e.name: e.prefix for e in manifest.engines}
+    if colliding_locals:
+        for ename in logic_texts:
+            prefix = engine_prefix_map.get(ename, "")
+            if not prefix:
+                continue
+            auto_renames = {
+                name: f"{prefix}_{name}"
+                for name in colliding_locals
+                if name in engine_locals_effective.get(ename, set())
+            }
+            if auto_renames:
+                logic_texts[ename] = _apply_renames(logic_texts[ename], auto_renames)
+
     parts.append("// ═══════════════════════════════════════════════════════════════════════════")
     parts.append("// MAIN LOGIC")
     parts.append("// ═══════════════════════════════════════════════════════════════════════════")
     for engine in manifest.engines:
-        section_lines = all_sections[engine.name]["LOGIC"]
-        if section_lines:
+        text = logic_texts.get(engine.name)
+        if text:
             parts.append("")
             parts.append(f"// ── {engine.name} " + "─" * max(1, 60 - len(engine.name)) + "──")
-            content = _strip_section_marker(section_lines)
-            parts.append(content)
+            parts.append(text)
             parts.append("")
 
     # 7) LIVE_UPDATE
@@ -522,24 +641,3 @@ def merge_engines(manifest: Manifest, base_dir: Path | None = None) -> str:
         parts.append(manifest.extra_tail)
 
     return "\n".join(parts) + "\n"
-
-
-def _strip_section_marker(lines: list[str]) -> str:
-    """Elimina el marcador de sección (primera línea tipo // ── SECTION ──)."""
-    if not lines:
-        return ""
-
-    start = 0
-    # Saltar líneas de marcador decorativo al inicio
-    while start < len(lines):
-        s = lines[start].strip()
-        if _detect_section(lines[start]) is not None:
-            start += 1
-            continue
-        # Saltar ╔══...╗ / ╚══...╗ decorativos
-        if re.match(r"^//\s*[╔╚═]+", s):
-            start += 1
-            continue
-        break
-
-    return "\n".join(lines[start:])

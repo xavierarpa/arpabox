@@ -1,5 +1,5 @@
 // ╔══════════════════════════════════════════════════════════════════════════╗
-// ║                      ARPABOX INDICATOR v4                                ║
+// ║                         Arpa Box Indicator v4                          ║
 // ║                                                                          ║
 // ║  Indicador multi-motor para TradingView.                                 ║
 // ║  Generado automáticamente por pines2pine.                                ║
@@ -469,7 +469,7 @@ var float[] pv_pbBots  = array.new_float()
 // FUNCTIONS
 // ═══════════════════════════════════════════════════════════════════════════
 
-// ── Compartidas (Box & Bubble) ────────────────────────────────
+// ── Compartidas ──────────────────────────────────────────────
 isSwingLow(int lb) =>
     result = false
     if bar_index >= lb * 2
@@ -721,18 +721,18 @@ if barstate.isconfirmed
 
             if bxFoundLow and not bxFoundHigh
                 // Swing LOW → caja DIR_UP (anchor abajo, extremo arriba)
-                aP = low[i_bxLookback]
-                aI = time[i_bxLookback]
+                bx_aP = low[i_bxLookback]
+                bx_aI = time[i_bxLookback]
                 bx_phase      := PHASE_BUILDING
                 bx_dir        := DIR_UP
-                bx_anchor     := aP
-                bx_startIdx   := aI
+                bx_anchor     := bx_aP
+                bx_startIdx   := bx_aI
                 bx_retrace    := na
                 bx_retraceIdx := na
-                bx_bottom     := aP
-                bx_top        := aP
-                bx_extreme    := aP
-                bx_extremeIdx := aI
+                bx_bottom     := bx_aP
+                bx_top        := bx_aP
+                bx_extreme    := bx_aP
+                bx_extremeIdx := bx_aI
                 // Incorporar barras entre swing y detección (con lookback > 1
                 // las barras intermedias ya pasaron y BUILDING no las ve)
                 bxLastExp = i_bxLookback
@@ -749,18 +749,18 @@ if barstate.isconfirmed
 
             else if bxFoundHigh and not bxFoundLow
                 // Swing HIGH → caja DIR_DOWN (anchor arriba, extremo abajo)
-                aP = high[i_bxLookback]
-                aI = time[i_bxLookback]
+                bx_aP = high[i_bxLookback]
+                bx_aI = time[i_bxLookback]
                 bx_phase      := PHASE_BUILDING
                 bx_dir        := DIR_DOWN
-                bx_anchor     := aP
-                bx_startIdx   := aI
+                bx_anchor     := bx_aP
+                bx_startIdx   := bx_aI
                 bx_retrace    := na
                 bx_retraceIdx := na
-                bx_top        := aP
-                bx_bottom     := aP
-                bx_extreme    := aP
-                bx_extremeIdx := aI
+                bx_top        := bx_aP
+                bx_bottom     := bx_aP
+                bx_extreme    := bx_aP
+                bx_extremeIdx := bx_aI
                 // Incorporar barras entre swing y detección (con lookback > 1
                 // las barras intermedias ya pasaron y BUILDING no las ve)
                 bxLastExp = i_bxLookback
@@ -885,11 +885,11 @@ if barstate.isconfirmed
 
                 // Reversión
                 if bx_dir == DIR_UP
-                    eI = nz(bx_extremeIdx, time)
+                    bx_eI = nz(bx_extremeIdx, time)
                     bx_phase      := PHASE_BUILDING
                     bx_dir        := DIR_DOWN
                     bx_anchor     := bx_top
-                    bx_startIdx   := eI
+                    bx_startIdx   := bx_eI
                     bx_barsSince  := 0
                     bx_locked     := false
                     bx_retrace    := na
@@ -899,11 +899,11 @@ if barstate.isconfirmed
                     bx_extreme    := close
                     bx_extremeIdx := time
                 else
-                    eI = nz(bx_extremeIdx, time)
+                    bx_eI = nz(bx_extremeIdx, time)
                     bx_phase      := PHASE_BUILDING
                     bx_dir        := DIR_UP
                     bx_anchor     := bx_bottom
-                    bx_startIdx   := eI
+                    bx_startIdx   := bx_eI
                     bx_barsSince  := 0
                     bx_locked     := false
                     bx_retrace    := na
@@ -1056,43 +1056,43 @@ if barstate.isconfirmed
                 if bxBreak == 1
                     // CONTINUACIÓN → nueva caja misma dirección, anchor=retrace
                     if bx_dir == DIR_UP
-                        rP = nz(bx_retrace, bx_bottom)
-                        rI = nz(bx_retraceIdx, time)
+                        bx_rP = nz(bx_retrace, bx_bottom)
+                        bx_rI = nz(bx_retraceIdx, time)
                         bx_phase      := PHASE_BUILDING
                         bx_dir        := DIR_UP
-                        bx_anchor     := rP
-                        bx_startIdx   := rI
+                        bx_anchor     := bx_rP
+                        bx_startIdx   := bx_rI
                         bx_barsSince  := 0
                         bx_locked     := false
                         bx_retrace    := na
                         bx_retraceIdx := na
-                        bx_bottom     := rP
+                        bx_bottom     := bx_rP
                         bx_top        := high
                         bx_extreme    := close
                         bx_extremeIdx := time
                     else
-                        rP = nz(bx_retrace, bx_top)
-                        rI = nz(bx_retraceIdx, time)
+                        bx_rP = nz(bx_retrace, bx_top)
+                        bx_rI = nz(bx_retraceIdx, time)
                         bx_phase      := PHASE_BUILDING
                         bx_dir        := DIR_DOWN
-                        bx_anchor     := rP
-                        bx_startIdx   := rI
+                        bx_anchor     := bx_rP
+                        bx_startIdx   := bx_rI
                         bx_barsSince  := 0
                         bx_locked     := false
                         bx_retrace    := na
                         bx_retraceIdx := na
-                        bx_top        := rP
+                        bx_top        := bx_rP
                         bx_bottom     := low
                         bx_extreme    := close
                         bx_extremeIdx := time
                 else
                     // REVERSIÓN → nueva caja dirección contraria, anchor=extremo
                     if bx_dir == DIR_UP
-                        eI = nz(bx_extremeIdx, time)
+                        bx_eI = nz(bx_extremeIdx, time)
                         bx_phase      := PHASE_BUILDING
                         bx_dir        := DIR_DOWN
                         bx_anchor     := bx_top
-                        bx_startIdx   := eI
+                        bx_startIdx   := bx_eI
                         bx_barsSince  := 0
                         bx_locked     := false
                         bx_retrace    := na
@@ -1102,11 +1102,11 @@ if barstate.isconfirmed
                         bx_extreme    := close
                         bx_extremeIdx := time
                     else
-                        eI = nz(bx_extremeIdx, time)
+                        bx_eI = nz(bx_extremeIdx, time)
                         bx_phase      := PHASE_BUILDING
                         bx_dir        := DIR_UP
                         bx_anchor     := bx_bottom
-                        bx_startIdx   := eI
+                        bx_startIdx   := bx_eI
                         bx_barsSince  := 0
                         bx_locked     := false
                         bx_retrace    := na
@@ -1154,18 +1154,18 @@ if barstate.isconfirmed
             bbFoundHigh = isSwingHigh(i_bbLookback)
 
             if bbFoundLow and not bbFoundHigh
-                aP = low[i_bbLookback]
-                aI = time[i_bbLookback]
+                bb_aP = low[i_bbLookback]
+                bb_aI = time[i_bbLookback]
                 bb_phase      := PHASE_BUILDING
                 bb_dir        := DIR_UP
-                bb_anchor     := aP
-                bb_startIdx   := aI
+                bb_anchor     := bb_aP
+                bb_startIdx   := bb_aI
                 bb_retrace    := na
                 bb_retraceIdx := na
-                bb_bottom     := aP
-                bb_top        := aP
-                bb_extreme    := aP
-                bb_extremeIdx := aI
+                bb_bottom     := bb_aP
+                bb_top        := bb_aP
+                bb_extreme    := bb_aP
+                bb_extremeIdx := bb_aI
                 // Incorporar barras entre swing y detección (con lookback > 1
                 // las barras intermedias ya pasaron y BUILDING no las ve)
                 bbLastExp = i_bbLookback
@@ -1181,18 +1181,18 @@ if barstate.isconfirmed
                 bb_confirmLvl := calcConfirmLevel(bb_top, bb_bottom, DIR_UP, BB_CONFIRM_RATIO)
 
             else if bbFoundHigh and not bbFoundLow
-                aP = high[i_bbLookback]
-                aI = time[i_bbLookback]
+                bb_aP = high[i_bbLookback]
+                bb_aI = time[i_bbLookback]
                 bb_phase      := PHASE_BUILDING
                 bb_dir        := DIR_DOWN
-                bb_anchor     := aP
-                bb_startIdx   := aI
+                bb_anchor     := bb_aP
+                bb_startIdx   := bb_aI
                 bb_retrace    := na
                 bb_retraceIdx := na
-                bb_top        := aP
-                bb_bottom     := aP
-                bb_extreme    := aP
-                bb_extremeIdx := aI
+                bb_top        := bb_aP
+                bb_bottom     := bb_aP
+                bb_extreme    := bb_aP
+                bb_extremeIdx := bb_aI
                 // Incorporar barras entre swing y detección (con lookback > 1
                 // las barras intermedias ya pasaron y BUILDING no las ve)
                 bbLastExp = i_bbLookback
@@ -1269,11 +1269,11 @@ if barstate.isconfirmed
 
                 // Reversión
                 if bb_dir == DIR_UP
-                    eI = nz(bb_extremeIdx, time)
+                    bb_eI = nz(bb_extremeIdx, time)
                     bb_phase      := PHASE_BUILDING
                     bb_dir        := DIR_DOWN
                     bb_anchor     := bb_top
-                    bb_startIdx   := eI
+                    bb_startIdx   := bb_eI
                     bb_barsSince  := 0
                     bb_locked     := false
                     bb_retrace    := na
@@ -1283,11 +1283,11 @@ if barstate.isconfirmed
                     bb_extreme    := close
                     bb_extremeIdx := time
                 else
-                    eI = nz(bb_extremeIdx, time)
+                    bb_eI = nz(bb_extremeIdx, time)
                     bb_phase      := PHASE_BUILDING
                     bb_dir        := DIR_UP
                     bb_anchor     := bb_bottom
-                    bb_startIdx   := eI
+                    bb_startIdx   := bb_eI
                     bb_barsSince  := 0
                     bb_locked     := false
                     bb_retrace    := na
@@ -1373,43 +1373,43 @@ if barstate.isconfirmed
                 if bbBreak == 1
                     // CONTINUACIÓN
                     if bb_dir == DIR_UP
-                        rP = nz(bb_retrace, bb_bottom)
-                        rI = nz(bb_retraceIdx, time)
+                        bb_rP = nz(bb_retrace, bb_bottom)
+                        bb_rI = nz(bb_retraceIdx, time)
                         bb_phase      := PHASE_BUILDING
                         bb_dir        := DIR_UP
-                        bb_anchor     := rP
-                        bb_startIdx   := rI
+                        bb_anchor     := bb_rP
+                        bb_startIdx   := bb_rI
                         bb_barsSince  := 0
                         bb_locked     := false
                         bb_retrace    := na
                         bb_retraceIdx := na
-                        bb_bottom     := rP
+                        bb_bottom     := bb_rP
                         bb_top        := high
                         bb_extreme    := close
                         bb_extremeIdx := time
                     else
-                        rP = nz(bb_retrace, bb_top)
-                        rI = nz(bb_retraceIdx, time)
+                        bb_rP = nz(bb_retrace, bb_top)
+                        bb_rI = nz(bb_retraceIdx, time)
                         bb_phase      := PHASE_BUILDING
                         bb_dir        := DIR_DOWN
-                        bb_anchor     := rP
-                        bb_startIdx   := rI
+                        bb_anchor     := bb_rP
+                        bb_startIdx   := bb_rI
                         bb_barsSince  := 0
                         bb_locked     := false
                         bb_retrace    := na
                         bb_retraceIdx := na
-                        bb_top        := rP
+                        bb_top        := bb_rP
                         bb_bottom     := low
                         bb_extreme    := close
                         bb_extremeIdx := time
                 else
                     // REVERSIÓN
                     if bb_dir == DIR_UP
-                        eI = nz(bb_extremeIdx, time)
+                        bb_eI = nz(bb_extremeIdx, time)
                         bb_phase      := PHASE_BUILDING
                         bb_dir        := DIR_DOWN
                         bb_anchor     := bb_top
-                        bb_startIdx   := eI
+                        bb_startIdx   := bb_eI
                         bb_barsSince  := 0
                         bb_locked     := false
                         bb_retrace    := na
@@ -1419,11 +1419,11 @@ if barstate.isconfirmed
                         bb_extreme    := close
                         bb_extremeIdx := time
                     else
-                        eI = nz(bb_extremeIdx, time)
+                        bb_eI = nz(bb_extremeIdx, time)
                         bb_phase      := PHASE_BUILDING
                         bb_dir        := DIR_UP
                         bb_anchor     := bb_bottom
-                        bb_startIdx   := eI
+                        bb_startIdx   := bb_eI
                         bb_barsSince  := 0
                         bb_locked     := false
                         bb_retrace    := na
@@ -1796,22 +1796,22 @@ if not na(st_pl)
 // ║  Las cajas fantasma de pivots reescritos se borran con st_pBox              ║
 // ║  (referencia directa, funciona aunque PASO 3 ya haya roto la caja).         ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
-int _j = array.size(st_boxes) - 1
-while _j >= 0
-    _bx  = array.get(st_boxes, _j)
-    _top = array.get(st_tops, _j)
-    _bot = array.get(st_bots, _j)
+int st__j = array.size(st_boxes) - 1
+while st__j >= 0
+    st__bx  = array.get(st_boxes, st__j)
+    st__top = array.get(st_tops, st__j)
+    st__bot = array.get(st_bots, st__j)
 
     // Extender borde derecho a la barra actual
-    box.set_right(_bx, time)
+    box.set_right(st__bx, time)
 
     // ¿Break? Si el precio supera cualquier extremo, la caja muere
-    if high > _top or low < _bot
-        array.remove(st_boxes, _j)
-        array.remove(st_tops, _j)
-        array.remove(st_bots, _j)
+    if high > st__top or low < st__bot
+        array.remove(st_boxes, st__j)
+        array.remove(st_tops, st__j)
+        array.remove(st_bots, st__j)
 
-    _j -= 1
+    st__j -= 1
 
 
 // ── Pivot Engine ──────────────────────────────────────────────────
@@ -1947,17 +1947,17 @@ if i_pvShowAB
 // ║  PASO 5 — Pivot Boxes: Extender activas + break                          ║
 // ║  Cada caja se extiende barra a barra. Se rompe si high > top o low < bot ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
-int _j = array.size(pv_pbBoxes) - 1
-while _j >= 0
-    _bx  = array.get(pv_pbBoxes, _j)
-    _top = array.get(pv_pbTops, _j)
-    _bot = array.get(pv_pbBots, _j)
-    box.set_right(_bx, time)
-    if high > _top or low < _bot
-        array.remove(pv_pbBoxes, _j)
-        array.remove(pv_pbTops, _j)
-        array.remove(pv_pbBots, _j)
-    _j -= 1
+int pv__j = array.size(pv_pbBoxes) - 1
+while pv__j >= 0
+    pv__bx  = array.get(pv_pbBoxes, pv__j)
+    pv__top = array.get(pv_pbTops, pv__j)
+    pv__bot = array.get(pv_pbBots, pv__j)
+    box.set_right(pv__bx, time)
+    if high > pv__top or low < pv__bot
+        array.remove(pv_pbBoxes, pv__j)
+        array.remove(pv_pbTops, pv__j)
+        array.remove(pv_pbBots, pv__j)
+    pv__j -= 1
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║  PASO 6 — Raw Pivots: Triángulos ▲▼ en cada swing                        ║

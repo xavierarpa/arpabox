@@ -11,7 +11,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from .merger import load_manifest, merge_engines, scan_symbols, _strip_header
+from .merger import load_manifest, merge_engines, extract_symbols
 
 # Forzar UTF-8 en stdout (Windows cp1252 no soporta caracteres decorativos)
 if sys.stdout.encoding != "utf-8":
@@ -44,8 +44,7 @@ def scan(manifest_path: str = "tools/pines2pine/manifest.json") -> None:
     for engine in manifest.engines:
         filepath = base_dir / engine.file
         source = filepath.read_text(encoding="utf-8")
-        body = _strip_header(source)
-        symbols = scan_symbols(body)
+        symbols = extract_symbols(source)
         all_symbols[engine.name] = symbols
 
     # Mostrar símbolos por motor
