@@ -8,6 +8,20 @@
       "alias": "XAUUSD"
     },
     {
+      "symbol": "SILVER.24-7",
+      "instrument_id": 560,
+      "type": "Commodity",
+      "point_value": 1.0,
+      "alias": "XAGUSD"
+    },
+    {
+      "symbol": "OIL",
+      "instrument_id": 28,
+      "type": "Commodity",
+      "point_value": 1.0,
+      "alias": "WTI"
+    },
+    {
       "symbol": "BTC",
       "instrument_id": 100000,
       "type": "Crypto",
@@ -34,6 +48,18 @@
       "point_value": 10.0
     },
     {
+      "symbol": "USDJPY",
+      "instrument_id": 3,
+      "type": "Forex",
+      "point_value": 10.0
+    },
+    {
+      "symbol": "AUDUSD",
+      "instrument_id": 5,
+      "type": "Forex",
+      "point_value": 10.0
+    },
+    {
       "symbol": "SPX500",
       "instrument_id": 27,
       "type": "Index",
@@ -46,7 +72,32 @@
       "type": "Index",
       "point_value": 1.0,
       "alias": "NAS100"
+    },
+    {
+      "symbol": "DJ30",
+      "instrument_id": 29,
+      "type": "Index",
+      "point_value": 1.0,
+      "alias": "DJI"
+    },
+    {
+      "symbol": "AAPL",
+      "instrument_id": 6408,
+      "type": "Stock",
+      "point_value": 1.0
+    },
+    {
+      "symbol": "TSLA",
+      "instrument_id": 14507,
+      "type": "Stock",
+      "point_value": 1.0
+    },
+    {
+      "symbol": "NVDA",
+      "instrument_id": 6390,
+      "type": "Stock",
+      "point_value": 1.0
     }
   ],
-  "_note": "S\u00c3\u00admbolos e IDs seg\u00c3\u00ban la API p\u00c3\u00bablica de eToro (abril 2026). ETHUSD pendiente de resolver."
+  "_note": "Símbolos e IDs según la API pública de eToro (abril 2026). IDs de stocks/oil/silver son aproximados — verificar con la API."
 }

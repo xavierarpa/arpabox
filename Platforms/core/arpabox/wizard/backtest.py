@@ -310,52 +310,49 @@ def _execute(cfg: WizardConfig, params: dict[str, Any]) -> None:
     period_internal = resolve_period(params["period"])
     symbols = params.get("symbols", list(cfg.backtest.symbols))
 
-    for symbol in symbols:
-        ui.info(f"── Backtest: {symbol} ──")
+    cmd: list[str] = [
+        sys.executable, "-m", "tools",
+        "bot", "backtest",
+        "--period", period_internal,
+        "--symbol", *symbols,
+        "--capital", str(params["capital"]),
+        "--risk-pct", str(params["risk_pct"]),
+        "--max-trades", str(params["max_trades"]),
+        "--session", params["session"],
+    ]
 
-        cmd: list[str] = [
-            sys.executable, "-m", "tools",
-            "bot", "backtest",
-            "--period", period_internal,
-            "--symbol", symbol,
-            "--capital", str(params["capital"]),
-            "--risk-pct", str(params["risk_pct"]),
-            "--max-trades", str(params["max_trades"]),
-            "--session", params["session"],
-        ]
+    # Rango
+    range_mode = params.get("range_mode", "count")
+    if range_mode == "count":
+        cmd.extend(["--count", str(params["count"])])
+    elif range_mode == "period":
+        cmd.extend(["--range-period", params["range_period"]])
+    elif range_mode == "dates":
+        cmd.extend(["--from", params["range_start"]])
+        if params.get("range_end"):
+            cmd.extend(["--to", params["range_end"]])
 
-        # Rango
-        range_mode = params.get("range_mode", "count")
-        if range_mode == "count":
-            cmd.extend(["--count", str(params["count"])])
-        elif range_mode == "period":
-            cmd.extend(["--range-period", params["range_period"]])
-        elif range_mode == "dates":
-            cmd.extend(["--from", params["range_start"]])
-            if params.get("range_end"):
-                cmd.extend(["--to", params["range_end"]])
+    if not params.get("use_cache", True):
+        cmd.append("--no-cache")
 
-        if not params.get("use_cache", True):
-            cmd.append("--no-cache")
+    indicator = params.get("indicator")
+    if indicator:
+        cmd.extend(["--indicator", indicator])
 
-        indicator = params.get("indicator")
-        if indicator:
-            cmd.extend(["--indicator", indicator])
+    strategy = params.get("strategy")
+    if strategy:
+        cmd.extend(["--strategy", strategy])
 
-        strategy = params.get("strategy")
-        if strategy:
-            cmd.extend(["--strategy", strategy])
+    ui.info(f"cd {cwd}")
+    ui.info(" ".join(cmd))
+    ui.console.print()
 
-        ui.info(f"cd {cwd}")
-        ui.info(" ".join(cmd))
-        ui.console.print()
+    result = subprocess.run(cmd, cwd=str(cwd))
 
-        result = subprocess.run(cmd, cwd=str(cwd))
-
-        if result.returncode == 0:
-            ui.success(f"Backtest {symbol} completado.")
-        else:
-            ui.error(f"Backtest {symbol} terminó con código {result.returncode}.")
+    if result.returncode == 0:
+        ui.success("Backtest completado.")
+    else:
+        ui.error(f"Backtest terminó con código {result.returncode}.")
 
 
 def _validate_positive_int(v: str) -> bool | str:

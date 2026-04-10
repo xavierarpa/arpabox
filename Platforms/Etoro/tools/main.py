@@ -245,6 +245,8 @@ def main() -> None:
     bot_p.add_argument("--engine", nargs="+",
                        default=["box", "bubble", "structure", "pivot"],
                        help="Engines a ejecutar (default: todos)")
+    bot_p.add_argument("--symbol", nargs="+", default=None,
+                       help="Filtrar por símbolo(s) (default: todos los configurados)")
 
     # --- Agent subcommand ---
     agent_p = sub.add_parser("agent", help="Agent con LLM (Ollama)")
@@ -287,6 +289,19 @@ def main() -> None:
     cfg.sessions.session_mode = args.session
     if env in ("demo", "real"):
         cfg.agent.environment = env
+
+    # Filtrar instrumentos por --symbol si se especifica
+    if hasattr(args, "symbol") and args.symbol:
+        requested = set(args.symbol)
+        cfg.instruments = [
+            i for i in cfg.instruments if i["symbol"] in requested
+        ]
+        missing = requested - {i["symbol"] for i in cfg.instruments}
+        if missing:
+            print(f"[WARN] Símbolos no encontrados: {', '.join(missing)}")
+        if not cfg.instruments:
+            print("[ERROR] Ningún símbolo válido.")
+            sys.exit(1)
 
     if env == "backtest":
         asyncio.run(run_backtest(cfg, period=args.period,

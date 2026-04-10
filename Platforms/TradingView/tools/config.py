@@ -25,6 +25,10 @@ SYMBOL_MAP: dict[str, str] = {
     # Commodities
     "GOLD": "GC=F",
     "XAUUSD": "GC=F",
+    "SILVER": "SI=F",
+    "XAGUSD": "SI=F",
+    "OIL": "CL=F",
+    "WTI": "CL=F",
     # Crypto
     "BTC": "BTC-USD",
     "BTCUSD": "BTC-USD",
@@ -32,16 +36,22 @@ SYMBOL_MAP: dict[str, str] = {
     "ETHUSD": "ETH-USD",
     "SOL": "SOL-USD",
     "SOLUSD": "SOL-USD",
+    "XRP": "XRP-USD",
+    "XRPUSD": "XRP-USD",
     # Forex
     "EURUSD": "EURUSD=X",
     "GBPUSD": "GBPUSD=X",
     "USDJPY": "USDJPY=X",
+    "AUDUSD": "AUDUSD=X",
     # Indices
     "SPX500": "^GSPC",
     "US500": "^GSPC",
     "NSDQ100": "^NDX",
     "NAS100": "^NDX",
     "DJI": "^DJI",
+    "US30": "^DJI",
+    "DAX": "^GDAXI",
+    "GER40": "^GDAXI",
     # Stocks (pass-through)
     "AAPL": "AAPL",
     "TSLA": "TSLA",
@@ -63,15 +73,20 @@ INTERVALS = {
 # Point values per asset type (for lot sizing)
 POINT_VALUES: dict[str, float] = {
     "GC=F": 1.0,
+    "SI=F": 1.0,
+    "CL=F": 1.0,
     "BTC-USD": 1.0,
     "ETH-USD": 1.0,
     "SOL-USD": 1.0,
+    "XRP-USD": 1.0,
     "EURUSD=X": 10.0,
     "GBPUSD=X": 10.0,
     "USDJPY=X": 10.0,
+    "AUDUSD=X": 10.0,
     "^GSPC": 1.0,
     "^NDX": 1.0,
     "^DJI": 1.0,
+    "^GDAXI": 1.0,
 }
 
 # Default watchlist
