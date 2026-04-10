@@ -22,19 +22,41 @@ def main() -> None:
     )
     sub = parser.add_subparsers(dest="command")
 
-    # Subcomando: arpabox backtest [--quick]
+    # Subcomando: arpabox backtest [--quick] [--source ...] [--symbols ...]
     bt = sub.add_parser("backtest", help="Lanzar backtest")
     bt.add_argument(
         "--quick", action="store_true",
         help="Usa defaults de arpabox.toml sin preguntas",
     )
+    bt.add_argument("--source", type=str, help="Fuente de datos: etoro, yahoo, mt5")
+    bt.add_argument("--symbols", type=str, help="Símbolo(s) separados por coma")
+    bt.add_argument("--range-period", type=str, dest="range_period", help="Rango por periodo: 1d, 1mo, 1y, etc.")
+    bt.add_argument("--from-date", type=str, dest="from_date", help="Fecha inicio YYYY-MM-DD")
+    bt.add_argument("--to-date", type=str, dest="to_date", help="Fecha fin YYYY-MM-DD")
 
     args = parser.parse_args()
     cfg = load_config()
 
-    # Modo directo: arpabox backtest [--quick]
+    # Modo directo: arpabox backtest [--quick] [--source ...] [--symbols ...]
     if args.command == "backtest":
-        backtest.run(cfg, quick=getattr(args, "quick", False))
+        overrides: dict[str, object] = {}
+        if getattr(args, "source", None):
+            overrides["source"] = args.source
+        if getattr(args, "symbols", None):
+            overrides["symbols"] = [s.strip() for s in args.symbols.split(",")]
+        if getattr(args, "range_period", None):
+            overrides["range_mode"] = "period"
+            overrides["range_period"] = args.range_period
+        if getattr(args, "from_date", None):
+            overrides["range_mode"] = "dates"
+            overrides["range_start"] = args.from_date
+        if getattr(args, "to_date", None):
+            overrides["range_end"] = args.to_date
+        backtest.run(
+            cfg,
+            quick=getattr(args, "quick", False),
+            overrides=overrides or None,
+        )
         return
 
     # Wizard interactivo (loop hasta Salir / Ctrl+C)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,13 +33,59 @@ TIMEFRAME_MAP: dict[str, str] = {
 TIMEFRAME_LABELS: list[str] = list(TIMEFRAME_MAP.keys())
 
 
-# ── Plataformas ─────────────────────────────────────────────────────────────
+# ── Plataformas (usado por operate, logs_menu) ──────────────────────────────
 
 PLATFORMS: dict[str, dict[str, Any]] = {
     "Etoro":        {"enabled": True,  "cwd": "Platforms/Etoro"},
     "MetaTrader 5": {"enabled": False, "cwd": "Platforms/MetaTrader 5"},
     "TradingView":  {"enabled": False, "cwd": "Platforms/TradingView"},
 }
+
+
+# ── Fuentes de datos (backtest) ─────────────────────────────────────────────
+
+DATA_SOURCES: dict[str, dict[str, Any]] = {
+    "etoro": {
+        "label": "eToro API",
+        "desc": "Public REST, OHLCV directas",
+        "enabled": True,
+        "cwd": "Platforms/Etoro",
+    },
+    "yahoo": {
+        "label": "Yahoo Finance",
+        "desc": "Gratis, sin API key (yfinance)",
+        "enabled": True,
+        "cwd": "Platforms/TradingView",
+    },
+    "mt5": {
+        "label": "MetaTrader 5",
+        "desc": "Terminal local MT5  [requiere MT5 abierto]",
+        "enabled": True,
+        "cwd": "Platforms/MetaTrader 5",
+    },
+    "csv": {
+        "label": "CSV Local",
+        "desc": "Carga tu propio dataset OHLCV",
+        "enabled": False,
+        "cwd": "",
+    },
+    "ibkr": {
+        "label": "Interactive Brokers",
+        "desc": "TWS API — datos institucionales",
+        "enabled": False,
+        "cwd": "Platforms/InteractiveBrokers",
+    },
+}
+
+RANGE_CAPABILITIES: dict[str, list[str]] = {
+    "etoro": ["count"],
+    "yahoo": ["count", "period", "dates"],
+    "mt5":   ["count", "dates"],
+    "csv":   ["dates"],
+    "ibkr":  ["count", "dates"],
+}
+
+RANGE_PERIODS: list[str] = ["1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "max"]
 
 
 # ── Sesiones y engines ──────────────────────────────────────────────────────
@@ -52,17 +99,89 @@ SESSIONS: list[dict[str, str]] = [
 ENGINES: list[str] = ["box", "bubble", "structure", "pivot"]
 
 
+# ── Símbolos por fuente (Yahoo inline, eToro/MT5 desde JSON) ────────────────
+
+_YAHOO_SYMBOLS: list[dict[str, str]] = [
+    {"symbol": "GOLD",    "label": "GOLD          (GC=F)",      "group": "Commodities"},
+    {"symbol": "XAUUSD",  "label": "XAUUSD        (GC=F)",      "group": "Commodities"},
+    {"symbol": "BTC",     "label": "BTC           (BTC-USD)",    "group": "Crypto"},
+    {"symbol": "ETH",     "label": "ETH           (ETH-USD)",    "group": "Crypto"},
+    {"symbol": "SOL",     "label": "SOL           (SOL-USD)",    "group": "Crypto"},
+    {"symbol": "EURUSD",  "label": "EURUSD        (EURUSD=X)",   "group": "Forex"},
+    {"symbol": "GBPUSD",  "label": "GBPUSD        (GBPUSD=X)",   "group": "Forex"},
+    {"symbol": "USDJPY",  "label": "USDJPY        (USDJPY=X)",   "group": "Forex"},
+    {"symbol": "SPX500",  "label": "SPX500        (^GSPC)",      "group": "Indices"},
+    {"symbol": "NSDQ100", "label": "NSDQ100       (^NDX)",       "group": "Indices"},
+    {"symbol": "DJI",     "label": "DJI           (^DJI)",       "group": "Indices"},
+    {"symbol": "AAPL",    "label": "AAPL",                       "group": "Stocks"},
+    {"symbol": "TSLA",    "label": "TSLA",                       "group": "Stocks"},
+    {"symbol": "NVDA",    "label": "NVDA",                       "group": "Stocks"},
+    {"symbol": "MSFT",    "label": "MSFT",                       "group": "Stocks"},
+    {"symbol": "AMZN",    "label": "AMZN",                       "group": "Stocks"},
+    {"symbol": "META",    "label": "META",                       "group": "Stocks"},
+    {"symbol": "GOOG",    "label": "GOOG",                       "group": "Stocks"},
+]
+
+
+def load_source_symbols(root: Path, source: str) -> list[dict[str, str]]:
+    """Carga la lista de símbolos para una fuente de datos.
+
+    Retorna lista de dicts con keys: symbol, label, group.
+    """
+    if source == "etoro":
+        path = root / "Platforms" / "Etoro" / "config" / "instruments.json"
+        if not path.exists():
+            return []
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        result: list[dict[str, str]] = []
+        for inst in data.get("instruments", []):
+            alias = inst.get("alias", "")
+            label = f"{inst['symbol']}        ({alias})" if alias else inst["symbol"]
+            result.append({
+                "symbol": inst["symbol"],
+                "label": label,
+                "group": inst.get("type", ""),
+            })
+        return result
+
+    if source == "mt5":
+        path = root / "Platforms" / "MetaTrader 5" / "config" / "instruments.json"
+        if not path.exists():
+            return []
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return [
+            {
+                "symbol": inst["symbol"],
+                "label": f"{inst['symbol']}        {inst.get('description', '')}",
+                "group": "",
+            }
+            for inst in data.get("instruments", [])
+        ]
+
+    if source == "yahoo":
+        return list(_YAHOO_SYMBOLS)
+
+    return []
+
+
 # ── Dataclasses de config ───────────────────────────────────────────────────
 
 @dataclass
 class BacktestDefaults:
+    source: str = "etoro"
+    symbols: list[str] = field(default_factory=lambda: ["GOLD.24-7"])
     period: str = "1m"
     count: int = 1000
+    range_mode: str = "count"
+    range_period: str = "1y"
+    range_start: str = ""
+    range_end: str = ""
     capital: float = 10_000
     risk_pct: float = 0.01
     max_trades: int = 3
     session: str = "always"
-    engines: list[str] = field(default_factory=lambda: list(ENGINES))
     use_cache: bool = True
     indicator: str = "ArpaBox_Indicator.py"
     strategy: str = "ArpaBox_Strategy.py"
@@ -128,13 +247,18 @@ def load_config(root: Path | None = None) -> WizardConfig:
     deploy = data.get("deploy", {})
 
     bt_defaults = BacktestDefaults(
+        source=bt.get("source", "etoro"),
+        symbols=bt.get("symbols", ["GOLD.24-7"]),
         period=bt.get("period", "1m"),
         count=bt.get("count", 1000),
+        range_mode=bt.get("range_mode", "count"),
+        range_period=bt.get("range_period", "1y"),
+        range_start=bt.get("range_start", ""),
+        range_end=bt.get("range_end", ""),
         capital=bt.get("capital", 10_000),
         risk_pct=bt.get("risk_pct", 0.01),
         max_trades=bt.get("max_trades", 3),
         session=bt.get("session", "always"),
-        engines=bt.get("engines", list(ENGINES)),
         use_cache=bt.get("use_cache", True),
         indicator=bt.get("indicator", "ArpaBox_Indicator.py"),
         strategy=bt.get("strategy", "ArpaBox_Strategy.py"),

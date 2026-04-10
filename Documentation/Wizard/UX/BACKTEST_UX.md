@@ -42,17 +42,84 @@ Selecciono **Yahoo Finance**.
 
 ## Paso 2 — Símbolo(s)
 
+Lista de tickers depende de la fuente elegida en Paso 1.
+Primera opción siempre es **Custom** para input manual.
+
+### Si elegí Yahoo Finance:
+
 ```
-? Símbolo(s) a testear (separados por coma)
-  > GOLD, BTC, EURUSD
+? Símbolo(s) a testear (SPACE para toggle)
+  ❯ ✏  Custom — escribir manualmente
+    ── Commodities ──
+    ◯ GOLD          (GC=F)
+    ◯ XAUUSD        (GC=F)
+    ── Crypto ──
+    ◉ BTC           (BTC-USD)
+    ◯ ETH           (ETH-USD)
+    ◯ SOL           (SOL-USD)
+    ── Forex ──
+    ◉ EURUSD        (EURUSD=X)
+    ◯ GBPUSD        (GBPUSD=X)
+    ◯ USDJPY        (USDJPY=X)
+    ── Indices ──
+    ◯ SPX500        (^GSPC)
+    ◯ NSDQ100       (^NDX)
+    ◯ DJI           (^DJI)
+    ── Stocks ──
+    ◯ AAPL
+    ◯ TSLA
+    ◯ NVDA
+    ◯ MSFT
+    ◯ AMZN
+    ◯ META
+    ◯ GOOG
 ```
 
-> Acepta uno o varios. Se resuelven al ticker de la fuente elegida:
-> - Yahoo: `GC=F`, `BTC-USD`, `EURUSD=X`
-> - eToro: instrumentId lookup
-> - MT5: símbolo directo del terminal
+### Si elegí eToro API:
+
+```
+? Símbolo(s) a testear (SPACE para toggle)
+  ❯ ✏  Custom — escribir manualmente
+    ── Commodity ──
+    ◉ GOLD.24-7     (XAUUSD)
+    ── Crypto ──
+    ◯ BTC           (BTCUSD)
+    ◯ ETHUSD
+    ── Forex ──
+    ◯ EURUSD
+    ◯ GBPUSD
+    ── Index ──
+    ◯ SPX500        (US500)
+    ◯ NSDQ100       (NAS100)
+```
+
+### Si elegí MetaTrader 5:
+
+```
+? Símbolo(s) a testear (SPACE para toggle)
+  ❯ ✏  Custom — escribir manualmente
+    ◯ XAUUSD        Gold vs USD
+    ◯ BTCUSD        Bitcoin vs USD
+    ◯ EURUSD        Euro vs USD
+    ◯ GBPUSD        British Pound vs USD
+    ◯ US500         S&P 500 Index CFD
+    ◯ NAS100        Nasdaq 100 Index CFD
+```
+
+### Si elijo Custom:
+
+```
+? Símbolo(s) (separados por coma)
+  > BTCUSD, XAUUSD, PEPE
+```
+
+> La lista se carga desde:
+> - **eToro**: `Platforms/Etoro/config/instruments.json`
+> - **Yahoo**: `SYMBOL_MAP` en `Platforms/TradingView/tools/config.py`
+> - **MT5**: `Platforms/MetaTrader 5/config/instruments.json`
 >
-> Si solo pongo 1, backtest single. Si pongo N, backtest multi (loop).
+> Agrupados por tipo (Commodity/Crypto/Forex/Index/Stocks).
+> Si solo selecciono 1 → backtest single. Si N → backtest multi (loop).
 
 ---
 
@@ -168,21 +235,7 @@ Selecciono **Yahoo Finance**.
 
 ---
 
-## ~~Paso 8 — Engines~~ ELIMINADO
-
-> **¿Por qué se elimina?**
-> Los engines (box, bubble, structure, pivot) no son un parámetro del backtest.
-> Son lógica interna del Indicator/Strategy `.py` elegido en Paso 3.
->
-> El flag `--engine` existía en CLI de eToro pero **nunca se leía** —
-> `args.engine` no se pasa a `run_backtest()`. Era dead code.
->
-> Qué engines ejecutar lo decide el archivo `.py` seleccionado.
-> Si quieres backtest solo con BoxEngine → seleccionas un indicador que solo use BoxEngine.
-
----
-
-## Paso 8 — Max Trades por Día (NUEVO, antes Paso 9)
+## Paso 8 — Max Trades por Día
 
 ```
 ? Máximo de trades simultáneos
@@ -193,7 +246,7 @@ Selecciono **Yahoo Finance**.
 
 ---
 
-## Paso 10 — Opciones Avanzadas
+## Paso 9 — Opciones Avanzadas
 
 ```
 ? ¿Usar caché de datos?
@@ -248,9 +301,8 @@ Override parcial via CLI flags. Lo que no se pase → default de toml.
 | Antes | Ahora |
 |-------|-------|
 | "Plataforma" (Etoro/MT5/TV) | "Fuente de datos" (eToro API / Yahoo / MT5) |
-| Sin símbolo (hardcoded) | Paso explícito, multi-símbolo |
+| Sin símbolo (hardcoded) | Multi-select por fuente + Custom manual |
 | Solo "número de velas" | 3 modos: velas / periodo / fechas (filtrado por fuente) |
-| Engines en wizard (dead code) | Eliminado — lo decide el .py del Paso 3 |
 | Max trades oculto | Pregunta explícita |
 | Sin CLI overrides | `--source`, `--symbols`, `--period`, `--from/--to` |
 
