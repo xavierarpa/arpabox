@@ -48,6 +48,9 @@ i_showLabels = input.bool(true, "Mostrar Labels", group=GRP_LBL)
 GRP_BX       = "▸ Boxes"
 i_showBoxes  = input.bool(true, "Mostrar Boxes", group=GRP_BX)
 i_bxWidth    = input.int(1, "Grosor borde", group=GRP_BX, minval=1, maxval=5)
+i_bxRetrace  = input.string("Último", "Retrace para caja", group=GRP_BX,
+     options=["Último", "Más profundo"],
+     tooltip="'Último' usa el último LL/HH. 'Más profundo' usa el LL/HH más extremo del tramo.")
 COL_BULL_BRD = input.color(color.new(color.green, 30),  "Bull (LL→HH) Borde", group=GRP_BX)
 COL_BULL_BG  = input.color(color.new(color.green, 88),  "Bull (LL→HH) Fondo", group=GRP_BX)
 COL_BEAR_BRD = input.color(color.new(color.red,   30),  "Bear (HH→LL) Borde", group=GRP_BX)
@@ -79,6 +82,12 @@ var int[] ids = array.from(0, 0, 0, 0)
 // Clasificación confirmada de cada lado
 var string st_clsH = na
 var string st_clsL = na
+
+// Retrace más profundo del tramo actual
+var float  st_deepL  = na   // LL más bajo entre HHs (para bull box bot)
+var int    st_deepLt = na
+var float  st_deepH  = na   // HH más alto entre LLs (para bear box top)
+var int    st_deepHt = na
 
 // Structure Boxes: arrays paralelos (caja, top, bot)
 var box[]   sb_boxes = array.new_box()
@@ -153,12 +162,22 @@ f_labelL(int _bi, float _price, string _cls, int _id) =>
              size=size.small, style=label.style_label_up)
     _lbl
 
-// Crear caja y registrar en arrays para tracking
+// Crear caja y registrar en arrays para tracking.
+// Después elimina cajas pre-existentes que queden contenidas dentro de la nueva.
 f_addBox(int _leftT, float _top, float _bot, color _brd, color _bg) =>
     _bx = box.new(_leftT, _top, time, _bot,
          border_color=_brd, bgcolor=_bg,
          border_width=i_bxWidth, border_style=line.style_solid,
          xloc=xloc.bar_time)
+    // Limpiar cajas viejas engullidas por la nueva
+    int _k = array.size(sb_boxes) - 1
+    while _k >= 0
+        if array.get(sb_tops, _k) <= _top and array.get(sb_bots, _k) >= _bot
+            box.delete(array.get(sb_boxes, _k))
+            array.remove(sb_boxes, _k)
+            array.remove(sb_tops,  _k)
+            array.remove(sb_bots,  _k)
+        _k -= 1
     array.push(sb_boxes, _bx)
     array.push(sb_tops,  _top)
     array.push(sb_bots,  _bot)
@@ -214,10 +233,21 @@ if not na(ph)
         st_pLK  := f_drawLink(st_swLt, st_swL, _pivT, ph, _cls)
         st_pCls := _cls
         st_clsH := _cls
-        // Box: (LL + HH) o (HL + HH) → bull (solo si no está contenida en otra)
+        // Reset tracking descendente al confirmar patrón alcista (HH tras LL/HL)
+        if _cls == "HH" and (st_clsL == "LL" or st_clsL == "HL")
+            st_deepH  := na
+            st_deepHt := na
+        // Tracking deepest HH (para futuras bear boxes)
+        if _cls == "HH"
+            if na(st_deepH) or ph > st_deepH
+                st_deepH  := ph
+                st_deepHt := _pivT
+        // Box: (LL + HH) o (HL + HH) → bull
         if _cls == "HH" and (st_clsL == "LL" or st_clsL == "HL") and i_showBoxes
-            if not f_isContained(ph, st_swL)
-                f_addBox(math.min(st_swLt, _pivT), ph, st_swL, COL_BULL_BRD, COL_BULL_BG)
+            _boxBot  = i_bxRetrace == "Más profundo" and not na(st_deepL) ? st_deepL : st_swL
+            _boxBotT = i_bxRetrace == "Más profundo" and not na(st_deepLt) ? st_deepLt : st_swLt
+            if not f_isContained(ph, _boxBot)
+                f_addBox(math.min(_boxBotT, _pivT), ph, _boxBot, COL_BULL_BRD, COL_BULL_BG)
 
         st_swHprev := st_swH
         st_swH     := ph
@@ -239,10 +269,21 @@ if not na(ph)
             st_pLK  := f_drawLink(st_swLt, st_swL, _pivT, ph, _cls)
             st_pCls := _cls
             st_clsH := _cls
+            // Reset tracking descendente al confirmar patrón alcista (reescritura)
+            if _cls == "HH" and (st_clsL == "LL" or st_clsL == "HL")
+                st_deepH  := na
+                st_deepHt := na
+            // Tracking deepest HH (reescritura, para futuras bear boxes)
+            if _cls == "HH"
+                if na(st_deepH) or ph > st_deepH
+                    st_deepH  := ph
+                    st_deepHt := _pivT
             // Box: (LL + HH) o (HL + HH) → bull (también en reescritura)
             if _cls == "HH" and (st_clsL == "LL" or st_clsL == "HL") and i_showBoxes
-                if not f_isContained(ph, st_swL)
-                    f_addBox(math.min(st_swLt, _pivT), ph, st_swL, COL_BULL_BRD, COL_BULL_BG)
+                _boxBot  = i_bxRetrace == "Más profundo" and not na(st_deepL) ? st_deepL : st_swL
+                _boxBotT = i_bxRetrace == "Más profundo" and not na(st_deepLt) ? st_deepLt : st_swLt
+                if not f_isContained(ph, _boxBot)
+                    f_addBox(math.min(_boxBotT, _pivT), ph, _boxBot, COL_BULL_BRD, COL_BULL_BG)
 
             st_swH   := ph
             st_swHt  := _pivT
@@ -272,10 +313,21 @@ if not na(pl)
         st_pLK  := f_drawLink(st_swHt, st_swH, _pivT, pl, _cls)
         st_pCls := _cls
         st_clsL := _cls
-        // Box: (HH + LL) o (LH + LL) → bear (solo si no está contenida en otra)
+        // Reset tracking ascendente al confirmar patrón bajista (LL tras HH/LH)
+        if _cls == "LL" and (st_clsH == "HH" or st_clsH == "LH")
+            st_deepL  := na
+            st_deepLt := na
+        // Tracking deepest LL (para futuras bull boxes)
+        if _cls == "LL"
+            if na(st_deepL) or pl < st_deepL
+                st_deepL  := pl
+                st_deepLt := _pivT
+        // Box: (HH + LL) o (LH + LL) → bear
         if _cls == "LL" and (st_clsH == "HH" or st_clsH == "LH") and i_showBoxes
-            if not f_isContained(st_swH, pl)
-                f_addBox(math.min(st_swHt, _pivT), st_swH, pl, COL_BEAR_BRD, COL_BEAR_BG)
+            _boxTop  = i_bxRetrace == "Más profundo" and not na(st_deepH) ? st_deepH : st_swH
+            _boxTopT = i_bxRetrace == "Más profundo" and not na(st_deepHt) ? st_deepHt : st_swHt
+            if not f_isContained(_boxTop, pl)
+                f_addBox(math.min(_boxTopT, _pivT), _boxTop, pl, COL_BEAR_BRD, COL_BEAR_BG)
 
         st_swLprev := st_swL
         st_swL     := pl
@@ -297,10 +349,21 @@ if not na(pl)
             st_pLK  := f_drawLink(st_swHt, st_swH, _pivT, pl, _cls)
             st_pCls := _cls
             st_clsL := _cls
+            // Reset tracking ascendente al confirmar patrón bajista (reescritura)
+            if _cls == "LL" and (st_clsH == "HH" or st_clsH == "LH")
+                st_deepL  := na
+                st_deepLt := na
+            // Tracking deepest LL (reescritura, para futuras bull boxes)
+            if _cls == "LL"
+                if na(st_deepL) or pl < st_deepL
+                    st_deepL  := pl
+                    st_deepLt := _pivT
             // Box: (HH + LL) o (LH + LL) → bear (también en reescritura)
             if _cls == "LL" and (st_clsH == "HH" or st_clsH == "LH") and i_showBoxes
-                if not f_isContained(st_swH, pl)
-                    f_addBox(math.min(st_swHt, _pivT), st_swH, pl, COL_BEAR_BRD, COL_BEAR_BG)
+                _boxTop  = i_bxRetrace == "Más profundo" and not na(st_deepH) ? st_deepH : st_swH
+                _boxTopT = i_bxRetrace == "Más profundo" and not na(st_deepHt) ? st_deepHt : st_swHt
+                if not f_isContained(_boxTop, pl)
+                    f_addBox(math.min(_boxTopT, _pivT), _boxTop, pl, COL_BEAR_BRD, COL_BEAR_BG)
 
             st_swL   := pl
             st_swLt  := _pivT
