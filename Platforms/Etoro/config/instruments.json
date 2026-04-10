@@ -22,6 +22,20 @@
       "alias": "WTI"
     },
     {
+      "symbol": "NATGAS",
+      "instrument_id": 5000,
+      "type": "Commodity",
+      "point_value": 1.0,
+      "alias": "NG"
+    },
+    {
+      "symbol": "COPPER",
+      "instrument_id": 5001,
+      "type": "Commodity",
+      "point_value": 1.0,
+      "alias": "HG"
+    },
+    {
       "symbol": "BTC",
       "instrument_id": 100000,
       "type": "Crypto",
@@ -34,6 +48,34 @@
       "type": "Crypto",
       "point_value": 1.0,
       "alias": "ETHUSD"
+    },
+    {
+      "symbol": "SOLUSD",
+      "instrument_id": null,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "SOLUSD"
+    },
+    {
+      "symbol": "XRPUSD",
+      "instrument_id": null,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "XRPUSD"
+    },
+    {
+      "symbol": "BNBUSD",
+      "instrument_id": null,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "BNBUSD"
+    },
+    {
+      "symbol": "ADAUSD",
+      "instrument_id": null,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "ADAUSD"
     },
     {
       "symbol": "EURUSD",
@@ -56,6 +98,24 @@
     {
       "symbol": "AUDUSD",
       "instrument_id": 5,
+      "type": "Forex",
+      "point_value": 10.0
+    },
+    {
+      "symbol": "USDCAD",
+      "instrument_id": 4,
+      "type": "Forex",
+      "point_value": 10.0
+    },
+    {
+      "symbol": "USDCHF",
+      "instrument_id": 6,
+      "type": "Forex",
+      "point_value": 10.0
+    },
+    {
+      "symbol": "NZDUSD",
+      "instrument_id": 7,
       "type": "Forex",
       "point_value": 10.0
     },
@@ -87,8 +147,8 @@
       "point_value": 1.0
     },
     {
-      "symbol": "TSLA",
-      "instrument_id": 14507,
+      "symbol": "MSFT",
+      "instrument_id": 6415,
       "type": "Stock",
       "point_value": 1.0
     },
@@ -97,7 +157,31 @@
       "instrument_id": 6390,
       "type": "Stock",
       "point_value": 1.0
+    },
+    {
+      "symbol": "AMZN",
+      "instrument_id": 6395,
+      "type": "Stock",
+      "point_value": 1.0
+    },
+    {
+      "symbol": "GOOG",
+      "instrument_id": 6369,
+      "type": "Stock",
+      "point_value": 1.0
+    },
+    {
+      "symbol": "META",
+      "instrument_id": 13625,
+      "type": "Stock",
+      "point_value": 1.0
+    },
+    {
+      "symbol": "TSLA",
+      "instrument_id": 14507,
+      "type": "Stock",
+      "point_value": 1.0
     }
   ],
-  "_note": "Símbolos e IDs según la API pública de eToro (abril 2026). IDs de stocks/oil/silver son aproximados — verificar con la API."
+  "_note": "Símbolos e IDs según API pública eToro (abril 2026). IDs de stocks/commodities aproximados — verificar con la API."
 }

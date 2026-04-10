@@ -16,6 +16,16 @@
       "point_value": 1.0
     },
     {
+      "symbol": "XNGUSD",
+      "description": "Natural Gas",
+      "point_value": 1.0
+    },
+    {
+      "symbol": "XCUUSD",
+      "description": "Copper",
+      "point_value": 1.0
+    },
+    {
       "symbol": "BTCUSD",
       "description": "Bitcoin vs USD",
       "point_value": 1.0
@@ -23,6 +33,26 @@
     {
       "symbol": "ETHUSD",
       "description": "Ethereum vs USD",
+      "point_value": 1.0
+    },
+    {
+      "symbol": "SOLUSD",
+      "description": "Solana vs USD",
+      "point_value": 1.0
+    },
+    {
+      "symbol": "XRPUSD",
+      "description": "Ripple vs USD",
+      "point_value": 1.0
+    },
+    {
+      "symbol": "BNBUSD",
+      "description": "Binance Coin vs USD",
+      "point_value": 1.0
+    },
+    {
+      "symbol": "ADAUSD",
+      "description": "Cardano vs USD",
       "point_value": 1.0
     },
     {
@@ -43,6 +73,21 @@
     {
       "symbol": "AUDUSD",
       "description": "Australian Dollar vs USD",
+      "point_value": 100000.0
+    },
+    {
+      "symbol": "USDCAD",
+      "description": "US Dollar vs Canadian Dollar",
+      "point_value": 100000.0
+    },
+    {
+      "symbol": "USDCHF",
+      "description": "US Dollar vs Swiss Franc",
+      "point_value": 100000.0
+    },
+    {
+      "symbol": "NZDUSD",
+      "description": "New Zealand Dollar vs USD",
       "point_value": 100000.0
     },
     {
