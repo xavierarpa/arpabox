@@ -50,7 +50,7 @@ def _save_candles_for_viz(candles: list[Candle], symbol_dir: Path) -> None:
         json.dump(data, f)
 
 
-def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path) -> None:
+def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path, indicator_file: str = "ArpaBox_Indicator.py") -> None:
     """Run PineEngine on candles and save Pine indicator artifacts for chart overlay."""
     if not _ensure_pine_imports():
         return
@@ -58,7 +58,7 @@ def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path) -> None:
     from pine2py.pine_engine import PineEngine
 
     ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
-    indicator_path = ws_root / "Scripts" / "Python" / "ArpaBox_Indicator.py"
+    indicator_path = ws_root / "Scripts" / "Python" / indicator_file
     if not indicator_path.exists():
         return
 
@@ -199,6 +199,7 @@ def _run_pine_strategy(
     point_value: float,
     risk_pct: float,
     overrides: dict[str, Any] | None = None,
+    strategy_file: str = "ArpaBox_Strategy.py",
 ) -> BacktestResult:
     """Ejecuta ArpaBox_Strategy.py con el simulador de posiciones del PineEngine.
 
@@ -213,9 +214,9 @@ def _run_pine_strategy(
     from pine2py.pine_engine import PineEngine
 
     ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
-    strategy_path = ws_root / "Scripts" / "Python" / "ArpaBox_Strategy.py"
+    strategy_path = ws_root / "Scripts" / "Python" / strategy_file
     if not strategy_path.exists():
-        raise FileNotFoundError(f"ArpaBox_Strategy.py no encontrado en {strategy_path}")
+        raise FileNotFoundError(f"{strategy_file} no encontrado en {strategy_path}")
 
     # Preparar overrides con risk_pct desde config
     pine_overrides = dict(overrides) if overrides else {}
@@ -284,6 +285,8 @@ async def run_backtest_pipeline(
     period: str,
     count: int,
     llm: LLMBridge | None = None,
+    indicator_file: str = "ArpaBox_Indicator.py",
+    strategy_file: str = "ArpaBox_Strategy.py",
 ) -> Path | None:
     """Run backtest engine on pre-fetched candles, generate reports.
 
@@ -318,11 +321,12 @@ async def run_backtest_pipeline(
             capital=capital_per_instrument,
             point_value=pv,
             risk_pct=strategy.risk_pct,
+            strategy_file=strategy_file,
         )
 
         all_results[symbol] = result
         out = run_dir / symbol
-        _save_pine_artifacts(candles, out)
+        _save_pine_artifacts(candles, out, indicator_file=indicator_file)
         report = generate_report(result, out, backtest.monte_carlo_iterations)
         print(f"  [{symbol}] {len(result.trades)} trades, P&L: {sum(t.pnl for t in result.trades):+.2f}")
 

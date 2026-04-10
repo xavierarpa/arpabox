@@ -64,6 +64,8 @@ class BacktestDefaults:
     session: str = "always"
     engines: list[str] = field(default_factory=lambda: list(ENGINES))
     use_cache: bool = True
+    indicator: str = "ArpaBox_Indicator.py"
+    strategy: str = "ArpaBox_Strategy.py"
 
 
 @dataclass
@@ -134,6 +136,8 @@ def load_config(root: Path | None = None) -> WizardConfig:
         session=bt.get("session", "always"),
         engines=bt.get("engines", list(ENGINES)),
         use_cache=bt.get("use_cache", True),
+        indicator=bt.get("indicator", "ArpaBox_Indicator.py"),
+        strategy=bt.get("strategy", "ArpaBox_Strategy.py"),
     )
 
     return WizardConfig(

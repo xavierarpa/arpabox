@@ -142,7 +142,9 @@ def _parse_candles(raw) -> list[Candle]:
 
 async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 1000,
                        use_llm: bool = False,
-                       no_cache: bool = False) -> None:
+                       no_cache: bool = False,
+                       indicator: str = "ArpaBox_Indicator.py",
+                       strategy: str = "ArpaBox_Strategy.py") -> None:
     from .backtest.data_downloader import download_candles, parse_candles
     from arpabox.backtest.runner import run_backtest_pipeline
     from arpabox.backtest.candle_cache import CandleCache
@@ -201,6 +203,8 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
         period=period,
         count=count,
         llm=llm,
+        indicator_file=indicator,
+        strategy_file=strategy,
     )
 
 
@@ -234,6 +238,10 @@ def main() -> None:
                        help="Filtro horario: strict, extended, always (default)")
     bot_p.add_argument("--no-cache", action="store_true",
                        help="Ignorar cache de velas y descargar siempre")
+    bot_p.add_argument("--indicator", default="ArpaBox_Indicator.py",
+                       help="Archivo .py del indicador en Scripts/Python/ (default: ArpaBox_Indicator.py)")
+    bot_p.add_argument("--strategy", default="ArpaBox_Strategy.py",
+                       help="Archivo .py de la estrategia en Scripts/Python/ (default: ArpaBox_Strategy.py)")
     bot_p.add_argument("--engine", nargs="+",
                        default=["box", "bubble", "structure", "pivot"],
                        help="Engines a ejecutar (default: todos)")
@@ -283,7 +291,9 @@ def main() -> None:
     if env == "backtest":
         asyncio.run(run_backtest(cfg, period=args.period,
                                  count=min(args.count, 1000), use_llm=use_llm,
-                                 no_cache=args.no_cache))
+                                 no_cache=args.no_cache,
+                                 indicator=args.indicator,
+                                 strategy=args.strategy))
     elif env == "analyze":
         agent = ArpaBoxAgent(cfg, use_llm=True, llm_can_execute=False)
         try:

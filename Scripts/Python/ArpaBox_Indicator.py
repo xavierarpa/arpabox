@@ -70,9 +70,9 @@ def st_colForCls(rt: PineRuntime, _cls: str | None):
     time = rt.time; bar_index = rt.bar_index
     ST_COL_HH = rt.state.get('ST_COL_HH')
     ST_COL_HL = rt.state.get('ST_COL_HL')
+    ST_COL_INIT = rt.state.get('ST_COL_INIT')
     ST_COL_LH = rt.state.get('ST_COL_LH')
     ST_COL_LL = rt.state.get('ST_COL_LL')
-    ST_COL_INIT = rt.state.get('ST_COL_INIT')
     _sw_val = _cls
     if _sw_val == 'HH':
         return ST_COL_HH
@@ -1170,7 +1170,7 @@ def pine_main(rt: PineRuntime) -> None:
     rt.state['st_pivBI'] = st_pivBI
     st_pivT = rt.series_get(time, i_stLookback)
     rt.state['st_pivT'] = st_pivT
-    if (not na(st_ph)):
+    if (barstate.isconfirmed and (not na(st_ph))):
         if (st_dir == 0):
             st_swH = st_ph
             st_swHt = st_pivT
@@ -1254,7 +1254,7 @@ def pine_main(rt: PineRuntime) -> None:
                 st_swH = st_ph
                 st_swHt = st_pivT
                 st_swHbi = st_pivBI
-    if (not na(st_pl)):
+    if (barstate.isconfirmed and (not na(st_pl))):
         if (st_dir == 0):
             st_swL = st_pl
             st_swLt = st_pivT
@@ -1338,18 +1338,18 @@ def pine_main(rt: PineRuntime) -> None:
                 st_swL = st_pl
                 st_swLt = st_pivT
                 st_swLbi = st_pivBI
-    st__j = _sub(rt.array_size(st_boxes), 1)
-    rt.state['st__j'] = st__j
-    while _cmp(st__j, 0, '>='):
-        st__bx = rt.array_get(st_boxes, st__j)
-        st__top = rt.array_get(st_tops, st__j)
-        st__bot = rt.array_get(st_bots, st__j)
-        rt.box_set_right(st__bx, time)
-        if (_cmp(high, st__top, '>') or _cmp(low, st__bot, '<')):
-            rt.array_remove(st_boxes, st__j)
-            rt.array_remove(st_tops, st__j)
-            rt.array_remove(st_bots, st__j)
-        st__j -= 1
+    if barstate.isconfirmed:
+        st__j = _sub(rt.array_size(st_boxes), 1)
+        while _cmp(st__j, 0, '>='):
+            st__bx = rt.array_get(st_boxes, st__j)
+            st__top = rt.array_get(st_tops, st__j)
+            st__bot = rt.array_get(st_bots, st__j)
+            rt.box_set_right(st__bx, time)
+            if (_cmp(high, st__top, '>') or _cmp(low, st__bot, '<')):
+                rt.array_remove(st_boxes, st__j)
+                rt.array_remove(st_tops, st__j)
+                rt.array_remove(st_bots, st__j)
+            st__j -= 1
     pv_ph = ta.pivothigh(high, i_pvLookback, i_pvLookback)
     rt.state['pv_ph'] = pv_ph
     pv_pl = ta.pivotlow(low, i_pvLookback, i_pvLookback)
@@ -1358,7 +1358,7 @@ def pine_main(rt: PineRuntime) -> None:
     rt.state['pv_pivBI'] = pv_pivBI
     pv_pivT = rt.series_get(time, i_pvLookback)
     rt.state['pv_pivT'] = pv_pivT
-    if (not na(pv_ph)):
+    if (barstate.isconfirmed and (not na(pv_ph))):
         if (not na(pv_lastL)):
             _inverted = _cmp(pv_ph, pv_lastL, '<')
             _beatsRecord = (na(pv_highestH) or _cmp(pv_ph, pv_highestH, '>'))
@@ -1386,7 +1386,7 @@ def pine_main(rt: PineRuntime) -> None:
             pv_anchorL = pv_lastL
             pv_anchorLB = pv_lastLB
             pv_anchorLT = pv_lastLT
-    if (not na(pv_pl)):
+    if (barstate.isconfirmed and (not na(pv_pl))):
         if (not na(pv_lastH)):
             _inverted = _cmp(pv_pl, pv_lastH, '>')
             _beatsRecord = (na(pv_deepestL) or _cmp(pv_pl, pv_deepestL, '<'))
@@ -1418,18 +1418,18 @@ def pine_main(rt: PineRuntime) -> None:
     rt.state['_atr'] = _atr
     _off = _mul(nz(_atr), 0.1)
     rt.state['_off'] = _off
-    if (not na(pv_ph)):
+    if (barstate.isconfirmed and (not na(pv_ph))):
         pv_idH += 1
         rt.label_new(rt.series_get(bar_index, i_pvLookback), _add(pv_ph, _off), _add('H', str_tostring(pv_idH)), style=label_mod.style_label_down, textcolor=PV_COL_RAW, color=color.new(color.black, 100), size=rt.size.normal)
-    if (not na(pv_pl)):
+    if (barstate.isconfirmed and (not na(pv_pl))):
         pv_idL += 1
         rt.label_new(rt.series_get(bar_index, i_pvLookback), _sub(pv_pl, _off), _add('L', str_tostring(pv_idL)), style=label_mod.style_label_up, textcolor=PV_COL_RAW, color=color.new(color.black, 100), size=rt.size.normal)
-    if i_pvShowAB:
+    if (barstate.isconfirmed and i_pvShowAB):
         if (not na(pv_ph)):
             pv_addAB(rt, pv_ph, False)
         if (not na(pv_pl)):
             pv_addAB(rt, pv_pl, True)
-    if i_pvShowAB:
+    if (barstate.isconfirmed and i_pvShowAB):
         _i = _sub(rt.array_size(pv_abLines), 1)
         while _cmp(_i, 0, '>='):
             _ln = rt.array_get(pv_abLines, _i)
@@ -1443,18 +1443,18 @@ def pine_main(rt: PineRuntime) -> None:
                 rt.array_remove(pv_abLevels, _i)
                 rt.array_remove(pv_abSupp, _i)
             _i -= 1
-    pv__j = _sub(rt.array_size(pv_pbBoxes), 1)
-    rt.state['pv__j'] = pv__j
-    while _cmp(pv__j, 0, '>='):
-        pv__bx = rt.array_get(pv_pbBoxes, pv__j)
-        pv__top = rt.array_get(pv_pbTops, pv__j)
-        pv__bot = rt.array_get(pv_pbBots, pv__j)
-        rt.box_set_right(pv__bx, time)
-        if (_cmp(high, pv__top, '>') or _cmp(low, pv__bot, '<')):
-            rt.array_remove(pv_pbBoxes, pv__j)
-            rt.array_remove(pv_pbTops, pv__j)
-            rt.array_remove(pv_pbBots, pv__j)
-        pv__j -= 1
+    if barstate.isconfirmed:
+        pv__j = _sub(rt.array_size(pv_pbBoxes), 1)
+        while _cmp(pv__j, 0, '>='):
+            pv__bx = rt.array_get(pv_pbBoxes, pv__j)
+            pv__top = rt.array_get(pv_pbTops, pv__j)
+            pv__bot = rt.array_get(pv_pbBots, pv__j)
+            rt.box_set_right(pv__bx, time)
+            if (_cmp(high, pv__top, '>') or _cmp(low, pv__bot, '<')):
+                rt.array_remove(pv_pbBoxes, pv__j)
+                rt.array_remove(pv_pbTops, pv__j)
+                rt.array_remove(pv_pbBots, pv__j)
+            pv__j -= 1
     rt.plotshape((not na(pv_ph)), title='PH', location=rt.location.abovebar, style=rt.shape.triangledown, color=PV_COL_RAW, size=rt.size.tiny, offset=_neg(i_pvLookback))
     rt.plotshape((not na(pv_pl)), title='PL', location=rt.location.belowbar, style=rt.shape.triangleup, color=PV_COL_RAW, size=rt.size.tiny, offset=_neg(i_pvLookback))
     if ((i_bxEnabled and (bx_phase != PHASE_NONE)) and (not na(bx_boxDraw))):

@@ -11,7 +11,6 @@ import questionary
 
 from arpabox.wizard import ui
 from arpabox.wizard.config import (
-    ENGINES,
     PLATFORMS,
     SESSIONS,
     TIMEFRAME_LABELS,
@@ -40,18 +39,27 @@ def run(cfg: WizardConfig, *, quick: bool = False) -> None:
     if platform is None:
         return
 
-    # 2. Engines (multi-select) — aspiracional, el CLI aún no filtra por engine
-    engine_choices = [
-        questionary.Choice(
-            f"{e.title()} Engine",
-            value=e,
-            checked=e in cfg.backtest.engines,
-        )
-        for e in ENGINES
-    ]
-    engines = questionary.checkbox("Engine(s) a testear", choices=engine_choices).ask()
-    if not engines:
-        ui.error("Selecciona al menos un engine.")
+    # 2. Indicador y estrategia (.py transpilados desde Pine)
+    python_dir = cfg.resolve(cfg.python_output_dir)
+    py_files = sorted(f.name for f in python_dir.glob("*.py") if not f.name.startswith("__"))
+    if not py_files:
+        ui.error(f"No se encontraron archivos .py en {python_dir}")
+        return
+
+    indicator = questionary.select(
+        "Indicador (.py)",
+        choices=py_files,
+        default=cfg.backtest.indicator if cfg.backtest.indicator in py_files else py_files[0],
+    ).ask()
+    if indicator is None:
+        return
+
+    strategy_file = questionary.select(
+        "Estrategia (.py)",
+        choices=py_files,
+        default=cfg.backtest.strategy if cfg.backtest.strategy in py_files else py_files[0],
+    ).ask()
+    if strategy_file is None:
         return
 
     # 3. Timeframe (notación TV: 1m, 5m, 15m, 30m, 1H, 4H, 1D, 1W)
@@ -108,7 +116,8 @@ def run(cfg: WizardConfig, *, quick: bool = False) -> None:
 
     params: dict[str, Any] = {
         "platform": platform,
-        "engines": engines,
+        "indicator": indicator,
+        "strategy": strategy_file,
         "period": period,
         "count": int(count),
         "capital": float(capital),
@@ -122,7 +131,8 @@ def run(cfg: WizardConfig, *, quick: bool = False) -> None:
     ui.summary_table(
         {
             "Plataforma": platform,
-            "Engines": ", ".join(e.title() for e in engines),
+            "Indicador": indicator,
+            "Estrategia": strategy_file,
             "Timeframe": period,
             "Velas": str(params["count"]),
             "Capital": f"${params['capital']:,.0f}",
@@ -146,7 +156,8 @@ def _defaults_from_config(cfg: WizardConfig) -> dict[str, Any]:
     """Construye params dict desde los defaults del toml (para --quick)."""
     return {
         "platform": cfg.default_platform,
-        "engines": cfg.backtest.engines,
+        "indicator": cfg.backtest.indicator,
+        "strategy": cfg.backtest.strategy,
         "period": cfg.backtest.period,
         "count": cfg.backtest.count,
         "capital": cfg.backtest.capital,
@@ -183,9 +194,13 @@ def _execute(cfg: WizardConfig, params: dict[str, Any]) -> None:
     if not params.get("use_cache", True):
         cmd.append("--no-cache")
 
-    engines = params.get("engines")
-    if engines:
-        cmd.extend(["--engine", *engines])
+    indicator = params.get("indicator")
+    if indicator:
+        cmd.extend(["--indicator", indicator])
+
+    strategy = params.get("strategy")
+    if strategy:
+        cmd.extend(["--strategy", strategy])
 
     ui.info(f"cd {cwd}")
     ui.info(" ".join(cmd))

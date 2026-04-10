@@ -386,7 +386,7 @@ _pivT  = time[i_lookback]
 // ╚══════════════════════════════════════════════════════════════════════════╝
 
 // ── PIVOT HIGH ──────────────────────────────────────────────────────────────
-if not na(ph)
+if barstate.isconfirmed and not na(ph)
 
     // A) Primer pivot HIGH
     if st_dir == 0
@@ -520,7 +520,7 @@ if not na(ph)
             // st_dir sigue = 1 (seguimos esperando un LOW)
 
 // ── PIVOT LOW ───────────────────────────────────────────────────────────────
-if not na(pl)
+if barstate.isconfirmed and not na(pl)
 
     // A) Primer pivot LOW
     if st_dir == 0
@@ -671,19 +671,20 @@ if not na(pl)
 // ║  Las cajas fantasma de pivots reescritos se borran con st_pBox              ║
 // ║  (referencia directa, funciona aunque PASO 3 ya haya roto la caja).         ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
-int _j = array.size(sb_boxes) - 1
-while _j >= 0
-    _bx  = array.get(sb_boxes, _j)
-    _top = array.get(sb_tops, _j)
-    _bot = array.get(sb_bots, _j)
+if barstate.isconfirmed
+    int _j = array.size(sb_boxes) - 1
+    while _j >= 0
+        _bx  = array.get(sb_boxes, _j)
+        _top = array.get(sb_tops, _j)
+        _bot = array.get(sb_bots, _j)
 
-    // Extender borde derecho a la barra actual
-    box.set_right(_bx, time)
+        // Extender borde derecho a la barra actual
+        box.set_right(_bx, time)
 
-    // ¿Break? Si el precio supera cualquier extremo, la caja muere
-    if high > _top or low < _bot
-        array.remove(sb_boxes, _j)
-        array.remove(sb_tops, _j)
-        array.remove(sb_bots, _j)
+        // ¿Break? Si el precio supera cualquier extremo, la caja muere
+        if high > _top or low < _bot
+            array.remove(sb_boxes, _j)
+            array.remove(sb_tops, _j)
+            array.remove(sb_bots, _j)
 
-    _j -= 1
+        _j -= 1

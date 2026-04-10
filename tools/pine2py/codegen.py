@@ -189,6 +189,10 @@ class PythonGenerator:
                         for sub in item:
                             if isinstance(sub, ast.Node):
                                 names |= self._collect_idents(sub)
+                            elif isinstance(sub, list):
+                                for inner in sub:
+                                    if isinstance(inner, ast.Node):
+                                        names |= self._collect_idents(inner)
         return names
 
     # ─── Function definitions ────────────────────────────────────────────
@@ -229,6 +233,8 @@ class PythonGenerator:
             self._emit(f"return {self._gen_expr(node.expr)}")
         elif isinstance(node, ast.IfStmt):
             self._gen_if_return(node)
+        elif isinstance(node, ast.SwitchStmt):
+            self._gen_switch_return(node)
         else:
             self._gen_stmt(node)
 
@@ -251,6 +257,40 @@ class PythonGenerator:
             self._indent += 1
             self._gen_branch_with_return(node.else_body)
             self._indent -= 1
+
+    def _gen_switch_return(self, node: ast.SwitchStmt) -> None:
+        """Emite un switch donde la última expresión de cada rama es return."""
+        if node.expr:
+            switch_var = self._gen_expr(node.expr)
+            tmp = "_sw_val"
+            self._emit(f"{tmp} = {switch_var}")
+            first = True
+            for cond, body in node.cases:
+                if cond is None:
+                    self._emit("else:")
+                elif first:
+                    self._emit(f"if {tmp} == {self._gen_expr(cond)}:")
+                    first = False
+                else:
+                    self._emit(f"elif {tmp} == {self._gen_expr(cond)}:")
+                self._indent += 1
+                self._gen_branch_with_return(body)
+                self._indent -= 1
+                if cond is not None:
+                    first = False
+        else:
+            first = True
+            for cond, body in node.cases:
+                if cond is None:
+                    self._emit("else:")
+                elif first:
+                    self._emit(f"if {self._gen_expr(cond)}:")
+                    first = False
+                else:
+                    self._emit(f"elif {self._gen_expr(cond)}:")
+                self._indent += 1
+                self._gen_branch_with_return(body)
+                self._indent -= 1
 
     def _gen_branch_with_return(self, body: list[ast.Node] | None) -> None:
         """Emite los stmts de una rama, haciendo return del último si es expr."""
