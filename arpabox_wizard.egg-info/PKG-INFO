@@ -1,9 +1,0 @@
-Metadata-Version: 2.4
-Name: arpabox-wizard
-Version: 0.1.0
-Summary: ArpaBox CLI wizard — interactive terminal for trading operations
-Requires-Python: >=3.11
-License-File: LICENSE
-Requires-Dist: questionary>=2.0
-Requires-Dist: rich>=13.0
-Dynamic: license-file

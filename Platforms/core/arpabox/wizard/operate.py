@@ -40,7 +40,18 @@ def run(cfg: WizardConfig) -> None:
         ui.info(f"Modo '{mode}' próximamente.")
         return
 
-    # 3. Sesión horaria
+    # 3. Engines (multi-select)
+    from arpabox.wizard.config import ENGINES
+    engine_choices = [
+        questionary.Choice(f"{e.title()} Engine", value=e, checked=True)
+        for e in ENGINES
+    ]
+    engines = questionary.checkbox("Engine(s)", choices=engine_choices).ask()
+    if not engines:
+        ui.error("Selecciona al menos un engine.")
+        return
+
+    # 4. Sesión horaria
     session_choices = [
         questionary.Choice(s["label"], value=s["value"]) for s in SESSIONS
     ]

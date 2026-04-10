@@ -32,7 +32,8 @@ Un wizard paso a paso con **questionary** que cubre todo el workflow del proyect
 
   ❯ 📊 Backtest
     🤖 Operar
-    🔧 Herramientas
+    � Reportes
+    �🔧 Herramientas
     ⚙  Configuración
     ✕  Salir
 ```
@@ -115,16 +116,44 @@ Un wizard paso a paso con **questionary** que cubre todo el workflow del proyect
 → Loop: proceso en foreground, Ctrl+C para volver al menú
 ```
 
-### Preguntas abiertas — Operar
+### Preguntas resueltas — Operar
 
-- [ ] ¿El bot demo debe correr en background (con status dashboard) o en foreground simple?
-- [ ] ¿Necesitamos un "monitor" que muestre posiciones abiertas, P&L, etc. en tiempo real?
-- [ ] ¿Operar debería pedir confirmación extra ("Vas a conectar con tu cuenta demo, ¿continuar?")?
-- [ ] ¿Agent/LLM tendrá sus propios parámetros (modelo, temperatura) o se fija en config?
+- [x] Foreground simple. Ctrl+C para volver al menú
+- [x] Engine multi-select igual que backtest
+- [x] Confirmación extra: no por ahora, solo demo
+- [x] Agent/LLM parámetros: se fijan en config cuando se implemente
 
 ---
 
-## 3. Herramientas
+## 3. Reportes
+
+```
+? ¿De qué plataforma?
+  ❯ Etoro  (11 logs)
+    TradingView  (3 logs)
+
+? Elige un log:
+  ❯ 2026-04-10_1650_OneMinute  34t  -6608  WR 9%
+    2026-04-10_1649_OneMinute  25t  +1402  WR 32%
+    2026-04-08_1645_OneMinute  12t  -800   WR 17%
+    ← Volver
+
+? Log: 2026-04-10_1650_OneMinute
+  ❯ 📈 Abrir charts.html
+    📄 Abrir REPORT.md
+    📂 Abrir carpeta
+    ← Volver
+```
+
+- Lista solo plataformas con logs existentes (con conteo)
+- Logs ordenados por fecha, más recientes primero
+- Etiqueta inline con trades, PnL, win rate (lee `summary.json`)
+- Tras acción, vuelve a lista de logs (loop)
+- `charts.html` → navegador, `REPORT.md` → navegador, carpeta → Explorer
+
+---
+
+## 4. Herramientas
 
 ```
 ? Herramienta
@@ -134,7 +163,7 @@ Un wizard paso a paso con **questionary** que cubre todo el workflow del proyect
     🧹 Limpiar cachés
 ```
 
-### 3.1 Pine Tools
+### 4.1 Pine Tools
 
 ```
 ? ¿Qué hacer?
@@ -169,14 +198,14 @@ Un wizard paso a paso con **questionary** que cubre todo el workflow del proyect
 → Ejecuta:  python -m tools.pine2py convert Scripts/Pines/ArpaBox_Indicator.pine
 ```
 
-### 3.2 Deploy to MT5
+### 4.2 Deploy to MT5
 
 ```
 → Copia archivos a la carpeta de MT5
 → Muestra qué archivos se copiaron
 ```
 
-### 3.3 Limpiar logs / cachés
+### 4.3 Limpiar logs / cachés
 
 ```
 ? ¿Qué limpiar?
@@ -189,16 +218,16 @@ Un wizard paso a paso con **questionary** que cubre todo el workflow del proyect
 → Muestra cuántos archivos/carpetas se eliminaron
 ```
 
-### Preguntas abiertas — Herramientas
+### Preguntas resueltas — Herramientas
 
-- [ ] Para pine2py/pine2mq5: ¿el wizard debe auto-descubrir archivos `.pine` o pedir path manual?
-- [ ] Para pines2pine: cuando resolvamos el desacoplamiento (TOOL_AUDIT.md), el wizard debería permitir elegir engines sin manifest — ¿lo planeamos ya o lo dejamos para después?
-- [ ] ¿Deploy to MT5 debería auto-compilar después de copiar (si MetaEditor está disponible)?
-- [ ] ¿Limpiar logs debe pedir confirmación siempre, o solo si hay más de N archivos?
+- [x] pine2py/pine2mq5: auto-descubre `.pine` en `Scripts/Pines/` con file picker
+- [x] pines2pine desacoplamiento: dejamos para después (TOOL_AUDIT.md)
+- [x] Deploy to MT5: sin auto-compilar por ahora
+- [x] Limpiar logs: pide confirmación siempre
 
 ---
 
-## 4. Configuración
+## 5. Configuración
 
 ```
 ? ¿Qué configurar?
@@ -211,10 +240,10 @@ Un wizard paso a paso con **questionary** que cubre todo el workflow del proyect
 - **Ver rutas**: muestra paths configurados (MT5 terminal, cache, logs, etc.)
 - **Verificar**: chequea que Python, MT5, dependencias pip estén disponibles
 
-### Preguntas abiertas — Configuración
+### Preguntas resueltas — Configuración
 
-- [ ] ¿El wizard debe tener un `arpabox init` que genere `arpabox.toml` con un wizard de setup inicial?
-- [ ] ¿Incluimos health check de las APIs (Etoro login test, MT5 connection test)?
+- [x] No `arpabox init` por ahora — `arpabox.toml` se crea manualmente o se copia del template
+- [x] Health checks: solo deps pip por ahora, API checks cuando haya conexión real
 
 ---
 
@@ -255,30 +284,31 @@ mt5_indicators = "{mt5.terminal_path}/Indicators/ArpaBox"
 mt5_experts = "{mt5.terminal_path}/Experts/ArpaBox"
 ```
 
-### Preguntas abiertas — Config
+### Preguntas resueltas — Config
 
-- [ ] ¿`arpabox.toml` vive en la raíz del workspace o en una carpeta `.arpabox/`?
-- [ ] ¿Soportamos override por environment variables? Ej: `ARPABOX_CAPITAL=50000 arpabox`
-- [ ] ¿Las credenciales (Etoro API key, etc.) van en `.env` aparte o en env vars del sistema?
+- [x] `arpabox.toml` vive en raíz del workspace — también sirve como marker para root detection
+- [x] No env var overrides por ahora — YAGNI
+- [x] Credenciales via env vars del sistema (no `.env`, no en toml)
 
 ---
 
-## Estructura de archivos propuesta
+## Estructura de archivos (actual)
 
 ```
-arpabox/                     ← raíz del workspace
-├── arpabox.toml             ← configuración del proyecto
-├── pyproject.toml           ← entry_point: arpabox = "wizard:main"
-├── wizard/                  ← paquete del wizard
-│   ├── __init__.py
-│   ├── __main__.py          ← python -m wizard
-│   ├── cli.py               ← entry point, menú principal
-│   ├── backtest.py          ← flujo backtest
-│   ├── operate.py           ← flujo operar
-│   ├── tools_menu.py        ← flujo herramientas
-│   ├── config.py            ← carga arpabox.toml + env vars
-│   └── ui.py                ← helpers questionary (banners, spinners)
-└── ...
+Platforms/core/arpabox/      ← paquete core (editable install)
+├── __init__.py
+├── __main__.py              ← python -m arpabox
+└── wizard/                  ← subpaquete del wizard
+    ├── __init__.py
+    ├── __main__.py
+    ├── cli.py               ← entry point, menú principal
+    ├── backtest.py          ← flujo backtest
+    ├── operate.py           ← flujo operar
+    ├── logs_menu.py         ← explorador de reportes/logs
+    ├── tools_menu.py        ← flujo herramientas
+    ├── config.py            ← carga arpabox.toml + constantes
+    └── ui.py                ← helpers Rich (banners, tablas)
+arpabox.toml                 ← raíz del workspace, config + root marker
 ```
 
 ---
@@ -304,15 +334,21 @@ tomli           — leer arpabox.toml (stdlib en 3.11+: tomllib)
 | Backtest plataformas | Etoro (MT5/TV como próximamente) |
 | Operar | Bot demo (resto como próximamente) |
 | Pine tools | Submenú con pine2py, pine2mq5, pines2pine |
-| Engine selection | Multi-select en backtest |
+| Engine selection | Multi-select en backtest y operar |
+| Reportes | Browse por plataforma → log → abrir charts/report/carpeta |
+| Root detection | Busca arpabox.toml subiendo desde cwd, luego desde `__file__` |
+| Clean confirm | Siempre pide confirmación antes de limpiar |
+| Credenciales | Env vars del sistema, nunca en toml |
 
 ## Preguntas pendientes (resumen)
 
-1. ~~Quick mode~~ → **Sí**, implementado como `arpabox backtest --quick`
+1. ~~Quick mode~~ → **Sí**, `arpabox backtest --quick`
 2. ~~Resumen pre-ejecución~~ → **Sí**, tabla Rich + confirm
-3. ¿Bot demo en foreground o background con dashboard?
-4. ¿`arpabox init` para setup inicial?
-5. ¿Health checks de APIs/conexiones?
-6. ¿Override por env vars (`ARPABOX_CAPITAL=50000`)?
-7. ¿Credenciales en `.env` o env vars del sistema?
-8. ¿Auto-compilar MQL5 después de deploy?
+3. ~~Bot demo foreground/background~~ → **Foreground**, Ctrl+C para volver
+4. ~~`arpabox init`~~ → **No**, manual por ahora
+5. ~~Health checks~~ → **Solo deps pip**, API checks futuro
+6. ~~Override por env vars~~ → **No**, YAGNI
+7. ~~Credenciales~~ → **Env vars del sistema**
+8. ~~Auto-compilar MQL5~~ → **No**, manual
+
+Todo resuelto. ✅

@@ -100,11 +100,17 @@ def _config_menu(cfg: WizardConfig) -> None:
     elif choice == "paths":
         ui.summary_table(
             {
+                "Raíz workspace": str(cfg.root),
                 "Plataforma default": cfg.default_platform,
                 "MT5 terminal": cfg.mt5_terminal_path or "(no configurado)",
                 "Pines dir": cfg.pines_dir,
+                "SubIndicators dir": cfg.sub_indicators_dir,
+                "Python output": cfg.python_output_dir,
+                "MQL5 output": cfg.mql5_output_dir,
                 "Manifest": cfg.manifest,
                 "Logs": cfg.logs_base,
+                "Deploy indicators": cfg.deploy_mt5_indicators,
+                "Deploy experts": cfg.deploy_mt5_experts,
             },
             title="Rutas configuradas",
         )

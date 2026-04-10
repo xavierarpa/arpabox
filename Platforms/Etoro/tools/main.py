@@ -234,6 +234,9 @@ def main() -> None:
                        help="Filtro horario: strict, extended, always (default)")
     bot_p.add_argument("--no-cache", action="store_true",
                        help="Ignorar cache de velas y descargar siempre")
+    bot_p.add_argument("--engine", nargs="+",
+                       default=["box", "bubble", "structure", "pivot"],
+                       help="Engines a ejecutar (default: todos)")
 
     # --- Agent subcommand ---
     agent_p = sub.add_parser("agent", help="Agent con LLM (Ollama)")

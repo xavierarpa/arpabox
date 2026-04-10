@@ -73,8 +73,13 @@ class WizardConfig:
     backtest: BacktestDefaults = field(default_factory=BacktestDefaults)
     mt5_terminal_path: str = ""
     pines_dir: str = "Scripts/Pines"
+    sub_indicators_dir: str = "Scripts/Pines/SubIndicators"
+    python_output_dir: str = "Scripts/Python"
+    mql5_output_dir: str = "Scripts/MQL5"
     manifest: str = "tools/pines2pine/manifest.json"
     logs_base: str = "Logs"
+    deploy_mt5_indicators: str = "Indicators/ArpaBox"
+    deploy_mt5_experts: str = "Experts/ArpaBox"
     raw: dict[str, Any] = field(default_factory=lambda: {})
 
     def resolve(self, relative: str) -> Path:
@@ -118,6 +123,7 @@ def load_config(root: Path | None = None) -> WizardConfig:
     mt5 = data.get("mt5", {})
     pine = data.get("pine_tools", {})
     logs = data.get("logs", {})
+    deploy = data.get("deploy", {})
 
     bt_defaults = BacktestDefaults(
         period=bt.get("period", "1m"),
@@ -136,8 +142,13 @@ def load_config(root: Path | None = None) -> WizardConfig:
         backtest=bt_defaults,
         mt5_terminal_path=mt5.get("terminal_path", ""),
         pines_dir=pine.get("pines_dir", "Scripts/Pines"),
+        sub_indicators_dir=pine.get("sub_indicators_dir", "Scripts/Pines/SubIndicators"),
+        python_output_dir=pine.get("python_output_dir", "Scripts/Python"),
+        mql5_output_dir=pine.get("mql5_output_dir", "Scripts/MQL5"),
         manifest=pine.get("manifest", "tools/pines2pine/manifest.json"),
         logs_base=logs.get("base_dir", "Logs"),
+        deploy_mt5_indicators=deploy.get("mt5_indicators", "Indicators/ArpaBox"),
+        deploy_mt5_experts=deploy.get("mt5_experts", "Experts/ArpaBox"),
         raw=data,
     )
 

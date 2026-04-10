@@ -41,8 +41,11 @@ def _pick_platform(cfg: WizardConfig) -> str | None:
         ui.error("No hay logs de backtest en ninguna plataforma.")
         return None
 
-    choices.append(questionary.Choice("← Volver", value=None))
-    return questionary.select("¿De qué plataforma?", choices=choices).ask()
+    choices.append(questionary.Choice("← Volver", value="__back__"))
+    result = questionary.select("¿De qué plataforma?", choices=choices).ask()
+    if result is None or result == "__back__":
+        return None
+    return result
 
 
 def _count_logs(backtest_dir: Path) -> int:

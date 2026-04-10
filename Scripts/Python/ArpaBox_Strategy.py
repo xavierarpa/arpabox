@@ -60,15 +60,15 @@ def isRejectionCandle(rt: PineRuntime, dir: int | None):
     body = pine_math.abs(_sub(close, open))
     range_hl = _sub(high, low)
     if (range_hl == 0):
-        False
+        return False
     else:
         bodyRatio = _div(body, range_hl)
         if (dir == DIR_UP):
             lowerWick = _sub(pine_math.min(open, close), low)
-            (_cmp(_div(lowerWick, range_hl), 0.5, '>') and _cmp(bodyRatio, 0.4, '<'))
+            return (_cmp(_div(lowerWick, range_hl), 0.5, '>') and _cmp(bodyRatio, 0.4, '<'))
         else:
             upperWick = _sub(high, pine_math.max(open, close))
-            (_cmp(_div(upperWick, range_hl), 0.5, '>') and _cmp(bodyRatio, 0.4, '<'))
+            return (_cmp(_div(upperWick, range_hl), 0.5, '>') and _cmp(bodyRatio, 0.4, '<'))
 
 
 def updateFibLevels(rt: PineRuntime):

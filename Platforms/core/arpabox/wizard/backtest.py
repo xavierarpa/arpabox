@@ -183,6 +183,10 @@ def _execute(cfg: WizardConfig, params: dict[str, Any]) -> None:
     if not params.get("use_cache", True):
         cmd.append("--no-cache")
 
+    engines = params.get("engines")
+    if engines:
+        cmd.extend(["--engine", *engines])
+
     ui.info(f"cd {cwd}")
     ui.info(" ".join(cmd))
     ui.console.print()

@@ -100,6 +100,17 @@ def _pine_convert(tool: str, cfg: WizardConfig) -> None:
         return
 
     cmd: list[str] = [sys.executable, "-m", f"tools.{tool}", "convert", selected]
+
+    # pine2mq5: preguntar carpeta destino (Indicators o Experts)
+    if tool == "pine2mq5":
+        target = questionary.select(
+            "Carpeta destino en MQL5",
+            choices=["Indicators", "Experts"],
+        ).ask()
+        if target is None:
+            return
+        cmd.extend(["-t", target])
+
     ui.info(" ".join(cmd))
     ui.console.print()
     subprocess.run(cmd, cwd=str(cfg.root))
@@ -118,8 +129,8 @@ def _deploy_mt5(cfg: WizardConfig) -> None:
     src = cfg.resolve("Scripts/MQL5")
 
     copies: list[tuple[Path, Path]] = [
-        (src / "Indicators" / "ArpaBox_Indicator.mq5", mt5 / "Indicators" / "ArpaBox"),
-        (src / "Experts" / "ArpaBox_Strategy.mq5",     mt5 / "Experts" / "ArpaBox"),
+        (src / "Indicators" / "ArpaBox_Indicator.mq5", mt5 / cfg.deploy_mt5_indicators),
+        (src / "Experts" / "ArpaBox_Strategy.mq5",     mt5 / cfg.deploy_mt5_experts),
     ]
 
     count = 0
@@ -149,6 +160,9 @@ def _clean(what: str, cfg: WizardConfig) -> None:
 
     target = questionary.select(f"¿Qué {what} limpiar?", choices=targets).ask()
     if target is None:
+        return
+
+    if not questionary.confirm(f"¿Seguro que quieres limpiar {what} de {target}?", default=False).ask():
         return
 
     script = "clean_logs.py" if what == "logs" else "clean_caches.py"
