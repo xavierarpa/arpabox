@@ -29,14 +29,14 @@ def convert(input_path: str, output_path: str | None = None, target: str = "Indi
 
     # Guardar — por defecto junto al .pine con extensión .mq5
     if output_path is None:
-        src = Path(input_path)
+        src = Path(input_path).resolve()
         out_dir = src.parent
-        # Si está en Scripts/Pines, redirigir a Scripts/MQL5/{target}
-        try:
-            src.relative_to(Path("Scripts") / "Pines")
-            out_dir = Path("Scripts") / "MQL5" / target
-        except ValueError:
-            pass
+        # Si está en .../Scripts/Pines/..., redirigir a Scripts/MQL5/{target}
+        parts = src.parts
+        for i, part in enumerate(parts):
+            if part == "Scripts" and i + 1 < len(parts) and parts[i + 1] == "Pines":
+                out_dir = Path(*parts[:i + 1]) / "MQL5" / target
+                break
         out_dir.mkdir(parents=True, exist_ok=True)
         output_path = str(out_dir / src.with_suffix(".mq5").name)
 

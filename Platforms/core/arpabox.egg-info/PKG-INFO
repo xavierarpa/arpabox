@@ -6,3 +6,5 @@ Requires-Python: >=3.11
 Requires-Dist: pydantic>=2.0
 Requires-Dist: httpx>=0.25
 Requires-Dist: python-dotenv>=1.0
+Requires-Dist: questionary>=2.0
+Requires-Dist: rich>=13.0

@@ -1,5 +1,5 @@
 // ╔══════════════════════════════════════════════════════════════════════════╗
-// ║                         Arpa Box Indicator v4                          ║
+// ║                         Arpa Box Indicator v5                          ║
 // ║                                                                          ║
 // ║  Indicador multi-motor para TradingView.                                 ║
 // ║  Generado automáticamente por pines2pine.                                ║
@@ -11,7 +11,7 @@
 // ║  4. Pivot Engine                                            ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 //@version=5
-indicator("Arpa Box Indicator v4", overlay=true, shorttitle="ArpaBox v4",
+indicator("Arpa Box Indicator v5", overlay=true, shorttitle="ArpaBox v5",
          max_boxes_count=500, max_labels_count=500, max_lines_count=500)
 
 // ═══════════════════════════════════════════════════════════════════════════

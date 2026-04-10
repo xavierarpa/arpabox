@@ -1,0 +1,2 @@
+[console_scripts]
+arpabox = arpabox.wizard.cli:main

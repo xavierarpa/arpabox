@@ -31,14 +31,14 @@ def convert(input_path: str, output_path: str | None = None) -> str:
 
     # Guardar — por defecto en Scripts/Python/ manteniendo el nombre
     if output_path is None:
-        src = Path(input_path)
-        out_dir = src.parents[0]
-        # Si está dentro de Scripts/Pines, redirigir a Scripts/Python
-        try:
-            rel = src.relative_to(Path("Scripts"))
-            out_dir = Path("Scripts") / "Python"
-        except ValueError:
-            pass
+        src = Path(input_path).resolve()
+        out_dir = src.parent
+        # Si está dentro de .../Scripts/Pines/..., redirigir a Scripts/Python
+        parts = src.parts
+        for i, part in enumerate(parts):
+            if part == "Scripts" and i + 1 < len(parts) and parts[i + 1] == "Pines":
+                out_dir = Path(*parts[:i + 1]) / "Python"
+                break
         out_dir.mkdir(parents=True, exist_ok=True)
         output_path = str(out_dir / src.with_suffix(".py").name)
 

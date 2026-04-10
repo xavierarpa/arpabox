@@ -369,7 +369,10 @@ async def run_backtest_pipeline(
     import shutil
     import webbrowser
     if consolidated and shutil.which("code"):
-        subprocess.Popen(["code", str(consolidated)])
+        try:
+            subprocess.Popen(["code", str(consolidated)])
+        except OSError:
+            pass
     charts = run_dir / "charts.html"
     if charts.exists():
         webbrowser.open(charts.as_uri())
