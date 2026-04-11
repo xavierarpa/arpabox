@@ -1,65 +1,65 @@
-# Expected Value, Edge y Expectancy
+# Expected Value, Edge and Expectancy
 
-> Base matemática para cuantificar si un sistema de trading tiene ventaja real.
+> Mathematical foundation to quantify whether a trading system has real edge.
 
 ---
 
-## 1. Valor Esperado (Expected Value)
+## 1. Expected Value
 
-El valor esperado de una variable aleatoria $X$ con $n$ posibles resultados es:
+The expected value of a random variable $X$ with $n$ possible outcomes is:
 
 $$E[X] = \sum_{i=1}^{n} p_i \cdot x_i$$
 
-Para un trade binario (ganar o perder):
+For a binary trade (win or lose):
 
-$$E[\text{trade}] = W \cdot \text{Ganancia media} - L \cdot \text{Pérdida media}$$
+$$E[\text{trade}] = W \cdot \text{Average gain} - L \cdot \text{Average loss}$$
 
-Donde $W$ = win rate, $L = 1 - W$ = loss rate.
+Where $W$ = win rate, $L = 1 - W$ = loss rate.
 
-### Ejemplo
+### Example
 
 - Win rate: 55%
-- Ganancia media: $200
-- Pérdida media: $100
+- Average gain: $200
+- Average loss: $100
 
-$$E = 0.55 \times 200 - 0.45 \times 100 = 110 - 45 = +65 \text{ por trade}$$
+$$E = 0.55 \times 200 - 0.45 \times 100 = 110 - 45 = +65 \text{ per trade}$$
 
-**Si el EV es positivo, tienes edge. Si es negativo, el mercado te come.**
+**If EV is positive, you have edge. If it's negative, the market eats you.**
 
 ---
 
-## 2. Edge (Ventaja)
+## 2. Edge (Advantage)
 
-El **edge** es el EV normalizado por la apuesta. Es lo que te queda después de que el mercado se haya llevado su parte.
+The **edge** is the EV normalized by the bet. It's what you keep after the market has taken its share.
 
-$$\text{Edge} = \frac{E[\text{trade}]}{\text{Riesgo por trade}}$$
+$$\text{Edge} = \frac{E[\text{trade}]}{\text{Risk per trade}}$$
 
-Para apuestas con odds $b$:1 y probabilidad de ganar $q$:
+For bets with odds $b$:1 and probability of winning $q$:
 
 $$\text{Edge} = bq - p = bq - (1 - q) = q(b + 1) - 1$$
 
-### Edge en el contexto de ArpaBox
+### Edge in the ArpaBox Context
 
-Tu edge viene de tres fuentes:
-1. **Filtro estructural** (MM500 + caja): elimina trades con probabilidad < 50%
-2. **Timing** (horarios de liquidez): los movimientos institucionales son más predecibles
-3. **Entrada en zona de liquidez** (50%): mayor concentración de órdenes
+Your edge comes from three sources:
+1. **Structural filter** (MA500 + box): eliminates trades with probability < 50%
+2. **Timing** (liquidity hours): institutional movements are more predictable
+3. **Entry at liquidity zone** (50%): higher concentration of orders
 
-El edge **no** viene de predecir el futuro. Viene de **operar solo cuando la probabilidad está a tu favor y rechazar cuando no lo está**.
+The edge **does not** come from predicting the future. It comes from **trading only when probability is in your favor and rejecting when it's not**.
 
 ---
 
-## 3. Expectancy (Esperanza del sistema)
+## 3. Expectancy (System Expected Value)
 
-La **Expectancy** es la medida estándar para evaluar un sistema de trading. Es el EV por dólar arriesgado:
+**Expectancy** is the standard measure to evaluate a trading system. It's the EV per dollar risked:
 
 $$\boxed{\text{Expectancy} = W \times R - (1 - W)}$$
 
-Donde $R$ = ratio de ganancia/pérdida medias (profit factor por trade).
+Where $R$ = average gain/loss ratio (profit factor per trade).
 
-**Interpretación**: si Expectancy = 0.35, ganas $0.35 por cada $1 que arriesgas, a largo plazo.
+**Interpretation**: if Expectancy = 0.35, you earn $0.35 for every $1 you risk, in the long run.
 
-### Tabla de referencia
+### Reference Table
 
 | Win Rate | R:R 1:1 | R:R 1.5:1 | R:R 2:1 | R:R 3:1 |
 |---|---|---|---|---|
@@ -70,57 +70,57 @@ Donde $R$ = ratio de ganancia/pérdida medias (profit factor por trade).
 | 60% | +0.20 | +0.50 | +0.80 | +1.40 |
 | 65% | +0.30 | +0.62 | +0.95 | +1.60 |
 
-**ArpaBox estimado** ($W \approx 0.55$, $R \approx 2.0$): Expectancy $= 0.55 \times 2.0 - 0.45 = 0.65$. Por cada $1 arriesgado, recuperas $1.65. El sistema tiene un margen considerable antes de llegar a expectancy cero ($W_{\min} = 33\%$ para $R = 2$).
+**ArpaBox estimated** ($W \approx 0.55$, $R \approx 2.0$): Expectancy $= 0.55 \times 2.0 - 0.45 = 0.65$. For every $1 risked, you recover $1.65. The system has considerable margin before reaching zero expectancy ($W_{\min} = 33\%$ for $R = 2$).
 
-**Zoom**: la diagonal donde Expectancy = 0 separa sistemas rentables de perdedores. Con R:R 2:1, necesitas solo 34% de win rate para ser rentable. Con R:R 1:1, necesitas más del 50%.
+**Zoom**: the diagonal where Expectancy = 0 separates profitable systems from losers. With R:R 2:1, you only need 34% win rate to be profitable. With R:R 1:1, you need more than 50%.
 
 ---
 
 ## 4. Profit Factor
 
-$$\text{Profit Factor} = \frac{\text{Ganancias brutas}}{\text{Pérdidas brutas}} = \frac{W \times \text{Ganancia media}}{L \times \text{Pérdida media}}$$
+$$\text{Profit Factor} = \frac{\text{Gross gains}}{\text{Gross losses}} = \frac{W \times \text{Average gain}}{L \times \text{Average loss}}$$
 
-| Profit Factor | Interpretación |
+| Profit Factor | Interpretation |
 |---|---|
-| < 1.0 | Sistema perdedor |
-| 1.0 – 1.5 | Marginal, probablemente no sobrevive costes reales |
-| 1.5 – 2.0 | Bueno |
-| 2.0 – 3.0 | Muy bueno |
-| > 3.0 | Excelente (o sample size insuficiente) |
+| < 1.0 | Losing system |
+| 1.0 – 1.5 | Marginal, probably won't survive real costs |
+| 1.5 – 2.0 | Good |
+| 2.0 – 3.0 | Very good |
+| > 3.0 | Excellent (or insufficient sample size) |
 
 ---
 
-## 5. Expectancy por unidad de tiempo
+## 5. Expectancy Per Unit of Time
 
-No solo importa cuánto ganas por trade, sino **cuántas oportunidades tienes**:
+It's not just about how much you earn per trade, but **how many opportunities you have**:
 
-$$E[\text{sistema/día}] = \text{Expectancy} \times \text{Riesgo por trade} \times \text{Trades por día}$$
+$$E[\text{system/day}] = \text{Expectancy} \times \text{Risk per trade} \times \text{Trades per day}$$
 
-Un sistema con Expectancy = 0.10 y 10 trades/día es mejor que uno con Expectancy = 0.50 y 1 trade cada 3 días.
+A system with Expectancy = 0.10 and 10 trades/day is better than one with Expectancy = 0.50 and 1 trade every 3 days.
 
-Pero cuidado: más trades = más costes (spread, comisiones, slippage) y más fatiga mental.
+But beware: more trades = more costs (spread, commissions, slippage) and more mental fatigue.
 
 ---
 
-## 6. Ley de los Grandes Números
+## 6. Law of Large Numbers
 
-El EV solo se manifiesta en el largo plazo. La Ley de los Grandes Números (LLN) dice:
+EV only manifests in the long run. The Law of Large Numbers (LLN) states:
 
 $$\bar{X}_n = \frac{1}{n} \sum_{i=1}^{n} X_i \xrightarrow{n \to \infty} E[X]$$
 
-La media muestral converge al valor esperado conforme $n \to \infty$.
+The sample mean converges to the expected value as $n \to \infty$.
 
-### ¿Cuánto tarda en "activarse" la LLN?
+### How Long Does It Take for LLN to "Kick In"?
 
-Depende de la **varianza** del sistema. Alta varianza = más trades necesarios para que el edge se manifieste.
+Depends on the system's **variance**. High variance = more trades needed for the edge to manifest.
 
-Para un sistema con win rate $W$ y pérdida/ganancia fijas, la probabilidad de estar en pérdida después de $n$ trades:
+For a system with win rate $W$ and fixed gain/loss, the probability of being in loss after $n$ trades:
 
-$$P(\text{pérdida tras } n \text{ trades}) \approx \Phi\left(-\frac{E \cdot \sqrt{n}}{\sigma}\right)$$
+$$P(\text{loss after } n \text{ trades}) \approx \Phi\left(-\frac{E \cdot \sqrt{n}}{\sigma}\right)$$
 
-Donde $\Phi$ es la CDF normal y $\sigma$ es la desviación estándar por trade.
+Where $\Phi$ is the normal CDF and $\sigma$ is the standard deviation per trade.
 
-| Trades | Prob. estar en pérdida (edge 5%, σ=1) | Prob. (edge 10%, σ=1) |
+| Trades | Prob. being in loss (edge 5%, σ=1) | Prob. (edge 10%, σ=1) |
 |---|---|---|
 | 10 | 44% | 38% |
 | 50 | 36% | 24% |
@@ -128,57 +128,57 @@ Donde $\Phi$ es la CDF normal y $\sigma$ es la desviación estándar por trade.
 | 500 | 13% | 1.3% |
 | 1000 | 6% | 0.1% |
 
-**Incluso con edge real, puedes estar en pérdida durante los primeros 100 trades.** Esto es normal, no un fallo del sistema.
+**Even with real edge, you can be in loss during the first 100 trades.** This is normal, not a system failure.
 
 ---
 
-## 7. EV ≠ Resultado más probable
+## 7. EV ≠ Most Likely Outcome
 
-Un error frecuente: confundir valor esperado con el resultado que más probablemente ocurrirá.
+A frequent mistake: confusing expected value with the outcome that will most likely occur.
 
-### Ejemplo
+### Example
 
-Lanzas 100 monedas con q=0.6. EV = 60 caras. Pero:
-- P(exactamente 60 caras) ≈ 8%
-- P(55-65 caras) ≈ 73%
-- P(50-70 caras) ≈ 97%
+You flip 100 coins with q=0.6. EV = 60 heads. But:
+- P(exactly 60 heads) ≈ 8%
+- P(55-65 heads) ≈ 73%
+- P(50-70 heads) ≈ 97%
 
-El EV es el **centro de gravedad** de la distribución, no el pico. Y en distribuciones asimétricas (como retornos de trading), el EV puede estar lejos del resultado más frecuente.
+The EV is the **center of gravity** of the distribution, not the peak. And in asymmetric distributions (like trading returns), the EV can be far from the most frequent outcome.
 
 ---
 
-## 8. Edge compuesto: cuando el edge se multiplica
+## 8. Compound Edge: When Edge Multiplies
 
-Tu sistema ArpaBox combina múltiples filtros que no son independientes. El edge compuesto no es la suma de los edges individuales:
+Your ArpaBox system combines multiple filters that are not independent. The compound edge is not the sum of individual edges:
 
-$$\text{Edge}_{\text{total}} \neq \text{Edge}_{\text{MM500}} + \text{Edge}_{\text{caja}} + \text{Edge}_{\text{horario}}$$
+$$\text{Edge}_{\text{total}} \neq \text{Edge}_{\text{MA500}} + \text{Edge}_{\text{box}} + \text{Edge}_{\text{schedule}}$$
 
-Más bien, cada filtro **condiciona** la probabilidad:
+Rather, each filter **conditions** the probability:
 
-$$P(\text{win} | \text{MM500} \cap \text{caja} \cap \text{horario} \cap \text{señal})$$
+$$P(\text{win} | \text{MA500} \cap \text{box} \cap \text{schedule} \cap \text{signal})$$
 
-Si la MM500 filtra del 50% al 55%, la caja del 55% al 58%, el horario del 58% al 62%, y la señal del 62% al 65%, el edge final es:
+If MA500 filters from 50% to 55%, the box from 55% to 58%, the schedule from 58% to 62%, and the signal from 62% to 65%, the final edge is:
 
 $$\text{Edge} = 0.65 \times R - 0.35$$
 
-Cada filtro mejora la probabilidad condicionada, no es un boost aditivo.
+Each filter improves the conditional probability, it's not an additive boost.
 
 ---
 
-## 9. Edge decay (deterioro del edge)
+## 9. Edge Decay
 
-Todo edge se degrada con el tiempo porque:
-1. **Otros descubren la misma estrategia** → más competencia por el mismo setup
-2. **Las condiciones del mercado cambian** → lo que funcionaba en tendencia no funciona en rango
-3. **Los market makers se adaptan** → modifican sus algoritmos
+All edge degrades over time because:
+1. **Others discover the same strategy** → more competition for the same setup
+2. **Market conditions change** → what worked in trend doesn't work in range
+3. **Market makers adapt** → they modify their algorithms
 
-**Implicación**: debes trackear tu edge periódicamente. Si la Expectancy cae significativamente en los últimos 100 trades vs los 100 anteriores, investiga.
+**Implication**: you must track your edge periodically. If Expectancy drops significantly in the last 100 trades vs the previous 100, investigate.
 
 ---
 
-## 10. Fórmulas de referencia
+## 10. Reference Formulas
 
-$$\text{Edge} = W \cdot b - (1-W) \quad \text{(para odds } b\text{:1)}$$
+$$\text{Edge} = W \cdot b - (1-W) \quad \text{(for odds } b\text{:1)}$$
 
 $$\text{Expectancy} = W \cdot R - (1-W)$$
 
@@ -186,4 +186,4 @@ $$\text{Kelly } f^* = \frac{\text{Expectancy}}{R} = W - \frac{1-W}{R}$$
 
 $$\text{Profit Factor} = \frac{W \cdot R}{1 - W}$$
 
-$$E[\text{capital tras } n \text{ trades}] = C_0 \cdot (1 + f \cdot \text{Expectancy})^n$$
+$$E[\text{capital after } n \text{ trades}] = C_0 \cdot (1 + f \cdot \text{Expectancy})^n$$

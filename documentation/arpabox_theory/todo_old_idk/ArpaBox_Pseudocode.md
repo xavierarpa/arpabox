@@ -1,12 +1,12 @@
-# Arpa Box — Pseudocódigo del Sistema de Detección
+# Arpa Box — Detection System Pseudocode
 
-> Este pseudocódigo describe la lógica completa de la estrategia para ser implementada
-> como herramienta de detección automática de oportunidades.
-> Las entradas del sistema son velas OHLC (Open, High, Low, Close) de un par/activo.
+> This pseudocode describes the complete strategy logic to be implemented
+> as an automatic opportunity detection tool.
+> System inputs are OHLC candles (Open, High, Low, Close) for a pair/asset.
 
 ---
 
-## Tipos de datos necesarios
+## Required Data Types
 
 ```
 Candle {
@@ -19,8 +19,8 @@ Candle {
 }
 
 Box {
-    top:    Float      // máximo de la caja
-    bottom: Float      // mínimo de la caja
+    top:    Float      // box high
+    bottom: Float      // box low
     mid50:  Float      // (top + bottom) / 2
     fib618: Float      // top - (top - bottom) * 0.618  [BUY] | bottom + (top - bottom) * 0.618  [SELL]
     fib764: Float      // top - (top - bottom) * 0.764  [BUY] | bottom + (top - bottom) * 0.764  [SELL]
@@ -39,14 +39,14 @@ Signal {
 
 ---
 
-## Módulo 1 — Calcular la MM500
+## Module 1 — Calculate MA500
 
 ```
 FUNCTION calculate_MA500(candles[]) -> Float[]
 
-    // Requiere al menos 500 velas históricas
+    // Requires at least 500 historical candles
     IF len(candles) < 500 THEN
-        RETURN ERROR "No hay suficientes datos para MM500"
+        RETURN ERROR "Not enough data for MA500"
 
     ma_values = []
 
@@ -61,7 +61,7 @@ FUNCTION calculate_MA500(candles[]) -> Float[]
 
 ---
 
-## Módulo 2 — Determinar la tendencia
+## Module 2 — Determine the Trend
 
 ```
 FUNCTION get_trend(candles[], ma500_values[]) -> Enum { BULLISH, BEARISH, UNDEFINED }
@@ -69,7 +69,7 @@ FUNCTION get_trend(candles[], ma500_values[]) -> Enum { BULLISH, BEARISH, UNDEFI
     last_close = candles[-1].close
     last_ma500 = ma500_values[-1]
 
-    // Condición primaria: precio vs MM500
+    // Primary condition: price vs MA500
     IF last_close > last_ma500 THEN
         primary_trend = BULLISH
     ELSE IF last_close < last_ma500 THEN
@@ -77,20 +77,20 @@ FUNCTION get_trend(candles[], ma500_values[]) -> Enum { BULLISH, BEARISH, UNDEFI
     ELSE
         RETURN UNDEFINED
 
-    // Condición secundaria: estructura de máximos y mínimos
-    // Analizar las últimas N velas para confirmar estructura
+    // Secondary condition: highs and lows structure
+    // Analyze the last N candles to confirm structure
     N = 20
     recent_candles = candles[-N:]
 
     highs = [c.high FOR c IN recent_candles]
     lows  = [c.low  FOR c IN recent_candles]
 
-    // Detectar si los máximos y mínimos siguen la misma dirección
+    // Detect if highs and lows follow the same direction
     IF primary_trend == BULLISH THEN
-        // Buscar Higher Highs (HH) y Higher Lows (HL)
+        // Look for Higher Highs (HH) and Higher Lows (HL)
         structure_confirmed = is_ascending_structure(highs, lows)
     ELSE
-        // Buscar Lower Highs (LH) y Lower Lows (LL)
+        // Look for Lower Highs (LH) and Lower Lows (LL)
         structure_confirmed = is_descending_structure(highs, lows)
 
     IF structure_confirmed THEN
@@ -98,25 +98,25 @@ FUNCTION get_trend(candles[], ma500_values[]) -> Enum { BULLISH, BEARISH, UNDEFI
     ELSE
         RETURN UNDEFINED
 
-    // NOTE: Si UNDEFINED → no operar. Tendencia no clara.
+    // NOTE: If UNDEFINED → do not trade. Trend is not clear.
 ```
 
 ---
 
-## Módulo 3 — Detectar y construir la Caja
+## Module 3 — Detect and Build the Box
 
 ```
 FUNCTION build_box(candles[], trend) -> Box
 
-    // Buscamos el último swing high y swing low significativos
-    // Un swing high = vela cuyo high es mayor que las N velas a cada lado
-    // Un swing low  = vela cuyo low  es menor que las N velas a cada lado
-    SWING_LOOKBACK = 5   // ajustable según timeframe
+    // We look for the last significant swing high and swing low
+    // A swing high = candle whose high is greater than the N candles on each side
+    // A swing low  = candle whose low is less than the N candles on each side
+    SWING_LOOKBACK = 5   // adjustable per timeframe
 
     swing_highs = detect_swing_highs(candles, SWING_LOOKBACK)
     swing_lows  = detect_swing_lows(candles, SWING_LOOKBACK)
 
-    // Tomar el swing más reciente de cada tipo
+    // Take the most recent swing of each type
     last_swing_high = swing_highs[-1].high
     last_swing_low  = swing_lows[-1].low
 
@@ -128,13 +128,13 @@ FUNCTION build_box(candles[], trend) -> Box
 
     range = box.top - box.bottom
 
-    // Los niveles Fibonacci se calculan desde la perspectiva de la entrada
+    // Fibonacci levels are calculated from the entry perspective
     IF trend == BULLISH THEN
-        // En BUY: el precio retrocede hacia abajo, los fib van desde el top hacia abajo
+        // In BUY: price retraces downward, fibs go from top down
         box.fib618 = box.top - range * 0.618
         box.fib764 = box.top - range * 0.764
     ELSE
-        // En SELL: el precio retrocede hacia arriba, los fib van desde el bottom hacia arriba
+        // In SELL: price retraces upward, fibs go from bottom up
         box.fib618 = box.bottom + range * 0.618
         box.fib764 = box.bottom + range * 0.764
 
@@ -143,36 +143,36 @@ FUNCTION build_box(candles[], trend) -> Box
 
 ---
 
-## Módulo 4 — Detectar rechazo en zona clave
+## Module 4 — Detect Rejection at Key Zone
 
 ```
 FUNCTION detect_rejection(candle, zone_price, trend) -> Boolean
 
-    // Tolerancia: el precio debe haberse acercado lo suficiente a la zona
-    TOLERANCE = (candle.high - candle.low) * 0.3   // 30% del rango de la vela
+    // Tolerance: price must have approached the zone close enough
+    TOLERANCE = (candle.high - candle.low) * 0.3   // 30% of candle range
 
-    price_touched_zone = ABS(candle.low - zone_price) <= TOLERANCE   // para BUY
-                      OR ABS(candle.high - zone_price) <= TOLERANCE  // para SELL
+    price_touched_zone = ABS(candle.low - zone_price) <= TOLERANCE   // for BUY
+                      OR ABS(candle.high - zone_price) <= TOLERANCE  // for SELL
 
     IF NOT price_touched_zone THEN
         RETURN FALSE
 
-    // Evaluar tipo de rechazo según la vela
+    // Evaluate rejection type based on the candle
     body       = ABS(candle.close - candle.open)
     full_range = candle.high - candle.low
     lower_wick = MIN(candle.open, candle.close) - candle.low
     upper_wick = candle.high - MAX(candle.open, candle.close)
 
     IF trend == BULLISH THEN
-        // Pin bar / martillo: mecha inferior larga, cierre alcista
+        // Pin bar / hammer: long lower wick, bullish close
         is_pin_bar = lower_wick > body * 2 AND candle.close > candle.open
 
-        // Vela envolvente: el cuerpo actual cubre totalmente el cuerpo anterior
-        is_engulfing = candle.close > candle.open                       // vela alcista
+        // Engulfing candle: current body completely covers previous body
+        is_engulfing = candle.close > candle.open                       // bullish candle
                    AND candle.open  < MIN(prev_candle.open, prev_candle.close)
                    AND candle.close > MAX(prev_candle.open, prev_candle.close)
 
-        // Mecha larga con cierre por encima de la zona
+        // Long wick with close above zone
         is_wick_rejection = lower_wick > full_range * 0.6 AND candle.close > zone_price
 
         RETURN is_pin_bar OR is_engulfing OR is_wick_rejection
@@ -180,7 +180,7 @@ FUNCTION detect_rejection(candle, zone_price, trend) -> Boolean
     ELSE IF trend == BEARISH THEN
         is_pin_bar = upper_wick > body * 2 AND candle.close < candle.open
 
-        is_engulfing = candle.close < candle.open                       // vela bajista
+        is_engulfing = candle.close < candle.open                       // bearish candle
                    AND candle.open  > MAX(prev_candle.open, prev_candle.close)
                    AND candle.close < MIN(prev_candle.open, prev_candle.close)
 
@@ -193,7 +193,7 @@ FUNCTION detect_rejection(candle, zone_price, trend) -> Boolean
 
 ---
 
-## Módulo 5 — Detectar Señal A (retroceso al 50%)
+## Module 5 — Detect Signal A (retrace to 50%)
 
 ```
 FUNCTION detect_signal_A(candles[], box, trend) -> Signal OR NULL
@@ -201,13 +201,13 @@ FUNCTION detect_signal_A(candles[], box, trend) -> Signal OR NULL
     last_candle = candles[-1]
     prev_candle = candles[-2]
 
-    // Evaluar según dirección
+    // Evaluate based on direction
     IF trend == BULLISH THEN
-        // Invalidación primero: si cierra más allá del 0.764, estructura rota
+        // Invalidation first: if closes beyond 0.764, structure broken
         IF last_candle.close < box.fib764 THEN
             RETURN NULL
 
-        // El precio debe tocar la zona del 50% y cerrar por encima (rechazo)
+        // Price must touch the 50% zone and close above (rejection)
         price_in_zone = last_candle.low <= box.mid50 AND last_candle.close >= box.mid50
 
     ELSE IF trend == BEARISH THEN
@@ -222,13 +222,13 @@ FUNCTION detect_signal_A(candles[], box, trend) -> Signal OR NULL
     IF NOT price_in_zone THEN
         RETURN NULL
 
-    // Verificar rechazo en la zona
+    // Verify rejection at the zone
     rejection = detect_rejection(last_candle, box.mid50, trend)
 
     IF NOT rejection THEN
         RETURN NULL
 
-    // Construir la señal
+    // Build the signal
     IF trend == BULLISH THEN
         entry = box.mid50
         sl    = box.bottom
@@ -248,7 +248,7 @@ FUNCTION detect_signal_A(candles[], box, trend) -> Signal OR NULL
 
 ---
 
-## Módulo 6 — Detectar Señal B (ruptura + cruce de MM)
+## Module 6 — Detect Signal B (breakout + MA cross)
 
 ```
 FUNCTION detect_signal_B(candles[], box, trend, ma500_values[]) -> Signal OR NULL
@@ -259,17 +259,17 @@ FUNCTION detect_signal_B(candles[], box, trend, ma500_values[]) -> Signal OR NUL
     prev_ma500  = ma500_values[-2]
 
     IF trend == BULLISH THEN
-        // Ruptura: precio cierra por encima del techo de la caja
+        // Breakout: price closes above the box ceiling
         box_breakout = prev_candle.close <= box.top AND last_candle.close > box.top
 
-        // Cruce de MM: precio cruza por encima de la MM500 en la misma vela o la anterior
+        // MA cross: price crosses above MA500 in the same candle or the previous one
         ma_cross = last_candle.close > last_ma500 AND prev_candle.close <= prev_ma500
 
     ELSE IF trend == BEARISH THEN
         box_breakout = prev_candle.close >= box.bottom AND last_candle.close < box.bottom
         ma_cross     = last_candle.close < last_ma500 AND prev_candle.close >= prev_ma500
 
-    // Ambas condiciones obligatorias
+    // Both conditions mandatory
     IF NOT (box_breakout AND ma_cross) THEN
         RETURN NULL
 
@@ -292,7 +292,7 @@ FUNCTION detect_signal_B(candles[], box, trend, ma500_values[]) -> Signal OR NUL
 
 ---
 
-## Módulo 7 — Calcular lotaje
+## Module 7 — Calculate Lot Size
 
 ```
 FUNCTION calculate_lot_size(capital, sl_price, entry_price, point_value) -> Float
@@ -300,23 +300,23 @@ FUNCTION calculate_lot_size(capital, sl_price, entry_price, point_value) -> Floa
     sl_points = ABS(entry_price - sl_price)
 
     IF sl_points == 0 THEN
-        RETURN ERROR "SL no puede ser igual a la entrada"
+        RETURN ERROR "SL cannot be equal to entry"
 
-    risk_amount = capital * 0.01   // 1% del capital
+    risk_amount = capital * 0.01   // 1% of capital
 
     lot_size = risk_amount / (sl_points * point_value)
 
     RETURN ROUND(lot_size, 2)
 
-// NOTE: point_value varía por instrumento.
-// XAUUSD: 1 punto = 1 USD por 0.01 lote (aprox.)
-// EURUSD: 1 pip = 10 USD por lote estándar
-// Debe consultarse por instrumento antes de operar.
+// NOTE: point_value varies per instrument.
+// XAUUSD: 1 point = 1 USD per 0.01 lot (approx.)
+// EURUSD: 1 pip = 10 USD per standard lot
+// Must be checked per instrument before trading.
 ```
 
 ---
 
-## Módulo 8 — Entradas fragmentadas
+## Module 8 — Fragmented Entries
 
 ```
 FUNCTION build_fragmented_entries(signal, capital, point_value) -> List<Order>
@@ -331,7 +331,7 @@ FUNCTION build_fragmented_entries(signal, capital, point_value) -> List<Order>
         levels = [box.mid50, box.fib618, box.fib764]
         sl     = box.top
 
-    // Dividir el riesgo total (1%) en 3 partes iguales
+    // Split total risk (1%) into 3 equal parts
     risk_per_entry = capital * 0.01 / 3
 
     orders = []
@@ -347,103 +347,41 @@ FUNCTION build_fragmented_entries(signal, capital, point_value) -> List<Order>
 
     RETURN orders
 
-// NOTE: Si el precio cierra más allá del 0.764, cancelar todas las órdenes pendientes.
+// NOTE: If price closes beyond 0.764, cancel all pending orders.
 ```
 
 ---
 
-## Módulo 9 — Motor principal
+## Module 9 — Main Engine
 
 ```
 FUNCTION run_detector(candles_4H[], candles_1H[], capital, point_value) -> List<Signal>
 
     signals = []
 
-    // --- FILTRO DE HORARIO ---
-    current_hour = NOW().hour
-    in_london  = current_hour >= 9  AND current_hour < 10
-    in_new_york = (current_hour == 15 AND current_minute >= 30) OR (current_hour == 16 AND current_minute <= 30)  // 15:30–16:30
+    // 1. Calculate MA500 on 4H
+    ma500 = calculate_MA500(candles_4H)
 
-    IF NOT (in_london OR in_new_york) THEN
-        LOG "Fuera de horario operativo. No se buscan señales."
-        RETURN []
-
-    // --- TENDENCIA (basada en 4H) ---
-    ma500_4H = calculate_MA500(candles_4H)
-    trend    = get_trend(candles_4H, ma500_4H)
+    // 2. Determine trend
+    trend = get_trend(candles_4H, ma500)
 
     IF trend == UNDEFINED THEN
-        LOG "Tendencia no definida. No operar."
-        RETURN []
+        RETURN []   // No clear trend, do not look for signals
 
-    // --- CONSTRUIR CAJA (en 1H para mayor precisión) ---
-    ma500_1H = calculate_MA500(candles_1H)
-    box      = build_box(candles_1H, trend)
+    // 3. Build box on 1H
+    box = build_box(candles_1H, trend)
 
-    // --- BUSCAR SEÑALES ---
+    // 4. Look for Signal A
     signal_a = detect_signal_A(candles_1H, box, trend)
     IF signal_a != NULL THEN
-        signal_a.lot = calculate_lot_size(capital, signal_a.sl_price, signal_a.entry_price, point_value)
         signals.append(signal_a)
 
-    signal_b = detect_signal_B(candles_1H, box, trend, ma500_1H)
-    IF signal_b != NULL THEN
-        signal_b.lot = calculate_lot_size(capital, signal_b.sl_price, signal_b.entry_price, point_value)
-        signals.append(signal_b)
+    // 5. If no Signal A, look for Signal B
+    IF signal_a == NULL THEN
+        ma500_1H = calculate_MA500(candles_1H)
+        signal_b = detect_signal_B(candles_1H, box, trend, ma500_1H)
+        IF signal_b != NULL THEN
+            signals.append(signal_b)
 
     RETURN signals
 ```
-
----
-
-## Módulo 10 — Gestión post-entrada (trailing SL)
-
-```
-FUNCTION manage_open_trade(trade, candles[], trend) -> TradeAction
-
-    // Una vez en trade, evaluar en cada nueva vela
-
-    last_candle = candles[-1]
-
-    // 1. Mover SL a breakeven cuando el precio avanza
-    IF trade.sl < trade.entry AND trend == BULLISH AND last_candle.close > trade.entry THEN
-        trade.sl = trade.entry
-        RETURN UPDATE_SL(trade.entry)
-
-    IF trade.sl > trade.entry AND trend == BEARISH AND last_candle.close < trade.entry THEN
-        trade.sl = trade.entry
-        RETURN UPDATE_SL(trade.entry)
-
-    // 2. Detectar nueva caja formada
-    new_box = build_box(candles, trend)
-
-    IF new_box != current_box THEN
-        // Mover SL al extremo de la nueva caja (a favor del trade)
-        IF trend == BULLISH THEN
-            new_sl = new_box.bottom
-        ELSE
-            new_sl = new_box.top
-
-        // Solo mover si mejora (protege más)
-        IF (trend == BULLISH AND new_sl > trade.sl) OR
-           (trend == BEARISH AND new_sl < trade.sl) THEN
-            RETURN UPDATE_SL(new_sl)
-
-    // 3. Detectar cambio de tendencia → cerrar
-    new_trend = get_trend(candles, calculate_MA500(candles))
-    IF new_trend != trend THEN
-        RETURN CLOSE_TRADE("Cambio de tendencia detectado")
-
-    RETURN HOLD
-```
-
----
-
-## Notas de implementación futura
-
-- **Fuente de datos**: necesita API con datos OHLC históricos y en tiempo real (ej. MetaTrader, TradingView API, OANDA, Alpaca).
-- **Timeframes recomendados**: detección en 4H + 1H. Confirmación de entrada en 15M.
-- **Instrumentos prioritarios**: XAUUSD, EURUSD, índices con alta liquidez.
-- **Parámetro `SWING_LOOKBACK`**: ajustar según timeframe. En 4H puede ser 5–10 velas. En 1H, 3–5.
-- **Alertas**: el sistema debería emitir alertas (no ejecutar automáticamente) para que el trader confirme visualmente el rechazo.
-- **Filtro de noticias**: integrar calendario económico (ej. ForexFactory API) para bloquear señales en ventanas de alta volatilidad.

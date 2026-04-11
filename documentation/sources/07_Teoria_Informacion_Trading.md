@@ -1,199 +1,199 @@
-# Teoría de la Información y Trading
+# Information Theory and Trading
 
-> La conexión profunda entre Shannon, Kelly, y la calidad de tus señales de trading.
+> The deep connection between Shannon, Kelly, and the quality of your trading signals.
 
 ---
 
-## 1. Información de Shannon
+## 1. Shannon Information
 
-Claude Shannon (1948) definió la **información** como la reducción de incertidumbre. La unidad es el **bit**.
+Claude Shannon (1948) defined **information** as reduction of uncertainty. The unit is the **bit**.
 
-### Entropía
+### Entropy
 
-La **entropía** de una variable aleatoria $X$ con posibles valores $x_1, \ldots, x_n$ es:
+The **entropy** of a random variable $X$ with possible values $x_1, \ldots, x_n$ is:
 
 $$H(X) = -\sum_{i=1}^{n} p_i \log_2 p_i$$
 
-Es la **incertidumbre media** antes de observar $X$.
+It's the **average uncertainty** before observing $X$.
 
-| Escenario | Entropía | Significado |
+| Scenario | Entropy | Meaning |
 |---|---|---|
-| Moneda justa ($q = 0.5$) | 1 bit | Máxima incertidumbre |
-| Moneda sesgada ($q = 0.6$) | 0.971 bits | Algo de información |
-| Moneda sesgada ($q = 0.9$) | 0.469 bits | Mucha predictibilidad |
-| Moneda determinista ($q = 1$) | 0 bits | Sin incertidumbre |
+| Fair coin ($q = 0.5$) | 1 bit | Maximum uncertainty |
+| Biased coin ($q = 0.6$) | 0.971 bits | Some information |
+| Biased coin ($q = 0.9$) | 0.469 bits | High predictability |
+| Deterministic coin ($q = 1$) | 0 bits | No uncertainty |
 
-### Entropía del mercado
+### Market Entropy
 
-El mercado en un punto dado tiene una entropía. Si la probabilidad de subida/bajada es 50/50, la entropía es máxima (1 bit) y **no hay información explotable**. Cada filtro que aplicas (MM500, caja, horario) **reduce la entropía** del resultado, es decir, hace el resultado más predecible.
+The market at a given point has an entropy. If the probability of up/down is 50/50, entropy is maximum (1 bit) and **there is no exploitable information**. Each filter you apply (MA500, box, schedule) **reduces the entropy** of the outcome, i.e., makes the result more predictable.
 
 ---
 
-## 2. Información Mutua
+## 2. Mutual Information
 
-La **información mutua** entre dos variables $X$ (lo que puedes observar) e $Y$ (el resultado del trade) mide cuánta información útil te da $X$ sobre $Y$:
+The **mutual information** between two variables $X$ (what you can observe) and $Y$ (the trade outcome) measures how much useful information $X$ gives you about $Y$:
 
 $$I(X;Y) = H(Y) - H(Y|X)$$
 
-- $H(Y)$ = incertidumbre total sobre el resultado
-- $H(Y|X)$ = incertidumbre residual después de observar tu señal
-- $I(X;Y)$ = reducción de incertidumbre = **información útil**
+- $H(Y)$ = total uncertainty about the outcome
+- $H(Y|X)$ = residual uncertainty after observing your signal
+- $I(X;Y)$ = uncertainty reduction = **useful information**
 
-### Ejemplo: MM500 como canal de información
+### Example: MA500 as an Information Channel
 
-Sin MM500: P(trade ganador) = 50%. $H(Y) = 1$ bit.
-Con MM500: P(ganador | a favor MM500) = 55%. $H(Y|X) = 0.993$ bits.
+Without MA500: P(winning trade) = 50%. $H(Y) = 1$ bit.
+With MA500: P(winner | in favor of MA500) = 55%. $H(Y|X) = 0.993$ bits.
 
-$$I(\text{MM500}; Y) = 1 - 0.993 = 0.007 \text{ bits}$$
+$$I(\text{MA500}; Y) = 1 - 0.993 = 0.007 \text{ bits}$$
 
-Parece poco, pero ese 0.007 bits es suficiente para hacer dinero con Kelly.
+Seems little, but that 0.007 bits is enough to make money with Kelly.
 
 ---
 
-## 3. El resultado profundo de Kelly: $G_{\max} = R$
+## 3. Kelly's Deep Result: $G_{\max} = R$
 
-Kelly demostró que la tasa máxima de crecimiento del capital es exactamente igual a la tasa de transmisión del canal:
+Kelly proved that the maximum capital growth rate is exactly equal to the channel transmission rate:
 
 $$\boxed{G_{\max} = R = 1 + p \log_2 p + q \log_2 q}$$
 
-Para un canal binario simétrico con tasa de error $p$:
-- $R$ = tasa de transmisión del canal
-- $G_{\max}$ = tasa de crecimiento por apuesta
+For a binary symmetric channel with error rate $p$:
+- $R$ = channel transmission rate
+- $G_{\max}$ = growth rate per bet
 
-**Esto conecta dos ideas aparentemente separadas**:
-1. Shannon: ¿cuánta información puede pasar por un cable ruidoso?
-2. Kelly: ¿cuánto dinero puedo ganar con una señal imperfecta?
+**This connects two seemingly separate ideas**:
+1. Shannon: how much information can pass through a noisy cable?
+2. Kelly: how much money can I make with an imperfect signal?
 
-**La respuesta es la misma.** Tu ganancia máxima está limitada por la **calidad de tu información**.
+**The answer is the same.** Your maximum gain is limited by the **quality of your information**.
 
-### La analogía del conspirador
+### The Conspirator Analogy
 
-Imagina que apuestas en una moneda y un cómplice te dice el resultado antes de apostar, pero el canal de comunicación tiene ruido (probabilidad $p$ de error):
+Imagine you bet on a coin and an accomplice tells you the result before betting, but the communication channel has noise (error probability $p$):
 
-| Calidad del canal | $p$ | $R$ (bits) | $G_{\max}$ | Interpretación |
+| Channel quality | $p$ | $R$ (bits) | $G_{\max}$ | Interpretation |
 |---|---|---|---|---|
-| Perfecto | 0 | 1.000 | 100% | Doblas cada ronda |
-| Muy bueno | 0.05 | 0.714 | 71.4% | |
-| Bueno | 0.10 | 0.531 | 53.1% | |
+| Perfect | 0 | 1.000 | 100% | Double every round |
+| Very good | 0.05 | 0.714 | 71.4% | |
+| Good | 0.10 | 0.531 | 53.1% | |
 | Mediocre | 0.20 | 0.278 | 27.8% | |
-| Marginal | 0.40 | 0.029 | 2.9% | Moneda 60/40 |
-| Inútil | 0.50 | 0 | 0% | Sin información |
+| Marginal | 0.40 | 0.029 | 2.9% | 60/40 coin |
+| Useless | 0.50 | 0 | 0% | No information |
 
 ---
 
-## 4. Señal vs. Ruido en Trading
+## 4. Signal vs. Noise in Trading
 
 ### Signal-to-Noise Ratio (SNR)
 
-$$\text{SNR} = \frac{\text{Señal}}{\text{Ruido}} = \frac{|\mu|}{\sigma}$$
+$$\text{SNR} = \frac{\text{Signal}}{\text{Noise}} = \frac{|\mu|}{\sigma}$$
 
-Donde $\mu$ = retorno esperado por trade, $\sigma$ = desviación estándar.
+Where $\mu$ = expected return per trade, $\sigma$ = standard deviation.
 
-En trading, el SNR suele ser bajo (0.05 – 0.5). **El mercado es más ruido que señal.** Tu sistema debe:
-1. **Maximizar la señal**: elegir setups con máximo edge
-2. **Minimizar el ruido**: filtrar timeframes ruidosos (no 1M), operar en horarios de liquidez
-3. **Integrar sobre tiempo**: muchos trades para que la señal emerja del ruido (LLN)
+In trading, the SNR is usually low (0.05 – 0.5). **The market is more noise than signal.** Your system must:
+1. **Maximize signal**: choose setups with maximum edge
+2. **Minimize noise**: filter noisy timeframes (not 1M), trade during liquidity hours
+3. **Integrate over time**: many trades so the signal emerges from noise (LLN)
 
-### Bits de información por trade
+### Bits of Information per Trade
 
-Si tu sistema gana el 55% de las veces en un juego binario, la información que extraes del mercado por trade es:
+If your system wins 55% of the time in a binary game, the information you extract from the market per trade is:
 
 $$I = 1 + 0.45 \log_2 0.45 + 0.55 \log_2 0.55 = 0.007 \text{ bits}$$
 
-Necesitas muchos trades para acumular bits suficientes. En ~100 trades, acumulas ~0.7 bits, que es suficiente para crecer considerablemente.
+You need many trades to accumulate enough bits. In ~100 trades, you accumulate ~0.7 bits, which is enough to grow considerably.
 
 ---
 
-## 5. Capacidad del canal y límites del sistema
+## 5. Channel Capacity and System Limits
 
-### Capacidad del canal (Channel Capacity)
+### Channel Capacity
 
-La capacidad de un canal binario simétrico es:
+The capacity of a binary symmetric channel is:
 
 $$C = 1 + p \log_2 p + (1-p) \log_2(1-p)$$
 
-**No puedes extraer más información del mercado de la que el mercado contiene.** Si la verdadera probabilidad en tu setup es 55%, la capacidad es ~0.007 bits/trade. No importa cuántos indicadores adicionales añadas; si no aportan información nueva sobre el resultado, no mejoran $G_{\max}$.
+**You can't extract more information from the market than the market contains.** If the true probability in your setup is 55%, the capacity is ~0.007 bits/trade. No matter how many additional indicators you add; if they don't contribute new information about the outcome, they don't improve $G_{\max}$.
 
-### Indicadores redundantes vs. complementarios
+### Redundant vs. Complementary Indicators
 
-Si añades un indicador que está correlacionado al 100% con la MM500, no añade información. Si añades un indicador que aporta información **independiente**, la capacidad total aumenta.
+If you add an indicator that is 100% correlated with MA500, it adds no information. If you add an indicator that contributes **independent** information, the total capacity increases.
 
-**Pregunta clave**: cuando añades un filtro, ¿mejora tu win rate? Si no, es redundante. Si sí, está aportando información nueva.
+**Key question**: when you add a filter, does it improve your win rate? If not, it's redundant. If yes, it's contributing new information.
 
 ---
 
-## 6. Entropía Condicional y Filtros de ArpaBox
+## 6. Conditional Entropy and ArpaBox Filters
 
-Tu cadena de filtros reduce sucesivamente la entropía:
+Your filter chain successively reduces entropy:
 
 ```
-H(resultado)                          = 1.000 bits  (50/50, sin info)
-H(resultado | tendencia MM500)        = 0.993 bits  (~55/45)
-H(resultado | MM500 + caja)           = 0.975 bits  (~58/42)
-H(resultado | MM500 + caja + horario) = 0.954 bits  (~61/39)
-H(resultado | todo + señal rechazo)   = 0.934 bits  (~64/36)
+H(outcome)                           = 1.000 bits  (50/50, no info)
+H(outcome | MA500 trend)             = 0.993 bits  (~55/45)
+H(outcome | MA500 + box)             = 0.975 bits  (~58/42)
+H(outcome | MA500 + box + schedule)  = 0.954 bits  (~61/39)
+H(outcome | all + rejection signal)  = 0.934 bits  (~64/36)
 ```
 
-Cada filtro reduce la entropía un poco. La información total extraída:
+Each filter reduces entropy a little. Total information extracted:
 
 $$I_{\text{total}} = 1.000 - 0.934 = 0.066 \text{ bits}$$
 
-Y por tanto: $G_{\max} = 0.066$ → crecimiento de ~6.6% por trade en el óptimo de Kelly.
+And therefore: $G_{\max} = 0.066$ → growth of ~6.6% per trade at Kelly optimum.
 
-*(Nota: estos números son ilustrativos. Los valores reales dependen de tus estadísticas.)*
+*(Note: these numbers are illustrative. Real values depend on your statistics.)*
 
 ---
 
-## 7. Redundancia y robustez
+## 7. Redundancy and Robustness
 
-Hay un trade-off en los filtros:
-- **Más filtros** → menos entropía → más información → mayor $G_{\max}$
-- **Más filtros** → menos oportunidades → menos trades por día
+There's a trade-off in filters:
+- **More filters** → less entropy → more information → higher $G_{\max}$
+- **More filters** → fewer opportunities → fewer trades per day
 
-El throughput total es:
+Total throughput is:
 
-$$\text{Throughput} = G_{\max} \times \text{trades por unidad de tiempo}$$
+$$\text{Throughput} = G_{\max} \times \text{trades per unit of time}$$
 
-Un sistema con $G = 0.03$ y 5 trades/día puede ser mejor que uno con $G = 0.06$ y 1 trade/día:
+A system with $G = 0.03$ and 5 trades/day can be better than one with $G = 0.06$ and 1 trade/day:
 
 $$0.03 \times 5 = 0.15 > 0.06 \times 1 = 0.06$$
 
-**No solo importa la calidad de la información, sino la frecuencia con que puedes explotarla.**
+**What matters is not just the quality of information, but the frequency at which you can exploit it.**
 
 ---
 
-## 8. Compresión de datos y pattern recognition
+## 8. Data Compression and Pattern Recognition
 
-Shannon también demostró que los datos pueden comprimirse hasta su entropía pero no más. Esto tiene un análogo en trading:
+Shannon also proved that data can be compressed down to its entropy but no further. This has a trading analog:
 
-- **Patrones reales** (cajas, tendencias, niveles de soporte) = información comprimible = hay estructura
-- **Ruido** (movimientos aleatorios) = incompresible = no hay estructura
+- **Real patterns** (boxes, trends, support levels) = compressible information = there is structure
+- **Noise** (random movements) = incompressible = there is no structure
 
-Si puedes describir la acción del precio de forma compacta ("tendencia alcista con retroceso al 50% de la caja"), hay información explotable. Si necesitas describir cada tick, es puro ruido.
+If you can describe price action compactly ("bullish trend with retracement to 50% of the box"), there is exploitable information. If you need to describe every tick, it's pure noise.
 
-**Tu sistema ArpaBox es fundamentalmente un compresor**: reduce toda la acción del precio a una señal binaria (entrar o no entrar) basándose en patrones estructurales.
+**Your ArpaBox system is fundamentally a compressor**: it reduces all price action to a binary signal (enter or don't enter) based on structural patterns.
 
 ---
 
-## 9. Entropy Rate del mercado
+## 9. Market Entropy Rate
 
-El **entropy rate** mide la tasa a la que el mercado genera nueva información:
+The **entropy rate** measures the rate at which the market generates new information:
 
 $$h = \lim_{n \to \infty} \frac{1}{n} H(X_1, X_2, \ldots, X_n)$$
 
-Si el mercado fuera un random walk perfecto, $h$ sería máximo. La diferencia entre $h$ y el máximo teórico es la **predicibilidad residual** del mercado.
+If the market were a perfect random walk, $h$ would be maximum. The difference between $h$ and the theoretical maximum is the **residual predictability** of the market.
 
-Estudios empíricos sugieren que esta diferencia es pequeña pero no cero, lo cual justifica que los sistemas de trading puedan funcionar, pero que sus edges sean modestos.
+Empirical studies suggest this difference is small but non-zero, which justifies that trading systems can work, but that their edges are modest.
 
 ---
 
-## 10. Resumen práctico
+## 10. Practical Summary
 
-| Concepto | Aplicación |
+| Concept | Application |
 |---|---|
-| Entropía | Cuánta incertidumbre hay en el resultado de tu trade |
-| Información mutua | Cuánta incertidumbre reducen tus señales |
-| $G_{\max} = R$ | Tu ganancia máxima = calidad de tu información |
-| SNR | Tu señal es débil; necesitas muchos trades |
-| Filtros redundantes | No ayudan; solo los filtros independientes añaden valor |
-| Throughput | Calidad × Frecuencia = rendimiento real |
+| Entropy | How much uncertainty there is in your trade outcome |
+| Mutual information | How much uncertainty your signals reduce |
+| $G_{\max} = R$ | Your maximum gain = quality of your information |
+| SNR | Your signal is weak; you need many trades |
+| Redundant filters | Don't help; only independent filters add value |
+| Throughput | Quality × Frequency = real performance |

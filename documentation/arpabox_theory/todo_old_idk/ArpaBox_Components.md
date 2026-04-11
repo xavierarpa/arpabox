@@ -1,42 +1,42 @@
-# ArpaBox — Componentes
+# ArpaBox — Components
 
-## Indicador 1: `ArpaBox_Indicator.pine`
+## Indicator 1: `ArpaBox_Indicator.pine`
 
 ### Box Engine (Macro)
-Motor de cajas a escala macro. Detecta swings (pivots) con lookback configurable y construye cajas que pasan por fases: **BUILDING → CONFIRMED → BROKEN** (o DISCARDED). La confirmación ocurre cuando el precio retrocede un % del rango de la caja (Confirm Ratio). Una vez confirmada, si el precio rompe el extremo opuesto, la caja pasa a BROKEN. Cada caja tiene línea 50% opcional. Diseñado para capturar rangos amplios de consolidación/acumulación.
+Macro-scale box engine. Detects swings (pivots) with configurable lookback and builds boxes that go through phases: **BUILDING → CONFIRMED → BROKEN** (or DISCARDED). Confirmation occurs when price retraces a % of the box range (Confirm Ratio). Once confirmed, if price breaks the opposite extreme, the box moves to BROKEN. Each box has an optional 50% line. Designed to capture wide consolidation/accumulation ranges.
 
 ### Bubble Engine (Micro)
-Motor de burbujas a escala micro. Mismo concepto que Box Engine pero optimizado para crear las cajas **más pequeñas posibles**. Usa mecánica "lock-break": una vez que un extremo se bloquea (lock), la burbuja se congela y cualquier nuevo extremo fuera del lock es rotura inmediata, no expansión. Genera cadenas de burbujas diminutas en tendencias y burbujas más amplias solo en consolidación real. Tiene auto-confirmación si supera Max Build Bars.
+Micro-scale bubble engine. Same concept as Box Engine but optimized to create the **smallest possible boxes**. Uses "lock-break" mechanics: once an extreme is locked (lock), the bubble freezes and any new extreme outside the lock is an immediate break, not expansion. Generates chains of tiny bubbles in trends and wider bubbles only in real consolidation. Has auto-confirmation if it exceeds Max Build Bars.
 
 ### MA 500
-Media móvil simple de 500 períodos. Se usa como referencia de dirección institucional / tendencia de fondo. Si el precio está por encima = contexto alcista; por debajo = contexto bajista.
+Simple moving average of 500 periods. Used as reference for institutional direction / background trend. If price is above = bullish context; below = bearish context.
 
 ---
 
-## Structure Engine (integrado en `ArpaBox_Indicator.pine`)
+## Structure Engine (integrated in `ArpaBox_Indicator.pine`)
 
 ### ZigZag + Structure Boxes
-Motor principal del indicador. Detecta pivots (highs/lows) con `ta.pivothigh` / `ta.pivotlow` y los clasifica como **HH, HL, LH, LL**. Dibuja un ZigZag conectando los pivots. Cuando detecta un breakout estructural (HH rompe el top de la caja anterior, o LL rompe el bottom), crea una **caja de estructura** (bull=teal, bear=rojo) usando el retrace como base. Modos de retrace: Primero / Último / Más profundo. Maneja tanto pivots alternantes (HIGH→LOW) como consecutivos (HIGH→HIGH).
+Main engine of the indicator. Detects pivots (highs/lows) with `ta.pivothigh` / `ta.pivotlow` and classifies them as **HH, HL, LH, LL**. Draws a ZigZag connecting the pivots. When it detects a structural breakout (HH breaks the top of the previous box, or LL breaks the bottom), it creates a **structure box** (bull=teal, bear=red) using the retrace as base. Retrace modes: First / Last / Deepest. Handles both alternating pivots (HIGH→LOW) and consecutive ones (HIGH→HIGH).
 
 ### AB Levels (Debug)
-Herramienta de debug visual. Por cada pivot detectado (high o low), dibuja una **línea horizontal** en su precio que se extiende hasta que el precio la rompe. Sirve para visualizar niveles de liquidez y posibles puntos donde el precio reaccionará. Las líneas activas tienen un color/estilo y al romperse cambian a otro (configurable). Muestra dónde el mercado "recuerda" niveles anteriores.
+Visual debug tool. For each detected pivot (high or low), draws a **horizontal line** at its price that extends until price breaks it. Useful for visualizing liquidity levels and potential points where price will react. Active lines have one color/style and change to another when broken (configurable). Shows where the market "remembers" previous levels.
 
 ### Pivot Boxes (Debug)
-Herramienta de debug visual. Crea una **caja amarilla** entre cada par de pivots **opuestos** consecutivos (LOW→HIGH o HIGH→LOW). Si llegan pivots del mismo tipo seguidos (HIGH→HIGH), actualiza el paso 1 sin crear caja. La caja se extiende hasta que el precio rompe por arriba o por abajo (breakout). Sirve para comparar visualmente estas cajas simples con las cajas de estructura del motor principal y detectar dónde falla la lógica de construcción.
+Visual debug tool. Creates a **yellow box** between each pair of consecutive **opposite** pivots (LOW→HIGH or HIGH→LOW). If consecutive pivots of the same type arrive (HIGH→HIGH), updates step 1 without creating a box. The box extends until price breaks above or below (breakout). Useful for visually comparing these simple boxes with the main engine's structure boxes and detecting where the construction logic fails.
 
 ### Raw Pivots (Debug)
-Triángulos amarillos que marcan cada pivot crudo detectado por `ta.pivothigh` / `ta.pivotlow`, sin filtros de zigzag ni clasificación. Útil para verificar que la detección base funciona correctamente.
+Yellow triangles marking each raw pivot detected by `ta.pivothigh` / `ta.pivotlow`, without zigzag filters or classification. Useful for verifying that base detection works correctly.
 
 ---
 
-## Resumen rápido
+## Quick Summary
 
-| Componente | Archivo | Propósito |
+| Component | File | Purpose |
 |---|---|---|
-| Box Engine | Indicator_v1 | Cajas macro (acumulación/distribución) |
-| Bubble Engine | Indicator_v1 | Cajas micro (burbujas lock-break) |
-| MA 500 | Indicator_v1 | Tendencia institucional |
-| Structure Engine | StructureBoxes_v1 | ZigZag + cajas por breakout estructural (HH/LL) |
-| AB Levels | StructureBoxes_v1 | Debug: niveles horizontales de liquidez |
-| Pivot Boxes | StructureBoxes_v1 | Debug: cajas entre pivots opuestos |
-| Raw Pivots | StructureBoxes_v1 | Debug: marcas de pivots crudos |
+| Box Engine | Indicator_v1 | Macro boxes (accumulation/distribution) |
+| Bubble Engine | Indicator_v1 | Micro boxes (lock-break bubbles) |
+| MA 500 | Indicator_v1 | Institutional trend |
+| Structure Engine | StructureBoxes_v1 | ZigZag + boxes by structural breakout (HH/LL) |
+| AB Levels | StructureBoxes_v1 | Debug: horizontal liquidity levels |
+| Pivot Boxes | StructureBoxes_v1 | Debug: boxes between opposite pivots |
+| Raw Pivots | StructureBoxes_v1 | Debug: raw pivot marks |

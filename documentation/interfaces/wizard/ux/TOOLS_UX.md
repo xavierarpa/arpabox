@@ -1,81 +1,81 @@
-# Herramientas — Simulación UX
+# Tools -- UX Simulation
 
-Simulación navegando el menú **🔧 Herramientas** del wizard.
-
----
-
-## Entrada
-
-```
-? ¿Qué quieres hacer?
-  ❯ 🔧 Herramientas
-```
+Simulation navigating the **Tools** menu in the wizard.
 
 ---
 
-## Menú Principal de Herramientas
+## Entry
 
 ```
-? Herramienta
-  ❯ 🌲 Pine Tools        — Fusionar, convertir Pine scripts
-    📦 Deploy to MT5      — Copiar indicadores/EAs a MT5
-    🧹 Limpiar            — Logs y cachés
-    ← Volver
-```
-
-> Cambio: "Limpiar logs" y "Limpiar cachés" fusionados en un solo submenú "Limpiar".
-
----
-
-## 🌲 Pine Tools
-
-```
-? ¿Qué hacer?
-  ❯ pines2pine — Fusionar SubIndicators en un .pine final
-    pine2py    — Convertir Pine → Python
-    pine2mq5   — Convertir Pine → MQL5
-    ← Volver
+? What do you want to do?
+  > Tools
 ```
 
 ---
 
-### pines2pine — Fusionar
+## Tools Main Menu
 
 ```
-? Acción
-  ❯ merge — Fusionar según manifest.json
-    scan  — Escanear símbolos usados
+? Tool
+  > Pine Tools        -- Merge, convert Pine scripts
+    Deploy to MT5     -- Copy indicators/EAs to MT5
+    Clean             -- Logs and caches
+    <- Back
 ```
 
-Selecciono **merge**.
+> Change: "Clean logs" and "Clean caches" merged into a single "Clean" submenu.
+
+---
+
+## Pine Tools
 
 ```
-[pines2pine] Leyendo manifest: scripts/tools/pines2pine/manifest.json
-[pines2pine] Fusionando 4 SubIndicators + base...
-[pines2pine] Output: scripts/pines/pine/ArpaBox_Indicator.pine ✓
-
-? ¿Convertir a Python también? (Y/n)
-```
-
-> Nuevo: tras merge exitoso, ofrece encadenar pine2py automáticamente.
-> Workflow completo: merge → convert → listo para backtest.
-
-Si acepto:
-
-```
-[pine2py] Converting ArpaBox_Indicator.pine → ArpaBox_Indicator.py
-[pine2py] Output: scripts/pines/py/ArpaBox_Indicator.py ✓
-
-¿Convertir a MQL5 también? (y/N)
+? What to do?
+  > pines2pine -- Merge SubIndicators into a final .pine
+    pine2py    -- Convert Pine -> Python
+    pine2mq5   -- Convert Pine -> MQL5
+    <- Back
 ```
 
 ---
 
-### pine2py — Convertir Pine → Python
+### pines2pine -- Merge
 
 ```
-? Archivo .pine de entrada
-  ✗ scripts/pines/pine/ArpaBox_Indicator.pine
+? Action
+  > merge -- Merge according to manifest.json
+    scan  -- Scan symbols used
+```
+
+I select **merge**.
+
+```
+[pines2pine] Reading manifest: scripts/tools/pines2pine/manifest.json
+[pines2pine] Merging 4 SubIndicators + base...
+[pines2pine] Output: scripts/pines/pine/ArpaBox_Indicator.pine OK
+
+? Convert to Python too? (Y/n)
+```
+
+> New: after successful merge, offers to chain pine2py automatically.
+> Complete workflow: merge -> convert -> ready for backtest.
+
+If I accept:
+
+```
+[pine2py] Converting ArpaBox_Indicator.pine -> ArpaBox_Indicator.py
+[pine2py] Output: scripts/pines/py/ArpaBox_Indicator.py OK
+
+Convert to MQL5 too? (y/N)
+```
+
+---
+
+### pine2py -- Convert Pine -> Python
+
+```
+? Input .pine file
+  x scripts/pines/pine/ArpaBox_Indicator.pine
     scripts/pines/pine/ArpaBox_Strategy.pine
     scripts/pines/pine/subindicators/BoxEngine.pine
     scripts/pines/pine/subindicators/BubbleEngine.pine
@@ -83,130 +83,117 @@ Si acepto:
     scripts/pines/pine/subindicators/Signals.pine
 ```
 
-Selecciono **ArpaBox_Indicator.pine**.
+I select **ArpaBox_Indicator.pine**.
 
 ```
-[pine2py] Converting ArpaBox_Indicator.pine → ArpaBox_Indicator.py
-[pine2py] Output: scripts/pines/py/ArpaBox_Indicator.py ✓
+[pine2py] Converting ArpaBox_Indicator.pine -> ArpaBox_Indicator.py
+[pine2py] Output: scripts/pines/py/ArpaBox_Indicator.py OK
 ```
 
 ---
 
-### pine2mq5 — Convertir Pine → MQL5
+### pine2mq5 -- Convert Pine -> MQL5
 
 ```
-? Archivo .pine de entrada
-  ✗ scripts/pines/pine/ArpaBox_Indicator.pine
+? Input .pine file
+  x scripts/pines/pine/ArpaBox_Indicator.pine
     scripts/pines/pine/ArpaBox_Strategy.pine
 
-? Carpeta destino en MQL5
-  ✗ indicators
+? Destination folder in MQL5
+  x indicators
     experts
 ```
 
-Selecciono **ArpaBox_Strategy.pine** → **Experts**.
+I select **ArpaBox_Strategy.pine** -> **Experts**.
 
 ```
-[pine2mq5] Converting ArpaBox_Strategy.pine → ArpaBox_Strategy.mq5
-[pine2mq5] Output: scripts/pines/mq5/experts/ArpaBox_Strategy.mq5 ✓
+[pine2mq5] Converting ArpaBox_Strategy.pine -> ArpaBox_Strategy.mq5
+[pine2mq5] Output: scripts/pines/mq5/experts/ArpaBox_Strategy.mq5 OK
 
-? ¿Deploy a MT5 ahora? (y/N)
+? Deploy to MT5 now? (y/N)
 ```
 
-> Nuevo: ofrece deploy directo tras conversión.
+> New: offers direct deploy after conversion.
 
 ---
 
-## 📦 Deploy to MT5
+## Deploy to MT5
 
 ```
-? ¿Qué desplegar?
-  ❯ Todo (Indicators + Experts)
-    Solo Indicators
-    Solo Experts
+? What to deploy?
+  > Everything (Indicators + Experts)
+    Indicators only
+    Experts only
 ```
 
-Selecciono **Todo**.
+I select **Everything**.
 
 ```
-? MT5 terminal path: C:/Users/.../MQL5  [desde arpabox.toml]
-  ¿Correcto? (Y/n)
+? MT5 terminal path: C:/Users/.../MQL5  [from arpabox.toml]
+  Correct? (Y/n)
 ```
 
 ```
-  ArpaBox_Indicator.mq5 → .../MQL5/Indicators/ArpaBox/ ✓
-  ArpaBox_Strategy.mq5  → .../MQL5/Experts/ArpaBox/    ✓
+  ArpaBox_Indicator.mq5 -> .../MQL5/Indicators/ArpaBox/ OK
+  ArpaBox_Strategy.mq5  -> .../MQL5/Experts/ArpaBox/    OK
 
-✓ 2 archivo(s) desplegados a MT5.
+OK 2 file(s) deployed to MT5.
 ```
 
-> Cambios vs actual:
-> - Opción de desplegar selectivamente (indicators/experts/todo)
-> - Confirma path antes de copiar
-> - Misma funcionalidad subyacente (shutil.copy2)
+> Changes vs current:
+> - Option to deploy selectively (indicators/experts/everything)
+> - Confirms path before copying
+> - Same underlying functionality (shutil.copy2)
 
 ---
 
-## 🧹 Limpiar
+## Clean
 
 ```
-? ¿Qué limpiar?
-  ❯ 🗑  Logs de backtest
-    🗑  Logs de operación
-    🗑  Cachés de datos
-    🗑  Todo
-    ← Volver
+? What to clean?
+  > Backtest logs
+    Operation logs
+    Data caches
+    Everything
+    <- Back
 ```
 
-Selecciono **Logs de backtest**.
+I select **Backtest logs**.
 
 ```
-? ¿De qué fuente?
-  ❯ eToro API       (11 logs, 24 MB)
+? From which source?
+  > eToro API       (11 logs, 24 MB)
     Yahoo Finance    (3 logs, 8 MB)
-    Todas            (14 logs, 32 MB)
+    All              (14 logs, 32 MB)
 ```
 
-Selecciono **eToro API**.
+I select **eToro API**.
 
 ```
-⚠  Esto eliminará 11 directorios de backtest:
+WARNING: This will delete 11 backtest directories:
    logs/etoro/backtest/
 
-? ¿Eliminar? (y/N)
+? Delete? (y/N)
 ```
 
-> Cambios vs actual:
-> - Confirmación obligatoria (antes no había)
-> - Muestra conteo + tamaño
-> - Default = No (seguridad)
-> - Separación logs backtest / operación / cachés
+> Changes vs current:
+> - Mandatory confirmation (previously there was none)
+> - Shows count + size
+> - Default = No (safety)
+> - Separation of backtest logs / operation logs / caches
 
-### Limpiar cachés
-
-```
-? ¿De qué fuente?
-  ❯ eToro API       (156 archivos, 12 MB)
-    MetaTrader 5     (0 archivos)
-    Todas            (156 archivos, 12 MB)
-```
+### Clean caches
 
 ```
-⚠  Esto eliminará la caché de velas de eToro API:
+? From which source?
+  > eToro API       (156 files, 12 MB)
+    MetaTrader 5     (0 files)
+    All              (156 files, 12 MB)
+```
+
+```
+WARNING: This will delete the eToro API candle cache:
    logs/etoro/cache/
 
-? ¿Eliminar? (y/N)
+? Delete? (y/N)
 ```
-
----
-
-## Cambios vs Actual
-
-| Antes | Ahora |
-|-------|-------|
-| Limpiar logs y cachés separados | Un solo submenú "Limpiar" con categorías |
-| Sin confirmación en clean | Confirmación obligatoria, default=No |
-| Sin conteo/tamaño | Muestra archivos y MB |
-| Deploy todo o nada | Selectivo (indicators/experts/todo) |
-| Sin encadenamiento | merge → pine2py → pine2mq5 → deploy en cadena |
-| "Plataforma" | "Fuente de datos" |

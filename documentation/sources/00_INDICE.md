@@ -1,77 +1,77 @@
-# Sources — Índice de Conocimiento Matemático y Probabilístico
+# Sources — Mathematical and Probabilistic Knowledge Index
 
-> Base de conocimiento para el sistema ArpaBox.  
-> Cada documento es autocontenido y referenciable independientemente.
+> Knowledge base for the ArpaBox system.  
+> Each document is self-contained and independently referenceable.
 
 ---
 
-## Documentos
+## Documents
 
-### Fundamentos de Kelly
+### Kelly Fundamentals
 
-| # | Archivo | Contenido |
+| # | File | Content |
 |---|---|---|
-| 01 | [01_Kelly_Criterion.md](01_Kelly_Criterion.md) | Derivación completa del Kelly Criterion: moneda sesgada, dados cargados, fórmula edge/odds, conexión con Shannon, experimento de Haghani. Fuente: Stanford (Ben Lynn). |
-| 02 | [02_Kelly_Aplicado_Trading.md](02_Kelly_Aplicado_Trading.md) | Kelly adaptado al trading: fórmula Win/Loss, Fractional Kelly, Kelly continuo (Merton), error de estimación, Kelly fragmentado, multi-asset Kelly, conexión con la regla del 1%. |
+| 01 | [01_Kelly_Criterion.md](01_Kelly_Criterion.md) | Full derivation of the Kelly Criterion: biased coin, loaded dice, edge/odds formula, Shannon connection, Haghani experiment. Source: Stanford (Ben Lynn). |
+| 02 | [02_Kelly_Aplicado_Trading.md](02_Kelly_Aplicado_Trading.md) | Kelly adapted to trading: Win/Loss formula, Fractional Kelly, continuous Kelly (Merton), estimation error, fragmented Kelly, multi-asset Kelly, connection to the 1% rule. |
 
-### Fundamentos teóricos
+### Theoretical Foundations
 
-| # | Archivo | Contenido |
+| # | File | Content |
 |---|---|---|
-| 03 | [03_Utilidad_Logaritmica_Bernoulli.md](03_Utilidad_Logaritmica_Bernoulli.md) | Utilidad de Bernoulli (1738): paradoja de San Petersburgo, log-wealth, Jensen, media geométrica vs aritmética, Shannon's Demon, diversificación, seguros. |
-| 04 | [04_Expected_Value_Edge.md](04_Expected_Value_Edge.md) | Valor esperado, edge, expectancy, profit factor, ley de grandes números, edge compuesto, edge decay. |
-| 07 | [07_Teoria_Informacion_Trading.md](07_Teoria_Informacion_Trading.md) | Shannon y trading: entropía, información mutua, G=R, señal vs ruido, capacidad del canal, filtros como reductores de entropía. |
+| 03 | [03_Utilidad_Logaritmica_Bernoulli.md](03_Utilidad_Logaritmica_Bernoulli.md) | Bernoulli utility (1738): St. Petersburg paradox, log-wealth, Jensen, geometric vs arithmetic mean, Shannon's Demon, diversification, insurance. |
+| 04 | [04_Expected_Value_Edge.md](04_Expected_Value_Edge.md) | Expected value, edge, expectancy, profit factor, law of large numbers, compound edge, edge decay. |
+| 07 | [07_Teoria_Informacion_Trading.md](07_Teoria_Informacion_Trading.md) | Shannon and trading: entropy, mutual information, G=R, signal vs noise, channel capacity, filters as entropy reducers. |
 
-### Riesgo y varianza
+### Risk and Variance
 
-| # | Archivo | Contenido |
+| # | File | Content |
 |---|---|---|
-| 05 | [05_Risk_of_Ruin_Drawdowns.md](05_Risk_of_Ruin_Drawdowns.md) | Probabilidad de ruina, drawdowns, rachas perdedoras, recuperación no-lineal, MAE/MFE, Calmar/Sharpe/Sortino ratios. |
-| 06 | [06_Varianza_Volatilidad_Distribuciones.md](06_Varianza_Volatilidad_Distribuciones.md) | Varianza, desviación estándar, ATR, distribuciones (normal, log-normal, fat tails, Pareto), autocorrelación. |
+| 05 | [05_Risk_of_Ruin_Drawdowns.md](05_Risk_of_Ruin_Drawdowns.md) | Probability of ruin, drawdowns, losing streaks, non-linear recovery, MAE/MFE, Calmar/Sharpe/Sortino ratios. |
+| 06 | [06_Varianza_Volatilidad_Distribuciones.md](06_Varianza_Volatilidad_Distribuciones.md) | Variance, standard deviation, ATR, distributions (normal, log-normal, fat tails, Pareto), autocorrelation. |
 | 12 | [12_Desigualdades_Cotas_Probabilisticas.md](12_Desigualdades_Cotas_Probabilisticas.md) | Markov, Chebyshev, Chernoff, Hoeffding, Jensen, AM-GM, CLT, variance drag. |
 
-### Modelos y simulación
+### Models and Simulation
 
-| # | Archivo | Contenido |
+| # | File | Content |
 |---|---|---|
-| 09 | [09_Simulacion_MonteCarlo.md](09_Simulacion_MonteCarlo.md) | Simulación Monte Carlo: algoritmo, bootstrap, stress testing, equity curves, walk-forward, pseudocódigo Python. |
-| 11 | [11_Procesos_Estocasticos_Random_Walks.md](11_Procesos_Estocasticos_Random_Walks.md) | Random walks, martingalas, Markov, browniano, GARCH, mean reversion vs momentum, tiempo de primer pasaje. |
+| 09 | [09_Simulacion_MonteCarlo.md](09_Simulacion_MonteCarlo.md) | Monte Carlo simulation: algorithm, bootstrap, stress testing, equity curves, walk-forward, Python pseudocode. |
+| 11 | [11_Procesos_Estocasticos_Random_Walks.md](11_Procesos_Estocasticos_Random_Walks.md) | Random walks, martingales, Markov, Brownian, GARCH, mean reversion vs momentum, first passage time. |
 
-### Factor humano y actualización
+### Human Factor and Updating
 
-| # | Archivo | Contenido |
+| # | File | Content |
 |---|---|---|
 | 08 | [08_Sesgos_Cognitivos_Probabilisticos.md](08_Sesgos_Cognitivos_Probabilisticos.md) | Gambler's fallacy, overconfidence, confirmation bias, loss aversion, sunk cost, anchoring, Dunning-Kruger. |
-| 10 | [10_Pensamiento_Bayesiano.md](10_Pensamiento_Bayesiano.md) | Teorema de Bayes, distribución Beta, prior/posterior, detección de cambio de régimen, Bayesian Kelly, regla de Laplace. |
+| 10 | [10_Pensamiento_Bayesiano.md](10_Pensamiento_Bayesiano.md) | Bayes' theorem, Beta distribution, prior/posterior, regime change detection, Bayesian Kelly, Laplace's rule. |
 
-### Síntesis
+### Synthesis
 
-| # | Archivo | Contenido |
+| # | File | Content |
 |---|---|---|
-| 13 | [13_Formalizacion_Matematica_ArpaBox.md](13_Formalizacion_Matematica_ArpaBox.md) | Todo el sistema ArpaBox en notación formal: condiciones de entrada, probabilidad condicional, Kelly fragmentado, modelo de equity curve, condiciones de crecimiento. |
+| 13 | [13_Formalizacion_Matematica_ArpaBox.md](13_Formalizacion_Matematica_ArpaBox.md) | The entire ArpaBox system in formal notation: entry conditions, conditional probability, fragmented Kelly, equity curve model, growth conditions. |
 
 ---
 
-## Conceptos clave por tema
+## Key Concepts by Topic
 
-### Si necesitas saber cuánto arriesgar
+### If you need to know how much to risk
 → 01_Kelly, 02_Kelly_Aplicado, 13_Formalizacion
 
-### Si necesitas validar que tu sistema funciona
+### If you need to validate your system works
 → 04_Expected_Value, 09_MonteCarlo, 10_Bayesiano
 
-### Si estás en drawdown y dudas
+### If you're in a drawdown and doubt
 → 05_Risk_of_Ruin, 08_Sesgos_Cognitivos
 
-### Si quieres entender por qué el sistema funciona
+### If you want to understand why the system works
 → 03_Bernoulli, 07_Teoria_Informacion, 11_Procesos_Estocasticos
 
-### Si quieres cotas teóricas ("¿qué es lo peor que puede pasar?")
+### If you want theoretical bounds ("what's the worst that can happen?")
 → 12_Desigualdades, 05_Risk_of_Ruin
 
 ---
 
-## Fuentes principales
+## Main Sources
 
 - Ben Lynn, Stanford: [Kelly Criterion](https://theory.stanford.edu/~blynn/pr/kelly.html), [Utility](https://theory.stanford.edu/~blynn/pr/utility.html)
 - John Larry Kelly Jr. (1956): *A New Interpretation of Information Rate*

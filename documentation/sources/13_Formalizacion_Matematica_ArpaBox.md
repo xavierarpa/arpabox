@@ -1,95 +1,95 @@
-# ArpaBox — Formalización Matemática del Sistema
+# ArpaBox — Mathematical Formalization of the System
 
-> Todo lo que el sistema hace, expresado en el lenguaje de la probabilidad y la teoría de la información.
-
----
-
-## 1. Definición formal del sistema
-
-Sea:
-- $P_t$ = precio del activo en tiempo $t$
-- $\text{MA}_{500}(t) = \frac{1}{500}\sum_{i=0}^{499} P_{t-i}$ = media móvil de 500 periodos
-- $\text{Box}(H, L)$ = caja con techo $H$ y suelo $L$
-- $M = (H + L)/2$ = punto medio (50%)
-- $F_{618} = H - 0.618(H - L)$ para BUY, $L + 0.618(H - L)$ para SELL
-- $F_{764} = H - 0.764(H - L)$ para BUY, $L + 0.764(H - L)$ para SELL
-
-### Condición de entrada (Señal A, BUY)
-
-$$\text{Enter} \iff \begin{cases} P_t > \text{MA}_{500}(t) & \text{(tendencia)} \\ P_t \in [F_{764}, M] & \text{(zona de retroceso)} \\ R(P_t) = 1 & \text{(señal de rechazo)} \\ t \in \mathcal{T}_{\text{liquid}} & \text{(horario válido)} \end{cases}$$
-
-Donde $R(P_t)$ es un indicador binario de rechazo (pin bar, envolvente, etc.) y $\mathcal{T}_{\text{liquid}}$ = {09:00-10:00 London, 15:30-16:30 NY}.
+> Everything the system does, expressed in the language of probability and information theory.
 
 ---
 
-## 2. Probabilidad condicional del trade
+## 1. Formal System Definition
 
-Usando notación bayesiana, la probabilidad de trade ganador:
+Let:
+- $P_t$ = asset price at time $t$
+- $\text{MA}_{500}(t) = \frac{1}{500}\sum_{i=0}^{499} P_{t-i}$ = 500-period moving average
+- $\text{Box}(H, L)$ = box with ceiling $H$ and floor $L$
+- $M = (H + L)/2$ = midpoint (50%)
+- $F_{618} = H - 0.618(H - L)$ for BUY, $L + 0.618(H - L)$ for SELL
+- $F_{764} = H - 0.764(H - L)$ for BUY, $L + 0.764(H - L)$ for SELL
 
-$$P(\text{win}) = P(\text{win} | \text{todos los filtros})$$
+### Entry Condition (Signal A, BUY)
 
-Descomponiendo por la regla de cadena:
+$$\text{Enter} \iff \begin{cases} P_t > \text{MA}_{500}(t) & \text{(trend)} \\ P_t \in [F_{764}, M] & \text{(retracement zone)} \\ R(P_t) = 1 & \text{(rejection signal)} \\ t \in \mathcal{T}_{\text{liquid}} & \text{(valid session)} \end{cases}$$
+
+Where $R(P_t)$ is a binary rejection indicator (pin bar, engulfing, etc.) and $\mathcal{T}_{\text{liquid}}$ = {09:00-10:00 London, 15:30-16:30 NY}.
+
+---
+
+## 2. Conditional Trade Probability
+
+Using Bayesian notation, the probability of a winning trade:
+
+$$P(\text{win}) = P(\text{win} | \text{all filters})$$
+
+Decomposing by chain rule:
 
 $$P(\text{win} | T, B, H, S) = \frac{P(S | \text{win}, T, B, H) \cdot P(\text{win} | T, B, H)}{P(S | T, B, H)}$$
 
-Donde $T$ = tendencia, $B$ = caja, $H$ = horario, $S$ = señal de rechazo.
+Where $T$ = trend, $B$ = box, $H$ = session, $S$ = rejection signal.
 
-En la práctica, estimamos $P(\text{win} | T, B, H, S) = W$ directamente del historial.
+In practice, we estimate $P(\text{win} | T, B, H, S) = W$ directly from historical data.
 
 ---
 
-## 3. Distribución de resultados por trade
+## 3. Per-Trade Result Distribution
 
-Modelo simplificado con 3 escenarios de entrada fragmentada:
+Simplified model with 3 fragmented entry scenarios:
 
-| Escenario | Prob. | Entradas activas | Resultado |
+| Scenario | Prob. | Active entries | Result |
 |---|---|---|---|
-| Rebote en 50% | $p_1$ | Solo nivel 1 | +$R_1 \cdot f/3$ |
-| Toca 618, rebota | $p_2$ | Niveles 1 y 2 | +$R_2 \cdot 2f/3$ |
-| Toca 764, rebota | $p_3$ | Los 3 niveles | +$R_3 \cdot f$ |
-| Pérdida (SL) | $p_L$ | Las que se abrieron | $-f \cdot k/3$ (donde $k$ = niveles activos) |
+| Bounce at 50% | $p_1$ | Level 1 only | +$R_1 \cdot f/3$ |
+| Touches 618, bounces | $p_2$ | Levels 1 and 2 | +$R_2 \cdot 2f/3$ |
+| Touches 764, bounces | $p_3$ | All 3 levels | +$R_3 \cdot f$ |
+| Loss (SL) | $p_L$ | Those that opened | $-f \cdot k/3$ (where $k$ = active levels) |
 
-Con la restricción: $p_1 + p_2 + p_3 + p_L = 1$.
+With the constraint: $p_1 + p_2 + p_3 + p_L = 1$.
 
-### Expected Value del sistema
+### System Expected Value
 
-$$E = \sum_{i=1}^{3} p_i \cdot G_i - p_L \cdot L_{\text{media}}$$
+$$E = \sum_{i=1}^{3} p_i \cdot G_i - p_L \cdot L_{\text{avg}}$$
 
-Donde $G_i$ = ganancia en escenario $i$, $L_{\text{media}}$ = pérdida media ponderada.
+Where $G_i$ = gain in scenario $i$, $L_{\text{avg}}$ = weighted average loss.
 
 ---
 
-## 4. Kelly óptimo para el sistema fragmentado
+## 4. Optimal Kelly for the Fragmented System
 
-El gain de Kelly para el sistema completo:
+The Kelly gain for the complete system:
 
 $$G(f) = \sum_{i=1}^{3} p_i \ln(1 + R_i f_i) + p_L \ln(1 - f_L)$$
 
-Donde $f_i$ y $f_L$ dependen de cuántos niveles se activan y del allocation a cada uno.
+Where $f_i$ and $f_L$ depend on how many levels are activated and the allocation to each.
 
-Para la asignación equitativa (1/3 por nivel), con riesgo total $f$:
+For equal allocation (1/3 per level), with total risk $f$:
 
 $$G(f) = p_1 \ln\left(1 + R_1 \frac{f}{3}\right) + p_2 \ln\left(1 + R_2 \frac{2f}{3}\right) + p_3 \ln(1 + R_3 f) + p_L \ln(1 - f)$$
 
-Se maximiza numéricamente: $f^* = \arg\max_f G(f)$.
+Maximized numerically: $f^* = \arg\max_f G(f)$.
 
 ---
 
-## 5. Información extraída por trade
+## 5. Information Extracted Per Trade
 
-### Entropía del resultado sin información
+### Result Entropy Without Information
 
 $$H_0 = -0.5 \log_2 0.5 - 0.5 \log_2 0.5 = 1 \text{ bit}$$
 
-### Entropía del resultado con el sistema
+### Result Entropy With the System
 
 $$H_1 = -W \log_2 W - (1-W) \log_2(1-W)$$
 
-### Información mutua: lo que el sistema sabe
+### Mutual Information: What the System Knows
 
 $$I = H_0 - H_1 = 1 + W \log_2 W + (1-W) \log_2(1-W)$$
 
-### Gain máximo (Kelly-Shannon)
+### Maximum Gain (Kelly-Shannon)
 
 $$G_{\max} = I$$
 
@@ -101,31 +101,31 @@ $$G_{\max} = I$$
 | 0.60 | 0.0290 | 2.90% |
 | 0.65 | 0.0659 | 6.59% |
 
-*Nota: estos valores son para apuesta pareja (1:1). Para R:R > 1:1, el gain es mayor porque el edge efectivo aumenta. Con R:R 2:1, un win rate del 55% produce edge = 0.65 (no 0.10), lo que implica $G_{\max}$ sustancialmente superior al de la tabla.*
+*Note: these values are for even bets (1:1). For R:R > 1:1, the gain is higher because the effective edge increases. With R:R 2:1, a 55% win rate produces edge = 0.65 (not 0.10), which implies $G_{\max}$ substantially higher than the table.*
 
-### Variance drag
+### Variance Drag
 
-El crecimiento geométrico real siempre es menor que el aritmético esperado:
+Real geometric growth is always less than expected arithmetic:
 
 $$G \approx E[r] - \frac{\sigma^2}{2}$$
 
-Con tu riesgo del 1% ($f = 0.01$), la varianza es tan baja que el drag es despreciable (~0.005%). Con Kelly completo ($f = 0.325$), el drag devora una parte significativa del retorno. **Esta es la razón matemática profunda por la que tu regla del 1% funciona: minimiza el variance drag.**
+With your 1% risk ($f = 0.01$), variance is so low that drag is negligible (~0.005%). With full Kelly ($f = 0.325$), drag devours a significant portion of the return. **This is the deep mathematical reason why your 1% rule works: it minimizes variance drag.**
 
 ---
 
-## 6. Métricas de rendimiento formales
+## 6. Formal Performance Metrics
 
-### Sharpe Ratio del sistema
+### System Sharpe Ratio
 
-$$S = \frac{E[r]}{\sigma_r} \cdot \sqrt{N_{\text{trades/año}}}$$
+$$S = \frac{E[r]}{\sigma_r} \cdot \sqrt{N_{\text{trades/year}}}$$
 
-Donde $r$ = retorno por trade.
+Where $r$ = return per trade.
 
 ### Sortino Ratio
 
 $$\text{So} = \frac{E[r]}{\sigma_{\text{down}}} \cdot \sqrt{N}$$
 
-Donde $\sigma_{\text{down}}$ solo incluye retornos negativos.
+Where $\sigma_{\text{down}}$ only includes negative returns.
 
 ### CAGR (Compound Annual Growth Rate)
 
@@ -137,99 +137,99 @@ $$\text{MAR} = \frac{\text{CAGR}}{\text{MDD}}$$
 
 ---
 
-## 7. Modelo de equity curve
+## 7. Equity Curve Model
 
-Con fracción fija $f$ y trades independientes:
+With fixed fraction $f$ and independent trades:
 
 $$V_n = V_0 \prod_{i=1}^{n} (1 + r_i)$$
 
-Donde $r_i = f \cdot R$ si trade $i$ es ganador, $r_i = -f$ si es perdedor.
+Where $r_i = f \cdot R$ if trade $i$ is a winner, $r_i = -f$ if a loser.
 
-El logaritmo del capital:
+The logarithm of capital:
 
 $$\ln V_n = \ln V_0 + \sum_{i=1}^{n} \ln(1 + r_i)$$
 
-Por el CLT, para $n$ grande:
+By the CLT, for large $n$:
 
 $$\ln V_n \sim \mathcal{N}\left(\ln V_0 + n \cdot E[\ln(1+r)],\; n \cdot \text{Var}[\ln(1+r)]\right)$$
 
-Es decir, el **capital sigue una distribución log-normal**, y el **log del capital sigue una normal**.
+That is, **capital follows a log-normal distribution**, and the **log of capital follows a normal**.
 
-### Crecimiento medio (drift)
+### Mean Growth (Drift)
 
 $$\mu_{\ln} = E[\ln(1+r)] = W \ln(1 + fR) + (1-W) \ln(1 - f)$$
 
-### Volatilidad del equity
+### Equity Volatility
 
 $$\sigma_{\ln} = \sqrt{W \ln^2(1+fR) + (1-W)\ln^2(1-f) - \mu_{\ln}^2}$$
 
-### Probabilidad de alcanzar un objetivo
+### Probability of Reaching a Target
 
-Para alcanzar un múltiplo $M$ del capital (ej: $M = 2$ para duplicar):
+To reach a multiple $M$ of capital (e.g.: $M = 2$ to double):
 
 $$P(V_n \geq M \cdot V_0) = \Phi\left(\frac{n \cdot \mu_{\ln} - \ln M}{\sigma_{\ln}\sqrt{n}}\right)$$
 
 ---
 
-## 8. La desigualdad fundamental de tu sistema
+## 8. The Fundamental Inequality of Your System
 
-**Tu sistema es rentable si y solo si:**
+**Your system is profitable if and only if:**
 
 $$W \cdot R > 1 - W$$
 
 $$\iff W > \frac{1}{1 + R}$$
 
-Para R:R = 2:1: $W > 1/3 = 33.3\%$. Cualquier win rate por encima del 33% con R:R 2:1 produce edge positivo.
+For R:R = 2:1: $W > 1/3 = 33.3\%$. Any win rate above 33% with R:R 2:1 produces positive edge.
 
-Tu estimación de $W \approx 55\%$ está **muy por encima** del breakeven. El exceso es el edge:
+Your estimate of $W \approx 55\%$ is **well above** breakeven. The excess is the edge:
 
 $$\text{Edge} = W - \frac{1}{1+R} = 0.55 - 0.333 = 0.217$$
 
-**21.7 puntos porcentuales de margen** antes de llegar al breakeven. Esto te da enorme margen de error en la estimación.
+**21.7 percentage points of margin** before reaching breakeven. This gives you enormous margin for error in your estimate.
 
 ---
 
-## 9. Condición de crecimiento geométrico positivo
+## 9. Positive Geometric Growth Condition
 
-El capital crece si y solo si:
+Capital grows if and only if:
 
 $$\mu_{\ln} > 0$$
 
 $$W \ln(1 + fR) + (1-W) \ln(1-f) > 0$$
 
-Para $f = 0.01$, $R = 2$, $W = 0.55$:
+For $f = 0.01$, $R = 2$, $W = 0.55$:
 
 $$0.55 \ln(1.02) + 0.45 \ln(0.99) = 0.55 \times 0.0198 + 0.45 \times (-0.01005)$$
 $$= 0.01089 - 0.00452 = 0.00637 > 0 \quad \checkmark$$
 
-**Crecimiento garantizado** (estadísticamente) con estos parámetros.
+**Growth guaranteed** (statistically) with these parameters.
 
-### ¿Cuándo deja de crecer?
+### When does growth stop?
 
-$$W_{\text{mín}}(f, R) = \frac{-\ln(1-f)}{\ln(1+fR) - \ln(1-f)}$$
+$$W_{\text{min}}(f, R) = \frac{-\ln(1-f)}{\ln(1+fR) - \ln(1-f)}$$
 
-Para $f = 0.01$, $R = 2$:
+For $f = 0.01$, $R = 2$:
 
-$$W_{\text{mín}} = \frac{0.01005}{0.0198 + 0.01005} = \frac{0.01005}{0.02985} = 0.337$$
+$$W_{\text{min}} = \frac{0.01005}{0.0198 + 0.01005} = \frac{0.01005}{0.02985} = 0.337$$
 
-**Necesitas win rate > 33.7% para crecer con estos parámetros.** Tienes margen enorme.
+**You need win rate > 33.7% to grow with these parameters.** You have enormous margin.
 
 ---
 
-## 10. Glosario de símbolos
+## 10. Symbol Glossary
 
-| Símbolo | Significado |
+| Symbol | Meaning |
 |---|---|
-| $W$ | Win rate (probabilidad de trade ganador) |
+| $W$ | Win rate (probability of winning trade) |
 | $R$ | Reward-to-Risk ratio |
-| $f$ | Fracción del capital arriesgada por trade |
-| $f^*$ | Fracción óptima de Kelly |
-| $G$ | Gain de Kelly (tasa de crecimiento por trade) |
-| $E$ | Edge (ganancia esperada por unidad arriesgada) |
-| $\sigma$ | Desviación estándar |
-| $H$ | Entropía |
-| $I$ | Información mutua |
-| $V_n$ | Capital después de $n$ trades |
+| $f$ | Fraction of capital risked per trade |
+| $f^*$ | Optimal Kelly fraction |
+| $G$ | Kelly gain (growth rate per trade) |
+| $E$ | Edge (expected gain per unit risked) |
+| $\sigma$ | Standard deviation |
+| $H$ | Entropy |
+| $I$ | Mutual information |
+| $V_n$ | Capital after $n$ trades |
 | MDD | Maximum Drawdown |
 | MAE | Maximum Adverse Excursion |
 | MFE | Maximum Favorable Excursion |

@@ -1,29 +1,29 @@
-# ArpaBox — Diagrama de Flujos
+# ArpaBox — Flow Diagrams
 
-Visión general de cómo encajan todas las piezas del sistema.
+Overview of how all the pieces of the system fit together.
 
 ---
 
-## 1. Vista general del ecosistema
+## 1. Ecosystem Overview
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│                           TÚ (Trader)                                    │
+│                           YOU (Trader)                                    │
 │                                                                          │
-│   Ojos en el gráfico          Revisas logs             Configuras        │
-│   (TradingView)               (JSONL / resúmenes)      (parameters.json) │
+│   Eyes on the chart           Review logs              Configure         │
+│   (TradingView)               (JSONL / summaries)      (parameters.json) │
 └─────┬──────────────────────────────┬──────────────────────────┬──────────┘
       │                              │                          │
       ▼                              │                          ▼
 ┌─────────────────┐                  │               ┌────────────────────┐
 │   TradingView   │                  │               │  config/           │
 │                 │                  │               │  ├─ .env           │
-│ Indicador 1:   │                  │               │  ├─ parameters.json│
+│ Indicator 1:   │                  │               │  ├─ parameters.json│
 │  Box Engine    │                  │               │  └─ instruments.json│
 │  Bubble Engine │                  │               └────────┬───────────┘
 │  MA 500        │                  │                        │
 │                 │                  │                        │
-│ Indicador 2:   │                  │                        ▼
+│ Indicator 2:   │                  │                        ▼
 │  Structure Eng │                  │         ┌──────────────────────────┐
 │  ZigZag + HH/  │                  │         │    ArpaBox Agent (bot)   │
 │  HL/LH/LL      │                  │         │    python -m agent.main  │
@@ -32,16 +32,16 @@ Visión general de cómo encajan todas las piezas del sistema.
 │  = visual only) │                  │                    ▼
 └─────────────────┘                  │         ┌──────────────────────────┐
                                      │         │     eToro Public API     │
-  No hay conexión directa ──────────┘         │  REST + WebSocket        │
-  entre TradingView y el bot.                 │  (demo o real)           │
-  Son herramientas paralelas.                 └──────────────────────────┘
+  No direct connection ─────────────┘         │  REST + WebSocket        │
+  between TradingView and the bot.            │  (demo or real)          │
+  They are parallel tools.                    └──────────────────────────┘
 ```
 
-**Punto clave:** TradingView y el Bot son **independientes**. Ambos implementan la misma estrategia ArpaBox pero no se comunican entre sí. TradingView es tu herramienta visual; el bot ejecuta autónomamente.
+**Key point:** TradingView and the Bot are **independent**. Both implement the same ArpaBox strategy but do not communicate with each other. TradingView is your visual tool; the bot executes autonomously.
 
 ---
 
-## 2. Flujo del Bot (modo determinista)
+## 2. Bot Flow (deterministic mode)
 
 ```
 python -m agent.main
@@ -49,48 +49,48 @@ python -m agent.main
 
 ```
                          ┌─────────────┐
-                         │   INICIO    │
+                         │    START    │
                          └──────┬──────┘
                                 │
                                 ▼
                     ┌───────────────────────┐
-                    │  Cargar configuración  │
+                    │  Load configuration    │
                     │  .env + parameters +   │
                     │  instruments            │
                     └───────────┬───────────┘
                                 │
                                 ▼
                     ┌───────────────────────┐
-                    │  Resolver instruments  │
+                    │  Resolve instruments   │
                     │  symbol → instrumentId │
                     │  (eToro API)           │
                     └───────────┬───────────┘
                                 │
               ┌─────────────────┼─────────────────┐
-              │          CICLO cada 5 min          │
+              │          CYCLE every 5 min         │
               │                                    │
               │    ┌────────────────────────┐      │
-              │    │ ¿Safeguards activos?   │      │
-              │    │ (pérdida diaria >3%)   │──Sí──┼──→ Pausar 24h
+              │    │ Safeguards active?     │      │
+              │    │ (daily loss >3%)       │──Yes──┼──→ Pause 24h
               │    └──────────┬─────────────┘      │
               │               │ No                 │
               │               ▼                    │
               │    ┌────────────────────────┐      │
-              │    │ ¿Sesión activa?        │      │
-              │    │ LON 09-10 / NY 15:30-  │──No──┼──→ Esperar
+              │    │ Active session?        │      │
+              │    │ LON 09-10 / NY 15:30-  │──No──┼──→ Wait
               │    │ 16:30                  │      │
               │    └──────────┬─────────────┘      │
-              │               │ Sí                 │
+              │               │ Yes                │
               │               ▼                    │
               │    ┌────────────────────────┐      │
-              │    │  Por cada instrumento: │      │
+              │    │  For each instrument:  │      │
               │    │  XAUUSD, BTC, ETH...   │      │
               │    │                        │      │
-              │    │  → Fetch velas 4H + 1H │      │
+              │    │  → Fetch 4H + 1H candles│     │
               │    │  → MA500               │      │
               │    │  → Trend (HH/HL/LH/LL)│      │
               │    │  → Box Engine          │      │
-              │    │  → ¿Señal A o B?       │      │
+              │    │  → Signal A or B?      │      │
               │    │  → Risk sizing (1%)    │      │
               │    │  → Place order         │      │
               │    └────────────────────────┘      │
@@ -100,26 +100,26 @@ python -m agent.main
 
 ---
 
-## 3. Flujo del Agente LLM
+## 3. LLM Agent Flow
 
 ```
-python -m agent.main --agent                # solo análisis
-python -m agent.main --agent --execute      # análisis + ejecución
+python -m agent.main --agent                # analysis only
+python -m agent.main --agent --execute      # analysis + execution
 ```
 
 ```
               ┌────────────────────────────────────┐
-              │       MISMO CICLO QUE EL BOT       │
+              │       SAME CYCLE AS THE BOT        │
               │                                    │
-              │  Fetch velas → MA500 → Trend →     │
-              │  Box Engine → Señal A/B detectada  │
+              │  Fetch candles → MA500 → Trend →   │
+              │  Box Engine → Signal A/B detected  │
               │                                    │
-              │         ¿Señal encontrada?         │
+              │         Signal found?              │
               └──────────────┬─────────────────────┘
-                             │ Sí
+                             │ Yes
                              ▼
               ┌────────────────────────────────────┐
-              │   Construir contexto para LLM:     │
+              │   Build context for LLM:           │
               │                                    │
               │   {symbol, trend, signal_type,     │
               │    direction, entry, sl, box_top,  │
@@ -128,12 +128,12 @@ python -m agent.main --agent --execute      # análisis + ejecución
                              │
                              ▼
               ┌────────────────────────────────────┐
-              │         LLM Local (Ollama)         │
+              │         Local LLM (Ollama)         │
               │                                    │
-              │   "Eres un analista experto en     │
-              │    la estrategia ArpaBox..."        │
+              │   "You are an expert analyst in    │
+              │    the ArpaBox strategy..."         │
               │                                    │
-              │   Responde con JSON:               │
+              │   Responds with JSON:              │
               │   {verdict, confidence, reasoning}  │
               └──────────────┬─────────────────────┘
                              │
@@ -142,24 +142,24 @@ python -m agent.main --agent --execute      # análisis + ejecución
                  ▼           ▼           ▼
              APPROVE       VETO      ABSTAIN
                  │           │           │
-                 │        No opera    conf < 50%?
-                 │        (log)       Sí → No opera
+                 │        No trade    conf < 50%?
+                 │        (log)       Yes → No trade
                  │                    No ↓
                  ▼                       ▼
           ┌──────────────┐        ┌──────────────┐
           │ --execute ?  │        │ --execute ?  │
           └──────┬───────┘        └──────┬───────┘
-            Sí   │   No            Sí   │   No
+            Yes  │   No            Yes  │   No
              │   │    │             │   │    │
              ▼   │    ▼             ▼   │    ▼
-          OPERA  │  Solo LOG     OPERA  │  Solo LOG
+          TRADE  │  Log only     TRADE  │  Log only
                  │                      │
                  └──────────────────────┘
 ```
 
 ---
 
-## 4. Flujo de Backtest
+## 4. Backtest Flow
 
 ```
 python -m agent.main --backtest
@@ -167,30 +167,30 @@ python -m agent.main --backtest
 
 ```
 ┌─────────────┐     ┌──────────────────┐     ┌──────────────────┐
-│ eToro API   │────▶│ Descargar velas   │────▶│ Simular bar-a-bar│
-│ (histórico) │     │ 1H × 1000 barras │     │ misma estrategia │
+│ eToro API   │────▶│ Download candles  │────▶│ Simulate bar-by- │
+│ (historical)│     │ 1H × 1000 bars   │     │ bar same strategy│
 └─────────────┘     └──────────────────┘     └────────┬─────────┘
                                                       │
                     ┌─────────────────────────────────┘
                     │
                     ▼
      ┌──────────────────────────────────────────┐
-     │           Generar reporte                 │
+     │           Generate report                 │
      │                                           │
-     │  ├─ trades.jsonl     (cada trade)        │
-     │  ├─ summary.json     (métricas globales) │
+     │  ├─ trades.jsonl     (each trade)        │
+     │  ├─ summary.json     (global metrics)    │
      │  │   Win rate, Sharpe, Kelly, drawdown,  │
      │  │   risk of ruin, profit factor          │
-     │  ├─ report.md        (resumen legible)   │
-     │  └─ Monte Carlo      (10K simulaciones)  │
+     │  ├─ report.md        (readable summary)  │
+     │  └─ Monte Carlo      (10K simulations)   │
      │                                           │
-     │  Salida: logs/backtest/{SYMBOL}/          │
+     │  Output: logs/backtest/{SYMBOL}/          │
      └──────────────────────────────────────────┘
 ```
 
 ---
 
-## 5. Flujo de datos del sistema completo
+## 5. Complete System Data Flow
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -199,14 +199,14 @@ python -m agent.main --backtest
 │  ════════════════                                                       │
 │                                                                         │
 │  REST: https://public-api.etoro.com/api/v1                              │
-│  ├── GET /instruments          (lista instrumentos)                     │
-│  ├── GET /candles/{id}         (velas históricas)                       │
-│  ├── POST /orders              (colocar orden)                          │
-│  ├── DELETE /orders/{id}       (cancelar orden)                         │
-│  └── GET /portfolio            (posiciones abiertas)                    │
+│  ├── GET /instruments          (instrument list)                        │
+│  ├── GET /candles/{id}         (historical candles)                     │
+│  ├── POST /orders              (place order)                            │
+│  ├── DELETE /orders/{id}       (cancel order)                           │
+│  └── GET /portfolio            (open positions)                         │
 │                                                                         │
 │  WebSocket: wss://ws.etoro.com/ws                                       │
-│  └── stream candles en tiempo real                                      │
+│  └── real-time candle stream                                            │
 │                                                                         │
 └────────────────┬───────────────────────────────────┬────────────────────┘
                  │                                   │
@@ -226,7 +226,7 @@ python -m agent.main --backtest
          ▼
 ┌──────────────────────────────────────────────────────────────┐
 │                                                              │
-│  strategy/   ← LÓGICA PURA (sin I/O, sin API)               │
+│  strategy/   ← PURE LOGIC (no I/O, no API)                  │
 │  ══════════                                                  │
 │                                                              │
 │  ma500.py ──────▶ trend.py ──────▶ box_engine.py             │
@@ -236,7 +236,7 @@ python -m agent.main --backtest
 │                        ┌──────────────┤                      │
 │                        ▼              ▼                      │
 │                   signals.py    bubble_engine.py              │
-│                   (Señal A/B)   structure_engine.py           │
+│                   (Signal A/B)  structure_engine.py           │
 │                        │        rejection.py                 │
 │                        ▼        session_filter.py            │
 │                   risk.py       invalidation.py              │
@@ -247,17 +247,17 @@ python -m agent.main --backtest
                │  Signal {entry, sl, direction, lot}
                ▼
 ┌──────────────────────────────────────────────────────────────┐
-│  (si --agent)                                                │
+│  (if --agent)                                                │
 │                                                              │
 │  agent/llm_bridge.py ──────────▶ Ollama (localhost:11434)    │
-│                                   o OpenAI-compatible        │
+│                                   or OpenAI-compatible       │
 │                                                              │
-│  Entrada:  contexto de la señal                              │
-│  Salida:   {verdict: APPROVE|VETO|ABSTAIN, confidence, why} │
+│  Input:  signal context                                      │
+│  Output: {verdict: APPROVE|VETO|ABSTAIN, confidence, why}    │
 │                                                              │
 └──────────────┬───────────────────────────────────────────────┘
                │
-               │  Si aprobado (o modo bot sin LLM)
+               │  If approved (or bot mode without LLM)
                ▼
 ┌──────────────────────────────────────────────────────────────┐
 │                                                              │
@@ -265,12 +265,12 @@ python -m agent.main --backtest
 │  ══════════                                                  │
 │                                                              │
 │  order_manager.py ────▶ eToro API (POST /orders)             │
-│  position_manager.py ──▶ Trailing SL, breakeven, cierre     │
-│  portfolio_tracker.py ─▶ Capital, P&L, límites diarios      │
+│  position_manager.py ──▶ Trailing SL, breakeven, close      │
+│  portfolio_tracker.py ─▶ Capital, P&L, daily limits          │
 │                                                              │
 └──────────────────────────────────────────────────────────────┘
                │
-               │  Todo se logea
+               │  Everything is logged
                ▼
 ┌──────────────────────────────────────────────────────────────┐
 │                                                              │
@@ -278,29 +278,29 @@ python -m agent.main --backtest
 │  ═════════════                                               │
 │                                                              │
 │  logs/{env}/                                                 │
-│  ├── analysis/   ← trend, MA500, box por ciclo              │
-│  ├── signals/    ← señales A/B detectadas                    │
-│  ├── orders/     ← órdenes colocadas/canceladas             │
-│  ├── positions/  ← SL movidos, cierres                      │
-│  ├── state/      ← estado del agente por ciclo              │
-│  ├── info/       ← veredictos del LLM                       │
-│  ├── errors/     ← excepciones                              │
-│  └── summary/    ← resumen diario                           │
+│  ├── analysis/   ← trend, MA500, box per cycle               │
+│  ├── signals/    ← detected A/B signals                      │
+│  ├── orders/     ← placed/cancelled orders                   │
+│  ├── positions/  ← SL moves, closes                          │
+│  ├── state/      ← agent state per cycle                     │
+│  ├── info/       ← LLM verdicts                              │
+│  ├── errors/     ← exceptions                                │
+│  └── summary/    ← daily summary                             │
 │                                                              │
-│  Formato: JSONL (una línea JSON por evento)                  │
-│  Rotación: un archivo por día (YYYY-MM-DD.jsonl)             │
+│  Format: JSONL (one JSON line per event)                     │
+│  Rotation: one file per day (YYYY-MM-DD.jsonl)               │
 │                                                              │
 └──────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 6. TradingView vs Bot — qué hace cada uno
+## 6. TradingView vs Bot — What Each One Does
 
 ```
 ┌──────────────────────────┐          ┌──────────────────────────┐
 │      TradingView         │          │      Bot / Agent         │
-│      (visual)            │          │      (automático)        │
+│      (visual)            │          │      (automatic)         │
 ├──────────────────────────┤          ├──────────────────────────┤
 │                          │          │                          │
 │  ArpaBox_Indicator       │          │  strategy/               │
@@ -312,30 +312,30 @@ python -m agent.main --backtest
 │  ├─ Structure Engine     │ ◀═══════╪═▶ structure_engine.py    │
 │  ├─ ZigZag HH/HL/LH/LL  │ ◀═══════╪═▶ trend.py               │
 │  ├─ AB Levels (debug)    │          │                          │
-│  ├─ Pivot Boxes (debug)  │          │  (debug tools son solo   │
-│  └─ Raw Pivots (debug)   │          │   visuales, no en el bot)│
+│  ├─ Pivot Boxes (debug)  │          │  (debug tools are only   │
+│  └─ Raw Pivots (debug)   │          │   visual, not in the bot)│
 │                          │          │                          │
 ├──────────────────────────┤          ├──────────────────────────┤
-│  Lenguaje: Pine Script   │          │  Lenguaje: Python        │
-│  Ejecución: en TV cloud  │          │  Ejecución: tu PC/VPS    │
-│  Output: gráficos        │          │  Output: órdenes + logs  │
-│  Trading: manual (tú)    │          │  Trading: automático     │
+│  Language: Pine Script   │          │  Language: Python        │
+│  Execution: on TV cloud  │          │  Execution: your PC/VPS  │
+│  Output: charts          │          │  Output: orders + logs   │
+│  Trading: manual (you)   │          │  Trading: automatic      │
 └──────────────────────────┘          └──────────────────────────┘
-         ◀═══════╪═▶  = misma lógica, diferente implementación
+         ◀═══════╪═▶  = same logic, different implementation
 ```
 
 ---
 
-## 7. Instrumentos operados
+## 7. Traded Instruments
 
-| Símbolo | Tipo | Notas |
+| Symbol | Type | Notes |
 |---------|------|-------|
-| XAUUSD | Commodity | Oro — el principal |
+| XAUUSD | Commodity | Gold — the main one |
 | BTCUSD | Crypto | Bitcoin |
 | ETHUSD | Crypto | Ethereum |
-| EURUSD | Forex | Euro/Dólar |
-| GBPUSD | Forex | Libra/Dólar |
-| US500 | Índice | S&P 500 |
-| NAS100 | Índice | Nasdaq 100 |
+| EURUSD | Forex | Euro/Dollar |
+| GBPUSD | Forex | Pound/Dollar |
+| US500 | Index | S&P 500 |
+| NAS100 | Index | Nasdaq 100 |
 
-Todos se configuran en `config/instruments.json`. El `instrument_id` se resuelve automáticamente contra la API de eToro al arrancar.
+All are configured in `config/instruments.json`. The `instrument_id` is resolved automatically against the eToro API at startup.

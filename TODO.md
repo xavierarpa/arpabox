@@ -1,35 +1,35 @@
 # TODO ArpaBox
 
-## Prioritario
-- [ ] Mejorar la Calidad de los .pine (trabajar con la IA dándole los json de los objetos para refinar sus movimientos)
-- [ ] Comprobar que pine2mq5 los genere correctamente, tanto el indicator como el expert (o sea el strategy)
-- [ ] Probar que opera correctamente y maneja la gestión del riesgo
+## Priority
+- [ ] Improve .pine quality (work with AI feeding it object JSONs to refine their movements)
+- [ ] Verify pine2mq5 generates correctly, both indicator and expert (i.e. strategy)
+- [ ] Test that it trades correctly and handles risk management
 
-## Bugs / Incompletos
-- [ ] Etoro: `_modify_sl()` en `position_manager.py` es un stub con solo `pass` — implementar actualización de SL
-- [ ] pine2mq5: Tuple unpacking no implementado (`codegen_mq5.py:745`) — genera solo un comentario TODO
+## Bugs / Incomplete
+- [ ] Etoro: `_modify_sl()` in `position_manager.py` is a stub with only `pass` — implement SL update
+- [ ] pine2mq5: Tuple unpacking not implemented (`codegen_mq5.py:745`) — generates only a TODO comment
 
 ## Testing
-- [ ] Crear infraestructura de tests (`pytest`) — no hay ni un solo test en el proyecto
-- [ ] Tests unitarios para el core: BoxEngine, BubbleEngine, StructureEngine, signals
-- [ ] Tests unitarios para los conversores pine2py y pine2mq5
-- [ ] Tests de integración para execution managers (Etoro, MT5)
+- [ ] Create test infrastructure (`pytest`) — there's not a single test in the project
+- [ ] Unit tests for the core: BoxEngine, BubbleEngine, StructureEngine, signals
+- [ ] Unit tests for the pine2py and pine2mq5 converters
+- [ ] Integration tests for execution managers (Etoro, MT5)
 
-## Documentación
-- [ ] Crear README.md con guía de inicio rápido (instalación, configuración, uso)
-- [ ] Crear `.env.example` con las variables de entorno necesarias por plataforma
-- [ ] Documentar la API/CLI de cada plataforma
+## Documentation
+- [ ] Create README.md with quickstart guide (installation, configuration, usage)
+- [ ] Create `.env.example` with required environment variables per platform
+- [ ] Document the API/CLI for each platform
 
 ## TradingView
-- [ ] Crear `config/parameters.json` + `config/instruments.json` (como tienen Etoro y MT5)
-- [ ] Crear `requirements.txt` (usa yfinance, etc. pero no está declarado)
+- [ ] Create `config/parameters.json` + `config/instruments.json` (like Etoro and MT5 have)
+- [ ] Create `requirements.txt` (uses yfinance, etc. but not declared)
 
 ## CI/CD
-- [ ] Configurar GitHub Actions: lint (ruff/flake8) + tests en cada push/PR
-- [ ] Automatizar el deploy a MT5 en CI (o al menos validar compilación)
+- [ ] Configure GitHub Actions: lint (ruff/flake8) + tests on each push/PR
+- [ ] Automate MT5 deploy in CI (or at least validate compilation)
 
-## Mejoras futuras
-- [ ] Dashboard web para monitorizar operaciones en tiempo real (demo y real)
-- [ ] Alertas por Telegram/Discord cuando se detecten señales o se abran posiciones
-- [ ] Walk-forward optimization automatizado con los datos de backtest
-- [ ] Comparativa cross-platform: mismos instrumentos en Etoro vs MT5 para validar consistencia
+## Future Improvements
+- [ ] Web dashboard to monitor trades in real-time (demo and real)
+- [ ] Telegram/Discord alerts when signals are detected or positions are opened
+- [ ] Automated walk-forward optimization with backtest data
+- [ ] Cross-platform comparison: same instruments on Etoro vs MT5 to validate consistency

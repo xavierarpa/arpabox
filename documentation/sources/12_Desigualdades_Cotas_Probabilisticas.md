@@ -1,32 +1,32 @@
-# Desigualdades Fundamentales y Cotas Probabilísticas
+# Fundamental Inequalities and Probabilistic Bounds
 
-> Las herramientas que te dicen "incluso en el peor caso, esto es lo máximo que puede pasar".
+> The tools that tell you "even in the worst case, this is the maximum that can happen".
 
 ---
 
-## 1. Desigualdad de Markov
+## 1. Markov's Inequality
 
-Para una variable aleatoria $X \geq 0$:
+For a random variable $X \geq 0$:
 
 $$P(X \geq a) \leq \frac{E[X]}{a}$$
 
-**Uso**: cota superior grosera cuando solo conoces la media.
+**Use**: crude upper bound when you only know the mean.
 
-**Ejemplo**: si el drawdown medio es 5%, ¿cuál es la probabilidad de drawdown > 25%?
+**Example**: if the mean drawdown is 5%, what's the probability of drawdown > 25%?
 
 $$P(\text{DD} \geq 25\%) \leq \frac{5\%}{25\%} = 20\%$$
 
-Cota floja pero útil cuando no tienes más información.
+Loose bound but useful when you have no more information.
 
 ---
 
-## 2. Desigualdad de Chebyshev
+## 2. Chebyshev's Inequality
 
-Para cualquier variable aleatoria con media $\mu$ y varianza $\sigma^2$:
+For any random variable with mean $\mu$ and variance $\sigma^2$:
 
 $$P(|X - \mu| \geq k\sigma) \leq \frac{1}{k^2}$$
 
-| $k$ (desviaciones) | Cota Chebyshev | Cota normal (referencia) |
+| $k$ (deviations) | Chebyshev Bound | Normal Bound (reference) |
 |---|---|---|
 | 1 | 100% (trivial) | 31.7% |
 | 2 | 25% | 4.6% |
@@ -34,156 +34,156 @@ $$P(|X - \mu| \geq k\sigma) \leq \frac{1}{k^2}$$
 | 4 | 6.25% | 0.006% |
 | 5 | 4% | 0.00006% |
 
-**Uso**: cuando NO sabes si la distribución es normal, Chebyshev da una cota que siempre funciona.
+**Use**: when you DON'T know if the distribution is normal, Chebyshev gives a bound that always works.
 
-**Para trading**: si tu retorno medio por trade es $\mu = +65$ y $\sigma = 149$, la probabilidad de un trade que pierda más de $3\sigma = 447$ es $\leq 11\%$ (y probablemente mucho menor).
+**For trading**: if your mean return per trade is $\mu = +65$ and $\sigma = 149$, the probability of a trade that loses more than $3\sigma = 447$ is $\leq 11\%$ (and probably much less).
 
 ---
 
-## 3. Cota de Chernoff (Chernoff Bound)
+## 3. Chernoff Bound
 
-Para la suma de variables aleatorias independientes de Bernoulli $X_1, \ldots, X_n$ con $P(X_i = 1) = p$, y $S_n = \sum X_i$:
+For the sum of independent Bernoulli random variables $X_1, \ldots, X_n$ with $P(X_i = 1) = p$, and $S_n = \sum X_i$:
 
 $$P(S_n \geq (1+\delta) np) \leq \left(\frac{e^\delta}{(1+\delta)^{(1+\delta)}}\right)^{np}$$
 
 $$P(S_n \leq (1-\delta) np) \leq e^{-np\delta^2/2}$$
 
-**Uso**: cotas exponencialmente más ajustadas que Chebyshev para sumas de Bernoullis (como contar trades ganadores).
+**Use**: exponentially tighter bounds than Chebyshev for sums of Bernoullis (like counting winning trades).
 
-### Ejemplo: probabilidad de racha perdedora extrema
+### Example: probability of extreme losing streak
 
-Si $W = 0.55$ y haces 100 trades, ¿cuál es la probabilidad de tener ≤ 40 ganadores ($\delta = 0.273$)?
+If $W = 0.55$ and you make 100 trades, what's the probability of having ≤ 40 winners ($\delta = 0.273$)?
 
 $$P(S_{100} \leq 40) \leq e^{-55 \times 0.273^2 / 2} = e^{-2.05} \approx 0.13$$
 
-Cota: ~13%. La probabilidad real es ~1.5%. La cota es conservadora pero más ajustada que Chebyshev.
+Bound: ~13%. The real probability is ~1.5%. The bound is conservative but tighter than Chebyshev.
 
 ---
 
-## 4. Desigualdad de Jensen
+## 4. Jensen's Inequality
 
-Para una función **cóncava** $\phi$ (como $\log$):
+For a **concave** function $\phi$ (like $\log$):
 
 $$\phi(E[X]) \geq E[\phi(X)]$$
 
-**Esto es EL resultado fundamental detrás de Kelly y Bernoulli.**
+**This is THE fundamental result behind Kelly and Bernoulli.**
 
-Aplicaciones directas:
+Direct applications:
 
-### 4.1 Log de la media > media del log
+### 4.1 Log of the mean > mean of the log
 
 $$\log E[V_n] \geq E[\log V_n]$$
 
-El retorno "promedio" (aritmético) siempre sobreestima el retorno real (geométrico). La diferencia es proporcional a la varianza:
+The "average" (arithmetic) return always overestimates the real (geometric) return. The difference is proportional to variance:
 
 $$E[\log V] \approx \log E[V] - \frac{\sigma^2}{2E[V]^2}$$
 
-Esto es el **variance drag**: la varianza reduce el crecimiento geométrico.
+This is the **variance drag**: variance reduces geometric growth.
 
-### 4.2 Diversificación siempre ayuda
+### 4.2 Diversification always helps
 
 $$\log\left(\frac{1}{n}\sum_i X_i\right) \geq \frac{1}{n}\sum_i \log X_i$$
 
-El log-wealth de un portafolio diversificado es siempre mayor que el promedio de los log-wealth individuales (para misma distribución).
+The log-wealth of a diversified portfolio is always greater than the average of individual log-wealths (for the same distribution).
 
 ---
 
-## 5. Desigualdad AM-GM
+## 5. AM-GM Inequality
 
 $$\frac{x_1 + x_2 + \cdots + x_n}{n} \geq \sqrt[n]{x_1 \cdot x_2 \cdots x_n}$$
 
-Con igualdad solo cuando todos los $x_i$ son iguales.
+With equality only when all $x_i$ are equal.
 
-**Aplicación**: la media aritmética de retornos siempre sobreestima la media geométrica. La diferencia crece con la varianza.
+**Application**: the arithmetic mean of returns always overestimates the geometric mean. The difference grows with variance.
 
-Si tus retornos anuales son +50% y -30%:
-- Media aritmética: $(50 + (-30))/2 = +10\%$
-- Media geométrica: $\sqrt{1.5 \times 0.7} - 1 = \sqrt{1.05} - 1 = +2.5\%$
+If your annual returns are +50% and -30%:
+- Arithmetic mean: $(50 + (-30))/2 = +10\%$
+- Geometric mean: $\sqrt{1.5 \times 0.7} - 1 = \sqrt{1.05} - 1 = +2.5\%$
 
-**El retorno real es 2.5%, no 10%.** Esto es la desigualdad AM-GM en acción.
+**The real return is 2.5%, not 10%.** This is the AM-GM inequality in action.
 
-### Variance Drag formal
+### Formal Variance Drag
 
-$$R_{\text{geométrico}} \approx R_{\text{aritmético}} - \frac{\sigma^2}{2}$$
+$$R_{\text{geometric}} \approx R_{\text{arithmetic}} - \frac{\sigma^2}{2}$$
 
-Con $R_{\text{arit}} = 10\%$ y $\sigma = 30\%$:
+With $R_{\text{arith}} = 10\%$ and $\sigma = 30\%$:
 
 $$R_{\text{geom}} \approx 10\% - \frac{0.09}{2} = 10\% - 4.5\% = 5.5\%$$
 
-**La volatilidad destruye retornos compuestos.** Por eso reducir la varianza (Kelly fraccionario, diversificación) es tan importante.
+**Volatility destroys compound returns.** That's why reducing variance (fractional Kelly, diversification) is so important.
 
 ---
 
-## 6. Teorema del Límite Central
+## 6. Central Limit Theorem
 
-Para variables independientes e idénticamente distribuidas $X_1, \ldots, X_n$ con media $\mu$ y varianza $\sigma^2$:
+For independent and identically distributed variables $X_1, \ldots, X_n$ with mean $\mu$ and variance $\sigma^2$:
 
 $$\frac{\bar{X}_n - \mu}{\sigma/\sqrt{n}} \xrightarrow{d} \mathcal{N}(0, 1)$$
 
-**Importancia**: sin importar la distribución de los trades individuales (pueden ser binarios, fat-tailed, etc.), la **media** de suficientes trades converge a una normal.
+**Importance**: regardless of the distribution of individual trades (they can be binary, fat-tailed, etc.), the **mean** of enough trades converges to a normal.
 
-### ¿Cuántos es "suficientes"?
+### How many is "enough"?
 
-Depende de la forma de la distribución:
-- Normal → ya funciona con $n = 1$
-- Binomial → funciona bien con $n \geq 30$
-- Fat tails → puede requerir $n \geq 100-1000$
+Depends on the shape of the distribution:
+- Normal → already works with $n = 1$
+- Binomial → works well with $n \geq 30$
+- Fat tails → may require $n \geq 100-1000$
 
-Para tu sistema binario (ganar o perder), $n \geq 30$ es suficiente para que la distribución de la media muestral sea aproximadamente normal.
+For your binary system (win or lose), $n \geq 30$ is sufficient for the sampling mean distribution to be approximately normal.
 
 ---
 
-## 7. Desigualdad de Doob (Maximal Inequality)
+## 7. Doob's Inequality (Maximal Inequality)
 
-Para una supermartingala (equity curve con edge positivo), el drawdown máximo está acotado:
+For a supermartingale (equity curve with positive edge), the maximum drawdown is bounded:
 
 $$P\left(\max_{1 \leq k \leq n} |M_k - M_0| \geq a\right) \leq \frac{E[(M_n - M_0)^2]}{a^2}$$
 
-**Traducción**: la probabilidad de un drawdown grande está acotada por la varianza total dividida por el cuadrado del drawdown.
+**Translation**: the probability of a large drawdown is bounded by the total variance divided by the square of the drawdown.
 
 ---
 
-## 8. Desigualdad de Hoeffding
+## 8. Hoeffding's Inequality
 
-Para variables acotadas en $[a_i, b_i]$:
+For bounded variables in $[a_i, b_i]$:
 
 $$P(\bar{X} - E[\bar{X}] \geq t) \leq \exp\left(-\frac{2n^2t^2}{\sum_{i=1}^n (b_i - a_i)^2}\right)$$
 
-**Uso en trading**: si tus retornos por trade están acotados (SL y TP definen límites), Hoeffding da cotas muy ajustadas para la probabilidad de que tu retorno medio se desvíe del EV.
+**Use in trading**: if your returns per trade are bounded (SL and TP define limits), Hoeffding gives very tight bounds for the probability that your mean return deviates from EV.
 
-### Ejemplo
+### Example
 
-Trades acotados entre -1% (SL) y +2% (TP), $n = 200$ trades:
+Trades bounded between -1% (SL) and +2% (TP), $n = 200$ trades:
 
 $$P(\bar{X} - E[\bar{X}] \geq 0.5\%) \leq \exp\left(-\frac{2 \times 200^2 \times 0.005^2}{200 \times 0.03^2}\right) = \exp\left(-\frac{2}{0.18}\right) = e^{-11.1} \approx 0.000015$$
 
-Probabilidad negligible de que la media se desvíe más de 0.5% del EV en 200 trades.
+Negligible probability that the mean deviates more than 0.5% from EV in 200 trades.
 
 ---
 
-## 9. Tabla resumen de aplicabilidad
+## 9. Applicability Summary Table
 
-| Desigualdad | Requiere | Fuerza de la cota | Uso principal |
+| Inequality | Requires | Bound Strength | Main Use |
 |---|---|---|---|
-| Markov | $X \geq 0$, media | Muy floja ($1/a$) | Cota rápida y grosera |
-| Chebyshev | Media y varianza | Floja ($1/k^2$) | Cuando no conoces la distribución |
-| Chernoff | Independencia | Exponencial | Contar trades ganadores/perdedores |
-| Hoeffding | Independencia + acotación | Exponencial | Retornos con SL/TP definidos |
-| Jensen | Concavidad de $f$ | Exacta (dirección) | Log-wealth, variance drag |
-| AM-GM | $x_i > 0$ | Exacta (dirección) | Media geométrica vs aritmética |
-| CLT | Independencia + varianza finita | Asintótica | Distribución del retorno medio |
+| Markov | $X \geq 0$, mean | Very loose ($1/a$) | Quick crude bound |
+| Chebyshev | Mean and variance | Loose ($1/k^2$) | When you don't know the distribution |
+| Chernoff | Independence | Exponential | Counting winning/losing trades |
+| Hoeffding | Independence + boundedness | Exponential | Returns with defined SL/TP |
+| Jensen | Concavity of $f$ | Exact (direction) | Log-wealth, variance drag |
+| AM-GM | $x_i > 0$ | Exact (direction) | Geometric vs arithmetic mean |
+| CLT | Independence + finite variance | Asymptotic | Distribution of mean return |
 
 ---
 
-## 10. Guía de decisión rápida
+## 10. Quick Decision Guide
 
-**¿Qué desigualdad uso?**
+**Which inequality do I use?**
 
-- Solo sé la media → **Markov** (cota burdísima pero siempre válida)
-- Sé media y varianza → **Chebyshev** (funciona con cualquier distribución)
-- Trades independientes con SL/TP acotado → **Hoeffding** (exponencialmente más ajustada)
-- Contando trades ganadores vs. perdedores → **Chernoff** (la más útil en la práctica)
-- Quiero entender por qué la media geométrica < aritmética → **Jensen / AM-GM**
-- Quiero saber cuántos trades necesito para convergencia → **CLT**
+- Only know the mean → **Markov** (crudest bound but always valid)
+- Know mean and variance → **Chebyshev** (works with any distribution)
+- Independent trades with bounded SL/TP → **Hoeffding** (exponentially tighter)
+- Counting winning vs. losing trades → **Chernoff** (most useful in practice)
+- Want to understand why geometric mean < arithmetic → **Jensen / AM-GM**
+- Want to know how many trades needed for convergence → **CLT**
 
-En la operativa real de ArpaBox, las más relevantes son Chernoff (para acotar rachas perdedoras), Jensen (para entender el variance drag), y el CLT (para saber cuándo tus estadísticas son fiables).
+In ArpaBox's real operations, the most relevant are Chernoff (for bounding losing streaks), Jensen (for understanding variance drag), and CLT (for knowing when your statistics are reliable).

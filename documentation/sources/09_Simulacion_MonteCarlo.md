@@ -1,180 +1,180 @@
-# Simulación Monte Carlo para Validación de Sistemas
+# Monte Carlo Simulation for System Validation
 
-> Cuando las fórmulas cerradas no alcanzan, simula 10,000 cuentas y observa qué pasa.
-
----
-
-## 1. ¿Qué es Monte Carlo?
-
-Un método de simulación que genera miles de **escenarios aleatorios posibles** para tu sistema de trading, permitiendo estimar:
-- Distribución de retornos futuros
-- Probabilidad de drawdowns
-- Percentiles de rendimiento (mejor caso, peor caso, caso medio)
-- Validación de la robustez del sistema
-
-**Idea central**: si tu sistema tiene win rate $W$ y R:R $R$, simula 10,000 secuencias de (por ejemplo) 500 trades cada una, y observa la distribución de resultados.
+> When closed-form formulas aren't enough, simulate 10,000 accounts and observe what happens.
 
 ---
 
-## 2. Algoritmo básico
+## 1. What is Monte Carlo?
+
+A simulation method that generates thousands of **possible random scenarios** for your trading system, allowing estimation of:
+- Distribution of future returns
+- Probability of drawdowns
+- Performance percentiles (best case, worst case, average case)
+- System robustness validation
+
+**Core idea**: if your system has win rate $W$ and R:R $R$, simulate 10,000 sequences of (for example) 500 trades each, and observe the distribution of results.
+
+---
+
+## 2. Basic Algorithm
 
 ```
-PARA cada simulación s = 1..N_simulaciones:
-    capital = capital_inicial
+FOR each simulation s = 1..N_simulations:
+    capital = initial_capital
     max_capital = capital
     max_drawdown = 0
     
-    PARA cada trade t = 1..N_trades:
-        resultado = aleatorio(0, 1)
+    FOR each trade t = 1..N_trades:
+        result = random(0, 1)
         
-        SI resultado < win_rate:
-            capital = capital + capital × f × R  // ganancia
-        SINO:
-            capital = capital - capital × f       // pérdida
+        IF result < win_rate:
+            capital = capital + capital × f × R  // win
+        ELSE:
+            capital = capital - capital × f       // loss
         
         max_capital = max(max_capital, capital)
-        drawdown_actual = (max_capital - capital) / max_capital
-        max_drawdown = max(max_drawdown, drawdown_actual)
+        current_drawdown = (max_capital - capital) / max_capital
+        max_drawdown = max(max_drawdown, current_drawdown)
     
-    GUARDAR(capital_final[s], max_drawdown[s])
+    STORE(final_capital[s], max_drawdown[s])
 
-ANALIZAR distribuciones de capital_final[] y max_drawdown[]
+ANALYZE distributions of final_capital[] and max_drawdown[]
 ```
 
-Donde $f$ = fracción de riesgo (ej: 0.01 para tu regla del 1%), $R$ = ratio reward/risk.
+Where $f$ = risk fraction (e.g.: 0.01 for your 1% rule), $R$ = reward/risk ratio.
 
 ---
 
-## 3. Métricas a extraer
+## 3. Metrics to Extract
 
-### De la distribución de capital final
+### From the final capital distribution
 
-| Percentil | Significado |
+| Percentile | Meaning |
 |---|---|
-| P5 | Peor caso razonable (solo 5% será peor) |
-| P25 | Caso pesimista |
-| P50 (mediana) | Caso típico |
-| P75 | Caso optimista |
-| P95 | Mejor caso razonable |
+| P5 | Reasonable worst case (only 5% will be worse) |
+| P25 | Pessimistic case |
+| P50 (median) | Typical case |
+| P75 | Optimistic case |
+| P95 | Reasonable best case |
 
-### De la distribución de drawdown máximo
+### From the maximum drawdown distribution
 
-| Métrica | Uso |
+| Metric | Use |
 |---|---|
-| Mediana MDD | Drawdown que esperarás "normalmente" |
-| P95 MDD | Drawdown que debes estar preparado para soportar |
-| P99 MDD | Escenario casi peor, para dimensionar capital de reserva |
+| Median MDD | Drawdown you'll expect "normally" |
+| P95 MDD | Drawdown you must be prepared to endure |
+| P99 MDD | Near worst-case scenario, for sizing reserve capital |
 
-### Probabilidad de ruina
+### Probability of ruin
 
-$$P(\text{ruina}) = \frac{\text{Simulaciones con capital} < \text{umbral}}{\text{Total simulaciones}}$$
+$$P(\text{ruin}) = \frac{\text{Simulations with capital} < \text{threshold}}{\text{Total simulations}}$$
 
 ---
 
-## 4. Variantes importantes
+## 4. Important Variants
 
-### 4.1 Monte Carlo con resampling (bootstrap)
+### 4.1 Monte Carlo with Resampling (Bootstrap)
 
-En vez de generar trades aleatorios con $W$ y $R$ fijos, **resamplea de tu historial real de trades**:
-
-```
-PARA cada simulación:
-    PARA cada trade:
-        elegir un trade aleatorio del historial real
-        aplicar su retorno al capital actual
-```
-
-**Ventaja**: captura la distribución REAL de tus retornos, incluyendo fat tails, outliers, y asimetría que los modelos simples no capturan.
-
-**Requisito**: necesitas un historial de al menos ~100 trades para que el resampling sea representativo.
-
-### 4.2 Monte Carlo con autocorrelación (block bootstrap)
-
-Si sospechas que tus trades tienen correlación serial (rachas), resamplea **bloques** de trades consecutivos en vez de trades individuales:
+Instead of generating random trades with fixed $W$ and $R$, **resample from your real trade history**:
 
 ```
-PARA cada simulación:
-    MIENTRAS no llene N_trades:
-        elegir un bloque de k trades consecutivos del historial
-        aplicar sus retornos al capital actual
+FOR each simulation:
+    FOR each trade:
+        pick a random trade from real history
+        apply its return to current capital
 ```
 
-Con $k = 5$ o $k = 10$, capturas patrones de racha.
+**Advantage**: captures the REAL distribution of your returns, including fat tails, outliers, and asymmetry that simple models don't capture.
 
-### 4.3 Stress testing paramétrico
+**Requirement**: you need a history of at least ~100 trades for the resampling to be representative.
 
-Simula con parámetros degradados para ver qué pasa si tu sistema empeora:
+### 4.2 Monte Carlo with Autocorrelation (Block Bootstrap)
 
-| Escenario | $W$ | $R$ | $f$ |
+If you suspect your trades have serial correlation (streaks), resample **blocks** of consecutive trades instead of individual trades:
+
+```
+FOR each simulation:
+    WHILE N_trades not filled:
+        pick a block of k consecutive trades from history
+        apply their returns to current capital
+```
+
+With $k = 5$ or $k = 10$, you capture streak patterns.
+
+### 4.3 Parametric Stress Testing
+
+Simulate with degraded parameters to see what happens if your system deteriorates:
+
+| Scenario | $W$ | $R$ | $f$ |
 |---|---|---|---|
-| Real (estimación) | 0.55 | 2.0 | 0.01 |
-| Degradado -10% | 0.50 | 1.8 | 0.01 |
-| Degradado -20% | 0.44 | 1.6 | 0.01 |
-| Peor caso | 0.40 | 1.5 | 0.01 |
+| Real (estimate) | 0.55 | 2.0 | 0.01 |
+| Degraded -10% | 0.50 | 1.8 | 0.01 |
+| Degraded -20% | 0.44 | 1.6 | 0.01 |
+| Worst case | 0.40 | 1.5 | 0.01 |
 
-Si el peor caso aún produce drawdowns manejables, tu sistema es robusto.
+If the worst case still produces manageable drawdowns, your system is robust.
 
 ---
 
-## 5. Ejemplo con parámetros ArpaBox
+## 5. Example with ArpaBox Parameters
 
-### Parámetros
+### Parameters
 
-- Capital inicial: $10,000
+- Initial capital: $10,000
 - Win rate: 55%
-- R:R: 2:1 (ganas 2% cuando ganas, pierdes 1% cuando pierdes)
-- Riesgo por trade: 1% del capital
-- Trades por simulación: 500
-- Número de simulaciones: 10,000
+- R:R: 2:1 (win 2% when you win, lose 1% when you lose)
+- Risk per trade: 1% of capital
+- Trades per simulation: 500
+- Number of simulations: 10,000
 
-### Resultados esperados (aproximados)
+### Expected Results (approximate)
 
-| Métrica | Valor |
+| Metric | Value |
 |---|---|
-| Capital final mediano | ~$14,500 (+45%) |
-| Capital final P5 | ~$10,800 (+8%) |
-| Capital final P95 | ~$20,000 (+100%) |
-| MDD mediano | ~6% |
+| Median final capital | ~$14,500 (+45%) |
+| Final capital P5 | ~$10,800 (+8%) |
+| Final capital P95 | ~$20,000 (+100%) |
+| Median MDD | ~6% |
 | MDD P95 | ~12% |
-| P(ruina < $5000) | < 0.01% |
+| P(ruin < $5000) | < 0.01% |
 
-### Con Kelly completo ($f^* \approx 0.325$)
+### With Full Kelly ($f^* \approx 0.325$)
 
-| Métrica | Valor |
+| Metric | Value |
 |---|---|
-| Capital final mediano | ~$50,000+ |
-| Capital final P5 | ~$2,000 (-80%) |
-| MDD mediano | ~45% |
+| Median final capital | ~$50,000+ |
+| Final capital P5 | ~$2,000 (-80%) |
+| Median MDD | ~45% |
 | MDD P95 | ~75% |
-| P(ruina < $5000) | ~15% |
+| P(ruin < $5000) | ~15% |
 
-**La diferencia es brutal.** Kelly completo promete mucho más pero el P5 es catastrófico. Tu regla del 1% es extremadamente segura.
+**The difference is brutal.** Full Kelly promises much more but the P5 is catastrophic. Your 1% rule is extremely safe.
 
 ---
 
-## 6. Análisis de sensibilidad
+## 6. Sensitivity Analysis
 
-Ejecuta Monte Carlo variando un parámetro a la vez:
+Run Monte Carlo varying one parameter at a time:
 
-### Sensibilidad al win rate
+### Win rate sensitivity
 
 ```
 WIN_RATES = [0.45, 0.50, 0.52, 0.55, 0.58, 0.60, 0.65]
 
-Para cada W en WIN_RATES:
-    Ejecutar 10,000 simulaciones
-    Graficar mediana y P5/P95 del capital final
+For each W in WIN_RATES:
+    Run 10,000 simulations
+    Plot median and P5/P95 of final capital
 ```
 
-Esto te muestra: "si mi win rate real es 50% en vez de 55%, ¿sobrevivo?"
+This shows you: "if my real win rate is 50% instead of 55%, do I survive?"
 
-### Sensibilidad al R:R
+### R:R sensitivity
 
 ```
 RR_RATIOS = [1.0, 1.5, 1.8, 2.0, 2.5, 3.0]
 ```
 
-### Sensibilidad al riesgo por trade
+### Risk per trade sensitivity
 
 ```
 RISK_PCTS = [0.005, 0.01, 0.015, 0.02, 0.03, 0.05]
@@ -182,115 +182,115 @@ RISK_PCTS = [0.005, 0.01, 0.015, 0.02, 0.03, 0.05]
 
 ---
 
-## 7. Equity curves y bandas de confianza
+## 7. Equity Curves and Confidence Bands
 
-Cada simulación produce una **equity curve** (capital vs. tiempo). Con 10,000 curvas, puedes:
+Each simulation produces an **equity curve** (capital vs. time). With 10,000 curves, you can:
 
-1. Graficar la mediana como "curva esperada"
-2. Graficar P10 y P90 como "banda de confianza"
-3. Si tu equity curve real sale por debajo del P10 durante un periodo prolongado, algo ha cambiado
+1. Plot the median as "expected curve"
+2. Plot P10 and P90 as "confidence band"
+3. If your real equity curve falls below P10 for a prolonged period, something has changed
 
-### Detección de cambio de régimen
+### Regime Change Detection
 
-Si tu equity curve real cae por debajo del P5 de las simulaciones Monte Carlo, hay evidencia estadística de que:
-- Tu win rate real ha bajado
-- El R:R ha cambiado
-- Las condiciones del mercado son diferentes
+If your real equity curve falls below the P5 of the Monte Carlo simulations, there is statistical evidence that:
+- Your real win rate has dropped
+- The R:R has changed
+- Market conditions are different
 
-**Acción**: reducir riesgo y re-evaluar el sistema.
-
----
-
-## 8. Validación Walk-Forward
-
-Monte Carlo simula varianza estadística. Walk-forward simula cambio temporal.
-
-### Método
-
-1. Divide tu historial en bloques temporales (ej: 6 meses cada uno)
-2. Para cada bloque $i$:
-   - Entrena (calcula $W$, $R$) en bloques $1, \ldots, i-1$
-   - Simula Monte Carlo con esos parámetros
-   - Compara con los resultados reales del bloque $i$
-3. Si los resultados reales caen consistentemente dentro de las bandas Monte Carlo, el sistema es estable
+**Action**: reduce risk and re-evaluate the system.
 
 ---
 
-## 9. Pseudocódigo para implementación
+## 8. Walk-Forward Validation
+
+Monte Carlo simulates statistical variance. Walk-forward simulates temporal change.
+
+### Method
+
+1. Divide your history into temporal blocks (e.g.: 6 months each)
+2. For each block $i$:
+   - Train (calculate $W$, $R$) on blocks $1, \ldots, i-1$
+   - Simulate Monte Carlo with those parameters
+   - Compare with the real results of block $i$
+3. If the real results consistently fall within the Monte Carlo bands, the system is stable
+
+---
+
+## 9. Pseudocode for Implementation
 
 ```python
 import numpy as np
 
 def monte_carlo_trading(
-    capital_inicial: float,
+    initial_capital: float,
     win_rate: float,
     reward_risk: float,  
-    risk_pct: float,     # fracción del capital por trade
+    risk_pct: float,     # fraction of capital per trade
     n_trades: int,
-    n_simulaciones: int
+    n_simulations: int
 ) -> dict:
     
-    resultados = {
-        'capital_final': np.zeros(n_simulaciones),
-        'max_drawdown': np.zeros(n_simulaciones),
-        'max_racha_perdedora': np.zeros(n_simulaciones)
+    results = {
+        'final_capital': np.zeros(n_simulations),
+        'max_drawdown': np.zeros(n_simulations),
+        'max_losing_streak': np.zeros(n_simulations)
     }
     
-    for s in range(n_simulaciones):
-        capital = capital_inicial
+    for s in range(n_simulations):
+        capital = initial_capital
         peak = capital
         max_dd = 0
-        racha = 0
-        max_racha = 0
+        streak = 0
+        max_streak = 0
         
         for t in range(n_trades):
             if np.random.random() < win_rate:
                 capital *= (1 + risk_pct * reward_risk)
-                racha = 0
+                streak = 0
             else:
                 capital *= (1 - risk_pct)
-                racha += 1
-                max_racha = max(max_racha, racha)
+                streak += 1
+                max_streak = max(max_streak, streak)
             
             peak = max(peak, capital)
             dd = (peak - capital) / peak
             max_dd = max(max_dd, dd)
         
-        resultados['capital_final'][s] = capital
-        resultados['max_drawdown'][s] = max_dd
-        resultados['max_racha_perdedora'][s] = max_racha
+        results['final_capital'][s] = capital
+        results['max_drawdown'][s] = max_dd
+        results['max_losing_streak'][s] = max_streak
     
     return {
-        'capital_mediano': np.median(resultados['capital_final']),
-        'capital_p5': np.percentile(resultados['capital_final'], 5),
-        'capital_p95': np.percentile(resultados['capital_final'], 95),
-        'mdd_mediano': np.median(resultados['max_drawdown']),
-        'mdd_p95': np.percentile(resultados['max_drawdown'], 95),
-        'prob_ruina': np.mean(resultados['capital_final'] < capital_inicial * 0.5),
-        'racha_max_mediana': np.median(resultados['max_racha_perdedora']),
-        'racha_max_p95': np.percentile(resultados['max_racha_perdedora'], 95),
+        'median_capital': np.median(results['final_capital']),
+        'capital_p5': np.percentile(results['final_capital'], 5),
+        'capital_p95': np.percentile(results['final_capital'], 95),
+        'median_mdd': np.median(results['max_drawdown']),
+        'mdd_p95': np.percentile(results['max_drawdown'], 95),
+        'ruin_prob': np.mean(results['final_capital'] < initial_capital * 0.5),
+        'median_max_streak': np.median(results['max_losing_streak']),
+        'max_streak_p95': np.percentile(results['max_losing_streak'], 95),
     }
 ```
 
 ---
 
-## 10. Cuándo NO confiar en Monte Carlo
+## 10. When NOT to Trust Monte Carlo
 
-1. **Trades no-independientes**: si hay autocorrelación fuerte, el modelo simple subestima los drawdowns
-2. **Cambio de régimen**: Monte Carlo asume estacionariedad (parámetros constantes). Si el mercado cambia, los resultados no aplican
-3. **Fat tails**: el modelo binario simple no captura cisnes negros. Usa bootstrap de trades reales
-4. **Overfitting de parámetros**: si los parámetros ($W$, $R$) vienen de datos optimizados, Monte Carlo validará un fantasy
+1. **Non-independent trades**: if there's strong autocorrelation, the simple model underestimates drawdowns
+2. **Regime change**: Monte Carlo assumes stationarity (constant parameters). If the market changes, the results don't apply
+3. **Fat tails**: the simple binary model doesn't capture black swans. Use bootstrap from real trades
+4. **Parameter overfitting**: if the parameters ($W$, $R$) come from optimized data, Monte Carlo will validate a fantasy
 
-**Regla de oro**: Monte Carlo es tan bueno como tus inputs. Garbage in, garbage out.
+**Golden rule**: Monte Carlo is only as good as your inputs. Garbage in, garbage out.
 
 ---
 
-## 11. Resumen de decisiones
+## 11. Decision Summary
 
-| Pregunta | Herramienta Monte Carlo |
+| Question | Monte Carlo Tool |
 |---|---|
-| ¿Sobrevivo 500 trades con estos parámetros? | Simulación básica, mira P5 de capital |
-| ¿Mis drawdowns reales encajan con lo esperado? | Compara tu DD real vs. banda P10-P90 |
-| ¿Qué pasa si mi win rate baja 10%? | Stress test paramétrico |
-| ¿Mis resultados recientes son ruido o deterioro? | Walk-forward + bandas de confianza |
-| ¿Cuánto riesgo puedo subir? | Sensibilidad al risk_pct, mira MDD P95 |
+| Do I survive 500 trades with these parameters? | Basic simulation, look at capital P5 |
+| Do my real drawdowns fit what's expected? | Compare your real DD vs. P10-P90 band |
+| What if my win rate drops 10%? | Parametric stress test |
+| Are my recent results noise or deterioration? | Walk-forward + confidence bands |
+| How much can I increase risk? | Sensitivity to risk_pct, look at MDD P95 |

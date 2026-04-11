@@ -1,220 +1,220 @@
-# Procesos Estocásticos y Random Walks en Mercados
+# Stochastic Processes and Random Walks in Markets
 
-> El mercado como máquina probabilística: qué modelos existen, cuándo aplican, y dónde fallan.
+> The market as a probabilistic machine: what models exist, when they apply, and where they fail.
 
 ---
 
 ## 1. Random Walk
 
-Un **random walk** es un proceso donde cada paso es aleatorio e independiente del anterior.
+A **random walk** is a process where each step is random and independent of the previous one.
 
-### Random Walk aritmético
+### Arithmetic Random Walk
 
 $$P_{t+1} = P_t + \epsilon_t, \quad \epsilon_t \sim \mathcal{N}(0, \sigma^2)$$
 
-**Problema**: permite precios negativos.
+**Problem**: allows negative prices.
 
-### Random Walk geométrico (GBM)
+### Geometric Random Walk (GBM)
 
 $$\frac{dP}{P} = \mu \, dt + \sigma \, dW_t$$
 
-O en forma discreta:
+Or in discrete form:
 
 $$P_{t+1} = P_t \cdot e^{(\mu - \sigma^2/2)\Delta t + \sigma\sqrt{\Delta t} \cdot Z_t}$$
 
-Donde $Z_t \sim \mathcal{N}(0, 1)$.
+Where $Z_t \sim \mathcal{N}(0, 1)$.
 
-**Este es el modelo estándar** (Black-Scholes). Implica:
-- Los **retornos logarítmicos** son normales
-- Los precios son siempre positivos
-- La volatilidad es constante
+**This is the standard model** (Black-Scholes). It implies:
+- **Log returns** are normal
+- Prices are always positive
+- Volatility is constant
 
-### Hipótesis del Mercado Eficiente (EMH)
+### Efficient Market Hypothesis (EMH)
 
-Si el mercado es eficiente, los precios siguen un random walk y **no hay edge posible** porque toda la información está ya incorporada en el precio.
+If the market is efficient, prices follow a random walk and **no edge is possible** because all information is already incorporated into the price.
 
-**Realidad**: la EMH es aproximadamente correcta para mercados muy líquidos y horizontes largos. Pero hay desviaciones sistemáticas:
-- **Momentum**: los activos que subieron tienden a seguir subiendo (sobre horizontes de semanas a meses)
-- **Mean reversion**: en horizontes cortos (intradía), hay cierta reversión
-- **Microestructura**: la liquidez, el spread, y el order flow crean patrones explotables
+**Reality**: the EMH is approximately correct for very liquid markets and long horizons. But there are systematic deviations:
+- **Momentum**: assets that went up tend to keep going up (over horizons of weeks to months)
+- **Mean reversion**: at short horizons (intraday), there is some reversion
+- **Microstructure**: liquidity, spread, and order flow create exploitable patterns
 
-**Tu sistema ArpaBox opera precisamente en las fisuras de la EMH**: zonas donde la microestructura (cajas, liquidez en el 50%) crea ineficiencias temporales.
+**Your ArpaBox system operates precisely in the EMH's cracks**: zones where microstructure (boxes, liquidity at the 50%) creates temporary inefficiencies.
 
 ---
 
-## 2. Martingalas
+## 2. Martingales
 
-Un proceso $X_t$ es una **martingala** si:
+A process $X_t$ is a **martingale** if:
 
 $$E[X_{t+1} | X_1, \ldots, X_t] = X_t$$
 
-**Interpretación**: la mejor predicción del próximo valor es el valor actual. No hay tendencia.
+**Interpretation**: the best prediction of the next value is the current value. No trend.
 
-### ¿El mercado es una martingala?
+### Is the market a martingale?
 
-- **Precios**: aproximadamente sí, a corto plazo
-- **Precios ajustados por riesgo**: teóricamente sí (es la base de la valoración de derivados)
-- **Tu equity curve**: NO debería ser una martingala — si tu sistema tiene edge, tu capital debería tener tendencia positiva
+- **Prices**: approximately yes, in the short term
+- **Risk-adjusted prices**: theoretically yes (this is the basis of derivatives pricing)
+- **Your equity curve**: should NOT be a martingale — if your system has edge, your capital should have a positive trend
 
-### Importancia para el sizing
+### Importance for sizing
 
-Si tu equity curve es una martingala ($E[\text{siguiente capital}] = \text{capital actual}$), tu sistema NO tiene edge, y cualquier sizing (incluido Kelly) es irrelevante: el resultado a largo plazo es cero.
+If your equity curve is a martingale ($E[\text{next capital}] = \text{current capital}$), your system has NO edge, and any sizing (including Kelly) is irrelevant: the long-term result is zero.
 
 ---
 
-## 3. Procesos de Markov
+## 3. Markov Processes
 
-Un proceso es **markoviano** si el futuro solo depende del presente, no del pasado:
+A process is **Markovian** if the future only depends on the present, not the past:
 
 $$P(X_{t+1} | X_t, X_{t-1}, \ldots, X_1) = P(X_{t+1} | X_t)$$
 
-### ¿El mercado es markoviano?
+### Is the market Markovian?
 
-Parcialmente. Si fuera perfectamente markoviano, el análisis técnico clásico (patrones de velas, etc.) no funcionaría, porque el pasado sería irrelevante.
+Partially. If it were perfectly Markovian, classical technical analysis (candlestick patterns, etc.) wouldn't work, because the past would be irrelevant.
 
-Pero hay evidencia de efectos no-markovianos:
-- **Volatility clustering**: períodos de alta volatilidad tienden a seguir a otros de alta volatilidad (modelo GARCH)
-- **Autocorrelación de volatilidad**: la volatilidad tiene memoria larga
-- **Autocorrelación de retornos**: débil pero a veces presente
+But there is evidence of non-Markovian effects:
+- **Volatility clustering**: high volatility periods tend to follow other high volatility periods (GARCH model)
+- **Volatility autocorrelation**: volatility has long memory
+- **Return autocorrelation**: weak but sometimes present
 
-**Tu caja es un concepto no-markoviano**: usa información del pasado (los extremos de la caja, la MM500) para condicionar la decisión actual.
+**Your box is a non-Markovian concept**: it uses past information (box extremes, MA500) to condition the current decision.
 
 ---
 
-## 4. Movimiento Browniano
+## 4. Brownian Motion
 
-El movimiento browniano $W_t$ es el random walk continuo fundamental:
+Brownian motion $W_t$ is the fundamental continuous random walk:
 
-Propiedades:
+Properties:
 1. $W_0 = 0$
-2. Los incrementos $W_{t+s} - W_t$ son independientes de $\{W_u : u \leq t\}$
+2. Increments $W_{t+s} - W_t$ are independent of $\{W_u : u \leq t\}$
 3. $W_{t+s} - W_t \sim \mathcal{N}(0, s)$
-4. Las trayectorias son continuas (pero no diferenciables en ningún punto)
+4. Paths are continuous (but not differentiable at any point)
 
-### Scaling del browniano
+### Brownian Scaling
 
 $$\text{Var}(W_t - W_s) = |t - s|$$
 
-La desviación estándar escala con $\sqrt{t}$, no con $t$. Esto tiene implicaciones enormes:
+Standard deviation scales with $\sqrt{t}$, not $t$. This has enormous implications:
 
-- Si la volatilidad diaria es 1%, la volatilidad **mensual** (~20 días) es $1\% \times \sqrt{20} \approx 4.5\%$, NO $20\%$
-- Si el ATR de 15 minutos es 10 pips, el ATR diario NO es $10 \times 96 = 960$ pips sino $10 \times \sqrt{96} \approx 98$ pips
+- If daily volatility is 1%, **monthly** volatility (~20 days) is $1\% \times \sqrt{20} \approx 4.5\%$, NOT $20\%$
+- If the 15-minute ATR is 10 pips, the daily ATR is NOT $10 \times 96 = 960$ pips but $10 \times \sqrt{96} \approx 98$ pips
 
-**Regla fundamental**: la volatilidad escala con $\sqrt{T}$ para procesos sin correlación. Si escala más rápido, hay momentum. Si escala más lento, hay mean reversion.
+**Fundamental rule**: volatility scales with $\sqrt{T}$ for uncorrelated processes. If it scales faster, there's momentum. If it scales slower, there's mean reversion.
 
 ---
 
 ## 5. Volatility Clustering (GARCH)
 
-La volatilidad del mercado NO es constante. Viene en clusters:
+Market volatility is NOT constant. It comes in clusters:
 
 $$\sigma_t^2 = \omega + \alpha \epsilon_{t-1}^2 + \beta \sigma_{t-1}^2$$
 
-Donde:
-- $\omega$ = volatilidad base
-- $\alpha$ = qué tan rápido reacciona a shocks recientes
-- $\beta$ = persistencia de la volatilidad
+Where:
+- $\omega$ = base volatility
+- $\alpha$ = how quickly it reacts to recent shocks
+- $\beta$ = volatility persistence
 
-**Valores típicos**: $\alpha \approx 0.05-0.15$, $\beta \approx 0.80-0.95$, $\alpha + \beta \approx 0.95-0.99$.
+**Typical values**: $\alpha \approx 0.05-0.15$, $\beta \approx 0.80-0.95$, $\alpha + \beta \approx 0.95-0.99$.
 
-### Implicaciones para ArpaBox
+### Implications for ArpaBox
 
-1. **Después de un movimiento grande, espera más movimiento grande**: las cajas formadas después de alta volatilidad tenderán a tener más volatilidad. Ajusta expectativas de SL.
+1. **After a large move, expect more large moves**: boxes formed after high volatility will tend to have more volatility. Adjust SL expectations.
 
-2. **Después de calma, espera calma**: las cajas en períodos de baja volatilidad serán más estrechas. El SL será más ajustado y el R:R potencialmente mejor.
+2. **After calm, expect calm**: boxes in low volatility periods will be narrower. SL will be tighter and R:R potentially better.
 
-3. **Las rupturas de caja durante alta volatilidad son más violentas**: usa slippage más amplio en tu cálculo.
+3. **Box breakouts during high volatility are more violent**: use wider slippage in your calculation.
 
 ---
 
 ## 6. Mean Reversion vs. Momentum
 
-### Mean Reversion (reversión a la media)
+### Mean Reversion
 
-El precio tiende a volver a un nivel "justo":
+Price tends to return to a "fair" level:
 
 $$P_{t+1} - P_t = \theta(\mu - P_t) + \sigma \epsilon_t$$
 
-Donde $\theta$ = velocidad de reversión, $\mu$ = media.
+Where $\theta$ = reversion speed, $\mu$ = mean.
 
-**Tu sistema explota mean reversion dentro de la caja**: el retroceso al 50% es literalmente reversión a la media de la caja.
+**Your system exploits mean reversion within the box**: the retracement to 50% is literally reversion to the box mean.
 
 ### Momentum
 
-El precio tiende a continuar en la misma dirección:
+Price tends to continue in the same direction:
 
 $$P_{t+1} - P_t = \alpha(P_t - P_{t-1}) + \sigma \epsilon_t$$
 
-**Tu sistema también explota momentum**: la condición de operar a favor de la MM500 es apostar por la continuación del momentum macro.
+**Your system also exploits momentum**: the condition to trade in the direction of MA500 is betting on macro momentum continuation.
 
-### La dualidad
+### The Duality
 
-ArpaBox combina ambos:
-- **Momentum a nivel macro** (MM500 → la tendencia continúa)
-- **Mean reversion a nivel micro** (50% de la caja → el retroceso es temporal)
+ArpaBox combines both:
+- **Momentum at macro level** (MA500 → the trend continues)
+- **Mean reversion at micro level** (50% of the box → the retracement is temporary)
 
-Esta combinación es más robusta que apostar solo por uno de los dos. En términos formales, el sistema explota la **descomposición multiescala** del precio: la señal de baja frecuencia (tendencia) se mantiene mientras la señal de alta frecuencia (retroceso) oscila alrededor de puntos de equilibrio conocidos (el 50% de la caja). Es la misma idea detrás de los filtros de Fourier o wavelets: separar componentes por escala temporal.
+This combination is more robust than betting on just one of the two. In formal terms, the system exploits the **multiscale decomposition** of price: the low-frequency signal (trend) maintains while the high-frequency signal (retracement) oscillates around known equilibrium points (the 50% of the box). It's the same idea behind Fourier filters or wavelets: separating components by temporal scale.
 
 ---
 
-## 7. Colas pesadas y el modelo de Mandelbrot
+## 7. Fat Tails and Mandelbrot's Model
 
-Benoît Mandelbrot observó que los retornos de mercado tienen distribución **Lévy-estable** con colas más pesadas que la normal.
+Benoît Mandelbrot observed that market returns have a **Lévy-stable** distribution with heavier tails than the normal.
 
-### Momentos finitos vs. infinitos
+### Finite vs. Infinite Moments
 
-| Distribución | Varianza | Curtosis | Uso |
+| Distribution | Variance | Kurtosis | Use |
 |---|---|---|---|
-| Normal | Finita | 3 (mesocúrtica) | Modelo clásico |
-| t-Student (ν > 2) | Finita | > 3 | Mejor para mercados |
-| Lévy-estable (α < 2) | Infinita | No existe | Mandelbrot |
-| Normal inversa gaussiana | Finita | > 3 | Ajuste financiero |
+| Normal | Finite | 3 (mesokurtic) | Classical model |
+| t-Student (ν > 2) | Finite | > 3 | Better for markets |
+| Lévy-stable (α < 2) | Infinite | Doesn't exist | Mandelbrot |
+| Normal inverse Gaussian | Finite | > 3 | Financial fitting |
 
-### Parámetro de cola (tail exponent)
+### Tail Exponent
 
-Para retornos de mercado, el tail exponent $\alpha$ suele estar entre 2 y 5:
+For market returns, the tail exponent $\alpha$ is usually between 2 and 5:
 
 $$P(|r| > x) \sim x^{-\alpha}$$
 
-Con $\alpha \approx 3$ para muchos mercados. Esto implica:
-- La varianza existe (requiere $\alpha > 2$) pero converge lentamente
-- La curtosis puede no existir (requiere $\alpha > 4$)
-- Eventos extremos son **mucho** más frecuentes que lo predicho por la normal
+With $\alpha \approx 3$ for many markets. This implies:
+- Variance exists (requires $\alpha > 2$) but converges slowly
+- Kurtosis may not exist (requires $\alpha > 4$)
+- Extreme events are **much** more frequent than predicted by the normal
 
 ---
 
-## 8. Tiempo de primer pasaje
+## 8. First Passage Time
 
-¿Cuánto tarda el precio en alcanzar un nivel determinado?
+How long does it take for the price to reach a given level?
 
-Para un browniano con drift $\mu$ y volatilidad $\sigma$, el tiempo esperado de primer pasaje al nivel $a$ es:
+For a Brownian motion with drift $\mu$ and volatility $\sigma$, the expected first passage time to level $a$ is:
 
-$$E[T_a] = \frac{a}{\mu} \quad \text{(si } \mu > 0 \text{ y } a > 0\text{)}$$
+$$E[T_a] = \frac{a}{\mu} \quad \text{(if } \mu > 0 \text{ and } a > 0\text{)}$$
 
-Y la distribución del tiempo es:
+And the time distribution is:
 
 $$f_{T_a}(t) = \frac{|a|}{\sigma\sqrt{2\pi t^3}} \exp\left(-\frac{(a - \mu t)^2}{2\sigma^2 t}\right)$$
 
-### Aplicación: tiempo en alcanzar SL o TP
+### Application: time to reach SL or TP
 
-Si tu TP está a $a$ pips y tu SL a $-b$ pips, con drift $\mu$ y volatilidad $\sigma$:
+If your TP is at $a$ pips and your SL at $-b$ pips, with drift $\mu$ and volatility $\sigma$:
 
-$$P(\text{TP antes que SL}) = \frac{1 - e^{-2\mu b/\sigma^2}}{e^{2\mu a/\sigma^2} - e^{-2\mu b/\sigma^2}}$$
+$$P(\text{TP before SL}) = \frac{1 - e^{-2\mu b/\sigma^2}}{e^{2\mu a/\sigma^2} - e^{-2\mu b/\sigma^2}}$$
 
-Para $\mu = 0$ (sin drift):
+For $\mu = 0$ (no drift):
 
-$$P(\text{TP primero}) = \frac{b}{a + b}$$
+$$P(\text{TP first}) = \frac{b}{a + b}$$
 
-**Si R:R = 2:1 ($a = 2b$) y sin drift**: $P(\text{TP}) = 1/3$. Necesitas edge (drift) para que el R:R alto funcione.
+**If R:R = 2:1 ($a = 2b$) and no drift**: $P(\text{TP}) = 1/3$. You need edge (drift) for a high R:R to work.
 
 ---
 
-## 9. Implicaciones para la evaluación del sistema
+## 9. Implications for System Evaluation
 
-| Propiedad del mercado | Impacto en ArpaBox | Acción |
+| Market Property | Impact on ArpaBox | Action |
 |---|---|---|
-| Volatility clustering | SL puede ser barrido en clusters | Considerar ATR variable |
-| Fat tails | Slippage en eventos extremos | Mantener riesgo bajo (1%) |
-| Mean reversion intradía | El 50% de la caja funciona | Es la base del sistema |
-| Momentum macro | MM500 captura tendencia | Es la base del filtro direccional |
-| Scaling de √t | Pasar de 15M a 4H multiplica la volatilidad por ~4, no por 16 | Ajustar expectativas entre timeframes |
+| Volatility clustering | SL can be swept in clusters | Consider variable ATR |
+| Fat tails | Slippage on extreme events | Keep risk low (1%) |
+| Intraday mean reversion | The 50% of the box works | It's the system's basis |
+| Macro momentum | MA500 captures trend | It's the directional filter's basis |
+| √t scaling | Going from 15M to 4H multiplies volatility by ~4, not 16 | Adjust expectations between timeframes |

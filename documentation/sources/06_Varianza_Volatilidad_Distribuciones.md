@@ -1,14 +1,14 @@
-# Varianza, Volatilidad y Distribuciones en Trading
+# Variance, Volatility and Distributions in Trading
 
-> La varianza es lo que separa la teoría de lo que ocurre en tu cuenta real.
+> Variance is what separates theory from what happens in your real account.
 
 ---
 
-## 1. Varianza y Desviación Estándar
+## 1. Variance and Standard Deviation
 
-### Varianza de un sistema de trading
+### Variance of a Trading System
 
-Para $n$ trades con retornos $r_1, r_2, \ldots, r_n$:
+For $n$ trades with returns $r_1, r_2, \ldots, r_n$:
 
 $$\bar{r} = \frac{1}{n} \sum_{i=1}^{n} r_i$$
 
@@ -16,159 +16,159 @@ $$\sigma^2 = \frac{1}{n-1} \sum_{i=1}^{n} (r_i - \bar{r})^2$$
 
 $$\sigma = \sqrt{\sigma^2}$$
 
-Donde $\sigma$ es la **desviación estándar** = cuánto varían los retornos respecto a la media.
+Where $\sigma$ is the **standard deviation** = how much returns vary from the mean.
 
-### ¿Por qué importa?
+### Why Does It Matter?
 
-Dos sistemas pueden tener el mismo EV pero varianza radicalmente distinta:
+Two systems can have the same EV but radically different variance:
 
-| Sistema | EV por trade | σ por trade | Experiencia |
+| System | EV per trade | σ per trade | Experience |
 |---|---|---|---|
-| A | +$50 | $80 | Montaña rusa, rachas fuertes, difícil de operar |
-| B | +$50 | $20 | Curva suave, confianza alta, fácil de seguir |
+| A | +$50 | $80 | Roller coaster, strong streaks, hard to trade |
+| B | +$50 | $20 | Smooth curve, high confidence, easy to follow |
 
-Ambos ganan lo mismo a largo plazo, pero Sistema B es **infinitamente más operable** porque:
-1. Necesitas menos trades para que el edge se manifieste
-2. Los drawdowns son menores
-3. El Kelly óptimo es mayor (puedes arriesgar más por trade)
+Both earn the same in the long run, but System B is **infinitely more tradeable** because:
+1. You need fewer trades for the edge to manifest
+2. Drawdowns are smaller
+3. Optimal Kelly is higher (you can risk more per trade)
 
 ---
 
-## 2. Varianza en sistemas binarios (ArpaBox)
+## 2. Variance in Binary Systems (ArpaBox)
 
-Para un sistema con win rate $W$, ganancia fija $G$ y pérdida fija $L$:
+For a system with win rate $W$, fixed gain $G$ and fixed loss $L$:
 
 $$E[r] = W \cdot G - (1-W) \cdot L$$
 
 $$\sigma^2 = W \cdot (G - E[r])^2 + (1-W) \cdot (-L - E[r])^2$$
 
-Simplificando para R:R = $G/L$:
+Simplifying for R:R = $G/L$:
 
 $$\sigma^2 = W(1-W)(G + L)^2$$
 
-**La varianza es máxima cuando $W = 0.5$ y mínima cuando $W$ está cerca de 0 o 1.** Pero como necesitamos $W > 0.5$ para tener edge, en la práctica la varianza es alta.
+**Variance is maximum when $W = 0.5$ and minimum when $W$ is near 0 or 1.** But since we need $W > 0.5$ to have edge, in practice variance is high.
 
-### Ejemplo ArpaBox
+### ArpaBox Example
 
-Con $W = 0.55$, $R = 2:1$, riesgo = $100:
+With $W = 0.55$, $R = 2:1$, risk = $100:
 
 - $G = 200$, $L = 100$, $E[r] = 0.55 \times 200 - 0.45 \times 100 = +65$
 - $\sigma^2 = 0.55 \times 0.45 \times (200 + 100)^2 = 0.2475 \times 90000 = 22275$
 - $\sigma = 149.25$
 
-**La desviación estándar ($149) es más del doble del EV ($65).** Esto es normal. Es por eso que rachas perdedoras son inevitables.
+**The standard deviation ($149) is more than double the EV ($65).** This is normal. That's why losing streaks are inevitable.
 
 ---
 
-## 3. El Ratio Varianza/Edge²
+## 3. The Variance/Edge² Ratio
 
-Un ratio clave para evaluar la "operabilidad" de un sistema:
+A key ratio for evaluating the "tradeability" of a system:
 
-$$\text{Trades para 95\% confianza de estar en positivo} \approx \left(\frac{1.96 \sigma}{E}\right)^2$$
+$$\text{Trades for 95\% confidence of being positive} \approx \left(\frac{1.96 \sigma}{E}\right)^2$$
 
-Para ArpaBox: $(1.96 \times 149 / 65)^2 \approx (4.49)^2 \approx 20$ trades. Con 20 trades, tienes ~95% de probabilidad de estar en positivo. Esto es bastante bueno.
+For ArpaBox: $(1.96 \times 149 / 65)^2 \approx (4.49)^2 \approx 20$ trades. With 20 trades, you have ~95% probability of being positive. This is quite good.
 
-Si la varianza fuera el doble: necesitarías ~80 trades. Si fuera 5x: ~500 trades.
+If variance were double: you'd need ~80 trades. If 5x: ~500 trades.
 
 ---
 
-## 4. Volatilidad del mercado
+## 4. Market Volatility
 
-### Volatilidad histórica
+### Historical Volatility
 
 $$\sigma_{\text{hist}} = \sigma(\ln r_t) \cdot \sqrt{T}$$
 
-Donde $r_t = P_t / P_{t-1}$ y $T$ = factor de anualización (252 para trading days, o el timeframe correspondiente).
+Where $r_t = P_t / P_{t-1}$ and $T$ = annualization factor (252 for trading days, or the corresponding timeframe).
 
 ### ATR (Average True Range)
 
-Medida práctica de volatilidad intradía:
+Practical measure of intraday volatility:
 
 $$\text{TR}_t = \max\left(H_t - L_t,\; |H_t - C_{t-1}|,\; |L_t - C_{t-1}|\right)$$
 
 $$\text{ATR}(n) = \frac{1}{n} \sum_{i=1}^{n} \text{TR}_i$$
 
-**Uso**: el ATR te dice el movimiento "normal" de un activo. Si tu SL es menor que 0.5 ATR, será alcanzado por ruido normal. Si es mayor que 2 ATR, estás dejando dinero en la mesa.
+**Usage**: ATR tells you the "normal" movement of an asset. If your SL is less than 0.5 ATR, it will be hit by normal noise. If it's greater than 2 ATR, you're leaving money on the table.
 
-**Regla heurística para SL**:
-- Mínimo: 0.5 × ATR del timeframe de entrada
+**Heuristic rule for SL**:
+- Minimum: 0.5 × ATR of entry timeframe
 - Ideal: 1.0 – 1.5 × ATR
-- Máximo: 2.5 × ATR
+- Maximum: 2.5 × ATR
 
-> En ArpaBox, el SL está en el extremo de la caja, que naturalmente tiende a estar entre 1.0-2.0× ATR del timeframe de la caja. Si el SL resulta ser < 0.5 ATR, la caja es demasiado pequeña (ruido). Si es > 2.5 ATR, la caja es demasiado grande (el R:R se deteriora).
+> In ArpaBox, the SL is at the box extreme, which naturally tends to be between 1.0-2.0× ATR of the box timeframe. If the SL turns out to be < 0.5 ATR, the box is too small (noise). If > 2.5 ATR, the box is too large (R:R deteriorates).
 
 ---
 
-## 5. Distribuciones relevantes para trading
+## 5. Relevant Distributions for Trading
 
-### 5.1 Distribución Normal (Gaussiana)
+### 5.1 Normal Distribution (Gaussian)
 
 $$f(x) = \frac{1}{\sigma\sqrt{2\pi}} e^{-\frac{(x-\mu)^2}{2\sigma^2}}$$
 
-**Propiedades**:
-- 68% de datos dentro de ±1σ
-- 95% dentro de ±2σ
-- 99.7% dentro de ±3σ
+**Properties**:
+- 68% of data within ±1σ
+- 95% within ±2σ
+- 99.7% within ±3σ
 
-**Problema**: los retornos del mercado **NO** son normales. Tienen fat tails.
+**Problem**: market returns are **NOT** normal. They have fat tails.
 
-### 5.2 Distribución Log-Normal
+### 5.2 Log-Normal Distribution
 
-Si $\ln X \sim \mathcal{N}(\mu, \sigma^2)$, entonces $X$ es log-normal.
+If $\ln X \sim \mathcal{N}(\mu, \sigma^2)$, then $X$ is log-normal.
 
-Los precios de activos se modelan frecuentemente como log-normales (modelo de Black-Scholes). Esto implica que los **retornos logarítmicos** son normales.
+Asset prices are frequently modeled as log-normal (Black-Scholes model). This implies that **logarithmic returns** are normal.
 
-### 5.3 Fat Tails (Distribuciones de colas pesadas)
+### 5.3 Fat Tails (Heavy-tailed Distributions)
 
-En la realidad, los mercados exhiben:
-- **Leptocurtosis**: más eventos en los extremos de lo que predice la normal
-- **Skewness**: asimetría en la distribución
+In reality, markets exhibit:
+- **Leptokurtosis**: more extreme events than the normal predicts
+- **Skewness**: asymmetry in the distribution
 
-Eventos que la distribución normal dice que son "imposibles":
+Events the normal distribution says are "impossible":
 
-| Evento | Prob. normal | Frecuencia real |
+| Event | Normal prob. | Real frequency |
 |---|---|---|
-| Movimiento de 3σ | 1 en 370 | ~1 en 50 |
-| Movimiento de 4σ | 1 en 31,574 | ~1 en 500 |
-| Movimiento de 5σ | 1 en 3.4M | ~1 en 5,000 |
-| Movimiento de 10σ | 1 en 10^23 | Ha ocurrido varias veces |
+| 3σ movement | 1 in 370 | ~1 in 50 |
+| 4σ movement | 1 in 31,574 | ~1 in 500 |
+| 5σ movement | 1 in 3.4M | ~1 in 5,000 |
+| 10σ movement | 1 in 10^23 | Has happened several times |
 
-**Black Monday (1987)**: caída del 22% en un día = movimiento de ~25σ. Probabilidad normal: 10^{-135}. Pero ocurrió.
+**Black Monday (1987)**: 22% drop in one day = ~25σ movement. Normal probability: 10^{-135}. But it happened.
 
-### 5.4 Distribución de Pareto / Power Law
+### 5.4 Pareto Distribution / Power Law
 
-Muchos fenómenos de mercado siguen leyes de potencia:
+Many market phenomena follow power laws:
 
 $$P(X > x) \sim x^{-\alpha}$$
 
-Donde $\alpha$ (tail index) determina qué tan "pesadas" son las colas:
-- $\alpha > 3$: varianza finita, se comporta casi como normal
-- $2 < \alpha < 3$: varianza finita pero convergencia lenta
-- $\alpha < 2$: varianza infinita, la media muestral no converge
+Where $\alpha$ (tail index) determines how "heavy" the tails are:
+- $\alpha > 3$: finite variance, behaves almost like normal
+- $2 < \alpha < 3$: finite variance but slow convergence
+- $\alpha < 2$: infinite variance, sample mean doesn't converge
 
-Los mercados financieros tienen $\alpha \approx 3$ típicamente, lo cual está justo en el borde.
+Financial markets typically have $\alpha \approx 3$, which is right at the edge.
 
 ---
 
-## 6. Implicaciones para ArpaBox
+## 6. Implications for ArpaBox
 
-### 6.1 Tu SL te protege de fat tails
+### 6.1 Your SL Protects You from Fat Tails
 
-Al tener un SL fijo en el extremo de la caja, **truncas la distribución de pérdidas**. No importa si hay un movimiento de 10σ: tu pérdida máxima es el SL (+ slippage).
+By having a fixed SL at the box extreme, **you truncate the loss distribution**. It doesn't matter if there's a 10σ movement: your maximum loss is the SL (+ slippage).
 
-Pero el slippage en eventos extremos puede ser significativo:
-- Gaps: el precio puede abrir más allá de tu SL
-- Liquidez: durante flash crashes, no hay contrapartida
+But slippage during extreme events can be significant:
+- Gaps: price can open beyond your SL
+- Liquidity: during flash crashes, there's no counterparty
 
-**Por eso el 1% de riesgo es conservador**: incluso con slippage del 50% sobre tu SL, la pérdida real sería 1.5%.
+**That's why 1% risk is conservative**: even with 50% slippage on your SL, the real loss would be 1.5%.
 
-### 6.2 Tus ganancias pueden beneficiarse de fat tails
+### 6.2 Your Gains Can Benefit from Fat Tails
 
-Si dejas correr ganadores (opción pro-tendencia), capturas los movimientos de cola positivos. Esto crea una distribución asimétrica a tu favor:
-- Pérdidas: truncadas por SL → cola izquierda cortada
-- Ganancias: libres → cola derecha intacta
+If you let winners run (pro-trend option), you capture positive tail movements. This creates an asymmetric distribution in your favor:
+- Losses: truncated by SL → left tail cut
+- Gains: free → right tail intact
 
-**Esta asimetría artificialmente creada es el fundamento de un buen sistema de trading.**
+**This artificially created asymmetry is the foundation of a good trading system.**
 
 ---
 
@@ -176,30 +176,30 @@ Si dejas correr ganadores (opción pro-tendencia), capturas los movimientos de c
 
 $$\text{CV} = \frac{\sigma}{|\mu|}$$
 
-Mide cuánta varianza tienes por unidad de retorno. Es como un "Sharpe Ratio" simplificado.
+Measures how much variance you have per unit of return. It's like a simplified "Sharpe Ratio".
 
-| CV | Interpretación |
+| CV | Interpretation |
 |---|---|
-| < 1 | Señal fuerte, poca varianza relativa al retorno |
-| 1 – 3 | Normal para trading |
-| > 3 | Mucha varianza para el retorno que generas |
-| > 5 | Básicamente estas jugando a la lotería |
+| < 1 | Strong signal, low variance relative to return |
+| 1 – 3 | Normal for trading |
+| > 3 | Too much variance for the return you generate |
+| > 5 | You're basically playing the lottery |
 
 ---
 
-## 8. Autocorrelación de retornos
+## 8. Return Autocorrelation
 
-¿Los retornos de tus trades son independientes? Si no lo son, las fórmulas de varianza cambian.
+Are your trade returns independent? If not, the variance formulas change.
 
-**Autocorrelación positiva** (racha de ganadores → más ganadores): la varianza real es **mayor** que la calculada asumiendo independencia.
+**Positive autocorrelation** (winning streak → more winners): the real variance is **greater** than calculated assuming independence.
 
-**Autocorrelación negativa** (ganador → perdedor): la varianza real es **menor**.
+**Negative autocorrelation** (winner → loser): the real variance is **smaller**.
 
-Para verificar:
+To verify:
 
 $$\rho_k = \frac{\sum_{i=1}^{n-k}(r_i - \bar{r})(r_{i+k} - \bar{r})}{\sum_{i=1}^{n}(r_i - \bar{r})^2}$$
 
-Si $|\rho_1| > 2/\sqrt{n}$, la autocorrelación es significativa. Si la hay, debes ajustar:
-- El Kelly (reducirlo si autocorrelación positiva)
-- Las estimaciones de drawdown (serán peores de lo calculado)
-- Tu psicología (las rachas serán más largas de lo "normal")
+If $|\rho_1| > 2/\sqrt{n}$, the autocorrelation is significant. If present, you must adjust:
+- Kelly (reduce it if positive autocorrelation)
+- Drawdown estimates (they will be worse than calculated)
+- Your psychology (streaks will be longer than "normal")

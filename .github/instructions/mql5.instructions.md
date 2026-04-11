@@ -1,34 +1,34 @@
 ---
 name: 'MQL5 ArpaBox'
-description: 'Convenciones MQL5 para indicadores y Expert Advisors de ArpaBox'
+description: 'MQL5 conventions for ArpaBox indicators and Expert Advisors'
 applyTo: '**/*.mq5'
 ---
 
-# MQL5 — Convenciones ArpaBox
+# MQL5 — ArpaBox Conventions
 
-## Nomenclatura
-- Prefijo `ArpaBox_` en todos los nombres de archivo
-- MAGIC_NUMBER = 202604 (compartido entre EA y bot Python)
-- Funciones auxiliares con prefijo `AB_` para evitar colisiones
+## Naming
+- Prefix `ArpaBox_` on all file names
+- MAGIC_NUMBER = 202604 (shared between EA and Python bot)
+- Helper functions prefixed with `AB_` to avoid collisions
 
-## Tipos de Datos
-- Usar `datetime` para timestamps, no `int`
-- Usar `MqlRates` para datos de velas, no arrays de doubles separados
-- Usar `ENUM_TIMEFRAMES` para periodos, no valores numéricos directos
+## Data Types
+- Use `datetime` for timestamps, not `int`
+- Use `MqlRates` for candle data, not separate double arrays
+- Use `ENUM_TIMEFRAMES` for periods, not raw numeric values
 
-## Estructura de Indicadores
-- Buffers de indicador claramente nombrados y documentados
-- Input variables al inicio del archivo con comentarios descriptivos
-- Usar `#property indicator_chart_window` o `indicator_separate_window` explícitamente
+## Indicator Structure
+- Indicator buffers clearly named and documented
+- Input variables at the top of the file with descriptive comments
+- Use `#property indicator_chart_window` or `indicator_separate_window` explicitly
 
 ## Expert Advisors
-- OnTick() debe ser ligero — delegar lógica a funciones auxiliares
-- Validar spread y sesión de trading antes de operar
-- Logs con `PrintFormat()` incluyendo símbolo y timeframe
-- Gestión de errores con `GetLastError()` tras cada operación de trade
+- OnTick() must be lightweight — delegate logic to helper functions
+- Validate spread and trading session before trading
+- Log with `PrintFormat()` including symbol and timeframe
+- Error handling with `GetLastError()` after every trade operation
 
 ## Deploy
-- Destino: `C:\Users\Xavier Arpa\AppData\Roaming\MetaQuotes\Terminal\D0E8209F77C8CF37AD8BF550E51FF075\MQL5`
-- Indicadores → `MQL5\Indicators\ArpaBox\`
+- Target: `C:\Users\Xavier Arpa\AppData\Roaming\MetaQuotes\Terminal\D0E8209F77C8CF37AD8BF550E51FF075\MQL5`
+- Indicators → `MQL5\Indicators\ArpaBox\`
 - EAs → `MQL5\Experts\ArpaBox\`
-- Recompilar en MetaEditor (F7) tras cada cambio
+- Recompile in MetaEditor (F7) after every change

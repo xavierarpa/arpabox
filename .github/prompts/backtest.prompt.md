@@ -1,5 +1,5 @@
 ---
-description: 'Ejecuta un backtest de ArpaBox y analiza resultados'
+description: 'Runs an ArpaBox backtest and analyzes results'
 agent: agent
 tools:
   - run_in_terminal
@@ -7,14 +7,14 @@ tools:
   - list_dir
 ---
 
-El usuario quiere ejecutar un backtest. Pregúntale:
-1. **Plataforma**: Etoro o TradingView
-2. **Engine**: box, bubble o structure
-3. **Periodo** (solo Etoro): OneMinute, FiveMinutes, FifteenMinutes, ThirtyMinutes, OneHour, FourHours, OneDay, OneWeek
-4. **Count** (solo Etoro): número de velas (max 1000)
-5. **Flags extra**: --risk-pct, --capital, --max-trades
+The user wants to run a backtest. Ask them:
+1. **Platform**: Etoro or TradingView
+2. **Engine**: box, bubble, or structure
+3. **Period** (Etoro only): OneMinute, FiveMinutes, FifteenMinutes, ThirtyMinutes, OneHour, FourHours, OneDay, OneWeek
+4. **Count** (Etoro only): number of candles (max 1000)
+5. **Extra flags**: --risk-pct, --capital, --max-trades
 
-## Comandos
+## Commands
 
 **Etoro:**
 ```
@@ -28,8 +28,8 @@ cd scripts/platforms/tradingview
 python -m tools.main backtest {SYMBOLS}
 ```
 
-Tras ejecutar, busca el log generado en `logs/{plataforma}/backtest/` (la carpeta más reciente por timestamp), lee el archivo `REPORT.md` o los JSONs de métricas, y presenta un resumen con:
+After execution, find the generated log in `logs/{platform}/backtest/` (most recent folder by timestamp), read the `REPORT.md` file or metrics JSONs, and present a summary with:
 - Win rate, Sharpe ratio, max drawdown
-- Trades totales, ganadores y perdedores
-- Equity curve si está disponible
-- Recomendaciones de mejora basadas en los resultados
+- Total trades, winners, and losers
+- Equity curve if available
+- Improvement recommendations based on results

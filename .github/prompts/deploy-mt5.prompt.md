@@ -1,11 +1,11 @@
 ---
-description: 'Despliega indicadores y EAs MQL5 al terminal MetaTrader 5'
+description: 'Deploys MQL5 indicators and EAs to the MetaTrader 5 terminal'
 agent: agent
 tools:
   - run_in_terminal
 ---
 
-Ejecuta el siguiente comando PowerShell para copiar todos los archivos MQL5 del workspace al terminal MetaTrader 5:
+Run the following PowerShell command to copy all MQL5 files from the workspace to the MetaTrader 5 terminal:
 
 ```powershell
 $mt5 = "C:\Users\Xavier Arpa\AppData\Roaming\MetaQuotes\Terminal\D0E8209F77C8CF37AD8BF550E51FF075\MQL5"
@@ -15,4 +15,4 @@ Copy-Item "$src\Experts\ArpaBox_Strategy.mq5" "$mt5\Experts\ArpaBox\" -Force
 Write-Host "All files deployed to MT5"
 ```
 
-Tras ejecutar, informa al usuario que debe recompilar en MetaEditor (F7) o reiniciar MT5 para que los cambios surtan efecto.
+After execution, inform the user they must recompile in MetaEditor (F7) or restart MT5 for changes to take effect.

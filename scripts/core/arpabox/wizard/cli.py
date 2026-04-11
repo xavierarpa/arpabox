@@ -120,7 +120,7 @@ def _config_menu(cfg: WizardConfig) -> None:
         if not toml_path.exists():
             ui.error("No existe arpabox.toml — créalo en la raíz del workspace")
             return
-        subprocess.run(["code", str(toml_path)])
+        subprocess.run(["code", str(toml_path)], shell=True)
     elif choice == "paths":
         ui.summary_table(
             {

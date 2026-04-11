@@ -1,145 +1,146 @@
 # Plan: Editable Pine Settings in TradeViewer
 
-## Objetivo
+## Goal
 
-Hacer que el panel Pine Settings del TradeViewer permita editar inputs y
-re-ejecutar el indicador Pine **en el browser**, sin re-lanzar todo el backtest.
+Make the TradeViewer's Pine Settings panel allow editing inputs and
+re-executing the Pine indicator **in the browser**, without re-launching the
+entire backtest.
 
-## Estado Actual
+## Current State
 
-| Componente | Estado |
+| Component | Status |
 |---|---|
-| Modal HTML/CSS | ✅ Existe, groups + tabs (Inputs / Styles) |
-| `tvPineSettings` (JS) | ✅ Contiene `inputs[]` y `styles[]` |
-| Inputs rendering | ⚠ `readonly` / `disabled` en todos |
-| PineEngine override | ✅ `overrides: dict[str, Any]` ya funciona |
-| Runtime Python | ✅ `PineRuntime` ejecuta bar-a-bar |
-| Re-run in browser | ❌ No existe. Pine→Py transpilado corre solo en Python |
-| Footer | ❌ Dice "Read-only — re-run backtest to apply changes" |
+| HTML/CSS Modal | :white_check_mark: Exists, groups + tabs (Inputs / Styles) |
+| `tvPineSettings` (JS) | :white_check_mark: Contains `inputs[]` and `styles[]` |
+| Inputs rendering | :warning: `readonly` / `disabled` on all |
+| PineEngine override | :white_check_mark: `overrides: dict[str, Any]` already works |
+| Python Runtime | :white_check_mark: `PineRuntime` executes bar-by-bar |
+| Re-run in browser | :x: Does not exist. Pine->Py transpiled runs only in Python |
+| Footer | :x: Says "Read-only -- re-run backtest to apply changes" |
 
-## Arquitectura Propuesta
+## Proposed Architecture
 
 ```
-┌──────────────────────────────────────────────────┐
-│  TradeViewer (browser, charts.html)              │
-│                                                  │
-│  ⚙ Pine Settings Modal                          │
-│  ┌─────────────────────────────────┐             │
-│  │ Input editable (number/bool/…)  │             │
-│  │ [Apply] [Reset]                 │             │
-│  └──────────────┬──────────────────┘             │
-│                 │ onChange / Apply click          │
-│                 ▼                                 │
-│  tvApplyPineSettings()                           │
-│  1. Leer valores editados del DOM                │
-│  2. POST /pine-rerun  ← Opción A (live server)  │
-│  ── o ──                                         │
-│  2. Re-run inline JS  ← Opción B (wasm/precomp) │
-│  ── o ──                                         │
-│  2. Re-run via embedded Python (Pyodide)         │
-│     ← Opción C (standalone HTML)                 │
-│                 │                                 │
-│                 ▼                                 │
-│  Nuevos artifacts (boxes/lines/labels)           │
-│  → Detach old primitives                         │
-│  → Attach new primitives                         │
-└──────────────────────────────────────────────────┘
++--------------------------------------------------+
+|  TradeViewer (browser, charts.html)              |
+|                                                  |
+|  Pine Settings Modal                             |
+|  +-----------------------------------+           |
+|  | Editable input (number/bool/...)  |           |
+|  | [Apply] [Reset]                   |           |
+|  +----------------+------------------+           |
+|                   | onChange / Apply click        |
+|                   v                              |
+|  tvApplyPineSettings()                           |
+|  1. Read edited values from DOM                  |
+|  2. POST /pine-rerun  <-- Option A (live server) |
+|  -- or --                                        |
+|  2. Re-run inline JS  <-- Option B (wasm/precomp)|
+|  -- or --                                        |
+|  2. Re-run via embedded Python (Pyodide)         |
+|     <-- Option C (standalone HTML)               |
+|                   |                              |
+|                   v                              |
+|  New artifacts (boxes/lines/labels)              |
+|  -> Detach old primitives                        |
+|  -> Attach new primitives                        |
++--------------------------------------------------+
 ```
 
-## Opciones de Re-ejecución
+## Re-execution Options
 
-### Opción A — Local HTTP server (recomendada para MVP)
+### Option A -- Local HTTP Server (recommended for MVP)
 
-**Cómo:** El backtest ya genera `charts.html`. Añadir un mini-server
-(`python -m http.server` o Flask de 1 archivo) que expone un endpoint
-`POST /api/pine-rerun` que recibe `{symbol, overrides}` y devuelve
+**How:** The backtest already generates `charts.html`. Add a mini-server
+(`python -m http.server` or single-file Flask) that exposes a
+`POST /api/pine-rerun` endpoint receiving `{symbol, overrides}` and returning
 `{boxes, lines, labels, plots}`.
 
-| Pro | Contra |
+| Pro | Con |
 |---|---|
-| Reutiliza PineEngine Python entero | Requiere server corriendo |
-| 0 duplicación de lógica | charts.html deja de ser 100% standalone |
-| Fácil de implementar | — |
+| Reuses the entire Python PineEngine | Requires server running |
+| Zero logic duplication | charts.html is no longer 100% standalone |
+| Easy to implement | -- |
 
-**Implementación:**
+**Implementation:**
 
-1. **`scripts/core/arpabox/backtest/pine_server.py`** (~80 líneas)
+1. **`scripts/core/arpabox/backtest/pine_server.py`** (~80 lines)
    - Flask/aiohttp micro-server
-   - `POST /api/pine-rerun`: recibe `{symbol, candles_path, overrides}`
-   - Instancia `PineEngine(indicator_path, overrides=overrides)`
-   - Retorna `{boxes, lines, labels, plots}` JSON
-   - Auto-abre `charts.html` en browser
+   - `POST /api/pine-rerun`: receives `{symbol, candles_path, overrides}`
+   - Instantiates `PineEngine(indicator_path, overrides=overrides)`
+   - Returns `{boxes, lines, labels, plots}` JSON
+   - Auto-opens `charts.html` in browser
 
-2. **`visualize.py` — JS cambios:**
-   - Quitar `readonly`/`disabled`/`pointer-events:none` de inputs
-   - Añadir `[Apply]` y `[Reset]` botones en modal footer
+2. **`visualize.py` -- JS changes:**
+   - Remove `readonly`/`disabled`/`pointer-events:none` from inputs
+   - Add `[Apply]` and `[Reset]` buttons in modal footer
    - `tvApplyPineSettings()`:
-     - Lee valores del DOM → construye `overrides` dict
+     - Reads values from DOM -> builds `overrides` dict
      - `fetch('/api/pine-rerun', {method:'POST', body: JSON.stringify({symbol, overrides})})`
-     - Con respuesta: detach old primitives, create+attach new
-   - `tvResetPineSettings()`: restaura valores originales
-   - Spinner/loading state mientras re-run
+     - With response: detach old primitives, create+attach new
+   - `tvResetPineSettings()`: restores original values
+   - Spinner/loading state during re-run
 
 3. **Runner integration:**
-   - `generate_visual_report()` devuelve también el command para
-     lanzar el server: `python -m arpabox.backtest.pine_server <run_dir>`
-   - O: integrar en el CLI existente `bot backtest --serve`
+   - `generate_visual_report()` also returns the command to
+     launch the server: `python -m arpabox.backtest.pine_server <run_dir>`
+   - Or: integrate into existing CLI `bot backtest --serve`
 
-### Opción B — Pre-computar variantes (descartada)
+### Option B -- Pre-compute Variants (discarded)
 
-Generar artifacts para N combinaciones de parámetros. Exploción
-combinatoria → inviable.
+Generate artifacts for N parameter combinations. Combinatorial
+explosion -> infeasible.
 
-### Opción C — Pyodide en browser (futuro)
+### Option C -- Pyodide in Browser (future)
 
-Cargar Pyodide + runtime.py + ArpaBox_Indicator.py en WASM.
-~5MB payload, ~3s cold start. Factible pero overengineered para MVP.
+Load Pyodide + runtime.py + ArpaBox_Indicator.py in WASM.
+~5MB payload, ~3s cold start. Feasible but overengineered for MVP.
 
-## Plan de Implementación (Opción A)
+## Implementation Plan (Option A)
 
-### Fase 1 — Modal editable (solo UI)
+### Phase 1 -- Editable Modal (UI only)
 
-| # | Tarea | Archivo | Líneas aprox |
+| # | Task | File | Approx Lines |
 |---|---|---|---|
-| 1.1 | Quitar `readonly`/`disabled`/`pointer-events:none` | `visualize.py` CSS+JS | ~10 |
-| 1.2 | Añadir `data-key` attr a cada input para mapeo | `visualize.py` JS `tvPineTab` | ~8 |
-| 1.3 | Footer: reemplazar hint por `[Apply] [Reset]` | `visualize.py` HTML+JS | ~15 |
-| 1.4 | `tvCollectOverrides()` — lee DOM → `{key: value}` | `visualize.py` JS | ~20 |
-| 1.5 | `tvResetPineSettings()` — restaura `tvPineSettings` original | `visualize.py` JS | ~10 |
-| 1.6 | Color inputs: añadir `<input type="color">` con swatch | `visualize.py` JS | ~15 |
-| 1.7 | Validación: min/max/step en numeric inputs | `visualize.py` JS | ~5 |
+| 1.1 | Remove `readonly`/`disabled`/`pointer-events:none` | `visualize.py` CSS+JS | ~10 |
+| 1.2 | Add `data-key` attr to each input for mapping | `visualize.py` JS `tvPineTab` | ~8 |
+| 1.3 | Footer: replace hint with `[Apply] [Reset]` | `visualize.py` HTML+JS | ~15 |
+| 1.4 | `tvCollectOverrides()` -- read DOM -> `{key: value}` | `visualize.py` JS | ~20 |
+| 1.5 | `tvResetPineSettings()` -- restore original `tvPineSettings` | `visualize.py` JS | ~10 |
+| 1.6 | Color inputs: add `<input type="color">` with swatch | `visualize.py` JS | ~15 |
+| 1.7 | Validation: min/max/step on numeric inputs | `visualize.py` JS | ~5 |
 
-### Fase 2 — Pine re-run server
+### Phase 2 -- Pine Re-run Server
 
-| # | Tarea | Archivo | Líneas aprox |
+| # | Task | File | Approx Lines |
 |---|---|---|---|
-| 2.1 | Crear `pine_server.py` con endpoint `/api/pine-rerun` | nuevo | ~80 |
-| 2.2 | Endpoint lee `candles.json` del `run_dir/symbol/` | `pine_server.py` | incl. |
-| 2.3 | Instancia `PineEngine` con overrides, retorna artifacts | `pine_server.py` | incl. |
-| 2.4 | CORS headers para fetch desde `file://` o `localhost` | `pine_server.py` | ~5 |
+| 2.1 | Create `pine_server.py` with `/api/pine-rerun` endpoint | new | ~80 |
+| 2.2 | Endpoint reads `candles.json` from `run_dir/symbol/` | `pine_server.py` | incl. |
+| 2.3 | Instantiate `PineEngine` with overrides, return artifacts | `pine_server.py` | incl. |
+| 2.4 | CORS headers for fetch from `file://` or `localhost` | `pine_server.py` | ~5 |
 | 2.5 | CLI: `python -m arpabox.backtest.pine_server <run_dir>` | `pine_server.py` | ~10 |
-| 2.6 | Opción `--open` para auto-abrir browser | `pine_server.py` | ~5 |
+| 2.6 | `--open` option to auto-open browser | `pine_server.py` | ~5 |
 
-### Fase 3 — Conectar UI ↔ Server
+### Phase 3 -- Connect UI <-> Server
 
-| # | Tarea | Archivo | Líneas aprox |
+| # | Task | File | Approx Lines |
 |---|---|---|---|
-| 3.1 | `tvApplyPineSettings()` — POST overrides, get artifacts | `visualize.py` JS | ~30 |
-| 3.2 | `tvReplacePineOverlay(symbol, artifacts)` — swap primitives | `visualize.py` JS | ~25 |
-| 3.3 | Loading spinner en modal durante re-run | `visualize.py` CSS+JS | ~15 |
-| 3.4 | Error handling: server offline → show fallback msg | `visualize.py` JS | ~10 |
-| 3.5 | Detectar server disponible al abrir modal (`/api/health`) | `visualize.py` JS | ~10 |
-| 3.6 | Si server no disponible → mostrar hint original readonly | `visualize.py` JS | ~5 |
+| 3.1 | `tvApplyPineSettings()` -- POST overrides, get artifacts | `visualize.py` JS | ~30 |
+| 3.2 | `tvReplacePineOverlay(symbol, artifacts)` -- swap primitives | `visualize.py` JS | ~25 |
+| 3.3 | Loading spinner in modal during re-run | `visualize.py` CSS+JS | ~15 |
+| 3.4 | Error handling: server offline -> show fallback msg | `visualize.py` JS | ~10 |
+| 3.5 | Detect server availability when opening modal (`/api/health`) | `visualize.py` JS | ~10 |
+| 3.6 | If server unavailable -> show original readonly hint | `visualize.py` JS | ~5 |
 
-### Fase 4 — Integración CLI
+### Phase 4 -- CLI Integration
 
-| # | Tarea | Archivo |
+| # | Task | File |
 |---|---|---|
 | 4.1 | `bot backtest --serve` flag | platform CLI |
-| 4.2 | Tras generar report, lanza pine_server + abre browser | `runner.py` |
+| 4.2 | After generating report, launch pine_server + open browser | `runner.py` |
 | 4.3 | Ctrl+C graceful shutdown | `pine_server.py` |
 
-## Detalle Técnico: tvCollectOverrides()
+## Technical Detail: tvCollectOverrides()
 
 ```javascript
 function tvCollectOverrides() {
@@ -157,7 +158,7 @@ function tvCollectOverrides() {
 }
 ```
 
-## Detalle Técnico: tvReplacePineOverlay()
+## Technical Detail: tvReplacePineOverlay()
 
 ```javascript
 function tvReplacePineOverlay(symbol, artifacts) {
@@ -185,10 +186,10 @@ function tvReplacePineOverlay(symbol, artifacts) {
 }
 ```
 
-## Detalle Técnico: pine_server.py (esqueleto)
+## Technical Detail: pine_server.py (skeleton)
 
 ```python
-"""Micro-server para re-ejecutar PineEngine con overrides editados en TradeViewer."""
+"""Micro-server for re-executing PineEngine with overrides edited in TradeViewer."""
 from __future__ import annotations
 import json, sys
 from pathlib import Path
@@ -203,11 +204,11 @@ class Handler(BaseHTTPRequestHandler):
             symbol = body["symbol"]
             overrides = body.get("overrides", {})
             candles = json.loads((self.run_dir / symbol / "candles.json").read_text())
-            
+
             from tools.pine2py.pine_engine import PineEngine
             engine = PineEngine(INDICATOR_PATH, overrides=overrides)
             result = engine.run(candles)
-            
+
             artifacts = _serialize(result)  # same logic as _save_pine_artifacts
             self._json(200, artifacts)
 
@@ -223,12 +224,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(data).encode())
 ```
 
-## Notas
+## Notes
 
-- **Styles tab**: colores se editan con `<input type="color">`. El
-  swatch actual ya muestra el hex. Solo falta hacerlo clickeable.
-- **Tooltip persistence**: los tooltips de inputs Pine (tooltip field en
-  PINE_SETTINGS) se pueden mostrar como `title` attr en el label.
-- **Performance**: PineEngine re-run sobre 1000 velas ≈ 200ms. Aceptable
-  para interacción UI.
-- **Seguridad**: el server solo escucha en `127.0.0.1`, no expuesto a red.
+- **Styles tab**: colors are edited with `<input type="color">`. The
+  current swatch already displays the hex value. It just needs to be made clickable.
+- **Tooltip persistence**: Pine input tooltips (tooltip field in
+  PINE_SETTINGS) can be shown as a `title` attr on the label.
+- **Performance**: PineEngine re-run over 1000 candles ~ 200ms. Acceptable
+  for UI interaction.
+- **Security**: the server only listens on `127.0.0.1`, not exposed to network.

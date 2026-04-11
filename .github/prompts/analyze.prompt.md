@@ -1,5 +1,5 @@
 ---
-description: 'Analiza un instrumento financiero con la estrategia ArpaBox'
+description: 'Analyzes a financial instrument using the ArpaBox strategy'
 agent: agent
 tools:
   - run_in_terminal
@@ -8,19 +8,19 @@ tools:
   - tradingview/*
 ---
 
-Analiza el instrumento que el usuario indique usando la plataforma TradingView.
+Analyze the instrument the user specifies using the TradingView platform.
 
 ```
 cd scripts/platforms/tradingview
 python -m tools.main analyze {SYMBOLS} --period {period}
 ```
 
-Si el usuario especifica `--llm`, añade el flag para obtener análisis enriquecido con LLM.
+If the user specifies `--llm`, add the flag for LLM-enriched analysis.
 
-Tras ejecutar, lee los logs generados en `logs/tradingview/` y presenta:
-- **Tendencia macro** (MA500): BULLISH / BEARISH / UNDEFINED
-- **Cajas activas**: estado, niveles clave, niveles Fibonacci
-- **Burbujas**: cadena actual, dirección
-- **Estructura**: último patrón (HH/HL/LH/LL), cajas estructurales
-- **Señales activas**: tipo (A/B), nivel de entrada, SL, dirección
-- **Veredicto**: si hay setup válido para operar y por qué
+After execution, read the generated logs in `logs/tradingview/` and present:
+- **Macro trend** (MA500): BULLISH / BEARISH / UNDEFINED
+- **Active boxes**: state, key levels, Fibonacci levels
+- **Bubbles**: current chain, direction
+- **Structure**: last pattern (HH/HL/LH/LL), structural boxes
+- **Active signals**: type (A/B), entry level, SL, direction
+- **Verdict**: whether there's a valid setup to trade and why

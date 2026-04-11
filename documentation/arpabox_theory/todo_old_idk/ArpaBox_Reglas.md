@@ -1,138 +1,138 @@
-# Arpa Box — Reglas de Operativa
+# Arpa Box — Trading Rules
 
-## Antes de abrir cualquier trade
+## Before opening any trade
 
-- [ ] ¿Estoy en horario válido? → **09:00–10:00** (Londres) o **15:30–16:30** (Nueva York)
-- [ ] ¿Hay noticias importantes próximas? (CPI, FOMC, Powell) → Si sí, **no operar**
-- [ ] ¿Estoy en modo óptimo mentalmente? → Si no, **no operar**
+- [ ] Am I within valid hours? → **09:00–10:00** (London) or **15:30–16:30** (New York)
+- [ ] Are there important upcoming news? (CPI, FOMC, Powell) → If yes, **do not trade**
+- [ ] Am I in an optimal mental state? → If not, **do not trade**
 
 ---
 
-## Paso 1 — Identificar la tendencia (4H → 1H → 15M)
+## Step 1 — Identify the trend (4H → 1H → 15M)
 
-### Jerarquía de timeframes
+### Timeframe hierarchy
 
-| Timeframe | Función |
+| Timeframe | Function |
 |---|---|
-| **4H** | Determinar la tendencia macro (MM500 + estructura de máximos/mínimos) |
-| **1H** | Construir la caja y detectar niveles de entrada |
-| **15M** | Confirmar el rechazo/señal de entrada con precisión |
+| **4H** | Determine the macro trend (MA500 + highs/lows structure) |
+| **1H** | Build the box and detect entry levels |
+| **15M** | Confirm the rejection/entry signal with precision |
 
-1. Abre el par en **4H**. Localiza la **MM500**.
-2. ¿El precio está **por encima**? → Solo **BUY**.  
-   ¿El precio está **por debajo**? → Solo **SELL**.
-3. Confirma que el precio lleva creando **máximos y mínimos en la misma dirección**.
-4. Baja a **1H** para definir la caja. Baja a **15M** solo para confirmar la vela de rechazo.
+1. Open the pair on **4H**. Locate the **MA500**.
+2. Is price **above**? → Only **BUY**.  
+   Is price **below**? → Only **SELL**.
+3. Confirm that price has been creating **highs and lows in the same direction**.
+4. Switch to **1H** to define the box. Switch to **15M** only to confirm the rejection candle.
 
-> Si la tendencia no es clara → **no operar**.
-
----
-
-## Paso 2 — Dibujar la Caja
-
-1. Identifica el **último máximo relevante** y el **último mínimo relevante**.
-2. Dibuja un rectángulo entre ambos extremos → esa es la **Caja**.
-3. Marca el **nivel del 50%** (mitad vertical de la caja).
-4. Añade niveles Fibonacci dentro de la caja: **0.5 / 0.618 / 0.764**.
+> If the trend is not clear → **do not trade**.
 
 ---
 
-## Paso 3 — Esperar la señal
+## Step 2 — Draw the Box
 
-Solo entras si ocurre una de estas dos:
+1. Identify the **last relevant high** and the **last relevant low**.
+2. Draw a rectangle between both extremes → that is the **Box**.
+3. Mark the **50% level** (vertical midpoint of the box).
+4. Add Fibonacci levels within the box: **0.5 / 0.618 / 0.764**.
 
-### Señal A — Retroceso al 50% *(la principal)*
-- El precio ha roto en dirección de la tendencia y ahora **retrocede hacia el 50%** de la caja.
-- Esperas que el precio llegue a esa zona y muestre **rechazo**. Señales válidas de rechazo:
+---
 
-| Señal | Qué significa |
+## Step 3 — Wait for the signal
+
+Only enter if one of these two occurs:
+
+### Signal A — Retrace to 50% *(the main one)*
+- Price has broken in the trend direction and now **retraces toward the 50%** of the box.
+- Wait for price to reach that zone and show **rejection**. Valid rejection signals:
+
+| Signal | What it means |
 |---|---|
-| **Vela con mecha larga** en el 50% | El precio intentó pasar pero fue rechazado con fuerza. La mecha muestra dónde estaban las órdenes. |
-| **Vela envolvente** a favor de la tendencia | Una vela grande que "engulla" la vela anterior, indica que los compradores/vendedores tomaron control en esa zona. |
-| **Pin bar / martillo** apuntando hacia la tendencia | Cola larga hacia el retroceso, cierre a favor. El mercado probó el nivel y lo rechazó. |
-| **Cierre de vela fuera del 50%** tras haberlo tocado | El precio entró en la zona pero cerró por encima (BUY) o por debajo (SELL), mostrando que el nivel aguantó. |
+| **Candle with long wick** at 50% | Price tried to pass but was rejected with force. The wick shows where orders were. |
+| **Engulfing candle** in trend direction | A large candle that "engulfs" the previous one, indicates buyers/sellers took control in that zone. |
+| **Pin bar / hammer** pointing toward the trend | Long tail toward the retrace, close in favor. The market tested the level and rejected it. |
+| **Candle close outside 50%** after touching it | Price entered the zone but closed above (BUY) or below (SELL), showing the level held. |
 
-> Lo que **no es** rechazo: el precio simplemente llega al 50% y se detiene sin reacción clara. Si no hay vela con estructura definida, **no entrar**. Esperar la siguiente vela.
+> What is **not** rejection: price simply arrives at 50% and stops without clear reaction. If there is no candle with defined structure, **do not enter**. Wait for the next candle.
 
-### Señal B — Ruptura + cruce de MM
-- El precio **rompe el extremo de la caja** en dirección de la tendencia **y** cruza la MM500.
-- Ambas condiciones deben cumplirse. Una sola no basta.
+### Signal B — Breakout + MA cross
+- Price **breaks the box extreme** in trend direction **and** crosses the MA500.
+- Both conditions must be met. One alone is not enough.
 
-> Si no ocurre ninguna señal → **no operar. Esperar la siguiente caja.**
-
----
-
-## Paso 4 — Calcular el SL y el lotaje
-
-1. El **SL va en el extremo opuesto de la caja** (suelo en BUY, techo en SELL).
-2. Calcula la distancia en puntos entre tu entrada y el SL.
-3. Calcula el lotaje para que esa distancia equivalga al **1% de tu capital**:
-
-$$\text{Lotaje} = \frac{\text{Capital} \times 0.01}{\text{Puntos de SL} \times \text{valor por punto}}$$
-
-> Nunca arriesgar más del 1%. Nunca.
+> If no signal occurs → **do not trade. Wait for the next box.**
 
 ---
 
-## Paso 5 — Entrar
+## Step 4 — Calculate SL and lot size
 
-### Entrada simple
-- Coloca la orden en el **50%** (Señal A) o en la ruptura confirmada (Señal B).
+1. **SL goes at the opposite extreme of the box** (floor for BUY, ceiling for SELL).
+2. Calculate the distance in points between your entry and SL.
+3. Calculate lot size so that distance equals **1% of your capital**:
 
-### Entrada fragmentada *(opcional, mayor precisión)*
-Divide el 1% de riesgo en **3 órdenes** escalonadas:
-- Orden 1 → en **0.5**
-- Orden 2 → en **0.618**
-- Orden 3 → en **0.764**
+$$\text{Lot size} = \frac{\text{Capital} \times 0.01}{\text{SL points} \times \text{point value}}$$
 
-Si el precio solo toca el 0.5 y se va, tienes al menos una entrada. Si profundiza más, mejoras el precio promedio. Si ninguna entrada se activa, no hay pérdida.
-
-> Si una vela **cierra más allá del 0.764** → entrada invalidada. Cancelar órdenes.
+> Never risk more than 1%. Never.
 
 ---
 
-## Paso 6 — Gestión del trade
+## Step 5 — Enter
 
-### Cuando el precio avanza a tu favor
-1. **Mover SL a la entrada (breakeven)** → trade sin riesgo.
-2. Cuando se forme una **nueva caja** → mover SL al extremo de esa nueva caja.
+### Simple entry
+- Place the order at the **50%** (Signal A) or at the confirmed breakout (Signal B).
 
-### Cuándo salir
-- **Opción conservadora**: cerrar cuando el precio rompe el techo/suelo de la caja actual.
-- **Opción pro-tendencia**: mantener abierto mientras la tendencia siga y la MM500 apoye. Salida automática por SL.
+### Fragmented entry *(optional, greater precision)*
+Split the 1% risk into **3 staggered orders**:
+- Order 1 → at **0.5**
+- Order 2 → at **0.618**
+- Order 3 → at **0.764**
+
+If price only touches 0.5 and leaves, you have at least one entry. If it deepens further, you improve the average price. If no entry triggers, there is no loss.
+
+> If a candle **closes beyond 0.764** → entry invalidated. Cancel orders.
 
 ---
 
-## Reglas que no se negocian
+## Step 6 — Trade management
 
-| Prohibido | Por qué |
+### When price moves in your favor
+1. **Move SL to entry (breakeven)** → risk-free trade.
+2. When a **new box** forms → move SL to the extreme of that new box.
+
+### When to exit
+- **Conservative option**: close when price breaks the ceiling/floor of the current box.
+- **Pro-trend option**: keep open while the trend continues and MA500 supports. Automatic exit via SL.
+
+---
+
+## Non-negotiable rules
+
+| Forbidden | Why |
 |---|---|
-| Operar contra la MM500 | Vas contra el flujo institucional |
-| Operar fuera de horario | El movimiento no tiene volumen real |
-| Operar en 1M | Ruido puro, decisiones emocionales |
-| Rescatar operaciones malas | Una entrada mala debe cerrarse, no defenderse |
-| Hacer más de 3 operaciones al día | Más operaciones = más errores, no más ganancias |
-| Entrar sin señal A o B | Sin señal no hay ventaja estadística |
+| Trading against MA500 | You're going against institutional flow |
+| Trading outside hours | The move lacks real volume |
+| Trading on 1M | Pure noise, emotional decisions |
+| Rescuing bad trades | A bad entry must be closed, not defended |
+| More than 3 trades per day | More trades = more mistakes, not more gains |
+| Entering without Signal A or B | Without a signal there is no statistical edge |
 
 ---
 
-## Señales de cambio de tendencia *(dejar de operar en esa dirección)*
+## Trend change signals *(stop trading in that direction)*
 
-- El precio rompe el extremo de la última caja en dirección contraria.
-- La MM500 se aplana o gira.
-- Deja de crear máximos/mínimos en la misma dirección.
+- Price breaks the extreme of the last box in the opposite direction.
+- MA500 flattens or turns.
+- Stops creating highs/lows in the same direction.
 
-Cuando ocurre → **esperar nueva estructura antes de operar**.
+When this occurs → **wait for new structure before trading**.
 
 ---
 
-## Invalidación inmediata del trade
+## Immediate trade invalidation
 
-Si alguna de estas condiciones ocurre **después de colocar las órdenes pero antes de que se ejecuten**, cancela todas:
+If any of these conditions occurs **after placing orders but before they execute**, cancel all:
 
-- El precio **cierra más allá del 0.764** → la estructura de retroceso está rota.
-- La **MM500 es cruzada en contra** (el precio pasa al otro lado de la MA en 4H).
-- **Noticia de alto impacto** entra en ventana de 30 minutos.
-- El **spread se dispara** por encima de 2× el spread normal del par.
+- Price **closes beyond 0.764** → retrace structure is broken.
+- **MA500 is crossed against** (price passes to the other side of the MA on 4H).
+- **High-impact news** enters within a 30-minute window.
+- **Spread spikes** above 2× the normal spread for the pair.
 
-> Cancelar no es perder. Es preservar capital para la siguiente oportunidad válida.
+> Canceling is not losing. It is preserving capital for the next valid opportunity.

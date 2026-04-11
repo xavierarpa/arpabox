@@ -1,63 +1,63 @@
-# Arpa Box — Pseudocódigo para Construcción de Cajitas
+# Arpa Box — Box Construction Pseudocode
 
-> Objetivo: definir una lógica **mecánica y programable** para construir las cajas tal como se ve en tus imágenes.
-> Este documento solo trata la detección/validación de cajas, no entradas ni gestión de trade.
-
----
-
-## 1) Idea operativa (tu lógica formalizada)
-
-La caja nace desde un extremo y pasa por 3 fases:
-
-1. **Ancla inicial**:
-   Se detecta un extremo local (mínimo o máximo) y ahí empieza la nueva caja.
-
-2. **Expansión de altura**:
-   Mientras el precio siga extendiéndose en contra del ancla (si ancla en mínimo, sube; si ancla en máximo, baja), la caja aumenta su altura.
-
-3. **Validación por retroceso interno**:
-   La caja queda validada cuando aparece retroceso interno suficiente contra el último impulso.
-   Ese umbral es configurable: `confirm_ratio` (ejemplo: 0.50 o 0.25).
-
-Interpretación:
-- `confirm_ratio = 0.50` exige consolidación más clara.
-- `confirm_ratio = 0.25` confirma antes y evita perder impulsos fuertes que no retroceden tanto.
+> Goal: define a **mechanical and programmable** logic for building boxes as seen in your images.
+> This document only covers box detection/validation, not entries or trade management.
 
 ---
 
-## 2) Parámetros configurables
+## 1) Operational Idea (your formalized logic)
+
+A box is born from an extreme and goes through 3 phases:
+
+1. **Initial anchor**:
+   A local extreme (low or high) is detected and the new box starts there.
+
+2. **Height expansion**:
+   While price keeps extending against the anchor (if anchor at low, goes up; if anchor at high, goes down), the box increases its height.
+
+3. **Internal retrace validation**:
+   The box is validated when sufficient internal retrace appears against the last impulse.
+   This threshold is configurable: `confirm_ratio` (example: 0.50 or 0.25).
+
+Interpretation:
+- `confirm_ratio = 0.50` requires clearer consolidation.
+- `confirm_ratio = 0.25` confirms earlier and avoids missing strong impulses that don't retrace much.
+
+---
+
+## 2) Configurable Parameters
 
 ```
 BoxConfig {
     swing_lookback: Integer = 3
     min_box_height_points: Float = 0.0
 
-    // % mínimo de retorno interno para confirmar caja.
-    // 0.50 = regla clásica; 0.25 = más sensible.
+    // Minimum % of internal retrace to confirm box.
+    // 0.50 = classic rule; 0.25 = more sensitive.
     confirm_ratio: Float = 0.50
 
-    // Para considerar que hubo ruptura real, no simple toque.
+    // To consider a real breakout, not just a touch.
     breakout_buffer_points: Float = 0.0
 
-    // Para evitar cajas infinitas: máximo de velas en fase expansión.
+    // To prevent infinite boxes: max bars in expansion phase.
     max_build_bars: Integer = 200
 }
 ```
 
 ---
 
-## 3) Modelo de estado de una caja
+## 3) Box State Model
 
 ```
 Enum Direction {
-    UP_BOX      // caja nacida desde mínimo, crece hacia arriba
-    DOWN_BOX    // caja nacida desde máximo, crece hacia abajo
+    UP_BOX      // box born from low, grows upward
+    DOWN_BOX    // box born from high, grows downward
 }
 
 Enum BoxPhase {
-    BUILDING,   // formando altura
-    CONFIRMED,  // validada por retroceso interno >= confirm_ratio
-    BROKEN      // rota y cerrada
+    BUILDING,   // forming height
+    CONFIRMED,  // validated by internal retrace >= confirm_ratio
+    BROKEN      // broken and closed
 }
 
 Box {
@@ -68,20 +68,20 @@ Box {
     direction: Direction
     phase: BoxPhase
 
-    anchor_price: Float     // precio del extremo inicial
+    anchor_price: Float     // initial extreme price
     top: Float
     bottom: Float
 
-    // Último extremo alcanzado durante BUILDING
+    // Last extreme reached during BUILDING
     extreme_price: Float
     extreme_index: Integer
 
-    // Nivel de confirmación calculado con confirm_ratio
+    // Confirmation level calculated with confirm_ratio
     confirm_level: Float
 
-    // Extremo del retroceso interno (tracking durante CONFIRMED)
-    // Para UP_BOX: el mínimo alcanzado tras confirmación
-    // Para DOWN_BOX: el máximo alcanzado tras confirmación
+    // Internal retrace extreme (tracking during CONFIRMED)
+    // For UP_BOX: the lowest point reached after confirmation
+    // For DOWN_BOX: the highest point reached after confirmation
     retrace_price: Float
     retrace_index: Integer
 
@@ -92,31 +92,31 @@ Box {
 
 ---
 
-## 4) Reglas matemáticas por dirección
+## 4) Math Rules by Direction
 
-### 4.1 Caja alcista (UP_BOX)
-- Ancla: mínimo local `anchor_price = bottom`.
-- Expansión: cada nuevo máximo sube `top`.
-- Altura: `height = top - bottom`.
-- Confirmación: retroceso mínimo hasta
+### 4.1 Bullish Box (UP_BOX)
+- Anchor: local low `anchor_price = bottom`.
+- Expansion: each new high raises `top`.
+- Height: `height = top - bottom`.
+- Confirmation: minimum retrace down to
 
 $$confirm\_level = top - height \times confirm\_ratio$$
 
-Se confirma si una vela toca/cierra por debajo de `confirm_level` sin romper `bottom`.
+Confirmed if a candle touches/closes below `confirm_level` without breaking `bottom`.
 
-### 4.2 Caja bajista (DOWN_BOX)
-- Ancla: máximo local `anchor_price = top`.
-- Expansión: cada nuevo mínimo baja `bottom`.
-- Altura: `height = top - bottom`.
-- Confirmación: rebote mínimo hasta
+### 4.2 Bearish Box (DOWN_BOX)
+- Anchor: local high `anchor_price = top`.
+- Expansion: each new low pushes `bottom` down.
+- Height: `height = top - bottom`.
+- Confirmation: minimum bounce up to
 
 $$confirm\_level = bottom + height \times confirm\_ratio$$
 
-Se confirma si una vela toca/cierra por encima de `confirm_level` sin romper `top`.
+Confirmed if a candle touches/closes above `confirm_level` without breaking `top`.
 
 ---
 
-## 5) Máquina de estados (núcleo)
+## 5) State Machine (core)
 
 ```
 FUNCTION build_boxes(candles[], cfg: BoxConfig) -> List<Box>
@@ -127,32 +127,32 @@ FUNCTION build_boxes(candles[], cfg: BoxConfig) -> List<Box>
     FOR i FROM 0 TO len(candles)-1
         c = candles[i]
 
-        // A) Si no hay caja activa, buscar ancla inicial
+        // A) If no active box, look for initial anchor
         IF active_box == NULL THEN
             anchor = detect_anchor(candles, i, cfg.swing_lookback)
             IF anchor != NULL THEN
                 active_box = create_box_from_anchor(anchor, i)
             CONTINUE
 
-        // B) Actualizar caja activa según fase
+        // B) Update active box based on phase
         IF active_box.phase == BUILDING THEN
             update_building_box(active_box, c, i, cfg)
 
-            // Intentar confirmar por retroceso interno
+            // Try to confirm by internal retrace
             IF check_confirmation(active_box, c, cfg) THEN
                 active_box.phase = CONFIRMED
 
-            // Guardarraíl temporal
+            // Temporal guardrail
             IF active_box.bars_in_build > cfg.max_build_bars THEN
                 finalize_as_unconfirmed(active_box, i)
                 boxes.append(active_box)
                 active_box = NULL
 
         ELSE IF active_box.phase == CONFIRMED THEN
-            // Trackear el retroceso interno mientras la caja vive
+            // Track internal retrace while box lives
             update_retrace_tracking(active_box, c, i)
 
-            // Chequear ruptura en AMBAS direcciones
+            // Check breakout in BOTH directions
             breakout = check_breakout(active_box, c, cfg)
 
             IF breakout != NULL THEN
@@ -160,13 +160,13 @@ FUNCTION build_boxes(candles[], cfg: BoxConfig) -> List<Box>
                 active_box.end_index = i
                 boxes.append(active_box)
 
-                // Crear nueva caja según tipo de ruptura
+                // Create new box based on breakout type
                 active_box = spawn_next_box(active_box, breakout, c, i)
             ELSE
-                // Si sigue dentro, extender visualmente la caja en tiempo
+                // If still inside, visually extend box in time
                 extend_box_time(active_box, i)
 
-    // C) Cierre final si quedó una caja abierta
+    // C) Final close if a box was left open
     IF active_box != NULL THEN
         active_box.end_index = len(candles)-1
         boxes.append(active_box)
@@ -176,16 +176,16 @@ FUNCTION build_boxes(candles[], cfg: BoxConfig) -> List<Box>
 
 ---
 
-## 6) Detección de ancla inicial
+## 6) Initial Anchor Detection
 
 ```
 FUNCTION detect_anchor(candles[], i, lookback) -> Anchor OR NULL
 
-    // Se confirma un pivote cuando hay velas a ambos lados.
-    // Para implementación en tiempo real, esto tiene retraso de lookback velas.
-    // NOTA: en backtest puedes mirar "hacia adelante". En live, solo puedes
-    // confirmar un swing low/high cuando hayan pasado lookback velas después del extremo.
-    // Esto es inherente y aceptable: el retraso es lo que da certeza al pivote.
+    // A pivot is confirmed when there are candles on both sides.
+    // For real-time implementation, this has a delay of lookback bars.
+    // NOTE: in backtest you can look "ahead". In live, you can only
+    // confirm a swing low/high when lookback bars have passed after the extreme.
+    // This is inherent and acceptable: the delay is what gives certainty to the pivot.
 
     IF i < lookback OR i + lookback >= len(candles) THEN
         RETURN NULL
@@ -204,7 +204,7 @@ FUNCTION detect_anchor(candles[], i, lookback) -> Anchor OR NULL
 
 ---
 
-## 7) Crear caja desde ancla
+## 7) Create Box from Anchor
 
 ```
 FUNCTION create_box_from_anchor(anchor, current_index) -> Box
@@ -229,13 +229,13 @@ FUNCTION create_box_from_anchor(anchor, current_index) -> Box
         box.anchor_price = anchor.price
         box.extreme_price = box.bottom
 
-    recompute_box_levels(box, confirm_ratio = 0.50) // temporal, luego se actualiza con cfg
+    recompute_box_levels(box, confirm_ratio = 0.50) // temporary, updated later with cfg
     RETURN box
 ```
 
 ---
 
-## 8) Actualizar caja en fase BUILDING
+## 8) Update Box in BUILDING Phase
 
 ```
 FUNCTION update_building_box(box, candle, i, cfg)
@@ -243,7 +243,7 @@ FUNCTION update_building_box(box, candle, i, cfg)
     box.bars_in_build += 1
 
     IF box.direction == UP_BOX THEN
-        // Mientras aparezcan máximos nuevos, crece altura
+        // While new highs appear, height grows
         IF candle.high > box.top THEN
             box.top = candle.high
             box.extreme_price = candle.high
@@ -255,18 +255,18 @@ FUNCTION update_building_box(box, candle, i, cfg)
             box.extreme_price = candle.low
             box.extreme_index = i
 
-    // Evitar micro-cajas por ruido
+    // Avoid micro-boxes from noise
     box.height = box.top - box.bottom
     IF box.height < cfg.min_box_height_points THEN
         RETURN
 
-    // Recalcular nivel de confirmación dinámico
+    // Recalculate dynamic confirmation level
     recompute_box_levels(box, cfg.confirm_ratio)
 ```
 
 ---
 
-## 9) Confirmación por retroceso interno
+## 9) Internal Retrace Confirmation
 
 ```
 FUNCTION check_confirmation(box, candle, cfg) -> Boolean
@@ -275,10 +275,10 @@ FUNCTION check_confirmation(box, candle, cfg) -> Boolean
         RETURN FALSE
 
     IF box.direction == UP_BOX THEN
-        // Retroceso interno suficiente desde el máximo de caja
+        // Sufficient internal retrace from box high
         touched_confirm = candle.low <= box.confirm_level
 
-        // Invalida si rompe ancla por abajo durante BUILDING
+        // Invalid if breaks anchor downward during BUILDING
         broke_anchor = candle.close < (box.bottom - cfg.breakout_buffer_points)
 
         RETURN touched_confirm AND NOT broke_anchor
@@ -292,22 +292,22 @@ FUNCTION check_confirmation(box, candle, cfg) -> Boolean
 
 ---
 
-## 10) Tracking del retroceso en fase CONFIRMED
+## 10) Retrace Tracking in CONFIRMED Phase
 
 ```
 FUNCTION update_retrace_tracking(box, candle, i)
 
-    // Registrar el punto más profundo del retroceso interno.
-    // Esto se usará como ancla de la siguiente caja en caso de continuación.
+    // Record the deepest point of internal retrace.
+    // This will be used as anchor for the next box in case of continuation.
 
     IF box.direction == UP_BOX THEN
-        // En caja alcista, el retroceso va hacia abajo
+        // In bullish box, retrace goes downward
         IF box.retrace_price == NULL OR candle.low < box.retrace_price THEN
             box.retrace_price = candle.low
             box.retrace_index = i
 
     ELSE // DOWN_BOX
-        // En caja bajista, el retroceso va hacia arriba
+        // In bearish box, retrace goes upward
         IF box.retrace_price == NULL OR candle.high > box.retrace_price THEN
             box.retrace_price = candle.high
             box.retrace_index = i
@@ -315,7 +315,7 @@ FUNCTION update_retrace_tracking(box, candle, i)
 
 ---
 
-## 11) Ruptura de caja confirmada (AMBAS direcciones)
+## 11) Confirmed Box Breakout (BOTH directions)
 
 ```
 Enum BreakoutType { CONTINUATION, FAILURE }
@@ -325,20 +325,20 @@ FUNCTION check_breakout(box, candle, cfg) -> BreakoutResult OR NULL
     buffer = cfg.breakout_buffer_points
 
     IF box.direction == UP_BOX THEN
-        // CONTINUACIÓN: precio rompe el techo → tendencia sigue
+        // CONTINUATION: price breaks ceiling → trend continues
         IF candle.close > (box.top + buffer) THEN
             RETURN { type: CONTINUATION }
 
-        // FALLO: precio rompe el suelo → estructura invalidada
+        // FAILURE: price breaks floor → structure invalidated
         IF candle.close < (box.bottom - buffer) THEN
             RETURN { type: FAILURE }
 
     ELSE // DOWN_BOX
-        // CONTINUACIÓN: precio rompe el suelo → tendencia sigue
+        // CONTINUATION: price breaks floor → trend continues
         IF candle.close < (box.bottom - buffer) THEN
             RETURN { type: CONTINUATION }
 
-        // FALLO: precio rompe el techo → estructura invalidada
+        // FAILURE: price breaks ceiling → structure invalidated
         IF candle.close > (box.top + buffer) THEN
             RETURN { type: FAILURE }
 
@@ -347,36 +347,36 @@ FUNCTION check_breakout(box, candle, cfg) -> BreakoutResult OR NULL
 
 ---
 
-## 12) Encadenar la siguiente caja
+## 12) Chain the Next Box
 
 ```
 FUNCTION spawn_next_box(old_box, breakout, candle, i) -> Box
 
-    // Dos casos muy distintos según el tipo de ruptura:
+    // Two very different cases depending on breakout type:
 
     IF breakout.type == CONTINUATION THEN
-        // La tendencia continúa. La nueva caja nace desde el punto
-        // más profundo del retroceso interno de la caja anterior.
-        // Esto reproduce el efecto "escalera" de tus imágenes.
+        // Trend continues. The new box is born from the deepest
+        // point of the internal retrace of the previous box.
+        // This reproduces the "staircase" effect from your images.
 
         IF old_box.direction == UP_BOX THEN
-            // Retroceso fue hacia abajo → ancla en ese mínimo
+            // Retrace went downward → anchor at that low
             new_anchor = Anchor {
                 type:  LOW,
                 price: old_box.retrace_price,
                 index: old_box.retrace_index
             }
-            // Nueva caja = otra UP_BOX (misma dirección)
+            // New box = another UP_BOX (same direction)
         ELSE
             new_anchor = Anchor {
                 type:  HIGH,
                 price: old_box.retrace_price,
                 index: old_box.retrace_index
             }
-            // Nueva caja = otra DOWN_BOX (misma dirección)
+            // New box = another DOWN_BOX (same direction)
 
     ELSE // FAILURE
-        // Estructura rota. Nueva caja nace desde el extremo opuesto.
+        // Structure broken. New box is born from the opposite extreme.
 
         IF old_box.direction == UP_BOX THEN
             new_anchor = Anchor {
@@ -384,14 +384,14 @@ FUNCTION spawn_next_box(old_box, breakout, candle, i) -> Box
                 price: old_box.top,
                 index: old_box.extreme_index
             }
-            // Nueva caja = DOWN_BOX (dirección opuesta)
+            // New box = DOWN_BOX (opposite direction)
         ELSE
             new_anchor = Anchor {
                 type:  LOW,
                 price: old_box.bottom,
                 index: old_box.extreme_index
             }
-            // Nueva caja = UP_BOX (dirección opuesta)
+            // New box = UP_BOX (opposite direction)
 
     new_box = create_box_from_anchor(new_anchor, i)
     RETURN new_box
@@ -399,80 +399,89 @@ FUNCTION spawn_next_box(old_box, breakout, candle, i) -> Box
 
 ---
 
-## 13) Punto clave que se ve en tus imágenes
+## 13) Key Pattern Observed in Your Images
 
-Patrón observado:
-- Cada caja se forma por **impulso + retroceso interno mínimo**.
-- Si no hay retroceso suficiente, la caja sigue en BUILDING (se estira en altura).
-- Cuando rompe una caja confirmada, aparece una nueva caja encadenada en dirección contraria o de continuación, creando una secuencia tipo escalones.
+Observed pattern:
+- Each box forms through **impulse + minimum internal retrace**.
+- If there is no sufficient retrace, the box stays in BUILDING (stretches in height).
+- When a confirmed box breaks, a new chained box appears in the opposite or continuation direction, creating a staircase-like sequence.
 
-Esto coincide con tu explicación:
-1. Detecto extremo inicial.
-2. Dejo expandir altura.
-3. Confirmo al volver X% (50% o 25%).
+This matches your explanation:
+1. Detect initial extreme.
+2. Let height expand.
+3. Confirm on X% retrace (50% or 25%).
 
 ---
 
-## 14) Variantes recomendadas para robustez
+## 14) Recommended Robustness Variants
 
 ```
-// Variante A: Confirmación por cierre (más estricta)
+// Variant A: Close confirmation (stricter)
 touched_confirm = candle.close <= confirm_level   // UP_BOX
 
-a lo inverso para DOWN_BOX
+inverse for DOWN_BOX
 
-// Variante B: Confirmación por toque (más sensible)
+// Variant B: Touch confirmation (more sensitive)
 touched_confirm = candle.low <= confirm_level     // UP_BOX
 
-// Variante C: Mixta (recomendada)
-// Al menos 1 toque + 1 cierre parcial de aceptación en 2 velas.
+// Variant C: Mixed (recommended)
+// At least 1 touch + 1 partial close of acceptance in 2 candles.
 ```
 
-Regla práctica:
-- Mercado tendencial fuerte: usar `confirm_ratio = 0.25`.
-- Mercado más balanceado: usar `confirm_ratio = 0.50`.
+Practical rule:
+- Strong trending market: use `confirm_ratio = 0.25`.
+- More balanced market: use `confirm_ratio = 0.50`.
 
 ---
 
-## 15) Mini ejemplo numérico
+## 15) Mini Numerical Example
 
 ```
-Ancla LOW en 100.0  -> UP_BOX
-Nuevo máximo en 108.0
-Altura = 8.0
+Anchor LOW at 100.0  -> UP_BOX
+New high at 108.0
+Height = 8.0
 
-Si confirm_ratio = 0.50:
+If confirm_ratio = 0.50:
 confirm_level = 108 - 8*0.50 = 104.0
-Se confirma al tocar/cerrar 104.0 o menos (sin romper 100.0)
+Confirmed on touch/close at 104.0 or below (without breaking 100.0)
 
-Si confirm_ratio = 0.25:
+If confirm_ratio = 0.25:
 confirm_level = 108 - 8*0.25 = 106.0
-Se confirma antes (más sensible)
-```
+Confirmed earlier (more sensitive)
 
 ---
 
-## 16) Salida esperada del motor
-
-El detector debe devolver una estructura por caja:
+## 16) Expected Output Structure
 
 ```
-DetectedBox {
-    id
-    direction
-    phase
-    start_time
-    end_time
-    top
-    bottom
-    height
-    confirm_ratio_used
-    confirmed_at_time
-    broken_at_time
-}
+[
+  {
+    "id": 1,
+    "direction": "UP_BOX",
+    "phase": "BROKEN",
+    "anchor": 100.0,
+    "top": 108.0,
+    "bottom": 100.0,
+    "confirm_level": 104.0,
+    "retrace": 103.5,
+    "start_bar": 10,
+    "end_bar": 35
+  },
+  {
+    "id": 2,
+    "direction": "UP_BOX",
+    "phase": "CONFIRMED",
+    "anchor": 103.5,
+    "top": 115.0,
+    "bottom": 103.5,
+    "confirm_level": 109.25,
+    "retrace": null,
+    "start_bar": 30,
+    "end_bar": null
+  }
+]
 ```
 
-Con esto puedes:
-- Pintar cajas en TradingView o backend.
-- Medir cuántas cajas terminan en ruptura útil.
-- Optimizar `confirm_ratio`, `lookback` y `breakout_buffer_points` por activo/timeframe.
+Each box chains from the retrace of the previous one (continuation) or from its extreme (failure).
+This models the staircase visible in the images.
+```

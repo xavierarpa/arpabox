@@ -1,7 +1,7 @@
 [project]
 name = "pine-tools"
 version = "0.1.0"
-description = "Herramientas independientes para Pine Script: parsing, conversión a Python/MQL5, y fusión de indicadores"
+description = "Standalone Pine Script tools: parsing, conversion to Python/MQL5, and indicator merging"
 requires-python = ">=3.11"
 
 [tool.setuptools.packages.find]

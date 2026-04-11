@@ -1,48 +1,48 @@
 ---
-description: 'Arranca el bot de trading ArpaBox como proceso de fondo en MT5'
+description: 'Starts the ArpaBox trading bot as a background process on MT5'
 agent: agent
 tools:
   - run_in_terminal
   - read_file
 ---
 
-El usuario quiere arrancar el bot de trading autónomo. Este bot corre en un loop infinito (cada 5 min por defecto), analiza mercados dentro de las sesiones de trading, y opera automáticamente.
+The user wants to start the autonomous trading bot. This bot runs in an infinite loop (every 5 min by default), analyzes markets within trading sessions, and trades automatically.
 
-## Antes de arrancar
+## Before Starting
 
-Pregunta al usuario:
+Ask the user:
 
-1. **Plataforma**: MetaTrader 5 o Etoro
-2. **Modo**: `bot` (determinístico, sin LLM) o `agent` (con LLM que aprueba/rechaza trades)
-3. **Entorno**: `demo` o `real`
+1. **Platform**: MetaTrader 5 or Etoro
+2. **Mode**: `bot` (deterministic, no LLM) or `agent` (with LLM that approves/rejects trades)
+3. **Environment**: `demo` or `real`
 
-## Comando
+## Command
 
-Ejecuta el bot como proceso de **fondo** (background) para que siga corriendo independientemente del chat.
+Run the bot as a **background** process so it keeps running independently of the chat.
 
 **MetaTrader 5:**
 ```powershell
 cd scripts/platforms/metatrader5
-python -m tools {modo} {entorno}
+python -m tools {mode} {environment}
 ```
 
 **Etoro:**
 ```powershell
 cd scripts/platforms/etoro
-python -m tools {modo} {entorno}
+python -m tools {mode} {environment}
 ```
 
-## Comportamiento del bot una vez arrancado
+## Bot Behavior Once Started
 
-- **Scheduler**: ejecuta un ciclo cada `cycle_interval_seconds` (default 300s = 5 min)
-- **Session filter**: solo analiza/opera dentro de Londres (09-10 UTC) y NY (15:30-16:30 UTC). Fuera de sesión, el ciclo se ejecuta pero no hace nada.
-- **Safeguards**: si se alcanza el límite de pérdida diaria (3% por defecto), se pausa 24h automáticamente
-- **Logs**: todo queda registrado en `logs/{plataforma}/{entorno}/`
+- **Scheduler**: runs a cycle every `cycle_interval_seconds` (default 300s = 5 min)
+- **Session filter**: only analyzes/trades within London (09-10 UTC) and NY (15:30-16:30 UTC). Outside session, the cycle runs but does nothing.
+- **Safeguards**: if the daily loss limit is reached (3% by default), it auto-pauses for 24h
+- **Logs**: everything is recorded in `logs/{platform}/{environment}/`
 
-## Tras arrancar
+## After Starting
 
-Informa al usuario:
-- El bot está corriendo en segundo plano
-- Puede usar `/stop-bot` para detenerlo
-- Puede usar `/bot-status` para verificar que sigue activo
-- Los logs se generan en tiempo real en la carpeta correspondiente
+Inform the user:
+- The bot is running in the background
+- They can use `/stop-bot` to stop it
+- They can use `/bot-status` to verify it's still active
+- Logs are generated in real time in the corresponding folder

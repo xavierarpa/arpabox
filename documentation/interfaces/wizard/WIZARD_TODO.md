@@ -1,132 +1,132 @@
-# ArpaBox Wizard — Estado y Pendientes
+# ArpaBox Wizard -- Status and Pending Tasks
 
-> Generado 2026-04-10 · `launch.json` + `tasks.json` eliminados
+> Generated 2026-04-10 -- `launch.json` + `tasks.json` removed
 
 ---
 
-## Estado actual (~70% completado)
+## Current State (~70% complete)
 
-| Módulo | Estado | Notas |
+| Module | Status | Notes |
 |--------|--------|-------|
-| Entry point (`cli.py`) | ✅ 100% | `arpabox` + `python -m arpabox`, loop, menú 6 opciones |
-| Config (`config.py`) | ✅ 100% | Lee `arpabox.toml`, fallbacks, timeframe mapper |
-| Backtest (`backtest.py`) | ✅ 100% | 8 preguntas, `--quick`, resumen Rich, validadores |
-| Reportes (`logs_menu.py`) | ✅ 90% | Lista logs, lee summary.json, abre charts/report |
-| UI helpers (`ui.py`) | ✅ 100% | banner, summary_table, success/error/info |
-| Operar (`operate.py`) | ⏳ 40% | Solo bot demo funciona |
-| Herramientas (`tools_menu.py`) | ⏳ 70% | Menús OK, tools desacopladas |
+| Entry point (`cli.py`) | :white_check_mark: 100% | `arpabox` + `python -m arpabox`, loop, 6-option menu |
+| Config (`config.py`) | :white_check_mark: 100% | Reads `arpabox.toml`, fallbacks, timeframe mapper |
+| Backtest (`backtest.py`) | :white_check_mark: 100% | 8 questions, `--quick`, Rich summary, validators |
+| Reports (`logs_menu.py`) | :white_check_mark: 90% | Lists logs, reads summary.json, opens charts/report |
+| UI helpers (`ui.py`) | :white_check_mark: 100% | banner, summary_table, success/error/info |
+| Operate (`operate.py`) | :hourglass_flowing_sand: 40% | Only bot demo works |
+| Tools (`tools_menu.py`) | :hourglass_flowing_sand: 70% | Menus OK, tools decoupled |
 
 ---
 
-## Pendientes críticos (MVP)
+## Critical Pending (MVP)
 
-### 1. Confirmación en clean logs/caches
-- **Problema:** Ejecuta limpieza sin preguntar → riesgo pérdida datos
-- **Fix:** `questionary.confirm(f"¿Eliminar {n} logs de {plataforma}?")` antes de ejecutar
-- **Archivos:** `tools_menu.py` → clean_logs / clean_caches, `scripts/platforms/clean_logs.py`, `scripts/platforms/clean_caches.py`
+### 1. Confirmation for clean logs/caches
+- **Problem:** Runs cleanup without asking -> risk of data loss
+- **Fix:** `questionary.confirm(f"Delete {n} logs from {platform}?")` before executing
+- **Files:** `tools_menu.py` -> clean_logs / clean_caches, `scripts/platforms/clean_logs.py`, `scripts/platforms/clean_caches.py`
 
-### 2. Completar Operar o limpiar "[próximamente]"
-- **Problema:** Menu muestra modos `real`, `agent analyze`, `agent operate` que no hacen nada
-- **Opciones:**
-  - A) Implementar bot real + agents (requiere código debajo)
-  - B) Remover opciones muertas y dejar solo demo hasta estar listo
-- **Archivos:** `operate.py`
+### 2. Complete Operate or clean up "[coming soon]"
+- **Problem:** Menu shows `real`, `agent analyze`, `agent operate` modes that do nothing
+- **Options:**
+  - A) Implement real bot + agents (requires underlying code)
+  - B) Remove dead options and keep only demo until ready
+- **Files:** `operate.py`
 
-### 3. Operar no pide engines
-- **Problema:** Backtest pide multi-select de engines, pero operar no → siempre usa defaults
-- **Fix:** Reusar la lógica de `backtest.py` para preguntar engines en operar
-- **Archivos:** `operate.py`
+### 3. Operate does not ask for engines
+- **Problem:** Backtest asks for multi-select of engines, but operate does not -> always uses defaults
+- **Fix:** Reuse logic from `backtest.py` to ask for engines in operate
+- **Files:** `operate.py`
 
 ---
 
-## Pendientes importantes (usabilidad)
+## Important Pending (usability)
 
 ### 4. `arpabox init`
-- Wizard que genere `arpabox.toml` desde cero con preguntas
-- Si no existe toml, wizard funciona pero no avisa dónde configurar
-- **Archivos:** nuevo `wizard/init.py` + registrar subcomando en `cli.py`
+- Wizard that generates `arpabox.toml` from scratch with questions
+- If toml does not exist, wizard works but does not tell you where to configure
+- **Files:** new `wizard/init.py` + register subcommand in `cli.py`
 
-### 5. Override por environment variables
-- `ARPABOX_CAPITAL=50000 arpabox` no funciona
-- Parsear `ARPABOX_*` en `config.py → load_config()`
-- Prioridad: env var > toml > default
+### 5. Override by environment variables
+- `ARPABOX_CAPITAL=50000 arpabox` does not work
+- Parse `ARPABOX_*` in `config.py -> load_config()`
+- Priority: env var > toml > default
 
-### 6. Health check APIs
-- Config solo verifica packages Python, no credenciales / conexiones reales
-- Añadir: test login Etoro, test conexión MT5, ping yfinance
-- **Archivos:** `cli.py → _config_menu` o nuevo `wizard/health.py`
+### 6. API health checks
+- Config only verifies Python packages, not credentials / real connections
+- Add: test Etoro login, test MT5 connection, ping yfinance
+- **Files:** `cli.py -> _config_menu` or new `wizard/health.py`
 
-### 7. Robustez logs viewer
-- `webbrowser.open()` puede fallar en WSL/remoto
-- Fallback: `subprocess.Popen(["code", path])` para REPORT.md
-- Manejo de summary.json ausente/corrupto
+### 7. Logs viewer robustness
+- `webbrowser.open()` can fail on WSL/remote
+- Fallback: `subprocess.Popen(["code", path])` for REPORT.md
+- Handle missing/corrupted summary.json
 
 ---
 
-## Pendientes tools (TOOL_AUDIT)
+## Tools Pending (TOOL_AUDIT)
 
-### 8. Desacoplar pine2py
-- Ruta hardcodeada `scripts/pines/pine/ → scripts/pines/py/`
-- Import fijo: `from tools.pine2py.runtime import ...`
-- **Fix:** Aceptar `--output-dir` y `--import-prefix` como args CLI
+### 8. Decouple pine2py
+- Hardcoded path `scripts/pines/pine/ -> scripts/pines/py/`
+- Fixed import: `from tools.pine2py.runtime import ...`
+- **Fix:** Accept `--output-dir` and `--import-prefix` as CLI args
 
-### 9. Desacoplar pine2mq5
-- Prefijo `AB_` no configurable (`AB_IsSwingHigh`, `AB_CreateBox`, etc.)
-- Branding "ArpaBox" en header generado
-- Constantes fijas: `PHASE_BUILDING`, `DIR_UP`
-- Named objects: `"AB_box_%d"` → colisión multi-indicador
-- **Fix:** `--prefix`, `--header`, `--constants-file` en CLI
+### 9. Decouple pine2mq5
+- Prefix `AB_` not configurable (`AB_IsSwingHigh`, `AB_CreateBox`, etc.)
+- "ArpaBox" branding in generated header
+- Fixed constants: `PHASE_BUILDING`, `DIR_UP`
+- Named objects: `"AB_box_%d"` -> collision with multi-indicator
+- **Fix:** `--prefix`, `--header`, `--constants-file` in CLI
 
-### 10. Desacoplar pines2pine
-- `manifest.json` totalmente acoplado a ArpaBox
+### 10. Decouple pines2pine
+- `manifest.json` fully coupled to ArpaBox
 - Default: `indicator_name = "Arpa Box Indicator v4"`
-- `extra_tail` con MA500 hardcodeado
-- Sin auto-descubrimiento de SubIndicadores
-- **Fix:** CLI dinámica para elegir engines sin manifest, o auto-scan de `subindicators/`
+- `extra_tail` with hardcoded MA500
+- No auto-discovery of SubIndicators
+- **Fix:** Dynamic CLI to choose engines without manifest, or auto-scan `subindicators/`
 
 ---
 
 ## Nice-to-have
 
 ### 11. Deploy MT5 auto-compile
-- Actualmente solo copia, no compila
-- Si MetaEditor disponible → `metaeditor64.exe /compile:{file}`
-- Detectar: `Test-Path "$terminal_path\..\metaeditor64.exe"`
+- Currently only copies, does not compile
+- If MetaEditor available -> `metaeditor64.exe /compile:{file}`
+- Detect: `Test-Path "$terminal_path\..\metaeditor64.exe"`
 
-### 12. Quick modes para otros flujos
-- `arpabox operate --quick` → bot demo con defaults
-- `arpabox tools deploy` → deploy directo sin menú
+### 12. Quick modes for other flows
+- `arpabox operate --quick` -> bot demo with defaults
+- `arpabox tools deploy` -> direct deploy without menu
 
-### 13. Dashboard bot demo
-- Pregunta abierta: ¿Bot demo en foreground simple o con dashboard Rich?
-- Dashboard: posiciones abiertas, P&L live, señales recientes
+### 13. Bot demo dashboard
+- Open question: Bot demo foreground simple or with Rich dashboard?
+- Dashboard: open positions, live P&L, recent signals
 
-### 14. Credenciales
-- ¿`.env` aparte? ¿env vars del sistema? ¿keyring?
+### 14. Credentials
+- `.env` separate? System env vars? Keyring?
 - Etoro API key, MT5 login/password/server
-- Nunca en `arpabox.toml`
+- Never in `arpabox.toml`
 
 ---
 
-## Decisiones pendientes (del WIZARD_DESIGN.md)
+## Pending Decisions (from WIZARD_DESIGN.md)
 
-| # | Pregunta | Estado |
+| # | Question | Status |
 |---|----------|--------|
-| 3 | ¿Bot demo foreground o background con dashboard? | Sin decidir |
-| 4 | ¿`arpabox init` para setup inicial? | Sin decidir |
-| 5 | ¿Health checks de APIs/conexiones? | Sin decidir |
-| 6 | ¿Override por env vars? | Sin decidir |
-| 7 | ¿Credenciales en `.env` o env vars? | Sin decidir |
-| 8 | ¿Auto-compilar MQL5 post-deploy? | Sin decidir |
+| 3 | Bot demo foreground or background with dashboard? | Undecided |
+| 4 | `arpabox init` for initial setup? | Undecided |
+| 5 | API/connection health checks? | Undecided |
+| 6 | Override by env vars? | Undecided |
+| 7 | Credentials in `.env` or env vars? | Undecided |
+| 8 | Auto-compile MQL5 post-deploy? | Undecided |
 
 ---
 
-## Orden sugerido de trabajo
+## Suggested Work Order
 
 ```
-1. Confirmación clean  ← 15 min, alta seguridad
-2. Limpiar "[próximamente]" en Operar  ← decidir A o B
-3. Engines en Operar  ← reusar backtest logic
-4. arpabox init  ← nuevo archivo, ~1h
-5. Desacoplar tools  ← mayor esfuerzo, tocar 3 CLIs
+1. Clean confirmation  <-- 15 min, high safety value
+2. Clean up "[coming soon]" in Operate  <-- decide A or B
+3. Engines in Operate  <-- reuse backtest logic
+4. arpabox init  <-- new file, ~1h
+5. Decouple tools  <-- largest effort, touch 3 CLIs
 ```

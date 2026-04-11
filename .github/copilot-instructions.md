@@ -1,48 +1,48 @@
-# ArpaBox — Instrucciones para Copilot
+# ArpaBox — Copilot Instructions
 
-## Proyecto
-ArpaBox es un sistema de trading automatizado multi-plataforma (Etoro, MetaTrader 5, TradingView) con estrategia propia basada en detección de cajas de consolidación, burbujas y estructura de mercado.
+## Project
+ArpaBox is a multi-platform automated trading system (Etoro, MetaTrader 5, TradingView) with a proprietary strategy based on consolidation box detection, bubbles, and market structure.
 
-## Arquitectura
-- **Núcleo compartido** en `scripts/core/arpabox/` — instalado como paquete editable (`pip install -e .`)
-- **Plataformas** en `scripts/platforms/{etoro,metatrader5,tradingview}/` — cada una con su CLI en `tools/`
-- **Indicadores** en `scripts/pines/` — Pine Script, MQL5 y Python transpilado
-- **Logs** en `logs/` — JSONs estructurados por plataforma y entorno (backtest/demo/real)
-- **Documentación** en `documentation/` — teoría, pseudocódigo, screenshots
+## Architecture
+- **Shared core** in `scripts/core/arpabox/` — installed as editable package (`pip install -e .`)
+- **Platforms** in `scripts/platforms/{etoro,metatrader5,tradingview}/` — each with its own CLI in `tools/`
+- **Indicators** in `scripts/pines/` — Pine Script, MQL5 and transpiled Python
+- **Logs** in `logs/` — structured JSONs by platform and environment (backtest/demo/real)
+- **Documentation** in `documentation/` — theory, pseudocode, screenshots
 
-## Motores de Estrategia (`strategy/`)
-- **BoxEngine** — Detecta swings, construye cajas (BUILDING → CONFIRMED → BROKEN), calcula Fibonacci (0.5, 0.618, 0.764)
-- **BubbleEngine** — Micro-cajas con mecánica lock-break para tendencias
-- **StructureEngine** — ZigZag sobre pivots (HH/HL/LH/LL), cajas por breakouts estructurales
-- **Signals** — Signal A (retroceso 50% + pin bar), Signal B (ruptura)
+## Strategy Engines (`strategy/`)
+- **BoxEngine** — Detects swings, builds boxes (BUILDING → CONFIRMED → BROKEN), calculates Fibonacci (0.5, 0.618, 0.764)
+- **BubbleEngine** — Micro-boxes with lock-break mechanics for trends
+- **StructureEngine** — ZigZag over pivots (HH/HL/LH/LL), boxes by structural breakouts
+- **Signals** — Signal A (50% retracement + pin bar), Signal B (breakout)
 
-## Convenciones de Código
+## Code Conventions
 
 ### Python
-- Python 3.11+, tipado con type hints en todas las funciones
-- Pydantic v2 para dataclasses de configuración
-- httpx para HTTP async
-- Nombres en inglés, comentarios en español cuando aclaran lógica de negocio
-- Los `*ManagerBase` en `execution/` son abstractos; cada plataforma los implementa
-- Logging estructurado: nunca usar `print()`, siempre el logger de `logging_arpa/`
+- Python 3.11+, type hints on all functions
+- Pydantic v2 for config dataclasses
+- httpx for async HTTP
+- Names in English, comments in English
+- `*ManagerBase` classes in `execution/` are abstract; each platform implements them
+- Structured logging: never use `print()`, always use the `logging_arpa/` logger
 
 ### MQL5
-- Prefijo `ArpaBox_` en todos los archivos
-- MAGIC_NUMBER = 202604 compartido entre EA y bot Python
-- Usar `datetime` y `MqlRates` para velas, no arrays raw
+- `ArpaBox_` prefix on all files
+- MAGIC_NUMBER = 202604 shared between EA and Python bot
+- Use `datetime` and `MqlRates` for candles, not raw arrays
 
 ### Pine Script
-- Usar `//` para secciones y `// ─── SECTION ───` como separador visual
-- Variables de input al inicio del script
+- Use `//` for sections and `// ─── SECTION ───` as visual separator
+- Input variables at the top of the script
 
 ## Trading
-- Riesgo máximo 1% del capital por trade
-- Solo operar en sesiones de Londres (09:00-10:00 UTC) y Nueva York (15:30-16:30 UTC)
-- SL en extremo de caja, TP abierto con trailing
-- Entradas fragmentadas en niveles Fibonacci: 0.5, 0.618, 0.764
-- MA500 como filtro macro de tendencia
+- Maximum risk 1% of capital per trade
+- Only trade during London (09:00-10:00 UTC) and New York (15:30-16:30 UTC) sessions
+- SL at box extreme, open TP with trailing
+- Fragmented entries at Fibonacci levels: 0.5, 0.618, 0.764
+- MA500 as macro trend filter
 
-## Comandos Útiles
-- Backtest Etoro: `python -m tools bot backtest --period OneDay --count 1000`
-- Análisis TradingView: `python -m tools.main analyze GOLD BTC`
-- Deploy MT5: usar la tarea "Deploy to MT5" en VS Code
+## Useful Commands
+- Etoro Backtest: `python -m tools bot backtest --period OneDay --count 1000`
+- TradingView Analysis: `python -m tools.main analyze GOLD BTC`
+- MT5 Deploy: use the "Deploy to MT5" task in VS Code

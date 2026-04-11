@@ -1,104 +1,104 @@
-# Arpa Box Theory — Por qué funciona
+# Arpa Box Theory — Why it Works
 
-## La lógica central
+## The Core Logic
 
-La estrategia no predice el mercado. **Filtra ruido hasta que la probabilidad está clara**, luego entra con riesgo mínimo. Cada regla tiene una razón mecánica.
-
----
-
-## 1. MM500 — El filtro macro
-
-La media móvil de 500 periodos captura **semanas o meses de comportamiento institucional**. Para que el precio esté consistentemente por encima de ella, se necesita compra sostenida de grandes actores (fondos, bancos, market makers).
-
-En términos de teoría de la información, la MM500 reduce la entropía del resultado: pasar de 50/50 (máxima incertidumbre) a ~55/45 ya extrae ~0.007 bits de información por trade. Parece poco, pero esa fracción de bit es suficiente para que Kelly genere crecimiento compuesto positivo.
-
-> Operar contra la MM500 es operar contra el flujo de capital mayor. No solo “cae la probabilidad”: matemáticamente, inviertes el signo de tu edge y Kelly te dice que no apuestes nada.
+The strategy does not predict the market. **It filters noise until the probability is clear**, then enters with minimal risk. Every rule has a mechanical reason.
 
 ---
 
-## 2. La Caja — Zonas de equilibrio
+## 1. MA500 — The Macro Filter
 
-Después de un movimiento fuerte, el mercado **consolida**: los participantes negocian en un rango mientras se redistribuyen posiciones. Ese rango = caja.
+The 500-period moving average captures **weeks or months of institutional behavior**. For price to be consistently above it, sustained buying from large players (funds, banks, market makers) is needed.
 
-La caja no es arbitraria. Es donde el mercado ha demostrado que **tanto compradores como vendedores tienen interés**. Los extremos (techo/suelo) son niveles donde uno de los dos ganó con fuerza.
+In information theory terms, the MA500 reduces the outcome entropy: going from 50/50 (maximum uncertainty) to ~55/45 already extracts ~0.007 bits of information per trade. It seems small, but that fraction of a bit is enough for Kelly to generate positive compound growth.
 
----
-
-## 3. El 50% — El punto de mayor liquidez
-
-El centro de la caja es el nivel de **equilibrio percibido**. Aquí ocurren dos cosas:
-
-- **Órdenes de mercado se acumulan**: los traders que compraron en el suelo colocan más compras si el precio retrocede a "precio justo".
-- **Stop hunts terminan aquí**: los market makers mueven el precio hasta este nivel para recoger stops antes de continuar la tendencia.
-
-El retroceso al 50% es el mercado **recargando energía** en dirección a la tendencia. Cuando rebota desde ahí, los que entraron en los extremos vuelven a empujar.
-
-> Fibonacci 0.618 y 0.764 son retrocesos más profundos del mismo concepto. Más profundo = más energía acumulada = mejor R:R, pero solo si la estructura no se rompe.
+> Trading against the MA500 is trading against the larger capital flow. Not only "the probability drops": mathematically, you invert the sign of your edge and Kelly tells you not to bet anything.
 
 ---
 
-## 4. SL en el extremo de la caja
+## 2. The Box — Equilibrium Zones
 
-Si el precio **cierra más allá del extremo**, la estructura que justificaba la entrada ya no existe. La tesis es inválida. Salir rápido es racional, no opcional.
+After a strong move, the market **consolidates**: participants trade in a range while positions are redistributed. That range = box.
 
-La regla del **1% del capital** asegura que ninguna operación puede destruir la cuenta. Además:
-
-$$\text{Lotaje} = \frac{\text{Capital} \times 0.01}{\text{SL en puntos} \times \text{valor por punto}}$$
-
-SL físico pequeño → lotaje mayor → mismo riesgo, mayor beneficio potencial.
+The box is not arbitrary. It is where the market has demonstrated that **both buyers and sellers have interest**. The extremes (ceiling/floor) are levels where one of the two won with force.
 
 ---
 
-## 5. Horarios de alta liquidez
+## 3. The 50% — The Point of Maximum Liquidity
 
-En las aperturas de Londres (09:00) y Nueva York (15:30), el volumen real aumenta:
+The center of the box is the level of **perceived equilibrium**. Two things happen here:
 
-- Los spreads se reducen → las entradas son más precisas.
-- Los movimientos son **dirigidos por instituciones**, no por ruido especulativo.
-- Fuera de estos horarios el mercado puede moverse aleatoriamente. La misma estructura puede fallar porque no hay volumen real que la respete.
+- **Market orders accumulate**: traders who bought at the floor place more buys if price retraces to "fair price".
+- **Stop hunts end here**: market makers move price to this level to collect stops before continuing the trend.
 
----
+The 50% retrace is the market **recharging energy** in the trend direction. When it bounces from there, those who entered at the extremes push again.
 
-## 6. Prohibido operar en 1M
-
-En 1 minuto cada vela son 60 segundos de ruido. El spread alone puede representar el 50% del SL. El cerebro humano en esa velocidad toma decisiones emocionales, no racionales.
+> Fibonacci 0.618 and 0.764 are deeper retraces of the same concept. Deeper = more energy accumulated = better R:R, but only if the structure doesn't break.
 
 ---
 
-## 7. Mover SL a breakeven
+## 4. SL at the Box Extreme
 
-Una vez el precio avanza, la tesis se está cumpliendo. Mover el SL a la entrada **convierte el trade en asimétrico puro**: pérdida máxima = 0, ganancia potencial abierta mientras la estructura se mantenga.
+If price **closes beyond the extreme**, the structure that justified the entry no longer exists. The thesis is invalid. Exiting quickly is rational, not optional.
 
-> Nota: la ganancia no es literalmente ilimitada. Está acotada por la duración de la tendencia, la volatilidad del instrumento y la formación de nuevas cajas. Pero la asimetría es real: el riesgo queda en cero y el potencial sigue activo.
+The **1% of capital** rule ensures no single trade can destroy the account. Additionally:
 
----
+$$\text{Lot size} = \frac{\text{Capital} \times 0.01}{\text{SL in points} \times \text{point value}}$$
 
-## 8. Estrategia fragmentada (0.5 / 0.618 / 0.764)
-
-Dividir el 1% de riesgo en 3 entradas escalonadas permite:
-
-- Garantizar **al menos una entrada** si el precio solo toca el 0.5 y se va.
-- Mejorar el **precio promedio** si el precio profundiza más.
-- Reducir la pérdida total si la operación es negativa (solo las entradas tocadas sufren, las no tocadas no abren).
+Small physical SL → larger lot size → same risk, greater profit potential.
 
 ---
 
-## Resumen lógico
+## 5. High Liquidity Hours
 
-| Regla | Razón |
-|---|---|
-| Solo a favor MM500 | Operar con el flujo institucional dominante |
-| Caja del último máx/mín | Identificar zona de equilibrio activa |
-| Entrada en el 50% | Mayor concentración de órdenes y liquidez |
-| SL en extremo de caja | Si se rompe, la tesis es inválida |
-| 1% de capital | Asimetría: pérdida controlada, ganancia potencial grande |
-| Solo en apertura Londres/NY | Volumen real → movimientos con dirección |
-| No 1M | Ruido > señal en timeframes extremadamente bajos |
-| SL a BE cuando avanza | Convierte el trade en riesgo cero |
-| Entradas fragmentadas | Asegura entrada mínima y mejora precio promedio |
+During London open (09:00) and New York open (15:30), real volume increases:
+
+- Spreads decrease → entries are more precise.
+- Moves are **driven by institutions**, not by speculative noise.
+- Outside these hours the market can move randomly. The same structure can fail because there is no real volume to respect it.
 
 ---
 
-> **La estrategia funciona porque espera que el mercado muestre su mano antes de entrar, entra donde más órdenes hay, y limita el daño a un porcentaje fijo del capital. No adivina. Confirma.**
+## 6. No Trading on 1M
+
+In 1 minute each candle is 60 seconds of noise. The spread alone can represent 50% of the SL. The human brain at that speed makes emotional decisions, not rational ones.
+
+---
+
+## 7. Moving SL to Breakeven
+
+Once price advances, the thesis is being fulfilled. Moving the SL to entry **converts the trade into pure asymmetry**: maximum loss = 0, open profit potential while the structure holds.
+
+> Note: the profit is not literally unlimited. It is bounded by trend duration, instrument volatility, and new box formation. But the asymmetry is real: risk drops to zero and potential remains active.
+
+---
+
+## 8. Fragmented Strategy (0.5 / 0.618 / 0.764)
+
+Splitting the 1% risk into 3 staggered entries allows:
+
+- Guaranteeing **at least one entry** if price only touches 0.5 and leaves.
+- Improving the **average price** if price deepens further.
+- Reducing total loss if the trade is negative (only triggered entries suffer, untriggered ones don't open).
+
+---
+
+## Logical Summary
+
+| Rule | Reason |
+|------|--------|
+| Only in MA500 direction | Trade with the dominant institutional flow |
+| Box from last max/min | Identify the active equilibrium zone |
+| Entry at 50% | Highest concentration of orders and liquidity |
+| SL at box extreme | If broken, the thesis is invalid |
+| 1% of capital | Asymmetry: controlled loss, large potential gain |
+| Only at London/NY open | Real volume → directional moves |
+| No 1M | Noise > signal on extremely low timeframes |
+| SL to BE when advancing | Converts the trade to zero risk |
+| Fragmented entries | Ensures minimum entry and improves average price |
+
+---
+
+> **The strategy works because it waits for the market to show its hand before entering, enters where most orders are, and limits damage to a fixed percentage of capital. It does not guess. It confirms.**
 >
-> **Principio de fondo**: cada filtro del sistema (MM500, caja, horario, señal) reduce una fracción de la entropía del resultado. Ningún filtro individual es poderoso — pero la combinación condicional produce un edge suficiente para que, con Kelly fraccionario y suficientes trades, el crecimiento geométrico sea estadísticamente inevitable.
+> **Core principle**: each filter in the system (MA500, box, session, signal) reduces a fraction of the outcome entropy. No individual filter is powerful — but the conditional combination produces enough edge so that, with fractional Kelly and enough trades, geometric growth is statistically inevitable.

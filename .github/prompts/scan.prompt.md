@@ -1,19 +1,19 @@
 ---
-description: 'Genera un resumen de mercado rápido para los instrumentos de la watchlist'
+description: 'Generates a quick market summary for watchlist instruments'
 agent: agent
 tools:
   - run_in_terminal
   - read_file
 ---
 
-Ejecuta un escaneo de la watchlist para encontrar señales activas:
+Run a watchlist scan to find active signals:
 
 ```
 cd scripts/platforms/tradingview
 python -m tools.main scan
 ```
 
-Presenta los resultados en formato tabla con: símbolo, tendencia, señal activa (si la hay), nivel de entrada y prioridad.
+Present results in table format with: symbol, trend, active signal (if any), entry level, and priority.
 
-Si el usuario pide filtrar por tendencia, añade `--trend BULLISH` o `--trend BEARISH`.
-Si solo quiere ver señales confirmadas, añade `--signals-only`.
+If the user asks to filter by trend, add `--trend BULLISH` or `--trend BEARISH`.
+If they only want confirmed signals, add `--signals-only`.

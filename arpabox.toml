@@ -1,5 +1,5 @@
-# ArpaBox — Configuración del workspace
-# Defaults para el wizard interactivo (`arpabox`)
+# ArpaBox — Workspace configuration
+# Defaults for the interactive wizard (`arpabox`)
 
 [general]
 default_platform = "etoro"
@@ -7,12 +7,12 @@ default_platform = "etoro"
 [backtest]
 source = "etoro"        # etoro | yahoo | mt5
 symbols = ["GOLD.24-7"]
-period = "1m"           # Notación TradingView: 1m, 5m, 15m, 30m, 1H, 4H, 1D, 1W
+period = "1m"           # TradingView notation: 1m, 5m, 15m, 30m, 1H, 4H, 1D, 1W
 count = 1000
 range_mode = "count"    # count | period | dates
-range_period = "1y"     # Solo para Yahoo: 1d, 5d, 1mo, 3mo, 6mo, 1y, 2y, 5y, max
-range_start = ""        # Solo para Yahoo/MT5: YYYY-MM-DD
-range_end = ""          # Solo para Yahoo/MT5: YYYY-MM-DD (vacío = hoy)
+range_period = "1y"     # Yahoo only: 1d, 5d, 1mo, 3mo, 6mo, 1y, 2y, 5y, max
+range_start = ""        # Yahoo/MT5 only: YYYY-MM-DD
+range_end = ""          # Yahoo/MT5 only: YYYY-MM-DD (empty = today)
 capital = 10_000
 risk_pct = 0.01
 max_trades = 3

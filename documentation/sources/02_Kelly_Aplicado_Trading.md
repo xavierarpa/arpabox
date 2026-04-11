@@ -1,227 +1,227 @@
-# Kelly Criterion — Aplicado al Trading
+# Kelly Criterion — Applied to Trading
 
-> Extensión del Kelly clásico al mundo real: mercados financieros, forex, sizing de posiciones.
-> Este documento conecta la teoría de Kelly con la operativa ArpaBox.
+> Extension of classical Kelly to the real world: financial markets, forex, position sizing.
+> This document connects Kelly theory with ArpaBox trading operations.
 
 ---
 
-## 1. De apuestas binarias a trades reales
+## 1. From binary bets to real trades
 
-El Kelly clásico asume dos resultados: ganas o pierdes. Pero un trade tiene un resultado continuo. Hay varias formas de adaptar Kelly al trading.
+Classical Kelly assumes two outcomes: win or lose. But a trade has a continuous outcome. There are several ways to adapt Kelly to trading.
 
-### Modelo simplificado: Win/Loss con R:R fijo
+### Simplified model: Win/Loss with fixed R:R
 
-Si tu sistema tiene:
-- **Win rate** $W$ = probabilidad de que el trade sea ganador
-- **R:R ratio** $R$ = (ganancia media) / (pérdida media)
+If your system has:
+- **Win rate** $W$ = probability that the trade is a winner
+- **R:R ratio** $R$ = (average gain) / (average loss)
 
-Entonces el Kelly simplificado es:
+Then the simplified Kelly is:
 
 $$f^* = \frac{W \cdot R - (1 - W)}{R} = \frac{W(R + 1) - 1}{R}$$
 
-O equivalentemente:
+Or equivalently:
 
 $$\boxed{f^* = W - \frac{1 - W}{R}}$$
 
-**Interpretación**: la fracción de capital a arriesgar por trade.
+**Interpretation**: the fraction of capital to risk per trade.
 
-#### Ejemplo con ArpaBox
+#### ArpaBox example
 
-Supongamos que el sistema tiene:
-- Win rate $W = 0.55$ (55% ganadoras)
-- R:R medio $R = 2.0$ (ganas 2x lo que pierdes)
+Suppose the system has:
+- Win rate $W = 0.55$ (55% winners)
+- Average R:R $R = 2.0$ (you win 2x what you lose)
 
 $$f^* = 0.55 - \frac{0.45}{2.0} = 0.55 - 0.225 = 0.325$$
 
-Kelly dice arriesgar el **32.5% del capital por trade**. Pero esto es demasiado agresivo en la práctica. Aquí entra el Fractional Kelly.
+Kelly says to risk **32.5% of capital per trade**. But this is too aggressive in practice. Enter Fractional Kelly.
 
 ---
 
-## 2. Fractional Kelly (Kelly Fraccionario)
+## 2. Fractional Kelly
 
-El Kelly completo maximiza el crecimiento pero a costa de **drawdowns enormes**. En la práctica:
+Full Kelly maximizes growth but at the cost of **enormous drawdowns**. In practice:
 
 $$f_{\text{real}} = k \cdot f^*$$
 
-Donde $k$ es una fracción de reducción, típicamente:
+Where $k$ is a reduction fraction, typically:
 
-| $k$ | Comportamiento |
+| $k$ | Behavior |
 |---|---|
-| 1.0 | Kelly completo — máximo crecimiento, máximo drawdown |
-| 0.5 | Half-Kelly — 75% del crecimiento, drawdown muy reducido |
-| 0.25 | Quarter-Kelly — ~50% del crecimiento, drawdowns suaves |
-| 0.1 | Ultra-conservador — crecimiento lento, casi sin dolor |
+| 1.0 | Full Kelly — maximum growth, maximum drawdown |
+| 0.5 | Half-Kelly — 75% of growth, greatly reduced drawdown |
+| 0.25 | Quarter-Kelly — ~50% of growth, smooth drawdowns |
+| 0.1 | Ultra-conservative — slow growth, almost painless |
 
-### ¿Por qué funciona el Half-Kelly?
+### Why does Half-Kelly work?
 
-La curva de $G$ (tasa de crecimiento) vs $f$ es **cóncava y suave** cerca del máximo. Esto significa:
+The $G$ (growth rate) vs $f$ curve is **concave and smooth** near the maximum. This means:
 
-- Apostar **la mitad** del Kelly te cuesta solo el **25% del crecimiento** (no el 50%)
-- Apostar **el doble** del Kelly da crecimiento **cero** (equivale a no apostar)
-- Apostar **más del doble** del Kelly da crecimiento **negativo** (pierdes dinero a largo plazo)
+- Betting **half** of Kelly costs only **25% of the growth** (not 50%)
+- Betting **double** Kelly gives **zero** growth (equivalent to not betting)
+- Betting **more than double** Kelly gives **negative** growth (you lose money long-term)
 
-**Regla de oro**: Es mucho peor sobreestimar Kelly que subestimarlo.
+**Golden rule**: It's much worse to overestimate Kelly than to underestimate it.
 
-### ArpaBox con Half-Kelly
+### ArpaBox with Half-Kelly
 
-Con el ejemplo anterior ($f^* = 0.325$):
+With the previous example ($f^* = 0.325$):
 
 $$f_{\text{real}} = 0.5 \times 0.325 = 0.1625 \approx 16\%$$
 
-Esto sigue siendo agresivo. Tu regla del **1% del capital** equivale a un Kelly fraccionario con:
+This is still aggressive. Your **1% of capital** rule equals a fractional Kelly with:
 
 $$k = \frac{0.01}{0.325} = 0.031$$
 
-Es un Kelly al **3%**, muy conservador. Esto tiene sentido si:
-1. No estás 100% seguro de tus estadísticas ($W$ y $R$ son estimaciones)
-2. La distribución real no es binaria (hay fat tails, slippage, etc.)
-3. Prefieres sobrevivir a optimizar
+That's Kelly at **3%**, very conservative. This makes sense if:
+1. You're not 100% sure of your statistics ($W$ and $R$ are estimates)
+2. The real distribution isn't binary (fat tails, slippage, etc.)
+3. You prefer survival over optimization
 
 ---
 
-## 3. Kelly con múltiples outcomes (resultado continuo)
+## 3. Kelly with multiple outcomes (continuous result)
 
-Para distribuciones continuas de retornos, la versión generalizada es:
+For continuous return distributions, the generalized version is:
 
 $$f^* = \frac{\mu - r_f}{\sigma^2}$$
 
-Donde:
-- $\mu$ = retorno esperado del trade
-- $r_f$ = tasa libre de riesgo (en trading intradía, aproximadamente 0)
-- $\sigma^2$ = varianza de los retornos
+Where:
+- $\mu$ = expected return of the trade
+- $r_f$ = risk-free rate (in intraday trading, approximately 0)
+- $\sigma^2$ = variance of returns
 
-**Esta es la versión de Merton (1969) del Kelly para mercados continuos.**
+**This is Merton's (1969) version of Kelly for continuous markets.**
 
-### Interpretación para un sistema de trading
+### Interpretation for a trading system
 
-Si tu sistema produce trades con:
-- Retorno esperado medio $\mu = 1.2\%$ por trade
-- Desviación estándar $\sigma = 3\%$
+If your system produces trades with:
+- Average expected return $\mu = 1.2\%$ per trade
+- Standard deviation $\sigma = 3\%$
 
 $$f^* = \frac{0.012}{0.03^2} = \frac{0.012}{0.0009} = 13.3$$
 
-Esto significaría apalancarse 13.3x. Pero necesitas ajustar por:
-- Distribución no-normal (fat tails)
-- Costes de transacción
-- Incertidumbre en las estimaciones
+This would mean leveraging 13.3x. But you need to adjust for:
+- Non-normal distribution (fat tails)
+- Transaction costs
+- Uncertainty in estimates
 
 ---
 
-## 4. El problema de la estimación
+## 4. The estimation problem
 
-Kelly requiere conocer las probabilidades reales. En un casino, las probabilidades son exactas. En el trading, **todas son estimaciones**.
+Kelly requires knowing the real probabilities. In a casino, probabilities are exact. In trading, **all are estimates**.
 
-### Impacto del error en la estimación
+### Impact of estimation error
 
-| Si crees que tu edge es... | Pero en realidad es... | Consecuencia |
+| If you think your edge is... | But it's actually... | Consequence |
 |---|---|---|
-| 10% | 10% | Óptimo |
-| 10% | 5% | Apuestas el doble del Kelly real → crecimiento ~0 |
-| 10% | 2% | Apuestas 5x Kelly real → **pierdes dinero** |
-| 10% | -1% | No tienes edge → ruina segura |
+| 10% | 10% | Optimal |
+| 10% | 5% | You bet double the real Kelly → growth ~0 |
+| 10% | 2% | You bet 5x real Kelly → **you lose money** |
+| 10% | -1% | You have no edge → certain ruin |
 
-**Por eso el Kelly fraccionario es imprescindible en la práctica.** No porque seas cobarde, sino porque tus estimaciones siempre tienen error.
+**This is why fractional Kelly is essential in practice.** Not because you're a coward, but because your estimates always have error.
 
-### ¿Cuántos trades necesitas para estimar tu edge?
+### How many trades do you need to estimate your edge?
 
-Para estimar un win rate del 55% con un margen de error de ±5% (intervalo de confianza del 95%):
+To estimate a 55% win rate with a ±5% margin of error (95% confidence interval):
 
 $$n \geq \left(\frac{z_{\alpha/2}}{E}\right)^2 \cdot p(1-p) = \left(\frac{1.96}{0.05}\right)^2 \cdot 0.55 \cdot 0.45 \approx 380 \text{ trades}$$
 
-**Necesitas ~400 trades para estar razonablemente seguro de tu win rate.** Con menos, estás adivinando.
+**You need ~400 trades to be reasonably sure of your win rate.** With fewer, you're guessing.
 
 ---
 
-## 5. Kelly para la estrategia fragmentada de ArpaBox
+## 5. Kelly for ArpaBox's fragmented strategy
 
-Tu sistema divide la entrada en 3 niveles (0.5, 0.618, 0.764). Esto cambia el cálculo de Kelly porque:
+Your system splits entry into 3 levels (0.5, 0.618, 0.764). This changes the Kelly calculation because:
 
-1. **No todos los niveles se activan**: si el precio solo toca 0.5, solo 1/3 de la posición se abre.
-2. **El precio promedio varía**: más niveles activados = mejor precio pero demuestra más presión contraria.
-3. **Cada nivel tiene diferente probabilidad de activación**.
+1. **Not all levels activate**: if price only touches 0.5, only 1/3 of the position opens.
+2. **The average price varies**: more levels activated = better price but shows more opposing pressure.
+3. **Each level has a different activation probability**.
 
-### Modelo de Kelly fragmentado
+### Fragmented Kelly model
 
-Sea:
-- $p_1$ = probabilidad de que el precio toque 0.5 y rebote (trade ganador nivel 1)
-- $p_2$ = probabilidad de que toque 0.618 (se activan niveles 1 y 2)
-- $p_3$ = probabilidad de que toque 0.764 (se activan los 3 niveles)
-- $p_L$ = probabilidad de pérdida (cierra más allá del extremo de la caja)
+Let:
+- $p_1$ = probability that price touches 0.5 and bounces (winning trade level 1)
+- $p_2$ = probability it touches 0.618 (levels 1 and 2 activate)
+- $p_3$ = probability it touches 0.764 (all 3 levels activate)
+- $p_L$ = probability of loss (closes beyond the box extreme)
 
-El riesgo en cada escenario es diferente, y la ganancia también. El Kelly óptimo se calcula maximizando:
+Risk in each scenario differs, as does the gain. Optimal Kelly is calculated by maximizing:
 
 $$G = p_1 \log(1 + r_1 f) + p_2 \log(1 + r_2 f) + p_3 \log(1 + r_3 f) + p_L \log(1 - f)$$
 
-Donde $r_i$ es el retorno en cada escenario. En la práctica, se resuelve numéricamente.
+Where $r_i$ is the return in each scenario. In practice, solved numerically.
 
 ---
 
-## 6. Multi-asset Kelly (Kelly de portafolio)
+## 6. Multi-asset Kelly (portfolio Kelly)
 
-Si operas múltiples pares/activos simultáneamente, el Kelly generalizado para $n$ activos es:
+If you trade multiple pairs/assets simultaneously, the generalized Kelly for $n$ assets is:
 
 $$\vec{f}^* = \Sigma^{-1} \vec{\mu}$$
 
-Donde:
-- $\vec{f}^*$ = vector de fracciones óptimas para cada activo
-- $\Sigma^{-1}$ = inversa de la matriz de covarianza de los retornos
-- $\vec{\mu}$ = vector de retornos esperados
+Where:
+- $\vec{f}^*$ = vector of optimal fractions for each asset
+- $\Sigma^{-1}$ = inverse of the return covariance matrix
+- $\vec{\mu}$ = vector of expected returns
 
-**Activos correlacionados reducen la fracción óptima de cada uno.** Si operas EUR/USD y GBP/USD (correlación ~0.85), el Kelly combinado es mucho menor que la suma de los Kelly individuales.
+**Correlated assets reduce the optimal fraction of each.** If you trade EUR/USD and GBP/USD (correlation ~0.85), the combined Kelly is much less than the sum of individual Kellys.
 
 ---
 
-## 7. Conexión con tu regla del 1%
+## 7. Connection to your 1% rule
 
-Tu regla del 1% no es arbitraria. Es una implementación conservadora de Kelly que:
+Your 1% rule is not arbitrary. It's a conservative Kelly implementation that:
 
-1. **Protege contra error de estimación** — con Kelly fraccionario al ~3%
-2. **Asegura supervivencia** — necesitas ~100 pérdidas consecutivas para perder todo
-3. **Permite drawdowns recuperables** — con 10 pérdidas seguidas pierdes ~10%, recuperable con ~11% de ganancia
+1. **Protects against estimation error** — with fractional Kelly at ~3%
+2. **Ensures survival** — you need ~100 consecutive losses to lose everything
+3. **Allows recoverable drawdowns** — with 10 consecutive losses you lose ~10%, recoverable with ~11% gain
 
-### Cuándo podría tener sentido ajustar
+### When it might make sense to adjust
 
-| Condición | Posible ajuste |
+| Condition | Possible adjustment |
 |---|---|
-| Win rate muy alto verificado (>65% en 500+ trades) | Subir a 1.5-2% |
-| Win rate bajo o no verificado | Mantener o bajar a 0.5% |
-| R:R muy alto (>3:1) | Considerar subir ligeramente |
-| Trades correlacionados (mismo par, misma sesión) | Reducir a 0.5% por trade |
-| Drawdown actual >15% | Reducir temporalmente |
+| Verified very high win rate (>65% in 500+ trades) | Increase to 1.5-2% |
+| Low or unverified win rate | Maintain or reduce to 0.5% |
+| Very high R:R (>3:1) | Consider increasing slightly |
+| Correlated trades (same pair, same session) | Reduce to 0.5% per trade |
+| Current drawdown >15% | Reduce temporarily |
 
 ---
 
-## 8. Fórmulas de referencia rápida para ArpaBox
+## 8. Quick reference formulas for ArpaBox
 
-### Kelly simplificado (binario)
+### Simplified Kelly (binary)
 
 $$f^* = W - \frac{1-W}{R}$$
 
-### Lotaje con Kelly fraccionario
+### Lot size with fractional Kelly
 
-$$\text{Lotaje} = \frac{\text{Capital} \times f_{\text{real}}}{\text{SL (puntos)} \times \text{Valor por punto}}$$
+$$\text{Lot size} = \frac{\text{Capital} \times f_{\text{real}}}{\text{SL (points)} \times \text{Value per point}}$$
 
-Donde $f_{\text{real}} = k \cdot f^*$ y $k$ típicamente entre 0.03 y 0.5.
+Where $f_{\text{real}} = k \cdot f^*$ and $k$ typically between 0.03 and 0.5.
 
-### Crecimiento esperado a largo plazo
+### Expected long-term growth
 
 $$\text{Capital}_n = \text{Capital}_0 \cdot e^{n \cdot G}$$
 
-Donde $G$ es el gain de Kelly y $n$ el número de trades.
+Where $G$ is the Kelly gain and $n$ the number of trades.
 
-### Trades necesarios para duplicar capital (a Kelly óptimo)
+### Trades needed to double capital (at optimal Kelly)
 
 $$n_{\times 2} = \frac{\ln 2}{G}$$
 
-Para $G = 0.029$ (moneda 60/40): $n_{\times 2} \approx 24$ trades. Para un sistema con $G = 0.005$: $n_{\times 2} \approx 139$ trades.
+For $G = 0.029$ (60/40 coin): $n_{\times 2} \approx 24$ trades. For a system with $G = 0.005$: $n_{\times 2} \approx 139$ trades.
 
 ---
 
-## 9. Resumen: qué te dice Kelly que no te dice el sentido común
+## 9. Summary: what Kelly tells you that common sense doesn't
 
-1. **El size importa tanto como la dirección.** Acertar la dirección con size incorrecto puede perder dinero.
-2. **Más del doble de Kelly es peor que no apostar.** El exceso de confianza es letal.
-3. **Mismo edge, diferente riesgo = diferente apuesta.** Edge no determina size; edge/odds sí.
-4. **La varianza mata.** Dos sistemas con mismo EV pero diferente varianza requieren sizes radicalmente diferentes.
-5. **Tus estimaciones tienen error.** Usa siempre Kelly fraccionario.
-6. **La curva de G es asimétrica cerca del óptimo.** Apostar la mitad de Kelly cuesta ~25% de crecimiento. Apostar el doble cuesta el 100%. El coste de subestimar es lineal; el de sobreestimar es cuadrático. Ante la duda, apuesta menos.
+1. **Size matters as much as direction.** Getting the direction right with wrong size can lose money.
+2. **More than double Kelly is worse than not betting.** Overconfidence is lethal.
+3. **Same edge, different risk = different bet.** Edge doesn't determine size; edge/odds does.
+4. **Variance kills.** Two systems with the same EV but different variance require radically different sizes.
+5. **Your estimates have error.** Always use fractional Kelly.
+6. **The G curve is asymmetric near the optimum.** Betting half Kelly costs ~25% of growth. Betting double costs 100%. The cost of underestimating is linear; overestimating is quadratic. When in doubt, bet less.

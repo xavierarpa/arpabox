@@ -1,5 +1,5 @@
 ---
-description: 'Muestra el estado actual del bot y las posiciones abiertas en MT5'
+description: 'Shows current bot status and open positions in MT5'
 agent: agent
 tools:
   - run_in_terminal
@@ -8,35 +8,35 @@ tools:
   - metatrader5/*
 ---
 
-El usuario quiere saber el estado actual del trading.
+The user wants to know the current trading status.
 
-## Información a recopilar
+## Information to Gather
 
-### 1. Bot activo
-Verifica si hay un bot corriendo: busca terminales activas con `-m tools` o procesos Python relevantes.
+### 1. Active Bot
+Check if a bot is running: look for active terminals with `-m tools` or relevant Python processes.
 
-### 2. Cuenta MT5
-Usa `mcp_metatrader5_get_account_info` para mostrar:
-- Balance actual
+### 2. MT5 Account
+Use `mcp_metatrader5_get_account_info` to show:
+- Current balance
 - Equity
-- Margin usado
-- Profit/Loss flotante
+- Used margin
+- Floating Profit/Loss
 
-### 3. Posiciones abiertas
-Usa `mcp_metatrader5_positions_get` para listar posiciones abiertas con:
-- Símbolo, dirección (BUY/SELL)
-- Precio de entrada vs precio actual
-- P&L actual
-- SL y TP configurados
+### 3. Open Positions
+Use `mcp_metatrader5_positions_get` to list open positions with:
+- Symbol, direction (BUY/SELL)
+- Entry price vs current price
+- Current P&L
+- Configured SL and TP
 
-### 4. Órdenes pendientes
-Usa `mcp_metatrader5_orders_get` para listar órdenes limit pendientes.
+### 4. Pending Orders
+Use `mcp_metatrader5_orders_get` to list pending limit orders.
 
-### 5. Últimos logs
-Lee los archivos más recientes en `logs/metatrader5/{entorno}/` para mostrar:
-- Último análisis realizado
-- Últimas señales detectadas
-- Últimos errores (si hay)
+### 5. Latest Logs
+Read the most recent files in `logs/metatrader5/{environment}/` to show:
+- Last analysis performed
+- Last signals detected
+- Last errors (if any)
 
-## Formato de respuesta
-Presenta todo en formato tabla limpio y conciso. Incluye timestamps relativos ("hace 5 min").
+## Response Format
+Present everything in a clean, concise table format. Include relative timestamps ("5 min ago").

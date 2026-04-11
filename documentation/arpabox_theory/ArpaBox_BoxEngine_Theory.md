@@ -1,27 +1,27 @@
-# ArpaBox — BoxEngine: Teoría Completa
+# ArpaBox — BoxEngine: Complete Theory
 
-> Documento de referencia basado en la implementación actual de `BoxEngine.pine` (Pine Script v5).
-> Los `.md` anteriores (pseudocódigo, reglas) pueden estar desactualizados.  **Este archivo es la fuente de verdad.**
-
----
-
-## 1. ¿Qué es una Caja?
-
-Una **caja** es una zona de precio donde el mercado dejó de hacer nuevos extremos y retrocedió: **consolidación**.
-
-El BoxEngine detecta estas zonas de forma autónoma y las clasifica en tres fases:
-
-| Fase | Color | Significado |
-|------|-------|-------------|
-| **BUILDING** | Púrpura | Se detectó un swing; la caja se está formando, los bordes pueden expandirse |
-| **CONFIRMED** | Azul | El precio retrocedió lo suficiente; zona de consolidación válida, esperando ruptura |
-| **BROKEN** | Gris | Una mecha superó un borde; la caja se congela y nace la siguiente |
-
-Cada caja **nace de un swing** (pivot) y **muere cuando una mecha perfora uno de sus bordes**.  En ese instante se congela y nace la siguiente caja, encadenando el ciclo infinitamente.
+> Reference document based on the current implementation of `BoxEngine.pine` (Pine Script v5).
+> Previous `.md` files (pseudocode, rules) may be outdated. **This file is the source of truth.**
 
 ---
 
-## 2. Máquina de Estados
+## 1. What is a Box?
+
+A **box** is a price zone where the market stopped making new extremes and retraced: **consolidation**.
+
+The BoxEngine detects these zones autonomously and classifies them in three phases:
+
+| Phase | Color | Meaning |
+|-------|-------|---------|
+| **BUILDING** | Purple | A swing was detected; the box is forming, edges may expand |
+| **CONFIRMED** | Blue | Price retraced enough; valid consolidation zone, awaiting breakout |
+| **BROKEN** | Gray | A wick breached an edge; the box freezes and the next one is born |
+
+Each box **is born from a swing** (pivot) and **dies when a wick pierces one of its edges**. At that instant it freezes and the next box is born, chaining the cycle infinitely.
+
+---
+
+## 2. State Machine
 
 ```
 NONE ──→ BUILDING ──→ CONFIRMED ──→ BROKEN ─┐
@@ -29,239 +29,239 @@ NONE ──→ BUILDING ──→ CONFIRMED ──→ BROKEN ─┐
   └───────────────────────────────────────────┘
 ```
 
-- **NONE → BUILDING**: Se detecta un swing low o swing high.
-- **BUILDING → CONFIRMED**: El lock se activa y la mecha retrocede al nivel de confirmación.
-- **CONFIRMED → BROKEN**: Una mecha perfora el top o el bottom.
-- **BROKEN → BUILDING**: Inmediatamente se crea una nueva caja (continuación o reversión).
+- **NONE → BUILDING**: A swing low or swing high is detected.
+- **BUILDING → CONFIRMED**: The lock activates and the wick retraces to the confirmation level.
+- **CONFIRMED → BROKEN**: A wick pierces the top or bottom.
+- **BROKEN → BUILDING**: A new box is immediately created (continuation or reversal).
 
-> No existe transición BUILDING → BROKEN directa.  Una caja siempre debe confirmarse antes de romperse.
-
----
-
-## 3. Decisiones de Diseño Clave
-
-### 3.1 Mechas vs Close
-
-El precio tiene dos capas:
-
-**Mecha (high / low)**: Representa el alcance real del precio en la barra.  Es el territorio máximo que tocó.  Se usa para:
-
-- Definir bordes de la caja (`bx_top` / `bx_bottom`)
-- Evaluar si el precio retrocedió al `confirmLvl` (confirmación)
-- Detectar ruptura (break)
-
-> Una mecha que perfora un borde ES una ruptura real del nivel, aunque el precio cierre dentro.
-
-**Close**: Representa dónde el mercado "aceptó" el precio al final de la barra.  Es el consenso.  Se usa **solo** para:
-
-- `bx_extreme`: el cierre más alto/bajo, que servirá de anchor para la siguiente caja en caso de **reversión**.
-
-> El close es más estable que la mecha como punto de referencia para iniciar la siguiente caja.
-
-### 3.2 Lock — Cuándo el extremo "dejó de avanzar"
-
-El lock se activa cuando pasan `lookback` barras sin que el **borde** (high/low) se expanda.
-
-Regla fundamental: **solo la expansión de borde resetea el lock**.
-
-- Una barra puede hacer un nuevo close extremo (supera el close anterior) pero su mecha NO superar el borde actual.
-- Si el close reseteara el lock, la caja nunca confirmaría en esos escenarios.
-- El close extreme es información pasiva para el anchor futuro; no afecta la detección de consolidación.
-
-### 3.3 Congelación tras CONFIRMED
-
-Una vez confirmada, la caja **deja de crecer** visual y lógicamente.  Solo espera ruptura.
-
-Si el live update siguiera expandiendo bordes, la caja absorbería toda la acción de precio posterior, perdiendo su significado como zona de consolidación definida.
-
-### 3.4 Continuación vs Reversión
-
-Cuando una caja rompe, la siguiente nace inmediatamente:
-
-| Tipo | Condición | Anchor nueva caja | Dirección nueva caja |
-|------|-----------|-------------------|---------------------|
-| **Continuación** | Break en la misma dirección que la caja | Retrace más profundo (`bx_retrace`) | Misma dirección |
-| **Reversión** | Break contra la dirección de la caja | Extremo de la caja vieja (`bx_top` o `bx_bottom`) | Dirección opuesta |
-
-**¿Por qué el retrace para continuación?**  Porque el retrace marca dónde el precio encontró soporte/resistencia real dentro de la consolidación — es el punto natural desde donde construir la siguiente caja.
-
-**¿Por qué el extremo para reversión?**  Porque el techo (o suelo) de la caja vieja es el punto lógico desde el cual el mercado cambió de sentido.
+> There is no direct BUILDING → BROKEN transition. A box must always be confirmed before it can break.
 
 ---
 
-## 4. Parámetros
+## 3. Key Design Decisions
 
-| Parámetro | Tipo | Default | Descripción |
+### 3.1 Wicks vs Close
+
+Price has two layers:
+
+**Wick (high / low)**: Represents the actual reach of price in the bar. It is the maximum territory touched. Used for:
+
+- Defining box edges (`bx_top` / `bx_bottom`)
+- Evaluating if price retraced to `confirmLvl` (confirmation)
+- Detecting breakout (break)
+
+> A wick that pierces an edge IS a real break of the level, even if price closes inside.
+
+**Close**: Represents where the market "accepted" price at the end of the bar. It is the consensus. Used **only** for:
+
+- `bx_extreme`: the highest/lowest close, which will serve as anchor for the next box in case of **reversal**.
+
+> Close is more stable than the wick as a reference point to start the next box.
+
+### 3.2 Lock — When the extreme "stopped advancing"
+
+The lock activates when `lookback` bars pass without the **edge** (high/low) expanding.
+
+Fundamental rule: **only edge expansion resets the lock**.
+
+- A bar can make a new extreme close (exceeds the previous close) but its wick NOT exceed the current edge.
+- If close reset the lock, the box would never confirm in those scenarios.
+- The close extreme is passive information for the future anchor; it does not affect consolidation detection.
+
+### 3.3 Freeze after CONFIRMED
+
+Once confirmed, the box **stops growing** visually and logically. It only awaits breakout.
+
+If live update kept expanding edges, the box would absorb all subsequent price action, losing its meaning as a defined consolidation zone.
+
+### 3.4 Continuation vs Reversal
+
+When a box breaks, the next one is born immediately:
+
+| Type | Condition | New box anchor | New box direction |
+|------|-----------|----------------|-------------------|
+| **Continuation** | Break in the same direction as the box | Deepest retrace (`bx_retrace`) | Same direction |
+| **Reversal** | Break against the box direction | Old box extreme (`bx_top` or `bx_bottom`) | Opposite direction |
+
+**Why retrace for continuation?** Because the retrace marks where price found real support/resistance within the consolidation — it's the natural point from which to build the next box.
+
+**Why the extreme for reversal?** Because the ceiling (or floor) of the old box is the logical point from which the market reversed direction.
+
+---
+
+## 4. Parameters
+
+| Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| **Swing Lookback** | `int` | `1` | Velas a cada lado para detectar swing high/low.  `1` = más sensible (ventana de 3 barras).  Valores más altos filtran ruido pero pierden pivots. |
-| **Confirm Ratio** | `float` | `0.50` | Proporción del rango (top − bottom) que el precio debe retroceder para confirmar.  `0.50` = 50%.  Valores más bajos confirman más rápido; más altos requieren retroceso más profundo. |
+| **Swing Lookback** | `int` | `1` | Bars on each side to detect swing high/low. `1` = most sensitive (3-bar window). Higher values filter noise but miss pivots. |
+| **Confirm Ratio** | `float` | `0.50` | Proportion of the range (top − bottom) that price must retrace to confirm. `0.50` = 50%. Lower values confirm faster; higher values require deeper retrace. |
 
 ---
 
-## 5. Anatomía de una Caja
+## 5. Anatomy of a Box
 
 ```
-bx_top ─────────────────────────────── borde superior (high más alto)
+bx_top ─────────────────────────────── upper edge (highest high)
 │                                    │
-│    bx_confirmLvl ┈┈┈┈┈┈┈┈┈┈┈┈┈┈   │  nivel confirm ratio (línea amarilla punteada)
+│    bx_confirmLvl ┈┈┈┈┈┈┈┈┈┈┈┈┈┈   │  confirm ratio level (yellow dotted line)
 │                                    │
-bx_bottom ──────────────────────────── borde inferior (low más bajo / anchor en DIR_UP)
+bx_bottom ──────────────────────────── lower edge (lowest low / anchor in DIR_UP)
 ▲                                    ▲
-bx_startIdx                          time (borde derecho)
+bx_startIdx                          time (right edge)
 ```
 
-### Variables de estado
+### State Variables
 
-| Variable | Propósito |
-|----------|-----------|
-| `bx_phase` | Fase actual: `PHASE_NONE` (0), `PHASE_BUILDING` (1), `PHASE_CONFIRMED` (2) |
-| `bx_dir` | Dirección: `DIR_UP` (1) o `DIR_DOWN` (-1) |
-| `bx_top` | Borde superior — definido por el high más alto (mechas) |
-| `bx_bottom` | Borde inferior — definido por el low más bajo (mechas) |
-| `bx_anchor` | Precio del swing que originó la caja |
-| `bx_extreme` | Close más extremo (para anchor en reversión) |
-| `bx_extremeIdx` | Timestamp del close extremo |
-| `bx_confirmLvl` | Nivel de confirmación: `top - rango*ratio` (DIR_UP) o `bottom + rango*ratio` (DIR_DOWN) |
-| `bx_retrace` | Retrace más profundo post-confirmación (para anchor en continuación) |
-| `bx_retraceIdx` | Timestamp del retrace más profundo |
-| `bx_startIdx` | Timestamp del inicio de la caja (borde izquierdo) |
-| `bx_barsSince` | Barras sin expansión de borde (high/low) |
-| `bx_locked` | `true` = borde no ha avanzado en `lookback` barras |
+| Variable | Purpose |
+|----------|---------|
+| `bx_phase` | Current phase: `PHASE_NONE` (0), `PHASE_BUILDING` (1), `PHASE_CONFIRMED` (2) |
+| `bx_dir` | Direction: `DIR_UP` (1) or `DIR_DOWN` (-1) |
+| `bx_top` | Upper edge — defined by the highest high (wicks) |
+| `bx_bottom` | Lower edge — defined by the lowest low (wicks) |
+| `bx_anchor` | Price of the swing that originated the box |
+| `bx_extreme` | Most extreme close (for anchor in reversal) |
+| `bx_extremeIdx` | Timestamp of the extreme close |
+| `bx_confirmLvl` | Confirmation level: `top - range*ratio` (DIR_UP) or `bottom + range*ratio` (DIR_DOWN) |
+| `bx_retrace` | Deepest retrace post-confirmation (for anchor in continuation) |
+| `bx_retraceIdx` | Timestamp of the deepest retrace |
+| `bx_startIdx` | Timestamp of box start (left edge) |
+| `bx_barsSince` | Bars without edge expansion (high/low) |
+| `bx_locked` | `true` = edge has not advanced in `lookback` bars |
 
 ---
 
-## 6. Fases en Detalle
+## 6. Phases in Detail
 
-### 6.1 PHASE_NONE — Buscar Anchor
+### 6.1 PHASE_NONE — Find Anchor
 
-La caja necesita un punto de origen: un **pivot** (swing).
+The box needs a point of origin: a **pivot** (swing).
 
-- **Swing low** = low de la barra central es el menor en una ventana de `2*lookback + 1` barras → genera caja `DIR_UP`.
-- **Swing high** = high de la barra central es el mayor en la ventana → genera caja `DIR_DOWN`.
+- **Swing low** = low of the central bar is the lowest in a window of `2*lookback + 1` bars → generates `DIR_UP` box.
+- **Swing high** = high of the central bar is the highest in the window → generates `DIR_DOWN` box.
 
-El swing se detecta `lookback` barras en el **pasado** (no en la barra actual), porque necesitamos las barras posteriores para confirmar que es un mínimo/máximo local.  Esto introduce un retardo inherente e inevitable.
+The swing is detected `lookback` bars in the **past** (not at the current bar), because we need the subsequent bars to confirm it is a local minimum/maximum. This introduces an inherent and unavoidable delay.
 
-**Caso ambiguo**: Si se detectan swing low Y swing high en la misma barra, se ignoran ambos — no hay dirección clara.
+**Ambiguous case**: If swing low AND swing high are detected at the same bar, both are ignored — there is no clear direction.
 
-**Inicialización**: Al encontrar un swing válido:
-- `bx_top = bx_bottom = bx_anchor = precio del swing`
-- La caja nace como un **punto** y crecerá con las barras siguientes.
+**Initialization**: When a valid swing is found:
+- `bx_top = bx_bottom = bx_anchor = swing price`
+- The box is born as a **point** and will grow with the following bars.
 - `bx_locked = false`, `bx_barsSince = 0`
-- Pasa a `PHASE_BUILDING`
+- Moves to `PHASE_BUILDING`
 
-### 6.2 PHASE_BUILDING — Expandir, Lock, Confirmar
+### 6.2 PHASE_BUILDING — Expand, Lock, Confirm
 
-La fase más compleja.  Tres sub-pasos en orden estricto cada barra confirmada:
+The most complex phase. Three sub-steps in strict order each confirmed bar:
 
-#### 6.2a — EXPANDIR
+#### 6.2a — EXPAND
 
-Dos seguimientos independientes:
+Two independent trackings:
 
-1. **Borde** (`bxBorderExp`): ¿La mecha superó el borde actual?
+1. **Edge** (`bxBorderExp`): Did the wick exceed the current edge?
    - `DIR_UP`: `high > bx_top` → `bx_top = high`
    - `DIR_DOWN`: `low < bx_bottom` → `bx_bottom = low`
-   - Si expandió → afecta al lock (se resetea)
+   - If expanded → affects the lock (resets)
 
-2. **Close Extreme** (`bxNewExt`): ¿El close hizo nuevo máximo/mínimo?
-   - Se registra para tener un punto de referencia estable como anchor futuro
-   - **NO afecta al lock**
+2. **Close Extreme** (`bxNewExt`): Did the close make a new high/low?
+   - Recorded to have a stable reference point as future anchor
+   - **Does NOT affect the lock**
 
-> Una barra puede cerrar más alto que la anterior (nuevo close extreme) pero su mecha no superar el borde actual.  En ese caso, el mercado NO está empujando más allá del territorio conocido — no hay razón para resetear el lock.
+> A bar can close higher than the previous one (new close extreme) but its wick not exceed the current edge. In that case, the market is NOT pushing beyond known territory — there is no reason to reset the lock.
 
 #### 6.2b — LOCK
 
 ```
-SI borde expandió → barsSince = 0, locked = false   (reset)
-SI borde NO expandió → barsSince += 1               (avanza)
+IF edge expanded → barsSince = 0, locked = false   (reset)
+IF edge did NOT expand → barsSince += 1             (advance)
 
-SI barsSince >= lookback → locked = true
+IF barsSince >= lookback → locked = true
 ```
 
-Cuando `locked = true`, el mercado lleva `lookback` barras sin conquistar nuevo territorio.  El extremo se "bloquea".
+When `locked = true`, the market has gone `lookback` bars without conquering new territory. The extreme is "locked".
 
-#### 6.2c — CONFIRMAR
+#### 6.2c — CONFIRM
 
-Solo se evalúa si `locked = true`.
+Only evaluated if `locked = true`.
 
-Se recalcula `confirmLvl` (puede haber cambiado si el borde se expandió antes del lock):
+`confirmLvl` is recalculated (may have changed if edge expanded before the lock):
 
 ```
 DIR_UP:   confirmLvl = top - (top - bottom) * ratio
 DIR_DOWN: confirmLvl = bottom + (top - bottom) * ratio
 ```
 
-Evaluación por mecha:
+Evaluation by wick:
 
 ```
-DIR_UP:   ¿low <= confirmLvl?   → CONFIRMED
-DIR_DOWN: ¿high >= confirmLvl?  → CONFIRMED
+DIR_UP:   low <= confirmLvl?   → CONFIRMED
+DIR_DOWN: high >= confirmLvl?  → CONFIRMED
 ```
 
-> Se usan mechas, no close, porque un wick que toca el nivel ya demuestra que el precio exploró esa zona — hubo interés real en ese precio.
+> Wicks are used, not close, because a wick touching the level already demonstrates that price explored that zone — there was real interest at that price.
 
-Al confirmar:
-- Fase pasa a `PHASE_CONFIRMED`
-- Se dibuja línea vertical blanca punteada (marca visual del momento exacto)
-- Se inicializa `bx_retrace` con el low/high actual (primer candidato para anchor)
+Upon confirming:
+- Phase moves to `PHASE_CONFIRMED`
+- A white dotted vertical line is drawn (visual mark of the exact moment)
+- `bx_retrace` is initialized with the current low/high (first anchor candidate)
 
-### 6.3 PHASE_CONFIRMED — Ruptura y Transición
+### 6.3 PHASE_CONFIRMED — Breakout and Transition
 
-La caja está confirmada.  Ya no crece.  Espera ruptura.
+The box is confirmed. It no longer grows. It awaits breakout.
 
-#### Paso 6: Retrace
+#### Step 6: Retrace
 
-Mientras espera, se rastrea el **punto más profundo** al que llegó el precio:
-- `DIR_UP`: low más bajo → `bx_retrace`
-- `DIR_DOWN`: high más alto → `bx_retrace`
+While waiting, the **deepest point** price reached is tracked:
+- `DIR_UP`: lowest low → `bx_retrace`
+- `DIR_DOWN`: highest high → `bx_retrace`
 
-#### Paso 7: Detectar Ruptura
+#### Step 7: Detect Breakout
 
-Por **mecha** (consistente con la confirmación):
+By **wick** (consistent with confirmation):
 
-| Dirección caja | Break UP (`high > top`) | Break DOWN (`low < bottom`) |
+| Box direction | Break UP (`high > top`) | Break DOWN (`low < bottom`) |
 |---------------|------------------------|---------------------------|
-| `DIR_UP` | **Continuación** (+1) | **Reversión** (-1) |
-| `DIR_DOWN` | **Reversión** (-1) | **Continuación** (+1) |
+| `DIR_UP` | **Continuation** (+1) | **Reversal** (-1) |
+| `DIR_DOWN` | **Reversal** (-1) | **Continuation** (+1) |
 
-#### Paso 8: Transición
+#### Step 8: Transition
 
-Tres acciones atómicas:
+Three atomic actions:
 
-**A) Cerrar caja vieja:**
-- Fijar borde derecho en la barra actual
-- Cambiar color a BROKEN (gris)
-- Soltar referencias gráficas (`:= na`) para no modificarla más
+**A) Close old box:**
+- Fix right edge at the current bar
+- Change color to BROKEN (gray)
+- Release graphic references (`:= na`) to not modify it further
 
-**B) Crear caja nueva:**
+**B) Create new box:**
 
-| | Continuación (`bxBreak == 1`) | Reversión (`bxBreak == -1`) |
+| | Continuation (`bxBreak == 1`) | Reversal (`bxBreak == -1`) |
 |---|---|---|
-| **Anchor** | `bx_retrace` (retrace más profundo) | Borde opuesto de la caja vieja (`bx_top` o `bx_bottom`) |
-| **Dirección** | Misma que la caja anterior | Opuesta a la caja anterior |
+| **Anchor** | `bx_retrace` (deepest retrace) | Opposite edge of old box (`bx_top` or `bx_bottom`) |
+| **Direction** | Same as previous box | Opposite to previous box |
 | **startIdx** | `bx_retraceIdx` | `bx_extremeIdx` |
-| **Borde opuesto** | High/low de la barra de ruptura | High/low de la barra de ruptura |
-| **Extreme** | Close de la barra de ruptura | Close de la barra de ruptura |
+| **Opposite edge** | High/low of the breakout bar | High/low of the breakout bar |
+| **Extreme** | Close of the breakout bar | Close of the breakout bar |
 
-**C) Calcular `confirmLvl`** de la nueva caja.
-
----
-
-## 7. Live Update (cada tick)
-
-Bloque que se ejecuta en **cada tick**, no solo en barras confirmadas.  Propósito puramente visual.
-
-| Fase | Comportamiento |
-|------|---------------|
-| **BUILDING** | Borde derecho se extiende.  Top/bottom se expanden con la mecha actual (preview provisorio).  `confirmLvl` se recalcula. |
-| **CONFIRMED** | Borde derecho se extiende.  Top/bottom **NO cambian** — caja congelada verticalmente. |
-
-> Los valores del live update son provisionales.  La lógica real solo opera sobre barras confirmadas (`barstate.isconfirmed`).
+**C) Calculate `confirmLvl`** of the new box.
 
 ---
 
-## 8. Fórmulas
+## 7. Live Update (each tick)
 
-### Nivel de Confirmación
+Block that executes on **every tick**, not just confirmed bars. Purely visual purpose.
+
+| Phase | Behavior |
+|-------|----------|
+| **BUILDING** | Right edge extends. Top/bottom expand with current wick (provisional preview). `confirmLvl` is recalculated. |
+| **CONFIRMED** | Right edge extends. Top/bottom **do NOT change** — box is vertically frozen. |
+
+> Live update values are provisional. The real logic only operates on confirmed bars (`barstate.isconfirmed`).
+
+---
+
+## 8. Formulas
+
+### Confirmation Level
 
 ```
 height = top - bottom
@@ -270,71 +270,71 @@ DIR_UP:   confirmLvl = top    - height * ratio
 DIR_DOWN: confirmLvl = bottom + height * ratio
 ```
 
-Con `ratio = 0.50`, el `confirmLvl` queda exactamente en el centro del rango: la mitad de la caja.
+With `ratio = 0.50`, the `confirmLvl` lands exactly at the center of the range: the midpoint of the box.
 
-### Detección de Swing
+### Swing Detection
 
-Un swing es un extremo local en una ventana de `2 * lookback + 1` barras:
+A swing is a local extreme in a window of `2 * lookback + 1` bars:
 
 ```
 Swing Low:  low[lookback]  == MIN(low[0..2*lookback])
 Swing High: high[lookback] == MAX(high[0..2*lookback])
 ```
 
-Se detecta con retardo de `lookback` barras (inherente — necesitas ver lo que vino después para confirmar un pivot).
+Detected with a delay of `lookback` bars (inherent — you need to see what came after to confirm a pivot).
 
 ---
 
-## 9. Flujo Visual Completo
+## 9. Complete Visual Flow
 
 ```
-Barra N: Swing low detectado
-         → BUILDING, anchor = low[lb], top = bottom = anchor
+Bar N: Swing low detected
+       → BUILDING, anchor = low[lb], top = bottom = anchor
          
-Barra N+1..M: Mechas expanden top (DIR_UP)
-               barsSince se resetea cada vez que high > bx_top
+Bar N+1..M: Wicks expand top (DIR_UP)
+             barsSince resets each time high > bx_top
                
-Barra M+1..M+lb: Sin expansión de borde
-                  barsSince alcanza lookback → LOCKED
+Bar M+1..M+lb: No edge expansion
+                barsSince reaches lookback → LOCKED
                   
-Barra K: low <= confirmLvl (con lock activo)
-         → CONFIRMED, línea vertical blanca
-         → bx_retrace = low actual
+Bar K: low <= confirmLvl (with lock active)
+       → CONFIRMED, white vertical line
+       → bx_retrace = current low
          
-Barra K+1..P: Precio oscila dentro de la caja
-              bx_retrace rastrea el low más profundo
+Bar K+1..P: Price oscillates within the box
+            bx_retrace tracks the lowest low
               
-Barra P+1: high > bx_top  → BREAK UP (continuación)
-           Caja vieja → BROKEN (gris)
-           Nueva caja: anchor = bx_retrace, dir = DIR_UP
+Bar P+1: high > bx_top  → BREAK UP (continuation)
+         Old box → BROKEN (gray)
+         New box: anchor = bx_retrace, dir = DIR_UP
            
-           ó
+         or
            
-           low < bx_bottom → BREAK DOWN (reversión)
-           Caja vieja → BROKEN (gris)
-           Nueva caja: anchor = bx_top, dir = DIR_DOWN
+         low < bx_bottom → BREAK DOWN (reversal)
+         Old box → BROKEN (gray)
+         New box: anchor = bx_top, dir = DIR_DOWN
 ```
 
 ---
 
-## 10. Elementos Visuales
+## 10. Visual Elements
 
-| Elemento | Descripción |
-|----------|-------------|
-| **Rectángulo (box)** | Zona de la caja.  Color según fase (púrpura/azul/gris). |
-| **Línea punteada amarilla** | Nivel de `confirmLvl`.  El precio debe alcanzar esta línea para confirmar. |
-| **Línea vertical blanca punteada** | Marca la barra exacta donde ocurrió la confirmación. |
+| Element | Description |
+|---------|-------------|
+| **Rectangle (box)** | Box zone. Color by phase (purple/blue/gray). |
+| **Yellow dotted line** | `confirmLvl` level. Price must reach this line to confirm. |
+| **White dotted vertical line** | Marks the exact bar where confirmation occurred. |
 
 ---
 
-## 11. Consideraciones Importantes
+## 11. Important Considerations
 
-1. **Toda la lógica opera sobre barras confirmadas** (`barstate.isconfirmed`).  Esto evita que mechas intrabarra temporales disparen transiciones.
+1. **All logic operates on confirmed bars** (`barstate.isconfirmed`). This prevents temporary intra-bar wicks from triggering transitions.
 
-2. **No existe fase BUILDING → BROKEN**.  Toda caja debe confirmarse antes de poder romperse.
+2. **There is no BUILDING → BROKEN phase**. Every box must be confirmed before it can break.
 
-3. **Una caja no puede romperse durante BUILDING**.  Si el precio revierte violentamente antes de confirmar, la caja sigue en BUILDING hasta que (a) confirme y luego rompa, o (b) el script se reinicie.
+3. **A box cannot break during BUILDING**. If price reverses violently before confirming, the box stays in BUILDING until (a) it confirms and then breaks, or (b) the script restarts.
 
-4. **El retardo de `lookback` barras en la detección de swings es inherente** al concepto de pivot.  No es un bug — es lo que da certeza al punto de giro.
+4. **The `lookback` bar delay in swing detection is inherent** to the pivot concept. It is not a bug — it is what gives certainty to the turning point.
 
-5. **El encadenamiento es infinito**: cada ruptura genera inmediatamente una nueva caja, sin pasar por PHASE_NONE.  Solo la primera caja del chart necesita esperar un swing desde NONE.
+5. **Chaining is infinite**: each breakout immediately generates a new box, without going through PHASE_NONE. Only the first box on the chart needs to wait for a swing from NONE.

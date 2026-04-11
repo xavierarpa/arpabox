@@ -1,6 +1,6 @@
 # ArpaBox Consolidated Backtest Report
 
-**Run:** `2026-04-11_1914_OneMinute` &nbsp;|&nbsp; **Period:** OneMinute &nbsp;|&nbsp; **Candles:** 1000
+**Run:** `2026-04-11_2232_OneMinute` &nbsp;|&nbsp; **Period:** OneMinute &nbsp;|&nbsp; **Candles:** 1000
 
 ---
 
@@ -10,20 +10,20 @@
 |--------|-------|
 | Instruments | 1 |
 | Total trades | 4 |
-| Total wins / losses | 1 / 3 |
-| Overall win rate | 25.0% |
-| Avg win | +680.85 |
-| Avg loss | -194.97 |
-| Profit factor | 1.16 |
-| Expectancy | +23.99 |
-| Kelly fraction | 0.0352 |
-| Combined net P&L | +95.95 |
+| Total wins / losses | 0 / 4 |
+| Overall win rate | 0.0% |
+| Avg win | +0.00 |
+| Avg loss | -176.84 |
+| Profit factor | 0.00 |
+| Expectancy | -176.84 |
+| Kelly fraction | 0.0000 |
+| Combined net P&L | -707.35 |
 | Capital per instrument | 10,000.00 |
 | Total capital deployed | 10,000.00 |
-| Total final equity | 9,415.09 |
-| Portfolio return | -5.85% |
-| Worst instrument DD | 5.8% |
-| Avg Sharpe | 0.05 |
+| Total final equity | 9,292.65 |
+| Portfolio return | -7.07% |
+| Worst instrument DD | 7.1% |
+| Avg Sharpe | -4.27 |
 
 ---
 
@@ -31,7 +31,7 @@
 
 | Symbol | Trades | W / L | Win Rate | Net P&L | Final Equity | Avg Win | Avg Loss | Expectancy | Max DD | Sharpe | PF | Kelly | Risk of Ruin |
 |--------|--------|-------|----------|---------|--------------|---------|----------|------------|--------|--------|----|-------|--------------|
-| GOLD.24-7 | 4 | 1/3 | 25% | +95.95 | 9415.09 | +680.85 | -194.97 | +23.99 | 5.8% | 0.05 | 1.16 | 0.035 | 100.00% |
+| GOLD.24-7 | 4 | 0/4 | 0% | -707.35 | 9292.65 | 0.00 | -176.84 | -176.84 | 7.1% | -4.27 | 0.00 | 0.000 | 0.00% |
 
 ---
 
@@ -39,7 +39,7 @@
 
 | Symbol | Median Equity | P5 | P95 | P(Ruin) | Median Max DD |
 |--------|---------------|----|-----|---------|---------------|
-| GOLD.24-7 | 10095.95 | 10095.95 | 10095.95 | 0.00% | 5.5% |
+| GOLD.24-7 | 9292.65 | 9292.65 | 9292.65 | 0.00% | 7.1% |
 
 ---
 
@@ -47,15 +47,15 @@
 
 | # | Symbol | Type | Dir | Entry | SL | Exit | Lot | P&L | Bars | Reason |
 |---|--------|------|-----|-------|----|------|-----|-----|------|--------|
-| 1 | GOLD.24-7 | SIGNAL_A | BEARISH | 4743.46 | 4743.97 | 4743.97 | 377.3584905655715 | -192.45 | 204 | SL hit |
+| 1 | GOLD.24-7 | SIGNAL_A | BEARISH | 4742.73 | 4742.83 | 4742.83 | 1999.999999992724 | -200.00 | 119 | SL hit |
 | 2 | GOLD.24-7 | SIGNAL_A | BEARISH | 4744.19 | 4745.88 | 4745.88 | 118.34319526623652 | -200.00 | 10 | SL hit |
 | 3 | GOLD.24-7 | SIGNAL_A | BEARISH | 4743.63 | 4744.65 | 4744.65 | 188.67924528310954 | -192.45 | 0 | SL hit |
-| 4 | GOLD.24-7 | SIGNAL_A | BEARISH | 4744.30 | 4744.57 | 4742.70 | 425.5319148942099 | +680.85 | 8 | End of data |
+| 4 | GOLD.24-7 | SIGNAL_A | BEARISH | 4744.30 | 4744.57 | 4744.57 | 425.5319148942099 | -114.89 | 89 | SL hit |
 
 ---
 
 ## Highlights
 
-- **Best performer:** GOLD.24-7 (+95.95)
-- **Worst performer:** GOLD.24-7 (+95.95)
+- **Best performer:** GOLD.24-7 (-707.35)
+- **Worst performer:** GOLD.24-7 (-707.35)
 - **Instruments with 0 trades:** none

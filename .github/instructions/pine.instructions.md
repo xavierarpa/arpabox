@@ -1,29 +1,29 @@
 ---
 name: 'Pine Script ArpaBox'
-description: 'Convenciones Pine Script para indicadores TradingView de ArpaBox'
+description: 'Pine Script conventions for ArpaBox TradingView indicators'
 applyTo: '**/*.pine'
 ---
 
-# Pine Script — Convenciones ArpaBox
+# Pine Script — ArpaBox Conventions
 
-## Formato
-- Usar `// ─── SECTION ───` como separador visual entre secciones
-- Variables de `input` agrupadas al inicio del script
-- Comentarios en español para lógica de negocio
+## Format
+- Use `// ─── SECTION ───` as visual separator between sections
+- `input` variables grouped at the top of the script
+- Comments in English for business logic
 
-## Estructura
-- Versión Pine Script v5+ (`//@version=5`)
-- Un `indicator()` o `strategy()` por archivo
-- Separar lógica en funciones cuando supere 20 líneas
+## Structure
+- Pine Script v5+ (`//@version=5`)
+- One `indicator()` or `strategy()` per file
+- Extract logic into functions when exceeding 20 lines
 
-## Colores y Visualización
-- Cajas BUILDING en gris semi-transparente
-- Cajas CONFIRMED en azul
-- Cajas BROKEN en rojo/verde según dirección
-- Fibonacci levels con líneas punteadas y labels
-- MA500 como línea gruesa naranja
+## Colors and Visualization
+- BUILDING boxes in semi-transparent gray
+- CONFIRMED boxes in blue
+- BROKEN boxes in red/green depending on direction
+- Fibonacci levels with dotted lines and labels
+- MA500 as thick orange line
 
-## Variables de Estado
-- Los estados de caja siguen la misma máquina de estados que el core Python
-- Swing detection con `ta.pivothigh()` / `ta.pivotlow()`
-- Usar `var` para variables persistentes entre barras
+## State Variables
+- Box states follow the same state machine as the Python core
+- Swing detection with `ta.pivothigh()` / `ta.pivotlow()`
+- Use `var` for variables persistent across bars

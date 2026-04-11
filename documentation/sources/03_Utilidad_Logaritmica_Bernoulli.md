@@ -1,191 +1,191 @@
-# Utilidad Logarítmica de Bernoulli
+# Bernoulli's Logarithmic Utility
 
-> Fuente: Ben Lynn, Stanford — [Daniel Bernoulli's Utility](https://theory.stanford.edu/~blynn/pr/utility.html)
-> Paper original: Daniel Bernoulli (1738), *Specimen Theoriae Novae de Mensura Sortis*
+> Source: Ben Lynn, Stanford — [Daniel Bernoulli's Utility](https://theory.stanford.edu/~blynn/pr/utility.html)
+> Original paper: Daniel Bernoulli (1738), *Specimen Theoriae Novae de Mensura Sortis*
 
 ---
 
-## 1. El problema: la Paradoja de San Petersburgo
+## 1. The Problem: The St. Petersburg Paradox
 
-Juego: lanza una moneda hasta que salga cara. Si sale cara en el flip $n$, cobras $2^n$ dólares.
+Game: flip a coin until you get heads. If heads appears on flip $n$, you collect $2^n$ dollars.
 
-Valor esperado:
+Expected value:
 
 $$E = \frac{1}{2} \cdot 1 + \frac{1}{4} \cdot 2 + \frac{1}{8} \cdot 4 + \cdots = \frac{1}{2} + \frac{1}{2} + \frac{1}{2} + \cdots = \infty$$
 
-Según el EV, deberías pagar **cualquier cantidad** por jugar. Pero nadie pagaría más de ~$20.
+According to EV, you should pay **any amount** to play. But nobody would pay more than ~$20.
 
-La resolución real es simple: **en la realidad, las recompensas son finitas**. El mayor jackpot de lotería en EEUU fue ~$2 mil millones ($< 2^{31}$). Si capamos en el flip 32, el EV = $16.50.
+The real resolution is simple: **in reality, rewards are finite**. The largest lottery jackpot in the US was ~$2 billion ($< 2^{31}$). If we cap at flip 32, the EV = $16.50.
 
 ---
 
-## 2. La contribución real de Bernoulli: Log Wealth
+## 2. Bernoulli's Real Contribution: Log Wealth
 
-Lo que Bernoulli aportó de verdad no fue resolver la paradoja (no la resolvió). Su contribución fue definir cómo medir el poder del dinero.
+What Bernoulli truly contributed was not solving the paradox (he didn't). His contribution was defining how to measure the power of money.
 
-### Los dos axiomas de Bernoulli (Sección 10)
+### Bernoulli's Two Axioms (Section 10)
 
-Ante un pequeño incremento de riqueza:
+Given a small increment of wealth:
 
-1. **El incremento de utilidad es proporcional al incremento de riqueza.**
-2. **El incremento de utilidad es inversamente proporcional a la riqueza actual.**
+1. **The increment of utility is proportional to the increment of wealth.**
+2. **The increment of utility is inversely proportional to current wealth.**
 
-Matemáticamente:
+Mathematically:
 
 $$dy = k \frac{dx}{x}$$
 
-Integrando:
+Integrating:
 
 $$y = k \ln x + c$$
 
-Eligiendo $k = 1$, $c = 0$:
+Choosing $k = 1$, $c = 0$:
 
 $$\boxed{u(x) = \ln x}$$
 
-**La utilidad es el logaritmo de la riqueza.**
+**Utility is the logarithm of wealth.**
 
-### ¿Por qué es inversamente proporcional?
+### Why Inversely Proportional?
 
-Bernoulli lo ilustra con un argumento de divisas: si Alice tiene 1 millón AUD y Bob tiene 1 millón GBP, y 1 GBP = 2 AUD, entonces:
-- Si Alice recibe 1 GBP, su incremento de utilidad es el doble que el de Bob al recibir 1 GBP
-- Alice tiene la mitad de riqueza que Bob (en GBP)
-- Generalizando: incremento de utilidad ∝ 1/riqueza actual
+Bernoulli illustrates this with a currency argument: if Alice has 1 million AUD and Bob has 1 million GBP, and 1 GBP = 2 AUD, then:
+- If Alice receives 1 GBP, her utility increment is double Bob's upon receiving 1 GBP
+- Alice has half the wealth of Bob (in GBP)
+- Generalizing: utility increment ∝ 1/current wealth
 
-**Experiencia personal**: el autor nota que con el tiempo, lo que consideraba "cambio de bolsillo" fue aumentando conforme su riqueza creció. Un cupón de $5 le importaba menos. Bernoulli predijo esto matemáticamente.
+**Personal experience**: the author notes that over time, what he considered "pocket change" kept increasing as his wealth grew. A $5 coupon mattered less. Bernoulli predicted this mathematically.
 
 ---
 
-## 3. Implicaciones prácticas
+## 3. Practical Implications
 
-### 3.1 Doble o nada: mal negocio
+### 3.1 Double or Nothing: Bad Deal
 
-Tienes 100 ducados. ¿Apuestas 50 a cara o cruz justa?
+You have 100 ducats. Do you bet 50 on a fair coin flip?
 
 $$E[\ln V] = \frac{\ln 50 + \ln 150}{2} = \ln \sqrt{50 \times 150} = \ln 86.6$$
 
-Es como **perder** ~13 ducados sin hacer nada. Una apuesta justa es una **pérdida** en utilidad logarítmica.
+It's like **losing** ~13 ducats without doing anything. A fair bet is a **loss** in logarithmic utility.
 
-¿Cuánto necesitas ganar para que doble-o-nada sea aceptable?
+How much do you need to win for double-or-nothing to be acceptable?
 
 $$\frac{\ln(x/2) + \ln(2x)}{2} = \ln x$$
 
-Respuesta: debes ganar el **doble** (no solo recuperar) para compensar el riesgo de perder la mitad.
+Answer: you must win **double** (not just recover) to compensate the risk of losing half.
 
-**Para un "neutral al riesgo" real (según Bernoulli): doble-o-mitad, NO doble-o-nada.**
+**For a true "risk neutral" (according to Bernoulli): double-or-half, NOT double-or-nothing.**
 
-### 3.2 Apuesta óptima en doble-o-mitad
+### 3.2 Optimal Bet in Double-or-Half
 
-Empezando con 100 ducados, maximizar:
+Starting with 100 ducats, maximize:
 
 $$\frac{\ln(100 - x/2) + \ln(100 + x)}{2}$$
 
-Resultado: $x = 50$. Arriesga la mitad, espera un 50% de ganancia, arriesga un 25% de ruina.
+Result: $x = 50$. Risk half, expect a 50% gain, risk a 25% chance of ruin.
 
-### 3.3 No pongas todos los huevos en una cesta
+### 3.3 Don't Put All Your Eggs in One Basket
 
-Tienes 4000 huevos seguros y 8000 para transportar. Cada cesta tiene 10% de fallo catastrófico.
+You have 4000 safe eggs and 8000 to transport. Each basket has a 10% catastrophic failure rate.
 
-- EV = $4000 + 0.9 \times 8000 = 11200$ huevos (sin importar nº de cestas)
-- 1 cesta: utilidad equivalente a 10751 huevos
-- 2 cestas: utilidad equivalente a 11034 huevos
-- $n \to \infty$ cestas: utilidad → 11200 (pero nunca alcanza)
+- EV = $4000 + 0.9 \times 8000 = 11200$ eggs (regardless of number of baskets)
+- 1 basket: utility equivalent to 10751 eggs
+- 2 baskets: utility equivalent to 11034 eggs
+- $n \to \infty$ baskets: utility → 11200 (but never reaches it)
 
-**Diversificar siempre mejora la utilidad logarítmica, aunque el EV sea idéntico.** Esto es la desigualdad AM-GM en acción.
+**Diversifying always improves logarithmic utility, even when EV is identical.** This is the AM-GM inequality in action.
 
-### 3.4 Seguros: cuándo comprar
+### 3.4 Insurance: When to Buy
 
-Barco con mercancía de 10000 rublos, 5% de probabilidad de naufragio. Seguro: 800 rublos.
+Ship with merchandise worth 10000 rubles, 5% probability of shipwreck. Insurance: 800 rubles.
 
-- Sin seguro: $0.95 \ln(x + 10000) + 0.05 \ln x$
-- Con seguro: $\ln(x + 9200)$
+- Without insurance: $0.95 \ln(x + 10000) + 0.05 \ln x$
+- With insurance: $\ln(x + 9200)$
 
-El seguro vale la pena si tu riqueza actual $x < 5043$. Si eres más rico, puedes autoasegurarte.
+Insurance is worth it if your current wealth $x < 5043$. If you're richer, you can self-insure.
 
-**Conclusión**: los pobres deben comprar seguros, los ricos no. Esto es consecuencia directa de la utilidad logarítmica.
+**Conclusion**: the poor should buy insurance, the rich should not. This is a direct consequence of logarithmic utility.
 
 ---
 
-## 4. La desigualdad de Jensen y la concavidad de log
+## 4. Jensen's Inequality and the Concavity of Log
 
-La función $\ln$ es **cóncava**. Por la desigualdad de Jensen:
+The function $\ln$ is **concave**. By Jensen's inequality:
 
 $$E[\ln X] \leq \ln E[X]$$
 
-**El log del valor esperado siempre es mayor que el valor esperado del log.**
+**The log of the expected value is always greater than the expected value of the log.**
 
-Esto explica por qué:
-- Apostar en un juego justo (EV = 0) siempre **reduce** la utilidad esperada
-- Diversificar siempre **mejora** la utilidad esperada
-- El crecimiento geométrico siempre es menor que el crecimiento aritmético
+This explains why:
+- Betting on a fair game (EV = 0) always **reduces** expected utility
+- Diversifying always **improves** expected utility
+- Geometric growth is always less than arithmetic growth
 
-### Aplicación directa al trading
+### Direct Application to Trading
 
-Si tu sistema tiene EV positivo pero alta varianza, la desigualdad de Jensen te dice que tu **crecimiento real** será menor que lo que el EV promete. Con varianza suficientemente alta, puedes tener EV positivo y aún así perder dinero a largo plazo.
+If your system has positive EV but high variance, Jensen's inequality tells you that your **real growth** will be less than what EV promises. With sufficiently high variance, you can have positive EV and still lose money in the long run.
 
 ---
 
-## 5. Media geométrica vs. media aritmética
+## 5. Geometric Mean vs. Arithmetic Mean
 
-Dos personas: Smith tiene $1, Jones tiene $10000.
+Two people: Smith has $1, Jones has $10000.
 
-- Media aritmética: $(1 + 10000)/2 = 5000.5$
-- Media geométrica: $\sqrt{1 \times 10000} = 100$
+- Arithmetic mean: $(1 + 10000)/2 = 5000.5$
+- Geometric mean: $\sqrt{1 \times 10000} = 100$
 
-$100$ es mucho más representativa: es igualmente difícil llegar de $1 a $100 que de $100 a $10000 (necesitan la misma tasa de crecimiento: 100×).
+$100$ is much more representative: it's equally hard to go from $1 to $100 as from $100 to $10000 (they need the same growth rate: 100×).
 
-**En trading, siempre usa la media geométrica para evaluar rendimientos:**
+**In trading, always use the geometric mean to evaluate returns:**
 
 $$\bar{R}_{\text{geom}} = \left(\prod_{i=1}^{n} (1 + r_i)\right)^{1/n} - 1$$
 
-Donde $r_i$ es el retorno de cada trade. No la media aritmética.
+Where $r_i$ is the return of each trade. Not the arithmetic mean.
 
 ---
 
 ## 6. Shannon's Demon
 
-El concepto de Bernoulli se puede aplicar a portafolios. Si un activo hace un "random walk geométrico" (doble-o-mitad), mantener un ratio fijo de cash/activo genera ganancias.
+Bernoulli's concept can be applied to portfolios. If an asset follows a "geometric random walk" (double-or-half), maintaining a fixed cash/asset ratio generates profits.
 
-Supongamos 50% cash, 50% activo que cada periodo sube 100% o baja 50% con igual probabilidad:
+Suppose 50% cash, 50% asset that each period goes up 100% or down 50% with equal probability:
 
-| Periodo | Activo | Cash | Total | Rebalancear a 50/50 |
+| Period | Asset | Cash | Total | Rebalance to 50/50 |
 |---|---|---|---|---|
 | 0 | 100 | 100 | 200 | - |
-| 1 (sube) | 200 | 100 | 300 | 150/150 |
-| 2 (baja) | 75 | 150 | 225 | 112.5/112.5 |
+| 1 (up) | 200 | 100 | 300 | 150/150 |
+| 2 (down) | 75 | 150 | 225 | 112.5/112.5 |
 
-Sin rebalanceo: 200 → 200 (el activo doble-y-mitad vuelve al mismo sitio). Con rebalanceo: 200 → 225. **Ganancia del 12.5% gratis** por la concavidad de log.
+Without rebalancing: 200 → 200 (the asset double-and-half returns to the same place). With rebalancing: 200 → 225. **Free 12.5% gain** due to the concavity of log.
 
-Este es el "Shannon's Demon" y es la justificación matemática del rebalanceo de portafolio.
-
----
-
-## 7. Historia: de Bernoulli a Kelly
-
-| Año | Evento |
-|---|---|
-| 1738 | Bernoulli publica sobre utilidad logarítmica |
-| 1951 | Henry Latané aplica log-wealth a portafolios de acciones |
-| 1954 | Leonard Savage: "la curva log es el prototipo de función de utilidad" |
-| 1956 | John Larry Kelly Jr. publica el Kelly Criterion |
-| 1959 | Harry Markowitz dedica un capítulo a maximizar log-wealth |
-| 1960s | Paul Samuelson arremete contra log-wealth (economist pushback) |
-| 1998 | LTCM colapsa (un insider tenía 80% de su riqueza en el fondo) |
-| 2016 | Haghani & Dewey demuestran que los "expertos" no saben dimensionar |
-
-> **La historia muestra un patrón**: cada vez que se ignora el log-wealth, hay catástrofes. LTCM, FTX, y miles de traders individuales han demostrado la misma lección que Bernoulli enseñó en 1738.
+This is "Shannon's Demon" and is the mathematical justification for portfolio rebalancing.
 
 ---
 
-## 8. Conexión con ArpaBox
+## 7. History: From Bernoulli to Kelly
 
-Tu sistema ya implementa ideas de Bernoulli implícitamente:
-
-| Principio de Bernoulli | Implementación ArpaBox |
+| Year | Event |
 |---|---|
-| Nunca apostar todo (log de 0 = -∞) | SL al 1% del capital |
-| Diversificar reduce riesgo sin reducir EV | Entradas fragmentadas (0.5/0.618/0.764) |
-| La utilidad marginal decrece | No operar más de 3 trades al día |
-| Más información = mejor decisión | Filtro MM500 + horarios de liquidez |
-| Rebalanceo mejora retornos | Mover SL a breakeven (rebalanceo implícito) |
+| 1738 | Bernoulli publishes on logarithmic utility |
+| 1951 | Henry Latané applies log-wealth to stock portfolios |
+| 1954 | Leonard Savage: "the log curve is the prototype of a utility function" |
+| 1956 | John Larry Kelly Jr. publishes the Kelly Criterion |
+| 1959 | Harry Markowitz dedicates a chapter to maximizing log-wealth |
+| 1960s | Paul Samuelson attacks log-wealth (economist pushback) |
+| 1998 | LTCM collapses (an insider had 80% of his wealth in the fund) |
+| 2016 | Haghani & Dewey demonstrate that "experts" don't know how to size bets |
 
-> La lección de fondo de Bernoulli, escrita en 1738 y validada incontables veces desde entonces: **no maximices el valor esperado de tu riqueza; maximiza el valor esperado del logaritmo de tu riqueza.** La diferencia entre ambos objetivos es la diferencia entre un trader que explota y uno que sobrevive.
+> **History shows a pattern**: every time log-wealth is ignored, catastrophes follow. LTCM, FTX, and thousands of individual traders have demonstrated the same lesson Bernoulli taught in 1738.
+
+---
+
+## 8. Connection with ArpaBox
+
+Your system already implements Bernoulli's ideas implicitly:
+
+| Bernoulli Principle | ArpaBox Implementation |
+|---|---|
+| Never bet everything (log of 0 = -∞) | SL at 1% of capital |
+| Diversifying reduces risk without reducing EV | Fragmented entries (0.5/0.618/0.764) |
+| Marginal utility decreases | No more than 3 trades per day |
+| More information = better decision | MA500 filter + liquidity session hours |
+| Rebalancing improves returns | Moving SL to breakeven (implicit rebalancing) |
+
+> Bernoulli's bottom line, written in 1738 and validated countless times since: **don't maximize the expected value of your wealth; maximize the expected value of the logarithm of your wealth.** The difference between both objectives is the difference between a trader who blows up and one who survives.

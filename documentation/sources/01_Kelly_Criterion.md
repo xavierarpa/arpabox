@@ -1,76 +1,76 @@
-# Kelly Criterion — Fundamentos
+# Kelly Criterion — Fundamentals
 
-> Fuente principal: Ben Lynn, Stanford — [The Kelly Criterion](https://theory.stanford.edu/~blynn/pr/kelly.html)
-> Paper original: John Larry Kelly Jr. (1956), *A New Interpretation of Information Rate*
-
----
-
-## ¿Qué es el Kelly Criterion?
-
-El Kelly Criterion es una fórmula matemática que determina la **fracción óptima del capital** que se debe apostar (o invertir) en cada oportunidad para **maximizar el crecimiento geométrico del capital a largo plazo**.
-
-No maximiza la ganancia esperada de una sola apuesta. Maximiza la **tasa de crecimiento compuesto** a lo largo de muchas apuestas.
+> Main source: Ben Lynn, Stanford — [The Kelly Criterion](https://theory.stanford.edu/~blynn/pr/kelly.html)
+> Original paper: John Larry Kelly Jr. (1956), *A New Interpretation of Information Rate*
 
 ---
 
-## La intuición: por qué no apostar todo
+## What is the Kelly Criterion?
 
-### Caso trivial: moneda segura
+The Kelly Criterion is a mathematical formula that determines the **optimal fraction of capital** to bet (or invest) on each opportunity to **maximize the geometric growth of capital over the long term**.
 
-Si una moneda **siempre** cae cara, apuesta todo cada vez:
+It does not maximize the expected gain of a single bet. It maximizes the **compound growth rate** across many bets.
+
+---
+
+## The intuition: why not bet everything
+
+### Trivial case: sure coin
+
+If a coin **always** lands heads, bet everything each time:
 
 $$V_n = 2^n \cdot V_0$$
 
-Tu riqueza se duplica en cada ronda. Apostar todo es óptimo.
+Your wealth doubles each round. Betting everything is optimal.
 
-### Caso real: moneda sesgada
+### Real case: biased coin
 
-Una moneda cae cara con probabilidad $q = 0.6$ y cruz con $p = 0.4$. Si apuestas todo cada vez:
+A coin lands heads with probability $q = 0.6$ and tails with $p = 0.4$. If you bet everything each time:
 
 $$E[V_n] = (2q)^n \cdot V_0 = 1.2^n \cdot V_0$$
 
-El valor esperado crece. Pero el **log-wealth** esperado es:
+The expected value grows. But the expected **log-wealth** is:
 
 $$E[\log V_n] = q^n (n \log 2 + \log V_0) + (1 - q^n) \log 0 = -\infty$$
 
-**Casi seguramente te arruinas**, porque una sola pérdida destruye todo el capital. El valor esperado sube porque un escenario astronómicamente improbable (ganar TODAS) domina la media. Pero la mediana y la moda son $0$.
+**You almost surely go broke**, because a single loss destroys all capital. The expected value rises because an astronomically improbable scenario (winning ALL) dominates the mean. But the median and mode are $0$.
 
-> Warren Buffett: *"Para ganar dinero que no tenían y no necesitaban, arriesgaron lo que sí tenían y sí necesitaban. Eso es una insensatez."*
+> Warren Buffett: *"To make money they didn't have and didn't need, they risked what they did have and did need. That is foolishness."*
 
 ---
 
-## Derivación formal
+## Formal derivation
 
-### Definición del Gain (tasa de crecimiento)
+### Gain definition (growth rate)
 
-Kelly define la **ganancia** como:
+Kelly defines the **gain** as:
 
 $$G = \lim_{n \to \infty} \frac{1}{n} \log_2 \frac{V_n}{V_0}$$
 
-Donde:
-- $V_n$ = riqueza después de $n$ apuestas
-- $V_0$ = riqueza inicial
-- $\log_2$ = logaritmo base 2 (para poder interpretar $G$ como porcentaje de crecimiento)
+Where:
+- $V_n$ = wealth after $n$ bets
+- $V_0$ = initial wealth
+- $\log_2$ = base-2 logarithm (so $G$ can be interpreted as growth percentage)
 
-**Interpretación**: Si $G = 0.42$, tu riqueza crece un 42% por apuesta en el largo plazo.
+**Interpretation**: If $G = 0.42$, your wealth grows 42% per bet in the long run.
 
-### Apostando fracción constante $f$
+### Betting a constant fraction $f$
 
-Si apuestas la fracción $f$ de tu riqueza en cada ronda de una apuesta pareja (1:1):
+If you bet fraction $f$ of your wealth each round on an even bet (1:1):
 
 $$V_n = (1 + f)^W (1 - f)^L \cdot V_0$$
 
-Donde $W$ = victorias, $L$ = derrotas. El gain es:
+Where $W$ = wins, $L$ = losses. The gain is:
 
 $$G = \lim_{n \to \infty} \left( \frac{W}{n} \log_2(1 + f) + \frac{L}{n} \log_2(1 - f) \right)$$
 
-Por la Ley de los Grandes Números, $W/n \to q$ y $L/n \to p$, así que **casi seguramente**:
+By the Law of Large Numbers, $W/n \to q$ and $L/n \to p$, so **almost surely**:
 
 $$G = q \log_2(1 + f) + p \log_2(1 - f)$$
 
-### Maximización
+### Maximization
 
-Derivamos respecto a $f$ e igualamos a cero:
+We differentiate with respect to $f$ and set to zero:
 
 $$\frac{dG}{df} = \frac{q}{(1+f) \ln 2} - \frac{p}{(1-f) \ln 2} = 0$$
 
@@ -80,116 +80,116 @@ $$q - qf = p + pf$$
 
 $$f^* = q - p$$
 
-**Para la moneda con $q = 0.6$, $p = 0.4$:**
+**For the coin with $q = 0.6$, $p = 0.4$:**
 
 $$f^* = 0.6 - 0.4 = 0.2$$
 
-Apuesta el **20% del capital** cada vez. El gain máximo es:
+Bet **20% of capital** each time. The maximum gain is:
 
 $$G_{\max} = 1 + p \log_2 p + q \log_2 q$$
 
-Para $p = 0.4$, $q = 0.6$: $G_{\max} \approx 0.029$ (2.9% por apuesta).
+For $p = 0.4$, $q = 0.6$: $G_{\max} \approx 0.029$ (2.9% per bet).
 
 ---
 
-## Caso general: odds no parejas
+## General case: uneven odds
 
-### Dados cargados (odds $b$:1)
+### Loaded dice (odds $b$:1)
 
-Si ganas con probabilidad $q$ y cobras $b$ veces tu apuesta (odds de $b$:1):
+If you win with probability $q$ and collect $b$ times your bet (odds of $b$:1):
 
 $$G = q \log_2(1 + bf) + p \log_2(1 - f)$$
 
-Maximizando:
+Maximizing:
 
 $$f^* = \frac{bq - p}{b} = \frac{bq - (1 - q)}{b}$$
 
-### Fórmula Edge/Odds
+### Edge/Odds Formula
 
-Kelly demostró que la fracción óptima se puede expresar de forma elegante:
+Kelly showed that the optimal fraction can be expressed elegantly:
 
 $$\boxed{f^* = \frac{\text{edge}}{\text{odds}}}$$
 
-Donde:
-- **Edge** = ganancia esperada por unidad apostada = $bq - p$
-- **Odds** = pago por unidad apostada si ganas = $b$
+Where:
+- **Edge** = expected gain per unit bet = $bq - p$
+- **Odds** = payout per unit bet if you win = $b$
 
-### Ejemplo: dado cargado
+### Example: loaded die
 
-Un dado muestra 6 con probabilidad $q = 0.2$ (en vez de $1/6$). Odds = 5:1.
+A die shows 6 with probability $q = 0.2$ (instead of $1/6$). Odds = 5:1.
 
-- Edge = $5 \times 0.2 - 0.8 = 0.2$ (misma que la moneda sesgada)
+- Edge = $5 \times 0.2 - 0.8 = 0.2$ (same as the biased coin)
 - Odds = 5
-- $f^* = 0.2 / 5 = 0.04$ → apuesta solo el **4% del capital**
+- $f^* = 0.2 / 5 = 0.04$ → bet only **4% of capital**
 
-**Mismo edge, mayor riesgo → menor fracción.** La intuición es perfecta: la fracción óptima es proporcional a la recompensa e inversamente proporcional al riesgo.
+**Same edge, higher risk → smaller fraction.** The intuition is perfect: the optimal fraction is proportional to the reward and inversely proportional to the risk.
 
 ---
 
-## Propiedades fundamentales del Kelly
+## Fundamental properties of Kelly
 
-| Propiedad | Descripción |
+| Property | Description |
 |---|---|
-| **Maximiza el crecimiento geométrico** | No la ganancia esperada de una sola apuesta |
-| **Evita la ruina** | Nunca apuesta el 100% si hay probabilidad de perder |
-| **Es óptima a largo plazo** | Con suficientes apuestas, supera cualquier otra estrategia constante |
-| **$f^* = 0$ si no hay edge** | Si $q \leq p$ en apuesta pareja, no apuesta nada |
-| **$f^* = 1$ solo si $q = 1$** | Solo apuesta todo si la victoria es segura |
-| **La curva de $G$ es cóncava** | Apostar más que Kelly reduce el crecimiento, apostar el doble de Kelly da $G = 0$ |
+| **Maximizes geometric growth** | Not the expected gain of a single bet |
+| **Avoids ruin** | Never bets 100% if there's probability of losing |
+| **Optimal in the long run** | With enough bets, outperforms any other constant strategy |
+| **$f^* = 0$ if no edge** | If $q \leq p$ in an even bet, bets nothing |
+| **$f^* = 1$ only if $q = 1$** | Only bets everything if victory is certain |
+| **The $G$ curve is concave** | Betting more than Kelly reduces growth, betting double Kelly gives $G = 0$ |
 
 ---
 
-## La paradoja de Kelly
+## The Kelly paradox
 
-Desde la definición clásica de "neutral al riesgo" (acepta cualquier apuesta con EV positivo), deberías apostar todo tu capital en cualquier apuesta con ventaja, por mínima que sea.
+From the classical "risk-neutral" definition (accept any bet with positive EV), you should bet all your capital on any bet with edge, no matter how small.
 
-Pero si lo haces... **casi seguramente te arruinas**.
+But if you do... **you almost surely go broke**.
 
-Esto es más paradójico que la paradoja de San Petersburgo. El juego de Kelly justifica rigurosamente lo que el sentido común ya sabe: **no arriesgues todo lo que tienes, aunque las probabilidades estén a tu favor**.
+This is more paradoxical than the St. Petersburg paradox. Kelly's framework rigorously justifies what common sense already knows: **don't risk everything you have, even if the odds are in your favor**.
 
 ---
 
-## Tabla de referencia rápida
+## Quick reference table
 
-| Escenario | $q$ | $p$ | Odds | Edge | $f^*$ | $G_{\max}$ |
+| Scenario | $q$ | $p$ | Odds | Edge | $f^*$ | $G_{\max}$ |
 |---|---|---|---|---|---|---|
-| Moneda 60/40 | 0.60 | 0.40 | 1:1 | 0.20 | 20.0% | 2.9% |
-| Moneda 55/45 | 0.55 | 0.45 | 1:1 | 0.10 | 10.0% | 0.72% |
-| Moneda 51/49 | 0.51 | 0.49 | 1:1 | 0.02 | 2.0% | 0.03% |
-| Dado cargado q=0.2 | 0.20 | 0.80 | 5:1 | 0.20 | 4.0% | 0.55% |
-| Dado cargado q=1/3 | 0.333 | 0.667 | 5:1 | 1.0 | 20.0% | ~11.9% |
+| Coin 60/40 | 0.60 | 0.40 | 1:1 | 0.20 | 20.0% | 2.9% |
+| Coin 55/45 | 0.55 | 0.45 | 1:1 | 0.10 | 10.0% | 0.72% |
+| Coin 51/49 | 0.51 | 0.49 | 1:1 | 0.02 | 2.0% | 0.03% |
+| Loaded die q=0.2 | 0.20 | 0.80 | 5:1 | 0.20 | 4.0% | 0.55% |
+| Loaded die q=1/3 | 0.333 | 0.667 | 5:1 | 1.0 | 20.0% | ~11.9% |
 
 ---
 
-## Relación con la Teoría de la Información
+## Relationship with Information Theory
 
-Kelly descubrió algo profundo: el gain máximo es exactamente la **tasa de transmisión** $R$ de un canal binario ruidoso de Shannon que invierte bits con probabilidad $p$:
+Kelly discovered something profound: the maximum gain is exactly the **transmission rate** $R$ of a noisy binary Shannon channel that flips bits with probability $p$:
 
 $$G_{\max} = R = 1 + p \log_2 p + q \log_2 q$$
 
-Esto es también la **información mutua** entre la entrada y la salida del canal.
+This is also the **mutual information** between the input and output of the channel.
 
-Shannon definió la información con logaritmos base 2 de probabilidades por razones abstractas que nada tenían que ver con dinero, utilidad o juegos de azar. Y sin embargo, **encaja perfectamente con estos juegos**.
+Shannon defined information with base-2 logarithms of probabilities for abstract reasons that had nothing to do with money, utility, or gambling. And yet, **it fits perfectly with these games**.
 
-Kelly generalizó esto: para cualquier sistema de apuestas basado en información recibida por un canal con tasa de transmisión $R$:
+Kelly generalized this: for any betting system based on information received through a channel with transmission rate $R$:
 
 $$G_{\max} = R$$
 
-**La ganancia máxima posible es exactamente la calidad de tu información.**
+**The maximum possible gain is exactly the quality of your information.**
 
 ---
 
-## El experimento de Haghani y Dewey
+## The Haghani and Dewey experiment
 
-Victor Haghani y Richard Dewey dieron $25 a 61 profesionales con formación cuantitativa/financiera. Simularon una moneda con $q = 0.6$ y les dejaron apostar libremente durante 30 min (~300 flips). Pago máximo: $250.
+Victor Haghani and Richard Dewey gave $25 to 61 professionals with quantitative/financial training. They simulated a coin with $q = 0.6$ and let them bet freely for 30 min (~300 flips). Maximum payout: $250.
 
-Con Kelly óptimo, ~95% debería haber alcanzado el máximo.
+With optimal Kelly, ~95% should have reached the maximum.
 
-**Resultados reales:**
-- Solo **21%** alcanzó $250
-- **33%** perdió dinero (peor que apostar una cantidad fija mínima)
-- **28%** se arruinó completamente
+**Actual results:**
+- Only **21%** reached $250
+- **33%** lost money (worse than betting a fixed minimum amount)
+- **28%** went completely broke
 
-**Conclusión**: Incluso entre "expertos", la mayoría no sabe dimensionar posiciones correctamente. Encontrar apuestas favorables es inútil si no sabes cuánto apostar.
+**Conclusion**: Even among "experts", most don't know how to size positions correctly. Finding favorable bets is useless if you don't know how much to bet.
 
-> Fuente: Haghani & Dewey, *"Rational Decision-Making Under Uncertainty: Observed Betting Patterns on a Biased Coin"* (SSRN, 2016)
+> Source: Haghani & Dewey, *"Rational Decision-Making Under Uncertainty: Observed Betting Patterns on a Biased Coin"* (SSRN, 2016)

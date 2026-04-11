@@ -1,36 +1,36 @@
 ---
 name: 'Python ArpaBox'
-description: 'Convenciones Python para el core y plataformas de ArpaBox'
+description: 'Python conventions for ArpaBox core and platforms'
 applyTo: '**/*.py'
 ---
 
-# Python — Convenciones ArpaBox
+# Python — ArpaBox Conventions
 
-## Tipado y Estructura
-- Python 3.11+, type hints obligatorios en todas las firmas de funciones
-- Pydantic v2 para modelos de config y datos
-- httpx para peticiones HTTP (async cuando sea posible)
-- Nunca usar `print()` — usar siempre el logger estructurado de `logging_arpa/`
+## Typing and Structure
+- Python 3.11+, type hints mandatory in all function signatures
+- Pydantic v2 for config and data models
+- httpx for HTTP requests (async when possible)
+- Never use `print()` — always use the structured logger from `logging_arpa/`
 
-## Nomenclatura
-- Variables y funciones en `snake_case`, clases en `PascalCase`
-- Nombres en inglés, comentarios aclaratorios en español cuando aclaran lógica de negocio
-- Constantes en `UPPER_SNAKE_CASE`
+## Naming
+- Variables and functions in `snake_case`, classes in `PascalCase`
+- Names in English, clarifying comments in English
+- Constants in `UPPER_SNAKE_CASE`
 
-## Arquitectura
-- Los `*ManagerBase` en `execution/` son abstractos — no referenciarlos como implementaciones concretas
-- Cada plataforma (Etoro, MetaTrader 5, TradingView) hereda e implementa los managers base
-- El paquete `arpabox` se instala como editable: `pip install -e scripts/core`
-- Config se carga desde JSON con Pydantic: `StrategyParams`, `SessionParams`, `AgentParams`
+## Architecture
+- `*ManagerBase` classes in `execution/` are abstract — do not reference them as concrete implementations
+- Each platform (Etoro, MetaTrader 5, TradingView) inherits and implements the base managers
+- The `arpabox` package is installed as editable: `pip install -e scripts/core`
+- Config is loaded from JSON with Pydantic: `StrategyParams`, `SessionParams`, `AgentParams`
 
 ## Strategy Engine
-- Los estados de caja son: `BUILDING` → `CONFIRMED` → `BROKEN`
-- Niveles Fibonacci siempre en orden: 0.5, 0.618, 0.764
-- Signal A = retroceso al 50% + pin bar confirmatorio
-- Signal B = ruptura directa del extremo
+- Box states are: `BUILDING` → `CONFIRMED` → `BROKEN`
+- Fibonacci levels always in order: 0.5, 0.618, 0.764
+- Signal A = retracement to 50% + confirmation pin bar
+- Signal B = direct breakout of the extreme
 
 ## Trading / Risk
-- Riesgo máximo 1% del capital por trade
-- Fragmentar entradas en niveles Fibonacci
-- SL siempre en extremo de caja, nunca arbitrario
-- Validar sesión (Londres 09-10 UTC, NY 15:30-16:30 UTC) antes de operar
+- Maximum risk 1% of capital per trade
+- Fragment entries at Fibonacci levels
+- SL always at box extreme, never arbitrary
+- Validate session (London 09-10 UTC, NY 15:30-16:30 UTC) before trading

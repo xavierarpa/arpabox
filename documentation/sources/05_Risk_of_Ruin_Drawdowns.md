@@ -1,109 +1,109 @@
-# Riesgo de Ruina y Drawdowns
+# Risk of Ruin and Drawdowns
 
-> Matemáticas de la supervivencia: cuánto puedes perder antes de que tu sistema (o tu psicología) se destruya.
+> Mathematics of survival: how much you can lose before your system (or your psychology) breaks.
 
 ---
 
-## 1. Probabilidad de Ruina (Risk of Ruin)
+## 1. Risk of Ruin
 
-La **probabilidad de ruina** es la probabilidad de que tu capital llegue a $0$ (o a un nivel inaceptable) antes de alcanzar un objetivo.
+The **risk of ruin** is the probability that your capital reaches $0$ (or an unacceptable level) before reaching a goal.
 
-### Fórmula clásica de ruina (apuesta fija, juego binario)
+### Classic Ruin Formula (Fixed Bet, Binary Game)
 
-Para un juego con probabilidad de ganar $q$, perder $p = 1 - q$, ganancia/pérdida fija de $1$ unidad, empezando con $n$ unidades:
+For a game with probability of winning $q$, losing $p = 1 - q$, fixed gain/loss of $1$ unit, starting with $n$ units:
 
-$$P(\text{ruina}) = \begin{cases} \left(\frac{p}{q}\right)^n & \text{si } q > p \\ 1 & \text{si } q \leq p \end{cases}$$
+$$P(\text{ruin}) = \begin{cases} \left(\frac{p}{q}\right)^n & \text{if } q > p \\ 1 & \text{if } q \leq p \end{cases}$$
 
-| Capital (unidades) | $q = 0.51$ | $q = 0.55$ | $q = 0.60$ |
+| Capital (units) | $q = 0.51$ | $q = 0.55$ | $q = 0.60$ |
 |---|---|---|---|
 | 10 | 67% | 15% | 1.7% |
 | 20 | 45% | 2.4% | 0.03% |
 | 50 | 14% | 0.01% | ~0% |
 | 100 | 1.9% | ~0% | ~0% |
 
-**Insight**: Con edge del 10% ($q = 0.55$), basta con 20 unidades de capital para que la ruina sea ~2.4%. Con edge del 2% ($q = 0.51$), necesitas 100 unidades.
+**Insight**: With 10% edge ($q = 0.55$), 20 units of capital are enough for ruin to be ~2.4%. With 2% edge ($q = 0.51$), you need 100 units.
 
-### Para fracción fija del capital (Kelly-like)
+### For Fixed Fraction of Capital (Kelly-like)
 
-Cuando arriesgas un porcentaje fijo $f$ del capital (como ArpaBox con 1%), nunca llegas a exactamente $0$ — el capital se hace asintóticamente pequeño. La ruina se redefine como caer por debajo de un umbral (ej: 50% del capital inicial).
+When you risk a fixed percentage $f$ of capital (like ArpaBox with 1%), you never reach exactly $0$ — capital becomes asymptotically small. Ruin is redefined as falling below a threshold (e.g.: 50% of initial capital).
 
-Para fracción fija:
+For fixed fraction:
 
 $$P(\text{drawdown} \geq D) \approx \left(\frac{1 - f^*}{1 - f}\right)^{D/f}$$
 
-Donde $f^*$ es el Kelly óptimo y $f$ es la fracción que realmente usas.
+Where $f^*$ is the optimal Kelly and $f$ is the fraction you actually use.
 
 ---
 
-## 2. Drawdown máximo esperado
+## 2. Expected Maximum Drawdown
 
-### ¿Qué es un drawdown?
+### What Is a Drawdown?
 
 $$\text{Drawdown}(t) = \frac{\text{Peak}(t) - \text{Capital}(t)}{\text{Peak}(t)}$$
 
-Es la caída porcentual desde el máximo histórico del capital. El **Maximum Drawdown (MDD)** es el peor drawdown observado.
+It's the percentage drop from the all-time high of capital. The **Maximum Drawdown (MDD)** is the worst drawdown observed.
 
-### Drawdown esperado según Kelly
+### Expected Drawdown by Kelly Fraction
 
-| Fracción usada ($f/f^*$) | Drawdown esperado max | Prob. de DD > 50% |
+| Fraction used ($f/f^*$) | Expected max drawdown | Prob. of DD > 50% |
 |---|---|---|
-| 2.0 (doble Kelly) | ~100% | ~100% |
-| 1.0 (Kelly completo) | ~50-80% | significativa |
-| 0.5 (half-Kelly) | ~25-40% | baja |
-| 0.25 (quarter-Kelly) | ~10-20% | muy baja |
-| ~0.03 (regla 1% ArpaBox) | ~5-10% | despreciable |
+| 2.0 (double Kelly) | ~100% | ~100% |
+| 1.0 (full Kelly) | ~50-80% | significant |
+| 0.5 (half-Kelly) | ~25-40% | low |
+| 0.25 (quarter-Kelly) | ~10-20% | very low |
+| ~0.03 (ArpaBox 1% rule) | ~5-10% | negligible |
 
-### Fórmula aproximada del MDD esperado
+### Approximate MDD Formula
 
-Para un sistema con $n$ trades, fracción $f$, win rate $W$:
+For a system with $n$ trades, fraction $f$, win rate $W$:
 
 $$E[\text{MDD}] \approx f \cdot \sqrt{2n \cdot W(1-W)} \cdot \frac{1}{\text{Expectancy}}$$
 
-No hay fórmula cerrada exacta; se estima mejor con simulación Monte Carlo (ver documento 09).
+There is no exact closed-form formula; it's better estimated with Monte Carlo simulation (see document 09).
 
 ---
 
-## 3. Rachas perdedoras (Losing Streaks)
+## 3. Losing Streaks
 
-La probabilidad de tener $k$ pérdidas consecutivas en $n$ trades con loss rate $L = 1 - W$:
+The probability of having $k$ consecutive losses in $n$ trades with loss rate $L = 1 - W$:
 
-### Probabilidad exacta de racha de $k$
+### Exact Probability of a Streak of $k$
 
-$$P(\text{al menos } k \text{ seguidas}) \approx 1 - (1 - L^k)^{n - k + 1}$$
+$$P(\text{at least } k \text{ in a row}) \approx 1 - (1 - L^k)^{n - k + 1}$$
 
-Para win rate 55% ($L = 0.45$):
+For win rate 55% ($L = 0.45$):
 
-| Racha | Prob. en 100 trades | Prob. en 500 trades | Prob. en 1000 trades |
+| Streak | Prob. in 100 trades | Prob. in 500 trades | Prob. in 1000 trades |
 |---|---|---|---|
-| 3 seguidas | 99% | ~100% | ~100% |
-| 5 seguidas | 64% | 99% | ~100% |
-| 7 seguidas | 10% | 41% | 66% |
-| 10 seguidas | 0.4% | 2% | 4% |
+| 3 in a row | 99% | ~100% | ~100% |
+| 5 in a row | 64% | 99% | ~100% |
+| 7 in a row | 10% | 41% | 66% |
+| 10 in a row | 0.4% | 2% | 4% |
 
-**Conclusión**: con 500 trades, necesitas sobrevivir a rachas de 5-7 pérdidas seguidas. Esto es **normal**, no un fallo.
+**Conclusion**: with 500 trades, you need to survive streaks of 5-7 consecutive losses. This is **normal**, not a failure.
 
-### Impacto en el capital (riesgo 1%)
+### Impact on Capital (1% risk)
 
-| Racha perdedora | Capital restante |
+| Losing streak | Remaining capital |
 |---|---|
 | 5 trades | $0.99^5 = 95.1\%$ |
 | 7 trades | $0.99^7 = 93.2\%$ |
 | 10 trades | $0.99^{10} = 90.4\%$ |
 | 20 trades | $0.99^{20} = 81.8\%$ |
 
-**Tu regla del 1% hace que incluso 20 pérdidas seguidas solo cuesten ~18% del capital.** Esto es recuperable.
+**Your 1% rule means even 20 consecutive losses only cost ~18% of capital.** This is recoverable.
 
 ---
 
-## 4. Recuperación del drawdown
+## 4. Drawdown Recovery
 
-Después de un drawdown de $D\%$, necesitas una ganancia de:
+After a drawdown of $D\%$, you need a gain of:
 
-$$\text{Ganancia necesaria} = \frac{D}{1 - D}$$
+$$\text{Required gain} = \frac{D}{1 - D}$$
 
-Esta fórmula se deriva de resolver $(1-D)(1+g) = 1$, es decir, $g = D/(1-D)$. Es una hipérbola: el coste marginal de cada punto adicional de drawdown **se acelera**.
+This formula is derived from solving $(1-D)(1+g) = 1$, i.e., $g = D/(1-D)$. It's a hyperbola: the marginal cost of each additional drawdown point **accelerates**.
 
-| Drawdown | Ganancia para recuperar | Coste marginal (cada +10% de DD) |
+| Drawdown | Gain to recover | Marginal cost (per +10% DD) |
 |---|---|---|
 | 5% | 5.3% | — |
 | 10% | 11.1% | +5.8pp |
@@ -113,103 +113,103 @@ Esta fórmula se deriva de resolver $(1-D)(1+g) = 1$, es decir, $g = D/(1-D)$. E
 | 70% | 233% | +133pp |
 | 90% | 900% | +667pp |
 
-**La recuperación es no-lineal.** Un drawdown del 50% necesita duplicar el capital. Un drawdown del 90% necesita 10x. Por eso la prevención del drawdown es exponencialmente más importante que la recuperación.
+**Recovery is non-linear.** A 50% drawdown requires doubling capital. A 90% drawdown requires 10x. That's why drawdown prevention is exponentially more important than recovery.
 
-### Tiempo de recuperación
+### Recovery Time
 
-Con Expectancy $E$ y riesgo por trade $f$, el número esperado de trades para recuperar un drawdown de $D$:
+With Expectancy $E$ and risk per trade $f$, the expected number of trades to recover from a drawdown of $D$:
 
-$$n_{\text{recuperación}} \approx \frac{-\ln(1 - D)}{f \cdot E}$$
+$$n_{\text{recovery}} \approx \frac{-\ln(1 - D)}{f \cdot E}$$
 
-Para $D = 10\%$, $f = 1\%$, $E = 0.35$:
+For $D = 10\%$, $f = 1\%$, $E = 0.35$:
 
 $$n \approx \frac{0.105}{0.0035} = 30 \text{ trades}$$
 
 ---
 
-## 5. Drawdown psicológico vs. matemático
+## 5. Psychological vs. Mathematical Drawdown
 
-El drawdown matemático es un número. El drawdown psicológico es una espiral:
+Mathematical drawdown is a number. Psychological drawdown is a spiral:
 
-| Drawdown | Reacción típica | Riesgo real |
+| Drawdown | Typical reaction | Real risk |
 |---|---|---|
-| 0-5% | "Normal, sigo el plan" | Bajo |
-| 5-10% | "Hmm, reviso los últimos trades" | Bajo |
-| 10-15% | "¿Algo cambió?" Empieza la duda | Medio |
-| 15-25% | "El sistema no funciona" — sobrecompensación | Alto |
-| 25-50% | Revenge trading, abandono del sistema, o parálisis | Muy alto |
-| >50% | Ruina psicológica antes que financiera | Catastrófico |
+| 0-5% | "Normal, I follow the plan" | Low |
+| 5-10% | "Hmm, let me review recent trades" | Low |
+| 10-15% | "Did something change?" Doubt begins | Medium |
+| 15-25% | "The system doesn't work" — overcompensation | High |
+| 25-50% | Revenge trading, system abandonment, or paralysis | Very high |
+| >50% | Psychological ruin before financial ruin | Catastrophic |
 
-**La mayor amenaza del drawdown no es la pérdida de capital. Es la pérdida de disciplina que causa más pérdida de capital.**
+**The greatest threat of drawdown is not the loss of capital. It's the loss of discipline that causes further capital loss.**
 
 ---
 
 ## 6. Maximum Adverse Excursion (MAE)
 
-El **MAE** de un trade es cuánto se movió el precio en tu contra antes de (si lo hizo) volver a ser rentable.
+The **MAE** of a trade is how much the price moved against you before (if it did) returning to profitability.
 
-¿Para qué sirve?
-1. **Validar el placement del SL**: si el 90% de tus trades ganadores tienen MAE < 20 pips pero tu SL está a 40 pips, tu SL es demasiado amplio
-2. **Detectar entradas prematuras**: si el MAE medio es alto, estás entrando demasiado temprano
-3. **Optimizar el SL**: el SL óptimo es justo por encima del MAE del percentil 90 de trades ganadores
+What is it for?
+1. **Validate SL placement**: if 90% of your winning trades have MAE < 20 pips but your SL is at 40 pips, your SL is too wide
+2. **Detect premature entries**: if the average MAE is high, you're entering too early
+3. **Optimize the SL**: the optimal SL is just above the 90th percentile MAE of winning trades
 
-### Distribución típica MAE/MFE
+### Typical MAE/MFE Distribution
 
-Para un buen sistema:
-- MAE de ganadores: concentrado cerca de 0 (el precio no va muy en contra antes de ganar)
-- MFE (Maximum Favorable Excursion) de perdedores: concentrado cerca de 0 (los perdedores nunca estuvieron muy a favor)
+For a good system:
+- MAE of winners: concentrated near 0 (price doesn't go far against you before winning)
+- MFE (Maximum Favorable Excursion) of losers: concentrated near 0 (losers were never very favorable)
 
-**Un sistema sano muestra separación clara entre las distribuciones MAE de ganadores y perdedores.**
+**A healthy system shows clear separation between the MAE distributions of winners and losers.**
 
 ---
 
-## 7. Calmar Ratio y otras métricas de riesgo ajustado
+## 7. Calmar Ratio and Other Risk-Adjusted Metrics
 
 ### Calmar Ratio
 
-$$\text{Calmar} = \frac{\text{Retorno anualizado}}{\text{Maximum Drawdown}}$$
+$$\text{Calmar} = \frac{\text{Annualized return}}{\text{Maximum Drawdown}}$$
 
-| Calmar | Interpretación |
+| Calmar | Interpretation |
 |---|---|
-| < 1.0 | Malo: el drawdown fue mayor que el retorno anual |
-| 1.0 – 2.0 | Decente |
-| 2.0 – 5.0 | Bueno |
-| > 5.0 | Excelente (o sample size pequeño) |
+| < 1.0 | Bad: the drawdown was greater than annual return |
+| 1.0 – 2.0 | Decent |
+| 2.0 – 5.0 | Good |
+| > 5.0 | Excellent (or small sample size) |
 
 ### Sharpe Ratio
 
 $$\text{Sharpe} = \frac{E[R] - r_f}{\sigma_R}$$
 
-Donde $E[R]$ = retorno esperado, $r_f$ = tasa libre de riesgo, $\sigma_R$ = desviación estándar del retorno.
+Where $E[R]$ = expected return, $r_f$ = risk-free rate, $\sigma_R$ = standard deviation of return.
 
-### Sortino Ratio (mejor para trading)
+### Sortino Ratio (better for trading)
 
 $$\text{Sortino} = \frac{E[R] - r_f}{\sigma_{\text{downside}}}$$
 
-Solo penaliza la volatilidad negativa. Un sistema que tiene ganancias muy variables pero pérdidas controladas tiene mejor Sortino que Sharpe.
+Only penalizes downside volatility. A system with highly variable gains but controlled losses has a better Sortino than Sharpe.
 
 ---
 
-## 8. Regla práctica de supervivencia
+## 8. Practical Survival Rule
 
-Para sobrevivir a largo plazo, tu sistema necesita:
+To survive long-term, your system needs:
 
-$$\frac{\text{Capital en unidades de riesgo}}{\text{Racha perdedora máxima esperada}} > 3$$
+$$\frac{\text{Capital in risk units}}{\text{Expected maximum losing streak}} > 3$$
 
-Donde "unidades de riesgo" = capital / riesgo por trade.
+Where "risk units" = capital / risk per trade.
 
-Con riesgo 1%: 100 unidades. Racha esperada máxima en 500 trades con W=55%: ~7. Ratio: $100/7 \approx 14$. **Estás con margen de sobra.**
+With 1% risk: 100 units. Expected maximum streak in 500 trades with W=55%: ~7. Ratio: $100/7 \approx 14$. **You have plenty of margin.**
 
-Si el ratio cae por debajo de 3, reduce el riesgo por trade.
+If the ratio falls below 3, reduce risk per trade.
 
 ---
 
-## 9. Conexión con Kelly
+## 9. Connection with Kelly
 
-Kelly y riesgo de ruina están directamente conectados:
+Kelly and risk of ruin are directly connected:
 
-- **Kelly completo** → drawdowns del 50-80% son probables → ruina psicológica casi segura
-- **Half-Kelly** → drawdowns del 25-40% → difícil pero sobrevivible
-- **Tu regla 1%** (~3% Kelly) → drawdowns del 5-10% → completamente manejable
+- **Full Kelly** → drawdowns of 50-80% are likely → psychological ruin almost certain
+- **Half-Kelly** → drawdowns of 25-40% → difficult but survivable
+- **Your 1% rule** (~3% Kelly) → drawdowns of 5-10% → completely manageable
 
-La fracción de Kelly que usas determina directamente tu perfil de drawdown. **Elegir la fracción correcta es tanto una decisión matemática como psicológica.**
+The Kelly fraction you use directly determines your drawdown profile. **Choosing the right fraction is both a mathematical and psychological decision.**
