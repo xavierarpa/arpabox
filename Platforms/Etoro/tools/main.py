@@ -153,8 +153,9 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
 
     client = EtoroClient(cfg.keys.api_key, cfg.keys.user_key_demo)
     cache = InstrumentCache()
-    if not cache.resolved():
-        await cache.resolve_all(client)
+    symbols = [i["symbol"] for i in cfg.instruments]
+    if not cache.resolved(symbols):
+        await cache.resolve_all(client, symbols)
 
     llm: LLMBridge | None = None
     if use_llm:

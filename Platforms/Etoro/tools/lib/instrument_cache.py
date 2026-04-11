@@ -49,12 +49,17 @@ class InstrumentCache:
     def all_symbols(self) -> list[str]:
         return [d["symbol"] for d in self._data]
 
-    def resolved(self) -> bool:
-        return all(d.get("instrument_id") is not None for d in self._data)
+    def resolved(self, symbols: list[str] | None = None) -> bool:
+        entries = self._data if symbols is None else [d for d in self._data if d["symbol"] in set(symbols)]
+        return all(d.get("instrument_id") is not None for d in entries)
 
-    async def resolve_all(self, client) -> None:
-        """Populate instrument_id fields using EtoroClient.search_instrument."""
-        for entry in self._data:
+    async def resolve_all(self, client, symbols: list[str] | None = None) -> None:
+        """Populate instrument_id fields using EtoroClient.search_instrument.
+
+        Si se pasa *symbols*, solo resuelve esos símbolos.
+        """
+        entries = self._data if symbols is None else [d for d in self._data if d["symbol"] in set(symbols)]
+        for entry in entries:
             if entry.get("instrument_id") is not None:
                 continue
             # Intentar con el símbolo y luego con el alias

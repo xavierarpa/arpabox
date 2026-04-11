@@ -13,10 +13,11 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from .lexer import tokenize
-from .parser import parse
+from tools.lib.lexer import tokenize
+from tools.lib.parser import parse
+from tools.lib.settings import extract_settings
+
 from .codegen import generate
-from .settings import extract_settings
 
 
 def convert(input_path: str, output_path: str | None = None) -> str:

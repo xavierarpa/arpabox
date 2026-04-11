@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from textwrap import indent as _indent
 
-from . import ast_nodes as ast
+from tools.lib import ast_nodes as ast
 
 
 class CodegenError(Exception):

@@ -7,9 +7,9 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from tools.pine2py import ast_nodes as ast
-from tools.pine2py.lexer import TT, tokenize
-from tools.pine2py.parser import parse
+from tools.lib import ast_nodes as ast
+from tools.lib.lexer import TT, tokenize
+from tools.lib.parser import parse
 
 
 # ── Tipos de sección reconocidos ────────────────────────────────────────────

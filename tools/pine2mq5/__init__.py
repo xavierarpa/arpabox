@@ -1,6 +1,6 @@
 """pine2mq5 — Conversor de Pine Script v5 a MQL5.
 
-Reutiliza lexer, parser y ast_nodes de pine2py.
+Usa lexer, parser y ast_nodes de tools.lib (infraestructura compartida).
 Solo aporta un nuevo backend de generación de código MQL5.
 """
 
