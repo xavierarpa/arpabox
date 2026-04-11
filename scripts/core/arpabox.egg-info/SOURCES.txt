@@ -40,6 +40,7 @@ arpabox/wizard/__main__.py
 arpabox/wizard/backtest.py
 arpabox/wizard/cli.py
 arpabox/wizard/config.py
+arpabox/wizard/logs_menu.py
 arpabox/wizard/operate.py
 arpabox/wizard/tools_menu.py
 arpabox/wizard/ui.py
