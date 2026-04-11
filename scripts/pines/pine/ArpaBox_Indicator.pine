@@ -99,7 +99,6 @@ i_stLookback = input.int(1, "Swing Lookback", group=GRP_ST, minval=1, maxval=50,
 
 // ── Links ──
 i_stShowLK   = input.bool(true, "Mostrar Links", group=GRP_ST)
-i_stLkWidth  = input.int(2, "Grosor", group=GRP_ST, minval=1, maxval=5)
 ST_COL_HH     = input.color(color.new(color.green, 20),  "HH — Breakout alcista",  group=GRP_ST)
 ST_COL_HL     = input.color(color.new(color.teal, 20),    "HL — Retrace alcista",   group=GRP_ST)
 ST_COL_LH     = input.color(color.new(color.orange, 20),  "LH — Retrace bajista",  group=GRP_ST)
@@ -111,7 +110,6 @@ i_stShowLabels = input.bool(true, "Mostrar Labels", group=GRP_ST)
 
 // ── Boxes ──
 i_stShowBoxes  = input.bool(true, "Mostrar Boxes", group=GRP_ST)
-i_stBxWidth    = input.int(1, "Grosor borde", group=GRP_ST, minval=1, maxval=5)
 i_stRetMode  = input.string("Último", "Retrace para caja", group=GRP_ST,
      options=["Último", "Más profundo"],
      tooltip="'Último' usa el último LL/HH. 'Más profundo' usa el LL/HH más extremo del tramo.")
@@ -216,14 +214,12 @@ i_pvShowIDs  = input.bool(true, "Mostrar Pivot IDs", group=GRP_PV,
 // ── AB Lines ──
 i_pvShowAB   = input.bool(true, "Mostrar AB Lines", group=GRP_PV,
      tooltip="Líneas horizontales desde cada pivot hasta que el precio las rompe")
-i_pvAbWidth  = input.int(1, "Grosor", group=GRP_PV, minval=1, maxval=5)
 PV_AB_ACTIVE = input.color(color.new(#ffa600, 60), "Activa",  group=GRP_PV)
 PV_AB_BROKEN = input.color(color.new(color.gray, 60), "Rota",    group=GRP_PV)
 
 // ── Links ──
 i_pvShowLinks = input.bool(true, "Mostrar Links", group=GRP_PV,
      tooltip="Líneas diagonales entre pivots opuestos")
-i_pvLkWidth  = input.int(2, "Grosor", group=GRP_PV, minval=1, maxval=5)
 PV_COL_LINK       = input.color(color.new(#ffa600, 20),    "Normal (naranja)",  group=GRP_PV)
 PV_COL_LINK_INV_H = input.color(color.new(color.green, 20), "Invertido H<L (verde)", group=GRP_PV)
 PV_COL_LINK_INV_L = input.color(color.new(color.red, 20),   "Invertido L>H (rojo)",  group=GRP_PV)
@@ -232,7 +228,6 @@ PV_COL_LINK_GRAY  = input.color(color.new(color.gray, 20),  "Sin récord (gris)"
 
 // ── Boxes ──
 i_pvShowBoxes = input.bool(true, "Mostrar Boxes", group=GRP_PV,tooltip="Cajas entre pivots H↔L")
-// i_pvBxWidth  = input.int(1, "Grosor borde", group=GRP_PV, minval=1, maxval=5)
 PV_PB_BRD      = input.color(color.new(color.yellow, 30), "Normal Borde",  group=GRP_PV)
 PV_PB_BG       = input.color(color.new(color.yellow, 90), "Normal Fondo",  group=GRP_PV)
 PV_PB_BLUE_BRD = input.color(color.new(color.blue, 30),   "Anchor Borde",  group=GRP_PV)
@@ -577,7 +572,7 @@ st_drawLink(int _fromT, float _fromV, int _toT, float _toV, string _cls) =>
     line _ln = na
     if i_stShowLK and not na(_fromT)
         _ln := line.new(_fromT, _fromV, _toT, _toV,
-             color=st_colForCls(_cls), width=i_stLkWidth, xloc=xloc.bar_time)
+             color=st_colForCls(_cls), width=2, xloc=xloc.bar_time)
     _ln
 
 // Label HIGH (encima) — muestra "CLS" + debajo el ID
@@ -605,7 +600,7 @@ st_labelL(int _bi, float _price, string _cls, int _id) =>
 st_addBox(int _leftT, float st_top, float st_bot, color _brd, color _bg) =>
     st_bx = box.new(_leftT, st_top, time, st_bot,
          border_color=_brd, bgcolor=_bg,
-         border_width=i_stBxWidth, border_style=line.style_solid,
+         border_width=1, border_style=line.style_solid,
          xloc=xloc.bar_time)
     // Limpiar cajas viejas engullidas por la nueva
     int _k = array.size(st_boxes) - 1
@@ -665,7 +660,7 @@ pv_findBreak(float _level, bool _isSupp) =>
 // Si no, la registra en los arrays para extensión barra a barra.
 pv_addAB(float _level, bool _isSupp) =>
     _ln = line.new(time[i_pvLookback], _level, time, _level,
-         color=PV_AB_ACTIVE, style=line.style_solid, width=i_pvAbWidth,
+         color=PV_AB_ACTIVE, style=line.style_solid, width=1,
          xloc=xloc.bar_time)
     _breakK = pv_findBreak(_level, _isSupp)
     if _breakK >= 0
@@ -678,7 +673,7 @@ pv_addAB(float _level, bool _isSupp) =>
 
 // pv_drawLink — Dibuja línea diagonal entre dos pivots.
 pv_drawLink(int _x1, float _y1, int _x2, float _y2, color _col) =>
-    line.new(_x1, _y1, _x2, _y2, color=_col, width=i_pvLkWidth)
+    line.new(_x1, _y1, _x2, _y2, color=_col, width=2)
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
 
@@ -1817,7 +1812,7 @@ pv_pivBI = bar_index[i_pvLookback]
 pv_pivT  = time[i_pvLookback]
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
-// ║  PASO 2 — Links H↔L + State tracking + Creación de cajas               ║
+// ║  PASO 2 — Links H↔L + State tracking + Creación de cajas                 ║
 // ║                                                                          ║
 // ║  Para cada nuevo pivot:                                                  ║
 // ║  1) Evaluar tipo de link (invertido / récord / normal / gris)            ║

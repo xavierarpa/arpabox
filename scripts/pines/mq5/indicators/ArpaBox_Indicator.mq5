@@ -26,8 +26,6 @@ input group "GRP_BOX"
 input bool   InpBxEnabled         = true             // Activar
 input int    InpBxLookback        = 1                // Swing Lookback
 input double InpBxConfirmRatio    = 0.5              // Confirm Ratio
-
-input group "GRP_BX_COL"
 input color  Inp_BX_BUILD_COLOR   = AB_ApplyAlpha(C'128,0,128', 75)  // Building
 input color  Inp_BX_CONFIRM_COLOR = AB_ApplyAlpha(clrBlue, 70)  // Confirmed
 input color  Inp_BX_BROKEN_COLOR  = AB_ApplyAlpha(clrGray, 80)  // Broken
@@ -37,8 +35,6 @@ input color  Inp_BX_VCONFIRM_COLOR = AB_ApplyAlpha("#ffffff", 0)  // Línea Conf
 input group "GRP_BB"
 input bool   InpBbEnabled         = true             // Activar
 input int    InpBbLookback        = 1                // Swing Lookback
-
-input group "GRP_BB_COL"
 input color  Inp_BB_BUILD_COLOR   = AB_ApplyAlpha(C'128,0,128', 75)  // Building
 input color  Inp_BB_CONFIRM_COLOR = AB_ApplyAlpha(clrBlue, 70)  // Confirmed
 input color  Inp_BB_BROKEN_COLOR  = AB_ApplyAlpha(clrGray, 80)  // Broken
@@ -46,22 +42,14 @@ input color  Inp_BB_VCONFIRM_COLOR = AB_ApplyAlpha("#ffffff", 0)  // Línea Conf
 
 input group "GRP_ST"
 input int    InpStLookback        = 1                // Swing Lookback
-
-input group "GRP_ST_LK"
 input bool   InpStShowLK          = true             // Mostrar Links
-input int    InpStLkWidth         = 2                // Grosor
 input color  Inp_ST_COL_HH        = AB_ApplyAlpha(clrGreen, 20)  // HH — Breakout alcista
 input color  Inp_ST_COL_HL        = AB_ApplyAlpha(clrTeal, 20)  // HL — Retrace alcista
 input color  Inp_ST_COL_LH        = AB_ApplyAlpha(clrOrange, 20)  // LH — Retrace bajista
 input color  Inp_ST_COL_LL        = AB_ApplyAlpha(clrRed, 20)  // LL — Breakout bajista
 input color  Inp_ST_COL_INIT      = AB_ApplyAlpha(clrGray, 40)  // Inicial (sin ref)
-
-input group "GRP_ST_LBL"
 input bool   InpStShowLabels      = true             // Mostrar Labels
-
-input group "GRP_ST_BX"
 input bool   InpStShowBoxes       = true             // Mostrar Boxes
-input int    InpStBxWidth         = 1                // Grosor borde
 input string InpStRetMode         = "Último"         // Retrace para caja
 input color  Inp_ST_BULL_BRD      = AB_ApplyAlpha(clrGreen, 30)  // Bull (LL→HH) Borde
 input color  Inp_ST_BULL_BG       = AB_ApplyAlpha(clrGreen, 88)  // Bull (LL→HH) Fondo
@@ -70,26 +58,19 @@ input color  Inp_ST_BEAR_BG       = AB_ApplyAlpha(clrRed, 88)  // Bear (HH→LL)
 
 input group "GRP_PV"
 input int    InpPvLookback        = 1                // Swing Lookback
+input bool   InpPvShowRaw         = true             // Mostrar Raw Pivots
 input color  Inp_PV_COL_RAW       = AB_ApplyAlpha(clrYellow, 20)  // Raw Pivots
-
-input group "GRP_PV_AB"
+input bool   InpPvShowIDs         = true             // Mostrar Pivot IDs
 input bool   InpPvShowAB          = true             // Mostrar AB Lines
-input int    InpPvAbWidth         = 1                // Grosor
 input color  Inp_PV_AB_ACTIVE     = AB_ApplyAlpha("#ffa600", 60)  // Activa
 input color  Inp_PV_AB_BROKEN     = AB_ApplyAlpha(clrGray, 60)  // Rota
-
-input group "GRP_PV_LK"
 input bool   InpPvShowLinks       = true             // Mostrar Links
-input int    InpPvLkWidth         = 2                // Grosor
 input color  Inp_PV_COL_LINK      = AB_ApplyAlpha("#ffa600", 20)  // Normal (naranja)
 input color  Inp_PV_COL_LINK_INV_H = AB_ApplyAlpha(clrGreen, 20)  // Invertido H<L (verde)
 input color  Inp_PV_COL_LINK_INV_L = AB_ApplyAlpha(clrRed, 20)  // Invertido L>H (rojo)
 input color  Inp_PV_COL_LINK_WHITE = AB_ApplyAlpha(clrBlue, 20)  // Anchor (azul)
 input color  Inp_PV_COL_LINK_GRAY = AB_ApplyAlpha(clrGray, 20)  // Sin récord (gris)
-
-input group "GRP_PV_BX"
 input bool   InpPvShowBoxes       = true             // Mostrar Boxes
-input int    InpPvBxWidth         = 1                // Grosor borde
 input color  Inp_PV_PB_BRD        = AB_ApplyAlpha(clrYellow, 30)  // Normal Borde
 input color  Inp_PV_PB_BG         = AB_ApplyAlpha(clrYellow, 90)  // Normal Fondo
 input color  Inp_PV_PB_BLUE_BRD   = AB_ApplyAlpha(clrBlue, 30)  // Anchor Borde
@@ -444,7 +425,7 @@ double st_drawLink(int _fromT, double _fromV, int _toT, double _toV, string _cls
    string _ln = EMPTY_VALUE;
    if((InpStShowLK && !(_fromT == EMPTY_VALUE)))
    {
-      _ln = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), _fromT, _fromV, _toT, _toV, st_colForCls(_cls), STYLE_DASH, InpStLkWidth);
+      _ln = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), _fromT, _fromV, _toT, _toV, st_colForCls(_cls), STYLE_DASH, 2);
    }
    return _ln;
 }
@@ -471,13 +452,13 @@ double st_labelL(int _bi, double _price, string _cls, int _id)
    return _lbl;
 }
 
-double st_addBox(int _leftT, double _top, double _bot, color _brd, color _bg)
+double st_addBox(int _leftT, double st_top, double st_bot, color _brd, color _bg)
 {
-   double _bx = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), _leftT, _top, time, _bot, _bg, _brd);
+   double st_bx = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), _leftT, st_top, time, st_bot, _bg, _brd);
    int _k = (ArraySize(array) - 1);
    while((_k >= 0))
    {
-      if(((array[st_tops] <= _top) && (array[st_bots] >= _bot)))
+      if(((array[st_tops] <= st_top) && (array[st_bots] >= st_bot)))
       {
          AB_DeleteObject(array[st_boxes]);
          ArrayRemove(array, st_boxes, 1);
@@ -491,14 +472,14 @@ double st_addBox(int _leftT, double _top, double _bot, color _brd, color _bg)
    return ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = st_bots;
 }
 
-double st_isContained(double _top, double _bot)
+double st_isContained(double st_top, double st_bot)
 {
    bool _hit = false;
    if((ArraySize(array) > 0))
    {
       for(int _k = 0; _k <= (ArraySize(array) - 1); _k += 1)
       {
-         if(((array[st_tops] >= _top) && (array[st_bots] <= _bot)))
+         if(((array[st_tops] >= st_top) && (array[st_bots] <= st_bot)))
          {
             _hit = true;
             break;
@@ -508,9 +489,9 @@ double st_isContained(double _top, double _bot)
    return _hit;
 }
 
-double pv_addBox(int _leftT, double _top, double _bot, color _brd, color _bg)
+double pv_addBox(int _leftT, double pv_top, double pv_bot, color _brd, color _bg)
 {
-   double _bx = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), _leftT, _top, time, _bot, _bg, _brd);
+   double pv_bx = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), _leftT, pv_top, time, pv_bot, _bg, _brd);
    ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = pv_pbBoxes;
    ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = pv_pbTops;
    return ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = pv_pbBots;
@@ -536,7 +517,7 @@ double pv_findBreak(double _level, bool _isSupp)
 
 void pv_addAB(double _level, bool _isSupp)
 {
-   double _ln = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), time[i - (InpPvLookback)], _level, time, _level, Inp_PV_AB_ACTIVE, STYLE_SOLID, InpPvAbWidth);
+   double _ln = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), time[i - (InpPvLookback)], _level, time, _level, Inp_PV_AB_ACTIVE, STYLE_SOLID, 1);
    double _breakK = pv_findBreak(_level, _isSupp);
    if((_breakK >= 0))
    {
@@ -553,7 +534,7 @@ void pv_addAB(double _level, bool _isSupp)
 
 double pv_drawLink(int _x1, double _y1, int _x2, double _y2, color _col)
 {
-   return AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), _x1, _y1, _x2, _y2, _col, STYLE_DASH, InpPvLkWidth);
+   return AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), _x1, _y1, _x2, _y2, _col, STYLE_DASH, 2);
 }
 
 // ======================================================================
@@ -1652,20 +1633,20 @@ int OnCalculate(const int rates_total,
       }
       if(true)
       {
-         int st__j = (ArraySize(array) - 1);
-         while((st__j >= 0))
+         int st_j = (ArraySize(array) - 1);
+         while((st_j >= 0))
          {
-            double st__bx = array[st_boxes];
-            double st__top = array[st_tops];
-            double st__bot = array[st_bots];
-            ObjectSetInteger(0, st__bx, OBJPROP_TIME, 1, time);
-            if(((high > st__top) || (low < st__bot)))
+            double st_bx = array[st_boxes];
+            double st_top = array[st_tops];
+            double st_bot = array[st_bots];
+            ObjectSetInteger(0, st_bx, OBJPROP_TIME, 1, time);
+            if(((high > st_top) || (low < st_bot)))
             {
                ArrayRemove(array, st_boxes, 1);
                ArrayRemove(array, st_tops, 1);
                ArrayRemove(array, st_bots, 1);
             }
-            st__j -= 1;
+            st_j -= 1;
          }
       }
       double pv_ph = ta.pivothigh(high, InpPvLookback, InpPvLookback);
@@ -1768,17 +1749,20 @@ int OnCalculate(const int rates_total,
             pv_anchorHT = pv_lastHT;
          }
       }
-      double _atr = ta.atr(14);
-      double _off = (AB_nz(_atr, 0.0) * 0.1);
-      if((true && !(pv_ph == EMPTY_VALUE)))
+      if(InpPvShowIDs)
       {
-         pv_idH += 1;
-         AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index[i - (InpPvLookback)], (pv_ph + _off), ("H" + str.tostring(pv_idH)), AB_ApplyAlpha(clrBlack, 100));
-      }
-      if((true && !(pv_pl == EMPTY_VALUE)))
-      {
-         pv_idL += 1;
-         AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index[i - (InpPvLookback)], (pv_pl - _off), ("L" + str.tostring(pv_idL)), AB_ApplyAlpha(clrBlack, 100));
+         double _atr = ta.atr(14);
+         double _off = (AB_nz(_atr, 0.0) * 0.1);
+         if((true && !(pv_ph == EMPTY_VALUE)))
+         {
+            pv_idH += 1;
+            AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index[i - (InpPvLookback)], (pv_ph + _off), ("H" + str.tostring(pv_idH)), AB_ApplyAlpha(clrBlack, 100));
+         }
+         if((true && !(pv_pl == EMPTY_VALUE)))
+         {
+            pv_idL += 1;
+            AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index[i - (InpPvLookback)], (pv_pl - _off), ("L" + str.tostring(pv_idL)), AB_ApplyAlpha(clrBlack, 100));
+         }
       }
       if((true && InpPvShowAB))
       {
@@ -1813,20 +1797,20 @@ int OnCalculate(const int rates_total,
       }
       if(true)
       {
-         int pv__j = (ArraySize(array) - 1);
-         while((pv__j >= 0))
+         int pv_j = (ArraySize(array) - 1);
+         while((pv_j >= 0))
          {
-            double pv__bx = array[pv_pbBoxes];
-            double pv__top = array[pv_pbTops];
-            double pv__bot = array[pv_pbBots];
-            ObjectSetInteger(0, pv__bx, OBJPROP_TIME, 1, time);
-            if(((high > pv__top) || (low < pv__bot)))
+            double pv_bx = array[pv_pbBoxes];
+            double pv_top = array[pv_pbTops];
+            double pv_bot = array[pv_pbBots];
+            ObjectSetInteger(0, pv_bx, OBJPROP_TIME, 1, time);
+            if(((high > pv_top) || (low < pv_bot)))
             {
                ArrayRemove(array, pv_pbBoxes, 1);
                ArrayRemove(array, pv_pbTops, 1);
                ArrayRemove(array, pv_pbBots, 1);
             }
-            pv__j -= 1;
+            pv_j -= 1;
          }
       }
       if(((InpBxEnabled && (bx_phase != PHASE_NONE)) && !(bx_boxDraw == EMPTY_VALUE)))

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,14 @@ import questionary
 
 from arpabox.wizard import ui
 from arpabox.wizard.config import WizardConfig
+
+
+def _pine_env(cfg: WizardConfig) -> dict[str, str]:
+    """Entorno con PYTHONPATH apuntando a scripts/tools para pine-tools."""
+    tools_dir = str(cfg.resolve("scripts/tools"))
+    env = os.environ.copy()
+    env["PYTHONPATH"] = tools_dir + os.pathsep + env.get("PYTHONPATH", "")
+    return env
 
 
 def run(cfg: WizardConfig) -> None:
@@ -64,10 +73,6 @@ def _pine_tools(cfg: WizardConfig) -> None:
 
 def _pines2pine(cfg: WizardConfig) -> None:
     """Ejecuta pines2pine merge o scan."""
-    if not shutil.which("pines2pine"):
-        ui.error("pines2pine no encontrado. Instala pine-tools: pip install -e scripts/tools")
-        return
-
     action = questionary.select(
         "Acción",
         choices=[
@@ -78,10 +83,26 @@ def _pines2pine(cfg: WizardConfig) -> None:
     if action is None:
         return
 
-    cmd: list[str] = ["pines2pine", action]
+    # Buscar manifiestos JSON en la carpeta de pines
+    pines_dir = cfg.resolve(cfg.pines_dir)
+    manifests = sorted(pines_dir.rglob("manifest.json")) if pines_dir.exists() else []
+
+    if not manifests:
+        ui.error(f"No se encontraron manifest.json en {pines_dir}")
+        return
+
+    choices = [
+        questionary.Choice(str(f.relative_to(cfg.root)), value=str(f))
+        for f in manifests
+    ]
+    manifest = questionary.select("Manifiesto JSON", choices=choices).ask()
+    if manifest is None:
+        return
+
+    cmd: list[str] = [sys.executable, "-m", "pines2pine", action, manifest]
     ui.info(" ".join(cmd))
     ui.console.print()
-    subprocess.run(cmd, cwd=str(cfg.root))
+    subprocess.run(cmd, cwd=str(cfg.root), env=_pine_env(cfg))
     ui.console.print()
 
 
@@ -103,25 +124,28 @@ def _pine_convert(tool: str, cfg: WizardConfig) -> None:
     if selected is None:
         return
 
-    if not shutil.which(tool):
-        ui.error(f"{tool} no encontrado. Instala pine-tools: pip install -e scripts/tools")
-        return
-
-    cmd: list[str] = [tool, "convert", selected]
-
-    # pine2mq5: preguntar carpeta destino (Indicators o Experts)
-    if tool == "pine2mq5":
-        target = questionary.select(
+    # Calcular carpeta de salida correcta: scripts/pines/py/ o scripts/pines/mq5/indicators/
+    src_path = Path(selected)
+    pines_base = pines_dir.parent  # scripts/pines/
+    if tool == "pine2py":
+        out_dir = pines_base / "py"
+        out_file = out_dir / src_path.with_suffix(".py").name
+    else:  # pine2mq5
+        mq5_target = questionary.select(
             "Carpeta destino en MQL5",
             choices=["indicators", "experts"],
         ).ask()
-        if target is None:
+        if mq5_target is None:
             return
-        cmd.extend(["-t", target])
+        out_dir = pines_base / "mq5" / mq5_target
+        out_file = out_dir / src_path.with_suffix(".mq5").name
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    cmd: list[str] = [sys.executable, "-m", tool, "convert", selected, "-o", str(out_file)]
 
     ui.info(" ".join(cmd))
     ui.console.print()
-    subprocess.run(cmd, cwd=str(cfg.root))
+    subprocess.run(cmd, cwd=str(cfg.root), env=_pine_env(cfg))
     ui.console.print()
 
 

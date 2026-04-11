@@ -1,0 +1,76 @@
+{
+  "instruments": 1,
+  "period": "FiveMinutes",
+  "candles": 1000,
+  "initial_capital_per_instrument": 10000.0,
+  "total_initial_capital": 10000.0,
+  "total_final_equity": 9471.87,
+  "metrics": {
+    "total_trades": 4,
+    "wins": 1,
+    "losses": 3,
+    "win_rate": 0.25,
+    "avg_win": 334.29,
+    "avg_loss": -176.04,
+    "profit_factor": 0.6329691553216065,
+    "expectancy": -48.46,
+    "kelly_fraction": 0.0,
+    "net_pnl": -193.84,
+    "worst_instrument_drawdown_pct": 0.0528,
+    "avg_sharpe_ratio": -0.19
+  },
+  "trade_stats": {
+    "avg_bars_held": 69.5,
+    "min_bars_held": 6,
+    "max_bars_held": 258,
+    "sl_moved_to_be": 0,
+    "sl_trailed": 0,
+    "avg_r_multiple": -0.33,
+    "best_r": 1.67,
+    "worst_r": -1.0,
+    "avg_mae": -234.38,
+    "avg_mfe": 238.36
+  },
+  "per_instrument": {
+    "GOLD.24-7": {
+      "metrics": {
+        "total_trades": 4,
+        "wins": 1,
+        "losses": 3,
+        "win_rate": 0.25,
+        "avg_win": 334.2939481267871,
+        "avg_loss": -176.04471994979392,
+        "profit_factor": 0.6329716453526206,
+        "expectancy": -48.46005293064866,
+        "max_drawdown_pct": 0.05281341598493818,
+        "max_drawdown_abs": 528.1341598493818,
+        "net_pnl": -193.8402117225946,
+        "sharpe_ratio": -0.18952356717738217,
+        "risk_of_ruin": 1.0,
+        "kelly_fraction": 0.0
+      },
+      "monte_carlo": {
+        "iterations": 10000,
+        "median_final_equity": 9806.159788277406,
+        "p5_equity": 9806.159788277406,
+        "p95_equity": 9806.159788277406,
+        "prob_ruin": 0.0,
+        "median_max_drawdown_pct": 0.051105006544265405
+      },
+      "initial_capital": 10000.0,
+      "final_equity": 9471.865840150618,
+      "trade_stats": {
+        "avg_bars_held": 69.5,
+        "min_bars_held": 6,
+        "max_bars_held": 258,
+        "sl_moved_to_be": 0,
+        "sl_trailed": 0,
+        "avg_r_multiple": -0.33,
+        "best_r": 1.67,
+        "worst_r": -1.0,
+        "avg_mae": -234.38,
+        "avg_mfe": 238.37
+      }
+    }
+  }
+}
