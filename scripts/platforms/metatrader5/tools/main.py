@@ -24,8 +24,8 @@ from typing import Any
 
 # --- project root (MetaTrader 5/) ---
 _ROOT = Path(__file__).resolve().parent.parent
-# --- logs root (arpabox/Logs/MetaTrader5/) ---
-_LOGS = _ROOT.parent.parent / "Logs" / "MetaTrader5"
+# --- logs root (arpabox/logs/metatrader5/) ---
+_LOGS = _ROOT.parent.parent / "logs" / "metatrader5"
 
 from .config import AppConfig, load_config
 from .execution.order_manager import OrderManager

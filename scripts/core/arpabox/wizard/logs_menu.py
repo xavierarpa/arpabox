@@ -32,7 +32,7 @@ def _pick_platform(cfg: WizardConfig) -> str | None:
     """Selecciona plataforma que tenga logs."""
     choices: list[questionary.Choice] = []
     for name in PLATFORMS:
-        backtest_dir = cfg.resolve(f"Logs/{name}/backtest")
+        backtest_dir = cfg.resolve(f"logs/{name}/backtest")
         count = _count_logs(backtest_dir)
         if count > 0:
             choices.append(questionary.Choice(f"{name}  ({count} logs)", value=name))
@@ -57,7 +57,7 @@ def _count_logs(backtest_dir: Path) -> int:
 
 def _pick_log(cfg: WizardConfig, platform: str) -> Path | None:
     """Lista los logs disponibles (más recientes primero) y deja elegir."""
-    backtest_dir = cfg.resolve(f"Logs/{platform}/backtest")
+    backtest_dir = cfg.resolve(f"logs/{platform}/backtest")
     dirs = sorted(
         (d for d in backtest_dir.iterdir() if d.is_dir()),
         key=lambda d: d.name,

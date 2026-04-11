@@ -105,7 +105,7 @@ def _pine_convert(tool: str, cfg: WizardConfig) -> None:
     if tool == "pine2mq5":
         target = questionary.select(
             "Carpeta destino en MQL5",
-            choices=["Indicators", "Experts"],
+            choices=["indicators", "experts"],
         ).ask()
         if target is None:
             return
@@ -126,11 +126,11 @@ def _deploy_mt5(cfg: WizardConfig) -> None:
         return
 
     mt5 = Path(cfg.mt5_terminal_path)
-    src = cfg.resolve("Scripts/pines/mq5")
+    src = cfg.resolve("scripts/pines/mq5")
 
     copies: list[tuple[Path, Path]] = [
-        (src / "Indicators" / "ArpaBox_Indicator.mq5", mt5 / cfg.deploy_mt5_indicators),
-        (src / "Experts" / "ArpaBox_Strategy.mq5",     mt5 / cfg.deploy_mt5_experts),
+        (src / "indicators" / "ArpaBox_Indicator.mq5", mt5 / cfg.deploy_mt5_indicators),
+        (src / "experts" / "ArpaBox_Strategy.mq5",     mt5 / cfg.deploy_mt5_experts),
     ]
 
     count = 0
@@ -154,9 +154,9 @@ def _deploy_mt5(cfg: WizardConfig) -> None:
 def _clean(what: str, cfg: WizardConfig) -> None:
     """Limpia logs o cachés invocando los scripts existentes."""
     if what == "logs":
-        targets = ["Etoro", "MetaTrader5", "TradingView", "All"]
+        targets = ["etoro", "metatrader5", "tradingview", "All"]
     else:
-        targets = ["Etoro", "MetaTrader5", "All"]
+        targets = ["etoro", "metatrader5", "All"]
 
     target = questionary.select(f"¿Qué {what} limpiar?", choices=targets).ask()
     if target is None:
@@ -166,7 +166,7 @@ def _clean(what: str, cfg: WizardConfig) -> None:
         return
 
     script = "clean_logs.py" if what == "logs" else "clean_caches.py"
-    cmd: list[str] = [sys.executable, str(cfg.resolve(f"Scripts/tools/{script}")), target]
+    cmd: list[str] = [sys.executable, str(cfg.resolve(f"scripts/tools/{script}")), target]
     ui.info(" ".join(cmd))
     ui.console.print()
     subprocess.run(cmd)

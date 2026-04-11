@@ -20,7 +20,7 @@ applyTo: '**/*.py'
 ## Arquitectura
 - Los `*ManagerBase` en `execution/` son abstractos — no referenciarlos como implementaciones concretas
 - Cada plataforma (Etoro, MetaTrader 5, TradingView) hereda e implementa los managers base
-- El paquete `arpabox` se instala como editable: `pip install -e Platforms/core`
+- El paquete `arpabox` se instala como editable: `pip install -e scripts/core`
 - Config se carga desde JSON con Pydantic: `StrategyParams`, `SessionParams`, `AgentParams`
 
 ## Strategy Engine

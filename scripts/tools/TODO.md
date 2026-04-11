@@ -8,11 +8,11 @@ Las 3 herramientas (`pine2mq5`, `pine2py`, `pines2pine`) deben ser **100% indepe
 
 ### 1. `pines2pine/manifest.json` — hardcodeado a ArpaBox
 - El manifest está **dentro del paquete** con datos específicos de ArpaBox:
-  - `"output": "Scripts/Pines/ArpaBox_Indicator.pine"` — ruta relativa al workspace
+  - `"output": "scripts/pines/pine/ArpaBox_Indicator.pine"` — ruta relativa al workspace
   - `"indicator_name": "Arpa Box Indicator v4"`, `"shorttitle": "ArpaBox v4"`
-  - Motores referenciados por ruta workspace: `"Scripts/Pines/SubIndicators/BoxEngine.pine"`
+  - Motores referenciados por ruta workspace: `"scripts/pines/pine/subindicators/BoxEngine.pine"`
   - Renames, constantes compartidas, `extra_tail` — todo específico de ArpaBox
-- **Solución**: Mover `manifest.json` fuera de `tools/` → a la raíz del workspace (o `Scripts/Pines/`). La tool solo recibe la ruta del manifest como argumento.
+- **Solución**: Mover `manifest.json` fuera de `tools/` → a la raíz del workspace (o `scripts/pines/pine/`). La tool solo recibe la ruta del manifest como argumento.
 
 ### 2. Imports `from tools.*` — acoplados al layout del workspace
 Todos los imports usan el prefijo `tools.` que asume que se ejecutan desde la raíz de ArpaBox:
@@ -24,18 +24,18 @@ Todos los imports usan el prefijo `tools.` que asume que se ejecutan desde la ra
 - **Solución**: Cambiar a imports relativos o usar `pine_lib` como paquete independiente con su propio `pyproject.toml`.
 
 ### 3. `pine2mq5/cli.py` — ruta de salida hardcodeada
-- Lógica de salida asume estructura `Scripts/Pines/` → redirige a `Scripts/MQL5/{target}`:
+- Lógica de salida asume estructura `scripts/pines/pine/` → redirige a `scripts/pines/mq5/{target}`:
   ```python
-  if part == "Scripts" and parts[i + 1] == "Pines":
-      out_dir = Path(*parts[:i + 1]) / "MQL5" / target
+  if part == "scripts" and parts[i + 1] == "pines":
+      out_dir = Path(*parts[:i + 1]) / "pines" / "mq5" / target
   ```
 - **Solución**: Eliminar la lógica de redirección. El default debe ser escribir junto al input o requerir `-o`. Si ArpaBox quiere la redirección, que lo maneje un wrapper externo.
 
 ### 4. `pine2py/cli.py` — ruta de salida hardcodeada
-- Misma lógica: asume `Scripts/Pines/` → redirige a `Scripts/Python/`:
+- Misma lógica: asume `scripts/pines/pine/` → redirige a `scripts/pines/py/`:
   ```python
-  if part == "Scripts" and parts[i + 1] == "Pines":
-      out_dir = Path(*parts[:i + 1]) / "Python"
+  if part == "scripts" and parts[i + 1] == "pines":
+      out_dir = Path(*parts[:i + 1]) / "pines" / "py"
   ```
 - **Solución**: Igual que pine2mq5 — eliminar redirección, default junto al input.
 
@@ -48,7 +48,7 @@ Todos los imports usan el prefijo `tools.` que asume que se ejecutan desde la ra
 - **Solución**: Cambiar a `from pine2py.runtime import (...)` o hacer configurable el import path.
 
 ### 6. `pines2pine/cli.py` — default manifest path hardcodeado
-- `manifest_path` default es `"tools/pines2pine/manifest.json"` — ruta relativa al workspace.
+- `manifest_path` default es `"scripts/tools/pines2pine/manifest.json"` — ruta relativa al workspace.
 - **Solución**: No tener default. El manifest se pasa siempre como argumento obligatorio (o se busca en cwd).
 
 ### 7. `__main__.py` — docstrings con `python -m tools.*`
@@ -60,18 +60,18 @@ Todos los imports usan el prefijo `tools.` que asume que se ejecutan desde la ra
 ## Plan de Acción
 
 ### Fase 1 — Mover manifest fuera de la tool
-- [ ] Mover `tools/pines2pine/manifest.json` → `Scripts/Pines/manifest.json` (o raíz)
+- [ ] Mover `scripts/tools/pines2pine/manifest.json` → `scripts/pines/pine/manifest.json` (o raíz)
 - [ ] Hacer el path de manifest argumento obligatorio en `pines2pine` CLI (sin default)
 - [ ] Actualizar `pines2pine/cli.py` para no asumir ninguna ruta por defecto
 
 ### Fase 2 — Corregir imports a `pine_lib`
 - [ ] Cambiar todos los `from tools.pine_lib.*` a imports relativos (`from pine_lib.*`)
-- [ ] Añadir `pyproject.toml` a `tools/` para que `pine_lib`, `pine2py`, `pine2mq5`, `pines2pine` sean paquetes hermanos resolvibles
+- [ ] Añadir `pyproject.toml` a `Scripts/tools/` para que `pine_lib`, `pine2py`, `pine2mq5`, `pines2pine` sean paquetes hermanos resolvibles
 - [ ] O alternativamente, hacer `pine_lib` un paquete instalable y los 3 tools dependan de él
 
 ### Fase 3 — Eliminar rutas hardcodeadas de ArpaBox
-- [ ] `pine2mq5/cli.py`: eliminar lógica `Scripts/Pines → Scripts/MQL5`, default output junto al input
-- [ ] `pine2py/cli.py`: eliminar lógica `Scripts/Pines → Scripts/Python`, default output junto al input
+- [ ] `pine2mq5/cli.py`: eliminar lógica `scripts/pines/pine → scripts/pines/mq5`, default output junto al input
+- [ ] `pine2py/cli.py`: eliminar lógica `scripts/pines/pine → scripts/pines/py`, default output junto al input
 - [ ] `pine2py/codegen.py`: cambiar el import generado de `from tools.pine2py.runtime` a `from pine2py.runtime`
 
 ### Fase 4 — Limpiar docstrings y __main__
@@ -80,5 +80,5 @@ Todos los imports usan el prefijo `tools.` que asume que se ejecutan desde la ra
 
 ### Fase 5 — Wrappers en ArpaBox (opcional)
 - [ ] Crear scripts wrapper en ArpaBox que invoquen las tools con las rutas del proyecto
-- [ ] Ej: un script que llame `pines2pine merge --manifest Scripts/Pines/manifest.json`
+- [ ] Ej: un script que llame `pines2pine merge --manifest scripts/pines/pine/manifest.json`
 - [ ] Documentar el uso desde ArpaBox vs uso standalone

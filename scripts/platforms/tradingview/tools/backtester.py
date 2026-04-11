@@ -20,7 +20,7 @@ from arpabox.backtest.runner import _run_pine_strategy, _ensure_pine_imports
 from .config import ToolsConfig, load_config, resolve_ticker, get_point_value
 from .data import fetch_candles, fetch_candles_range
 
-_LOGS_ROOT = Path(__file__).resolve().parent.parent.parent.parent / "Logs" / "TradingView" / "backtest"
+_LOGS_ROOT = Path(__file__).resolve().parent.parent.parent.parent / "logs" / "tradingview" / "backtest"
 
 
 def run_backtest(

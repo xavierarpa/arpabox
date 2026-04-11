@@ -16,9 +16,9 @@ def run(cfg: WizardConfig) -> None:
     """Menú de operación: plataforma → modo → ejecutar."""
     # 1. Plataforma
     platform_choices = [
-        questionary.Choice("Etoro", value="Etoro"),
+        questionary.Choice("etoro", value="etoro"),
         questionary.Choice(
-            "MetaTrader 5  [próximamente]", value="MetaTrader 5", disabled="próximamente",
+            "metatrader5  [próximamente]", value="metatrader5", disabled="próximamente",
         ),
     ]
     platform = questionary.select("Plataforma", choices=platform_choices).ask()

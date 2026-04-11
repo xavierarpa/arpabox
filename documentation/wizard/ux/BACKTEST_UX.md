@@ -114,9 +114,9 @@ Primera opción siempre es **Custom** para input manual.
 ```
 
 > La lista se carga desde:
-> - **eToro**: `Platforms/Etoro/config/instruments.json`
-> - **Yahoo**: `SYMBOL_MAP` en `Platforms/TradingView/tools/config.py`
-> - **MT5**: `Platforms/MetaTrader 5/config/instruments.json`
+> - **eToro**: `scripts/platforms/etoro/config/instruments.json`
+> - **Yahoo**: `SYMBOL_MAP` en `scripts/platforms/tradingview/tools/config.py`
+> - **MT5**: `scripts/platforms/metatrader5/config/instruments.json`
 >
 > Agrupados por tipo (Commodity/Crypto/Forex/Index/Stocks).
 > Si solo selecciono 1 → backtest single. Si N → backtest multi (loop).
@@ -135,7 +135,7 @@ Primera opción siempre es **Custom** para input manual.
     ArpaBox_Strategy_v2.py
 ```
 
-> Misma lógica actual. Lee de `Scripts/Python/`.
+> Misma lógica actual. Lee de `scripts/pines/py/`.
 
 ---
 

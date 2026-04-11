@@ -36,9 +36,9 @@ TIMEFRAME_LABELS: list[str] = list(TIMEFRAME_MAP.keys())
 # ── Plataformas (usado por operate, logs_menu) ──────────────────────────────
 
 PLATFORMS: dict[str, dict[str, Any]] = {
-    "Etoro":        {"enabled": True,  "cwd": "Scripts/platforms/Etoro"},
-    "MetaTrader 5": {"enabled": False, "cwd": "Scripts/platforms/MetaTrader 5"},
-    "TradingView":  {"enabled": False, "cwd": "Scripts/platforms/TradingView"},
+    "etoro":       {"enabled": True,  "cwd": "scripts/platforms/etoro"},
+    "metatrader5": {"enabled": False, "cwd": "scripts/platforms/metatrader5"},
+    "tradingview": {"enabled": False, "cwd": "scripts/platforms/tradingview"},
 }
 
 
@@ -49,19 +49,19 @@ DATA_SOURCES: dict[str, dict[str, Any]] = {
         "label": "eToro API",
         "desc": "Public REST, OHLCV directas",
         "enabled": True,
-        "cwd": "Scripts/platforms/Etoro",
+        "cwd": "scripts/platforms/etoro",
     },
     "yahoo": {
         "label": "Yahoo Finance",
         "desc": "Gratis, sin API key (yfinance)",
         "enabled": True,
-        "cwd": "Scripts/platforms/TradingView",
+        "cwd": "scripts/platforms/tradingview",
     },
     "mt5": {
         "label": "MetaTrader 5",
         "desc": "Terminal local MT5  [requiere MT5 abierto]",
         "enabled": True,
-        "cwd": "Scripts/platforms/MetaTrader 5",
+        "cwd": "scripts/platforms/metatrader5",
     },
     "csv": {
         "label": "CSV Local",
@@ -73,7 +73,7 @@ DATA_SOURCES: dict[str, dict[str, Any]] = {
         "label": "Interactive Brokers",
         "desc": "TWS API — datos institucionales",
         "enabled": False,
-        "cwd": "Scripts/platforms/InteractiveBrokers",
+        "cwd": "scripts/platforms/interactivebrokers",
     },
 }
 
@@ -129,7 +129,7 @@ def load_source_symbols(root: Path, source: str) -> list[dict[str, str]]:
     Retorna lista de dicts con keys: symbol, label, group.
     """
     if source == "etoro":
-        path = root / "Scripts" / "platforms" / "Etoro" / "config" / "instruments.json"
+        path = root / "scripts" / "platforms" / "etoro" / "config" / "instruments.json"
         if not path.exists():
             return []
         with open(path, encoding="utf-8") as f:
@@ -146,7 +146,7 @@ def load_source_symbols(root: Path, source: str) -> list[dict[str, str]]:
         return result
 
     if source == "mt5":
-        path = root / "Scripts" / "platforms" / "MetaTrader 5" / "config" / "instruments.json"
+        path = root / "scripts" / "platforms" / "metatrader5" / "config" / "instruments.json"
         if not path.exists():
             return []
         with open(path, encoding="utf-8") as f:
@@ -190,15 +190,15 @@ class BacktestDefaults:
 @dataclass
 class WizardConfig:
     root: Path = field(default_factory=Path.cwd)
-    default_platform: str = "Etoro"
+    default_platform: str = "etoro"
     backtest: BacktestDefaults = field(default_factory=BacktestDefaults)
     mt5_terminal_path: str = ""
-    pines_dir: str = "Scripts/pines/pine"
-    sub_indicators_dir: str = "Scripts/pines/pine/SubIndicators"
-    python_output_dir: str = "Scripts/pines/py"
-    mql5_output_dir: str = "Scripts/pines/mq5"
-    manifest: str = "Scripts/tools/pines2pine/manifest.json"
-    logs_base: str = "Logs"
+    pines_dir: str = "scripts/pines/pine"
+    sub_indicators_dir: str = "scripts/pines/pine/subindicators"
+    python_output_dir: str = "scripts/pines/py"
+    mql5_output_dir: str = "scripts/pines/mq5"
+    manifest: str = "scripts/tools/pines2pine/manifest.json"
+    logs_base: str = "logs"
     deploy_mt5_indicators: str = "Indicators/ArpaBox"
     deploy_mt5_experts: str = "Experts/ArpaBox"
     raw: dict[str, Any] = field(default_factory=lambda: {})
@@ -266,15 +266,15 @@ def load_config(root: Path | None = None) -> WizardConfig:
 
     return WizardConfig(
         root=root,
-        default_platform=general.get("default_platform", "Etoro"),
+        default_platform=general.get("default_platform", "etoro"),
         backtest=bt_defaults,
         mt5_terminal_path=mt5.get("terminal_path", ""),
-        pines_dir=pine.get("pines_dir", "Scripts/pines/pine"),
-        sub_indicators_dir=pine.get("sub_indicators_dir", "Scripts/pines/pine/SubIndicators"),
-        python_output_dir=pine.get("python_output_dir", "Scripts/pines/py"),
-        mql5_output_dir=pine.get("mql5_output_dir", "Scripts/pines/mq5"),
-        manifest=pine.get("manifest", "Scripts/tools/pines2pine/manifest.json"),
-        logs_base=logs.get("base_dir", "Logs"),
+        pines_dir=pine.get("pines_dir", "scripts/pines/pine"),
+        sub_indicators_dir=pine.get("sub_indicators_dir", "scripts/pines/pine/subindicators"),
+        python_output_dir=pine.get("python_output_dir", "scripts/pines/py"),
+        mql5_output_dir=pine.get("mql5_output_dir", "scripts/pines/mq5"),
+        manifest=pine.get("manifest", "scripts/tools/pines2pine/manifest.json"),
+        logs_base=logs.get("base_dir", "logs"),
         deploy_mt5_indicators=deploy.get("mt5_indicators", "Indicators/ArpaBox"),
         deploy_mt5_experts=deploy.get("mt5_experts", "Experts/ArpaBox"),
         raw=data,

@@ -3,7 +3,7 @@
 Cada bloque = un `.pine` independiente en el futuro.
 Se pueden combinar a voluntad con `pines2pine`.
 
-> Referencia: `SubIndicators/` ya tiene los motores visuales separados.
+> Referencia: `subindicators/` ya tiene los motores visuales separados.
 > Aquí van las **confirmaciones y ejecuciones** que producen señales de trading.
 
 ---
@@ -324,7 +324,7 @@ Bloques: 1 + 4 + 7 + 9
 
 ## Workflow
 
-1. Crear cada bloque como `.pine` en `SubStrategies/`
+1. Crear cada bloque como `.pine` en `substrategies/`
 2. Cada bloque exporta variables/funciones que otros consumen
 3. Usar `pines2pine` para merge selectivo
 4. Backtest de cada combo en TradingView

@@ -33,7 +33,7 @@ Usa `mcp_metatrader5_positions_get` para listar posiciones abiertas con:
 Usa `mcp_metatrader5_orders_get` para listar órdenes limit pendientes.
 
 ### 5. Últimos logs
-Lee los archivos más recientes en `Logs/MetaTrader5/{entorno}/` para mostrar:
+Lee los archivos más recientes en `logs/metatrader5/{entorno}/` para mostrar:
 - Último análisis realizado
 - Últimas señales detectadas
 - Últimos errores (si hay)

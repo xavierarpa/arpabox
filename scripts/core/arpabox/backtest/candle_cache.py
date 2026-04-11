@@ -1,6 +1,6 @@
 """Cache downloaded candle data to avoid redundant API calls.
 
-Each platform passes its own cache directory (e.g. Logs/Etoro/cache/candles/).
+Each platform passes its own cache directory (e.g. logs/etoro/cache/candles/).
 Files are keyed by ``{symbol}_{period}.json`` and validated with a TTL based
 on the candle period.
 """

@@ -1,7 +1,7 @@
 # ArpaBox — Estado del Proyecto
 
 > Auditoría completa generada el 2025-07-10.
-> Cubre **119 archivos `.py`** en `tools/`, `Platforms/`, y `Scripts/Python/`.
+> Cubre **119 archivos `.py`** en `scripts/tools/`, `scripts/platforms/`, y `scripts/pines/py/`.
 
 ---
 
@@ -21,21 +21,22 @@
 
 ```
 arpabox/
-├── tools/                          # Toolchain Pine Script
-│   ├── pine_lib/                   # Shared: lexer, parser, AST, settings
-│   ├── pine2py/                    # Pine → Python converter + runtime
-│   ├── pine2mq5/                   # Pine → MQL5 converter (parcial)
-│   └── pines2pine/                 # Merger de sub-indicadores → .pine
-├── Platforms/
+├── scripts/
+│   ├── tools/                      # Toolchain Pine Script
+│   │   ├── pine_lib/               # Shared: lexer, parser, AST, settings
+│   │   ├── pine2py/                # Pine → Python converter + runtime
+│   │   ├── pine2mq5/               # Pine → MQL5 converter (parcial)
+│   │   └── pines2pine/             # Merger de sub-indicadores → .pine
+│   ├── platforms/
+│   │   ├── etoro/tools/            # Cliente REST async (httpx)
+│   │   ├── metatrader5/tools/      # Cliente nativo MT5 (síncrono)
+│   │   └── tradingview/tools/      # Análisis via yfinance (sin ejecución)
 │   ├── core/arpabox/               # Núcleo compartido (strategy, execution, backtest, wizard)
-│   ├── Etoro/tools/                # Cliente REST async (httpx)
-│   ├── MetaTrader 5/tools/         # Cliente nativo MT5 (síncrono)
-│   └── TradingView/tools/          # Análisis via yfinance (sin ejecución)
-├── Scripts/
-│   ├── Pines/                      # Indicadores/estrategias Pine Script v5
-│   ├── MQL5/                       # Expert Advisors e indicadores MQL5
-│   └── Python/                     # Auto-generados por pine2py
-└── Logs/                           # JSONL estructurados por plataforma/entorno
+│   └── pines/
+│       ├── pine/                   # Indicadores/estrategias Pine Script v5
+│       ├── mq5/                    # Expert Advisors e indicadores MQL5
+│       └── py/                     # Auto-generados por pine2py
+└── logs/                           # JSONL estructurados por plataforma/entorno
 ```
 
 **Flujo de dependencias** (post-refactoring):
@@ -52,7 +53,7 @@ pine_lib ← pines2pine
 
 ### 1. Etoro: `env` param faltante en execution managers
 
-**Archivos**: `Platforms/Etoro/tools/execution/order_manager.py`, `position_manager.py`
+**Archivos**: `scripts/platforms/etoro/tools/execution/order_manager.py`, `position_manager.py`
 
 `EtoroClient` requiere `env: str` como primer parámetro posicional en todos sus métodos (`open_order_by_units`, `place_limit_order`, `close_position`), pero los managers **nunca lo pasan**. Esto causa `TypeError` en runtime.
 
@@ -73,7 +74,7 @@ result = await self.client.open_order_by_units(
 
 ### 2. Etoro: `_modify_sl()` es un stub vacío
 
-**Archivo**: `Platforms/Etoro/tools/execution/position_manager.py`
+**Archivo**: `scripts/platforms/etoro/tools/execution/position_manager.py`
 
 ```python
 async def _modify_sl(self, position_id, new_sl):
@@ -87,7 +88,7 @@ async def _modify_sl(self, position_id, new_sl):
 
 ### 3. Etoro: `_close()` también falta `env`
 
-**Archivo**: `Platforms/Etoro/tools/execution/position_manager.py`
+**Archivo**: `scripts/platforms/etoro/tools/execution/position_manager.py`
 
 La llamada a `close_position` no pasa `env`, mismo problema que order_manager.
 
@@ -95,7 +96,7 @@ La llamada a `close_position` no pasa `env`, mismo problema que order_manager.
 
 ### 4. `pine2mq5` parcialmente implementado
 
-**Archivo**: `tools/pine2mq5/codegen_mq5.py`
+**Archivo**: `scripts/tools/pine2mq5/codegen_mq5.py`
 
 El generador MQL5 tiene TODOs pendientes (ej: línea 745 `// TODO: tuple unpack`) y secciones incompletas. No está listo para producción.
 
@@ -110,12 +111,12 @@ El generador MQL5 tiene TODOs pendientes (ej: línea 745 `// TODO: tuple unpack`
 
 | Archivo | Ocurrencias aprox. |
 |---------|-------------------|
-| `Platforms/core/arpabox/agent.py` | 12+ |
-| `Platforms/core/arpabox/llm_bridge.py` | 10+ |
-| `Platforms/TradingView/tools/main.py` | 70+ |
-| `tools/pines2pine/cli.py` | 8 |
-| `Platforms/clean_caches.py` | 4 |
-| `Platforms/clean_logs.py` | 4 |
+| `scripts/core/arpabox/agent.py` | 12+ |
+| `scripts/core/arpabox/llm_bridge.py` | 10+ |
+| `scripts/platforms/tradingview/tools/main.py` | 70+ |
+| `scripts/tools/pines2pine/cli.py` | 8 |
+| `scripts/tools/clean_caches.py` | 4 |
+| `scripts/tools/clean_logs.py` | 4 |
 
 La convención dice: *"nunca usar `print()`, siempre el logger de `logging_arpa/`"*.
 
@@ -126,7 +127,7 @@ La convención dice: *"nunca usar `print()`, siempre el logger de `logging_arpa/
 
 ### 6. `pine2mq5/__init__.py` docstring desactualizado
 
-**Archivo**: `tools/pine2mq5/__init__.py`
+**Archivo**: `scripts/tools/pine2mq5/__init__.py`
 
 Docstring dice `tools.lib` pero debería ser `tools.pine_lib` (post-refactoring).
 
@@ -138,19 +139,19 @@ Docstring dice `tools.lib` pero debería ser `tools.pine_lib` (post-refactoring)
 
 ### Código duplicado: `_unwrap()` en dos archivos
 
-`Platforms/core/arpabox/agent.py` y `Platforms/core/arpabox/analysis.py` tienen funciones `_unwrap()` idénticas. Debería extraerse a un módulo compartido.
+`scripts/core/arpabox/agent.py` y `scripts/core/arpabox/analysis.py` tienen funciones `_unwrap()` idénticas. Debería extraerse a un módulo compartido.
 
 ### `_pine_engine_cache` no es thread-safe
 
-`Platforms/core/arpabox/analysis.py` usa un dict global `_pine_engine_cache` sin locks. En contextos concurrentes podría corromperse.
+`scripts/core/arpabox/analysis.py` usa un dict global `_pine_engine_cache` sin locks. En contextos concurrentes podría corromperse.
 
 ### `output_test.py` posiblemente código muerto
 
-`tools/pine2py/output_test.py` es auto-generado como test de salida. No se referencia desde ninguna parte.
+`scripts/tools/pine2py/output_test.py` es auto-generado como test de salida. No se referencia desde ninguna parte.
 
 ### `except` con `pass` silencioso
 
-`Platforms/core/arpabox/execution/base.py` tiene 4 bloques `except: pass` que tragan errores sin loggear. Debería al menos registrar un warning.
+`scripts/core/arpabox/execution/base.py` tiene 4 bloques `except: pass` que tragan errores sin loggear. Debería al menos registrar un warning.
 
 ### Async inconsistente entre plataformas
 
@@ -168,7 +169,7 @@ No es necesariamente un bug, pero complica el agente unificado.
 
 ## Inventario por Directorio
 
-### `tools/pine_lib/` — Parser compartido
+### `scripts/tools/pine_lib/` — Parser compartido
 
 | Archivo | Líneas | Estado |
 |---------|--------|--------|
@@ -182,7 +183,7 @@ No es necesariamente un bug, pero complica el agente unificado.
 
 ---
 
-### `tools/pine2py/` — Pine → Python
+### `scripts/tools/pine2py/` — Pine → Python
 
 | Archivo | Líneas | Estado |
 |---------|--------|--------|
@@ -199,7 +200,7 @@ No es necesariamente un bug, pero complica el agente unificado.
 
 ---
 
-### `tools/pine2mq5/` — Pine → MQL5
+### `scripts/tools/pine2mq5/` — Pine → MQL5
 
 | Archivo | Líneas | Estado |
 |---------|--------|--------|
@@ -212,7 +213,7 @@ No es necesariamente un bug, pero complica el agente unificado.
 
 ---
 
-### `tools/pines2pine/` — Merger
+### `scripts/tools/pines2pine/` — Merger
 
 | Archivo | Líneas | Estado |
 |---------|--------|--------|
@@ -225,7 +226,7 @@ No es necesariamente un bug, pero complica el agente unificado.
 
 ---
 
-### `Platforms/core/arpabox/` — Núcleo
+### `scripts/core/arpabox/` — Núcleo
 
 | Subdirectorio | Archivos | Estado General |
 |---------------|----------|----------------|
@@ -240,7 +241,7 @@ No es necesariamente un bug, pero complica el agente unificado.
 
 ---
 
-### `Platforms/Etoro/tools/`
+### `scripts/platforms/etoro/tools/`
 
 | Archivo | Estado |
 |---------|--------|
@@ -258,7 +259,7 @@ No es necesariamente un bug, pero complica el agente unificado.
 
 ---
 
-### `Platforms/MetaTrader 5/tools/`
+### `scripts/platforms/metatrader5/tools/`
 
 | Archivo | Estado |
 |---------|--------|
@@ -273,7 +274,7 @@ No es necesariamente un bug, pero complica el agente unificado.
 
 ---
 
-### `Platforms/TradingView/tools/`
+### `scripts/platforms/tradingview/tools/`
 
 | Archivo | Estado |
 |---------|--------|
@@ -289,7 +290,7 @@ No es necesariamente un bug, pero complica el agente unificado.
 
 ---
 
-### `Scripts/Python/`
+### `scripts/pines/py/`
 
 | Archivo | Estado |
 |---------|--------|
@@ -357,5 +358,5 @@ No es necesariamente un bug, pero complica el agente unificado.
 
 - **MT5 `get_account_info()`**: Existe correctamente en `mt5_client.py` línea 251. Es un wrapper async sobre `mt5.account_info()`.
 - **`pine2mq5`**: El codegen está parcialmente funcional — genera estructura básica MQL5 pero faltan features avanzados (tuple unpack, etc).
-- **Scripts auto-generados**: `Scripts/Python/*.py` se regeneran con pine2py. No requieren mantenimiento manual.
+- **Scripts auto-generados**: `scripts/pines/py/*.py` se regeneran con pine2py. No requieren mantenimiento manual.
 - **Backtest pipeline**: Verificado funcionando end-to-end tras el refactoring a `pine_lib`.

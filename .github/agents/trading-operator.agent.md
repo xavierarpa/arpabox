@@ -144,5 +144,5 @@ Tras cada acción (análisis o trade), reporta brevemente:
 ```
 
 ## Referencia
-Consulta [ArpaBox_Theory.md](../../Documentation/ArpaBox%20Theory/ArpaBox_Theory.md) y [ArpaBox_Reglas.md](../../Documentation/ArpaBox%20Theory/ArpaBox_Reglas.md) para la estrategia completa.
-Consulta [Kelly_Criterion.md](../../Documentation/Sources/01_Kelly_Criterion.md) para la fundamentación matemática del 1% de riesgo.
+Consulta [ArpaBox_Theory.md](../../documentation/arpabox_theory/ArpaBox_Theory.md) y [ArpaBox_Reglas.md](../../documentation/arpabox_theory/ArpaBox_Reglas.md) para la estrategia completa.
+Consulta [Kelly_Criterion.md](../../documentation/sources/01_Kelly_Criterion.md) para la fundamentación matemática del 1% de riesgo.

@@ -45,12 +45,12 @@ Simulación navegando el menú **⚙ Configuración** del wizard.
 │  Raíz workspace      C:\Users\...\arpabox      │
 │  Fuente default      eToro API                 │
 │  MT5 terminal        C:\Users\...\MQL5         │
-│  Pines dir           Scripts/Pines             │
-│  SubIndicators       Scripts/Pines/SubIndicators│
-│  Python output       Scripts/Python            │
-│  MQL5 output         Scripts/MQL5              │
-│  Manifest            tools/pines2pine/manifest │
-│  Logs base           Logs                      │
+│  Pines dir           scripts/pines/pine          │
+│  SubIndicators       scripts/pines/pine/subindicators│
+│  Python output       scripts/pines/py            │
+│  MQL5 output         scripts/pines/mq5           │
+│  Manifest            scripts/tools/pines2pine/manifest │
+│  Logs base           logs                      │
 │  Deploy indicators   Indicators/ArpaBox        │
 │  Deploy experts      Experts/ArpaBox           │
 │                                                │

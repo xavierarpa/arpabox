@@ -24,8 +24,8 @@ from typing import Any
 
 # --- project root (Etoro/) ---
 _ROOT = Path(__file__).resolve().parent.parent
-# --- logs root (arpabox/Logs/Etoro/) ---
-_LOGS = _ROOT.parent.parent / "Logs" / "Etoro"
+# --- logs root (arpabox/logs/etoro/) ---
+_LOGS = _ROOT.parent.parent / "logs" / "etoro"
 
 from .config import AppConfig, load_config
 from .execution.order_manager import OrderManager

@@ -38,7 +38,7 @@ Cuando el usuario reporta un problema:
 - Si es texto → extrae los datos clave: símbolo, trade #, qué esperaba el usuario.
 
 ### 2. Localizar el trade
-- Lee los logs del último backtest: `Logs/Etoro/backtest/` (o la plataforma relevante)
+- Lee los logs del último backtest: `logs/etoro/backtest/` (o la plataforma relevante)
 - Busca el `trades.jsonl` para encontrar el trade problemático
 - Obtén: entry, sl, sl_final, exit, exit_reason, entry_bar, exit_bar, pnl, r_multiple
 
@@ -52,7 +52,7 @@ from arpabox.strategy.box_engine import BoxEngine
 from arpabox.config import StrategyParams
 
 # Cargar velas y parámetros
-run_dir = Path("Logs/Etoro/backtest/ULTIMO_RUN")
+run_dir = Path("logs/etoro/backtest/ULTIMO_RUN")
 candles = json.loads((run_dir / "SYMBOL/candles.json").read_text())
 params = StrategyParams.from_json("config/parameters.json")
 
@@ -87,7 +87,7 @@ Localiza el archivo responsable. Los sospechosos habituales son:
 - Verifica sintaxis: `python -c "import py_compile; py_compile.compile('ARCHIVO', doraise=True)"`
 
 ### 6. Verificar
-- Ejecuta el backtest: `cd Platforms/Etoro && python -m tools bot backtest --engine box --period OneDay --count 1000`
+- Ejecuta el backtest: `cd scripts/platforms/etoro && python -m tools bot backtest --engine box --period OneDay --count 1000`
 - Compara el trade problemático antes/después
 - Abre el chart: `Start-Process "RUTA/charts.html"`
 - Reporta: qué cambió en métricas, P&L del trade, si el síntoma se resolvió
@@ -149,7 +149,7 @@ El trailing funciona con 3 mecanismos:
 ```
 
 ## Documentación de Referencia
-- [ArpaBox_Theory.md](../../Documentation/ArpaBox%20Theory/ArpaBox_Theory.md) — Teoría completa
-- [ArpaBox_Pseudocode.md](../../Documentation/ArpaBox%20Theory/ArpaBox_Pseudocode.md) — Pseudocódigo del engine
-- [ArpaBox_Reglas.md](../../Documentation/ArpaBox%20Theory/ArpaBox_Reglas.md) — Reglas de trading
-- [ArpaBox_BoxEngine_Pseudocode.md](../../Documentation/ArpaBox%20Theory/ArpaBox_BoxEngine_Pseudocode.md) — Pseudocódigo del box engine
+- [ArpaBox_Theory.md](../../documentation/arpabox_theory/ArpaBox_Theory.md) — Teoría completa
+- [ArpaBox_Pseudocode.md](../../documentation/arpabox_theory/ArpaBox_Pseudocode.md) — Pseudocódigo del engine
+- [ArpaBox_Reglas.md](../../documentation/arpabox_theory/ArpaBox_Reglas.md) — Reglas de trading
+- [ArpaBox_BoxEngine_Pseudocode.md](../../documentation/arpabox_theory/ArpaBox_BoxEngine_Pseudocode.md) — Pseudocódigo del box engine

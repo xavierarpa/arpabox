@@ -18,7 +18,7 @@ from arpabox.config import (
 
 # Resolve project root paths
 _HERE = Path(__file__).resolve().parent
-_ETORO = _HERE.parent.parent / "Etoro"
+_ETORO = _HERE.parent.parent / "etoro"
 
 # Yahoo Finance ticker mappings
 SYMBOL_MAP: dict[str, str] = {

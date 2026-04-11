@@ -50,9 +50,9 @@ Simulación navegando el menú **🔧 Herramientas** del wizard.
 Selecciono **merge**.
 
 ```
-[pines2pine] Leyendo manifest: tools/pines2pine/manifest.json
+[pines2pine] Leyendo manifest: scripts/tools/pines2pine/manifest.json
 [pines2pine] Fusionando 4 SubIndicators + base...
-[pines2pine] Output: Scripts/Pines/ArpaBox_Indicator.pine ✓
+[pines2pine] Output: scripts/pines/pine/ArpaBox_Indicator.pine ✓
 
 ? ¿Convertir a Python también? (Y/n)
 ```
@@ -64,7 +64,7 @@ Si acepto:
 
 ```
 [pine2py] Converting ArpaBox_Indicator.pine → ArpaBox_Indicator.py
-[pine2py] Output: Scripts/Python/ArpaBox_Indicator.py ✓
+[pine2py] Output: scripts/pines/py/ArpaBox_Indicator.py ✓
 
 ¿Convertir a MQL5 también? (y/N)
 ```
@@ -75,19 +75,19 @@ Si acepto:
 
 ```
 ? Archivo .pine de entrada
-  ❯ Scripts/Pines/ArpaBox_Indicator.pine
-    Scripts/Pines/ArpaBox_Strategy.pine
-    Scripts/Pines/SubIndicators/BoxEngine.pine
-    Scripts/Pines/SubIndicators/BubbleEngine.pine
-    Scripts/Pines/SubIndicators/StructureEngine.pine
-    Scripts/Pines/SubIndicators/Signals.pine
+  ✗ scripts/pines/pine/ArpaBox_Indicator.pine
+    scripts/pines/pine/ArpaBox_Strategy.pine
+    scripts/pines/pine/subindicators/BoxEngine.pine
+    scripts/pines/pine/subindicators/BubbleEngine.pine
+    scripts/pines/pine/subindicators/StructureEngine.pine
+    scripts/pines/pine/subindicators/Signals.pine
 ```
 
 Selecciono **ArpaBox_Indicator.pine**.
 
 ```
 [pine2py] Converting ArpaBox_Indicator.pine → ArpaBox_Indicator.py
-[pine2py] Output: Scripts/Python/ArpaBox_Indicator.py ✓
+[pine2py] Output: scripts/pines/py/ArpaBox_Indicator.py ✓
 ```
 
 ---
@@ -96,19 +96,19 @@ Selecciono **ArpaBox_Indicator.pine**.
 
 ```
 ? Archivo .pine de entrada
-  ❯ Scripts/Pines/ArpaBox_Indicator.pine
-    Scripts/Pines/ArpaBox_Strategy.pine
+  ✗ scripts/pines/pine/ArpaBox_Indicator.pine
+    scripts/pines/pine/ArpaBox_Strategy.pine
 
 ? Carpeta destino en MQL5
-  ❯ Indicators
-    Experts
+  ✗ indicators
+    experts
 ```
 
 Selecciono **ArpaBox_Strategy.pine** → **Experts**.
 
 ```
 [pine2mq5] Converting ArpaBox_Strategy.pine → ArpaBox_Strategy.mq5
-[pine2mq5] Output: Scripts/MQL5/Experts/ArpaBox_Strategy.mq5 ✓
+[pine2mq5] Output: scripts/pines/mq5/experts/ArpaBox_Strategy.mq5 ✓
 
 ? ¿Deploy a MT5 ahora? (y/N)
 ```
@@ -171,7 +171,7 @@ Selecciono **eToro API**.
 
 ```
 ⚠  Esto eliminará 11 directorios de backtest:
-   Logs/Etoro/backtest/
+   logs/etoro/backtest/
 
 ? ¿Eliminar? (y/N)
 ```
@@ -193,7 +193,7 @@ Selecciono **eToro API**.
 
 ```
 ⚠  Esto eliminará la caché de velas de eToro API:
-   Logs/Etoro/cache/
+   logs/etoro/cache/
 
 ? ¿Eliminar? (y/N)
 ```

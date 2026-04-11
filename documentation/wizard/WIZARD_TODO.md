@@ -23,7 +23,7 @@
 ### 1. Confirmación en clean logs/caches
 - **Problema:** Ejecuta limpieza sin preguntar → riesgo pérdida datos
 - **Fix:** `questionary.confirm(f"¿Eliminar {n} logs de {plataforma}?")` antes de ejecutar
-- **Archivos:** `tools_menu.py` → clean_logs / clean_caches, `Platforms/clean_logs.py`, `Platforms/clean_caches.py`
+- **Archivos:** `tools_menu.py` → clean_logs / clean_caches, `scripts/platforms/clean_logs.py`, `scripts/platforms/clean_caches.py`
 
 ### 2. Completar Operar o limpiar "[próximamente]"
 - **Problema:** Menu muestra modos `real`, `agent analyze`, `agent operate` que no hacen nada
@@ -66,7 +66,7 @@
 ## Pendientes tools (TOOL_AUDIT)
 
 ### 8. Desacoplar pine2py
-- Ruta hardcodeada `Scripts/Pines/ → Scripts/Python/`
+- Ruta hardcodeada `scripts/pines/pine/ → scripts/pines/py/`
 - Import fijo: `from tools.pine2py.runtime import ...`
 - **Fix:** Aceptar `--output-dir` y `--import-prefix` como args CLI
 
@@ -82,7 +82,7 @@
 - Default: `indicator_name = "Arpa Box Indicator v4"`
 - `extra_tail` con MA500 hardcodeado
 - Sin auto-descubrimiento de SubIndicadores
-- **Fix:** CLI dinámica para elegir engines sin manifest, o auto-scan de `SubIndicators/`
+- **Fix:** CLI dinámica para elegir engines sin manifest, o auto-scan de `subindicators/`
 
 ---
 

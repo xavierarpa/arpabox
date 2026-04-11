@@ -25,21 +25,22 @@ Soporta **Etoro**, **MetaTrader 5** y **TradingView**.
 
 ```
 arpabox/
-├── Platforms/
+├── scripts/
 │   ├── core/arpabox/          # Núcleo compartido (estrategia, backtest, logging, agent)
-│   ├── Etoro/                 # Plataforma Etoro (CLI, execution, config)
-│   ├── MetaTrader 5/          # Plataforma MT5 (CLI, execution, config)
-│   └── TradingView/           # Herramientas de análisis con yfinance
-├── Scripts/
-│   ├── Pines/                 # Indicadores y estrategias en Pine Script
-│   ├── MQL5/                  # Indicadores y EAs generados para MT5
-│   └── Python/                # Indicadores transpilados a Python
-├── tools/
-│   ├── pine2py/               # Transpilador Pine Script → Python
-│   ├── pine2mq5/              # Transpilador Pine Script → MQL5
-│   └── pines2pine/            # Fusiona sub-indicadores Pine en uno solo
-├── Logs/                      # Logs JSON estructurados por plataforma y entorno
-├── Documentation/             # Teoría, pseudocódigo, screenshots
+│   ├── platforms/
+│   │   ├── etoro/             # Plataforma Etoro (CLI, execution, config)
+│   │   ├── metatrader5/       # Plataforma MT5 (CLI, execution, config)
+│   │   └── tradingview/       # Herramientas de análisis con yfinance
+│   ├── pines/
+│   │   ├── pine/              # Indicadores y estrategias en Pine Script
+│   │   ├── mq5/               # Indicadores y EAs generados para MT5
+│   │   └── py/                # Indicadores transpilados a Python
+│   └── tools/
+│       ├── pine2py/           # Transpilador Pine Script → Python
+│       ├── pine2mq5/          # Transpilador Pine Script → MQL5
+│       └── pines2pine/        # Fusiona sub-indicadores Pine en uno solo
+├── logs/                      # Logs JSON estructurados por plataforma y entorno
+├── documentation/             # Teoría, pseudocódigo, screenshots
 └── arpabox.toml               # Configuración global del workspace
 ```
 
@@ -75,17 +76,17 @@ source .venv/bin/activate
 ### 3. Instalar el core como paquete editable
 
 ```bash
-pip install -e Platforms/core
+pip install -e scripts/core
 ```
 
 ### 4. Instalar dependencias de la plataforma que vayas a usar
 
 ```bash
 # Etoro
-pip install -r Platforms/Etoro/requirements.txt
+pip install -r scripts/platforms/etoro/requirements.txt
 
 # MetaTrader 5
-pip install -r "Platforms/MetaTrader 5/requirements.txt"
+pip install -r scripts/platforms/metatrader5/requirements.txt
 
 # TradingView (no tiene requirements.txt aún, usa yfinance)
 pip install yfinance
@@ -97,20 +98,20 @@ Copia el `.env.example` de la plataforma y rellena tus datos:
 
 ```bash
 # Etoro
-cp Platforms/Etoro/config/.env.example Platforms/Etoro/config/.env
+cp scripts/platforms/etoro/config/.env.example scripts/platforms/etoro/config/.env
 
 # MetaTrader 5
-cp "Platforms/MetaTrader 5/config/.env.example" "Platforms/MetaTrader 5/config/.env"
+cp scripts/platforms/metatrader5/config/.env.example scripts/platforms/metatrader5/config/.env
 ```
 
-**Etoro** (`Platforms/Etoro/config/.env`):
+**Etoro** (`scripts/platforms/etoro/config/.env`):
 ```env
 ETORO_API_KEY=tu_api_key
 ETORO_USER_KEY_DEMO=tu_demo_key
 ETORO_USER_KEY_REAL=tu_real_key
 ```
 
-**MetaTrader 5** (`Platforms/MetaTrader 5/config/.env`):
+**MetaTrader 5** (`scripts/platforms/metatrader5/config/.env`):
 ```env
 MT5_ACCOUNT=tu_cuenta
 MT5_PASSWORD=tu_password
@@ -142,7 +143,7 @@ arpabox backtest --quick
 ### Etoro
 
 ```bash
-cd Platforms/Etoro
+cd scripts/platforms/etoro
 
 # Bot (sin LLM)
 python -m tools bot backtest
@@ -159,7 +160,7 @@ python -m tools agent real
 ### MetaTrader 5
 
 ```bash
-cd "Platforms/MetaTrader 5"
+cd scripts/platforms/metatrader5
 
 # Bot (sin LLM)
 python -m tools bot backtest
@@ -176,7 +177,7 @@ python -m tools agent real
 ### TradingView
 
 ```bash
-cd Platforms/TradingView
+cd scripts/platforms/tradingview
 
 # Analizar un símbolo
 python -m tools.main analyze GOLD
@@ -204,21 +205,21 @@ python -m tools.main price GOLD BTC
 ### Pine Script → Python
 
 ```bash
-python -m tools.pine2py convert Scripts/Pines/ArpaBox_Indicator.pine
-python -m tools.pine2py run Scripts/Python/ArpaBox_Indicator.py --candles candles.json --symbol GOLD
+python -m pine2py convert scripts/pines/pine/ArpaBox_Indicator.pine
+python -m pine2py run scripts/pines/py/ArpaBox_Indicator.py --candles candles.json --symbol GOLD
 ```
 
 ### Pine Script → MQL5
 
 ```bash
-python -m tools.pine2mq5 convert Scripts/Pines/ArpaBox_Indicator.pine
+python -m pine2mq5 convert scripts/pines/pine/ArpaBox_Indicator.pine
 ```
 
 ### Fusionar Sub-Indicadores Pine
 
 ```bash
-python -m tools.pines2pine merge
-python -m tools.pines2pine scan    # Ver símbolos y posibles conflictos
+python -m pines2pine merge
+python -m pines2pine scan    # Ver símbolos y posibles conflictos
 ```
 
 ---

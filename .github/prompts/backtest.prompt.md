@@ -18,17 +18,17 @@ El usuario quiere ejecutar un backtest. Pregúntale:
 
 **Etoro:**
 ```
-cd Platforms/Etoro
+cd scripts/platforms/etoro
 python -m tools bot backtest --engine {engine} --period {period} --count {count}
 ```
 
 **TradingView:**
 ```
-cd Platforms/TradingView
+cd scripts/platforms/tradingview
 python -m tools.main backtest {SYMBOLS}
 ```
 
-Tras ejecutar, busca el log generado en `Logs/{plataforma}/backtest/` (la carpeta más reciente por timestamp), lee el archivo `REPORT.md` o los JSONs de métricas, y presenta un resumen con:
+Tras ejecutar, busca el log generado en `logs/{plataforma}/backtest/` (la carpeta más reciente por timestamp), lee el archivo `REPORT.md` o los JSONs de métricas, y presenta un resumen con:
 - Win rate, Sharpe ratio, max drawdown
 - Trades totales, ganadores y perdedores
 - Equity curve si está disponible

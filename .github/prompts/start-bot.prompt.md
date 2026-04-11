@@ -22,13 +22,13 @@ Ejecuta el bot como proceso de **fondo** (background) para que siga corriendo in
 
 **MetaTrader 5:**
 ```powershell
-cd Platforms/MetaTrader\ 5
+cd scripts/platforms/metatrader5
 python -m tools {modo} {entorno}
 ```
 
 **Etoro:**
 ```powershell
-cd Platforms/Etoro
+cd scripts/platforms/etoro
 python -m tools {modo} {entorno}
 ```
 
@@ -37,7 +37,7 @@ python -m tools {modo} {entorno}
 - **Scheduler**: ejecuta un ciclo cada `cycle_interval_seconds` (default 300s = 5 min)
 - **Session filter**: solo analiza/opera dentro de Londres (09-10 UTC) y NY (15:30-16:30 UTC). Fuera de sesión, el ciclo se ejecuta pero no hace nada.
 - **Safeguards**: si se alcanza el límite de pérdida diaria (3% por defecto), se pausa 24h automáticamente
-- **Logs**: todo queda registrado en `Logs/{plataforma}/{entorno}/`
+- **Logs**: todo queda registrado en `logs/{plataforma}/{entorno}/`
 
 ## Tras arrancar
 

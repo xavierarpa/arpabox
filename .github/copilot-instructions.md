@@ -4,11 +4,11 @@
 ArpaBox es un sistema de trading automatizado multi-plataforma (Etoro, MetaTrader 5, TradingView) con estrategia propia basada en detección de cajas de consolidación, burbujas y estructura de mercado.
 
 ## Arquitectura
-- **Núcleo compartido** en `Platforms/core/arpabox/` — instalado como paquete editable (`pip install -e .`)
-- **Plataformas** en `Platforms/{Etoro,MetaTrader 5,TradingView}/` — cada una con su CLI en `tools/`
-- **Indicadores** en `Scripts/` — Pine Script (TradingView) y MQL5 (MetaTrader 5)
-- **Logs** en `Logs/` — JSONs estructurados por plataforma y entorno (backtest/demo/real)
-- **Documentación** en `Documentation/` — teoría, pseudocódigo, screenshots
+- **Núcleo compartido** en `scripts/core/arpabox/` — instalado como paquete editable (`pip install -e .`)
+- **Plataformas** en `scripts/platforms/{etoro,metatrader5,tradingview}/` — cada una con su CLI en `tools/`
+- **Indicadores** en `scripts/pines/` — Pine Script, MQL5 y Python transpilado
+- **Logs** en `logs/` — JSONs estructurados por plataforma y entorno (backtest/demo/real)
+- **Documentación** en `documentation/` — teoría, pseudocódigo, screenshots
 
 ## Motores de Estrategia (`strategy/`)
 - **BoxEngine** — Detecta swings, construye cajas (BUILDING → CONFIRMED → BROKEN), calcula Fibonacci (0.5, 0.618, 0.764)

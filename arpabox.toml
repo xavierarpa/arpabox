@@ -2,7 +2,7 @@
 # Defaults para el wizard interactivo (`arpabox`)
 
 [general]
-default_platform = "Etoro"
+default_platform = "etoro"
 
 [backtest]
 source = "etoro"        # etoro | yahoo | mt5
@@ -23,14 +23,14 @@ use_cache = true
 terminal_path = "C:/Users/Xavier Arpa/AppData/Roaming/MetaQuotes/Terminal/D0E8209F77C8CF37AD8BF550E51FF075/MQL5"
 
 [pine_tools]
-pines_dir = "Scripts/pines/pine"
-sub_indicators_dir = "Scripts/pines/pine/SubIndicators"
-python_output_dir = "Scripts/pines/py"
-mql5_output_dir = "Scripts/pines/mq5"
-manifest = "Scripts/tools/pines2pine/manifest.json"
+pines_dir = "scripts/pines/pine"
+sub_indicators_dir = "scripts/pines/pine/subindicators"
+python_output_dir = "scripts/pines/py"
+mql5_output_dir = "scripts/pines/mq5"
+manifest = "scripts/tools/pines2pine/manifest.json"
 
 [logs]
-base_dir = "Logs"
+base_dir = "logs"
 
 [deploy]
 mt5_indicators = "Indicators/ArpaBox"

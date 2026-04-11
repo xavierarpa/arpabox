@@ -105,7 +105,7 @@ Selecciono **eToro API (11 logs)**.
 
 ```
 ⚠  Esto eliminará permanentemente:
-   Logs/Etoro/backtest/2026-04-10_1650_OneMinute/
+   logs/etoro/backtest/2026-04-10_1650_OneMinute/
 
 ? ¿Eliminar? (y/N)
 ```
@@ -161,7 +161,7 @@ Selecciono **eToro API (11 logs)**.
     Real (0 sesiones)
 ```
 
-> Estructura similar a backtest logs pero lee de `Logs/{fuente}/demo/` o `real/`.
+> Estructura similar a backtest logs pero lee de `logs/{fuente}/demo/` o `real/`.
 > Disponible cuando opere.run() genere logs persistentes.
 
 ---

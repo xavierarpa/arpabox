@@ -9,7 +9,7 @@ tools:
 Ejecuta un escaneo de la watchlist para encontrar señales activas:
 
 ```
-cd Platforms/TradingView
+cd scripts/platforms/tradingview
 python -m tools.main scan
 ```
 

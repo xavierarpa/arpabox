@@ -2,12 +2,12 @@
 import shutil, sys
 from pathlib import Path
 
-LOGS = Path(__file__).resolve().parent.parent / "Logs"
+LOGS = Path(__file__).resolve().parent.parent / "logs"
 
 TARGETS = {
-    "Etoro": LOGS / "Etoro" / "backtest",
-    "TradingView": LOGS / "TradingView" / "backtest",
-    "MetaTrader5": LOGS / "MetaTrader5" / "backtest",
+    "etoro": LOGS / "etoro" / "backtest",
+    "tradingview": LOGS / "tradingview" / "backtest",
+    "metatrader5": LOGS / "metatrader5" / "backtest",
 }
 
 def clean(name: str, path: Path) -> None:

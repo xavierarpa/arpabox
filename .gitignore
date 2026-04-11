@@ -20,7 +20,7 @@ __pycache__/
 *.swo
 *~
 
-# Logs de usuario (centralizados en Logs/)
-Logs/**
-!Logs/**/
-!Logs/**/.gitkeep
+# Logs de usuario (centralizados en logs/)
+logs/**
+!logs/**/
+!logs/**/.gitkeep

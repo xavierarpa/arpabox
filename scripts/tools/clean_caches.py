@@ -2,11 +2,11 @@
 import sys
 from pathlib import Path
 
-LOGS = Path(__file__).resolve().parent.parent / "Logs"
+LOGS = Path(__file__).resolve().parent.parent / "logs"
 
 TARGETS = {
-    "Etoro": LOGS / "Etoro" / "cache" / "candles",
-    "MetaTrader5": LOGS / "MetaTrader5" / "cache" / "candles",
+    "etoro": LOGS / "etoro" / "cache" / "candles",
+    "metatrader5": LOGS / "metatrader5" / "cache" / "candles",
 }
 
 

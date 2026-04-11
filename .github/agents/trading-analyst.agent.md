@@ -48,4 +48,4 @@ Cuando el usuario pida análisis:
    - Si operar: dirección, entrada, SL, ratio riesgo/beneficio
 
 ## Referencia de Documentación
-Consulta [ArpaBox_Theory.md](../../Documentation/ArpaBox%20Theory/ArpaBox_Theory.md) y [ArpaBox_Reglas.md](../../Documentation/ArpaBox%20Theory/ArpaBox_Reglas.md) para fundamentar tus análisis.
+Consulta [ArpaBox_Theory.md](../../documentation/arpabox_theory/ArpaBox_Theory.md) y [ArpaBox_Reglas.md](../../documentation/arpabox_theory/ArpaBox_Reglas.md) para fundamentar tus análisis.
