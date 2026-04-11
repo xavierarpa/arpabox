@@ -83,7 +83,7 @@ def _get_pine_engine(overrides: dict[str, Any] | None = None) -> Any:
     from tools.pine2py.pine_engine import PineEngine
 
     ws_root = Path(__file__).resolve().parent.parent.parent.parent
-    strategy_path = ws_root / "Scripts" / "Python" / "ArpaBox_Strategy.py"
+    strategy_path = ws_root / "Scripts" / "pines" / "py" / "ArpaBox_Strategy.py"
     if not strategy_path.exists():
         raise FileNotFoundError(f"ArpaBox_Strategy.py no encontrado en {strategy_path}")
 

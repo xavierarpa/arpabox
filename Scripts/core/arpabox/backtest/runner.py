@@ -58,7 +58,7 @@ def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path, indicator_file
     from tools.pine2py.pine_engine import PineEngine
 
     ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
-    indicator_path = ws_root / "Scripts" / "Python" / indicator_file
+    indicator_path = ws_root / "Scripts" / "pines" / "py" / indicator_file
     if not indicator_path.exists():
         return
 
@@ -175,7 +175,7 @@ def _ensure_pine_imports() -> bool:
     import sys
     import types
     ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
-    tools_dir = str(ws_root / "tools")
+    tools_dir = str(ws_root / "Scripts" / "tools")
 
     if "tools" in sys.modules:
         # La plataforma ya cargó su propio 'tools' → extender __path__
@@ -188,6 +188,10 @@ def _ensure_pine_imports() -> bool:
         tools_ns.__path__ = [tools_dir]
         tools_ns.__package__ = "tools"
         sys.modules["tools"] = tools_ns
+
+    # Permitir imports directos (from pine2py.runtime import …)
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
 
     try:
         from tools.pine2py import pine_engine  # noqa: F401
@@ -217,7 +221,7 @@ def _run_pine_strategy(
     from tools.pine2py.pine_engine import PineEngine
 
     ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
-    strategy_path = ws_root / "Scripts" / "Python" / strategy_file
+    strategy_path = ws_root / "Scripts" / "pines" / "py" / strategy_file
     if not strategy_path.exists():
         raise FileNotFoundError(f"{strategy_file} no encontrado en {strategy_path}")
 

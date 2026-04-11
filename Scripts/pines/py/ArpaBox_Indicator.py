@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
-from tools.pine2py.runtime import (
+from pine2py.runtime import (
     PineRuntime, na, nz, _cmp, _add, _sub, _mul, _div, _mod, _neg, str_tostring, Series,
     ta, color, line as line_mod, box as box_mod, label as label_mod,
     array as array_mod, str_ as str_mod, format_ as format_mod,

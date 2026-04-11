@@ -243,9 +243,9 @@ def main() -> None:
     bot_p.add_argument("--no-cache", action="store_true",
                        help="Ignorar cache de velas y descargar siempre")
     bot_p.add_argument("--indicator", default="ArpaBox_Indicator.py",
-                       help="Archivo .py del indicador en Scripts/Python/ (default: ArpaBox_Indicator.py)")
+                       help="Archivo .py del indicador en Scripts/pines/py/ (default: ArpaBox_Indicator.py)")
     bot_p.add_argument("--strategy", default="ArpaBox_Strategy.py",
-                       help="Archivo .py de la estrategia en Scripts/Python/ (default: ArpaBox_Strategy.py)")
+                       help="Archivo .py de la estrategia en Scripts/pines/py/ (default: ArpaBox_Strategy.py)")
     bot_p.add_argument("--engine", nargs="+",
                        default=["box", "bubble", "structure", "pivot"],
                        help="Engines a ejecutar (default: todos)")

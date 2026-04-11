@@ -1,5 +1,5 @@
 {
-    "output": "Scripts/Pines/ArpaBox_Indicator.pine",
+    "output": "Scripts/pines/pine/ArpaBox_Indicator.pine",
     "indicator_name": "Arpa Box Indicator v4",
     "shorttitle": "ArpaBox v4",
     "max_boxes_count": 500,
@@ -19,7 +19,7 @@
     "engines": [
         {
             "name": "Box Engine",
-            "file": "Scripts/Pines/SubIndicators/BoxEngine.pine",
+            "file": "Scripts/pines/pine/SubIndicators/BoxEngine.pine",
             "prefix": "bx",
             "renames": {
                 "GRP_COL": "GRP_BX_COL",
@@ -32,7 +32,7 @@
         },
         {
             "name": "Bubble Engine",
-            "file": "Scripts/Pines/SubIndicators/BubbleEngine.pine",
+            "file": "Scripts/pines/pine/SubIndicators/BubbleEngine.pine",
             "prefix": "bb",
             "renames": {
                 "GRP_COL": "GRP_BB_COL",
@@ -45,7 +45,7 @@
         },
         {
             "name": "Structure Engine",
-            "file": "Scripts/Pines/SubIndicators/StructureEngine.pine",
+            "file": "Scripts/pines/pine/SubIndicators/StructureEngine.pine",
             "prefix": "st",
             "renames": {
                 "GRP_LK":       "GRP_ST_LK",
@@ -95,7 +95,7 @@
         },
         {
             "name": "Pivot Engine",
-            "file": "Scripts/Pines/SubIndicators/PivotEngine.pine",
+            "file": "Scripts/pines/pine/SubIndicators/PivotEngine.pine",
             "prefix": "pv",
             "renames": {
                 "GRP_AB":           "GRP_PV_AB",

@@ -74,7 +74,7 @@ def _pines2pine(cfg: WizardConfig) -> None:
     if action is None:
         return
 
-    cmd: list[str] = [sys.executable, "-m", "tools.pines2pine", action]
+    cmd: list[str] = [sys.executable, "-m", "pines2pine", action]
     ui.info(" ".join(cmd))
     ui.console.print()
     subprocess.run(cmd, cwd=str(cfg.root))
@@ -99,7 +99,7 @@ def _pine_convert(tool: str, cfg: WizardConfig) -> None:
     if selected is None:
         return
 
-    cmd: list[str] = [sys.executable, "-m", f"tools.{tool}", "convert", selected]
+    cmd: list[str] = [sys.executable, "-m", tool, "convert", selected]
 
     # pine2mq5: preguntar carpeta destino (Indicators o Experts)
     if tool == "pine2mq5":
@@ -126,7 +126,7 @@ def _deploy_mt5(cfg: WizardConfig) -> None:
         return
 
     mt5 = Path(cfg.mt5_terminal_path)
-    src = cfg.resolve("Scripts/MQL5")
+    src = cfg.resolve("Scripts/pines/mq5")
 
     copies: list[tuple[Path, Path]] = [
         (src / "Indicators" / "ArpaBox_Indicator.mq5", mt5 / cfg.deploy_mt5_indicators),
@@ -166,7 +166,7 @@ def _clean(what: str, cfg: WizardConfig) -> None:
         return
 
     script = "clean_logs.py" if what == "logs" else "clean_caches.py"
-    cmd: list[str] = [sys.executable, str(cfg.resolve(f"Platforms/{script}")), target]
+    cmd: list[str] = [sys.executable, str(cfg.resolve(f"Scripts/tools/{script}")), target]
     ui.info(" ".join(cmd))
     ui.console.print()
     subprocess.run(cmd)
