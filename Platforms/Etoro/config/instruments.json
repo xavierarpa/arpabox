@@ -23,17 +23,17 @@
     },
     {
       "symbol": "NATGAS",
-      "instrument_id": 5000,
+      "instrument_id": null,
       "type": "Commodity",
       "point_value": 1.0,
-      "alias": "NG"
+      "alias": "NaturalGas"
     },
     {
       "symbol": "COPPER",
-      "instrument_id": 5001,
+      "instrument_id": null,
       "type": "Commodity",
       "point_value": 1.0,
-      "alias": "HG"
+      "alias": "Copper"
     },
     {
       "symbol": "BTC",
@@ -148,7 +148,7 @@
     },
     {
       "symbol": "MSFT",
-      "instrument_id": 6415,
+      "instrument_id": null,
       "type": "Stock",
       "point_value": 1.0
     },
@@ -160,19 +160,19 @@
     },
     {
       "symbol": "AMZN",
-      "instrument_id": 6395,
+      "instrument_id": null,
       "type": "Stock",
       "point_value": 1.0
     },
     {
       "symbol": "GOOG",
-      "instrument_id": 6369,
+      "instrument_id": null,
       "type": "Stock",
       "point_value": 1.0
     },
     {
       "symbol": "META",
-      "instrument_id": 13625,
+      "instrument_id": null,
       "type": "Stock",
       "point_value": 1.0
     },
@@ -183,5 +183,5 @@
       "point_value": 1.0
     }
   ],
-  "_note": "Símbolos e IDs según API pública eToro (abril 2026). IDs de stocks/commodities aproximados — verificar con la API."
+  "_note": "S\u00c3\u00admbolos e IDs seg\u00c3\u00ban API p\u00c3\u00bablica eToro (abril 2026). IDs de stocks/commodities aproximados \u00e2\u20ac\u201d verificar con la API."
 }

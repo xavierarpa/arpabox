@@ -51,7 +51,17 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
 
     # 2. Símbolo(s)
     symbols_data = load_source_symbols(cfg.root, source)
+
+    # Agrupar símbolos para atajos de selección
+    groups: dict[str, list[str]] = {}
+    for s in symbols_data:
+        g = s.get("group", "")
+        if g:
+            groups.setdefault(g, []).append(s["symbol"])
+    all_symbols = [s["symbol"] for s in symbols_data]
+
     symbol_choices: list[Any] = [
+        questionary.Choice("★  Todos", value="__all__"),
         questionary.Choice("✏  Custom — escribir manualmente", value="__custom__"),
     ]
 
@@ -60,22 +70,39 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
         if s["group"] and s["group"] != current_group:
             current_group = s["group"]
             symbol_choices.append(questionary.Separator(f"── {current_group} ──"))
+            symbol_choices.append(
+                questionary.Choice(f"▸ {current_group} (todos)", value=f"__group_{current_group}__")
+            )
         checked = s["symbol"] in cfg.backtest.symbols
         symbol_choices.append(questionary.Choice(s["label"], value=s["symbol"], checked=checked))
 
-    selected = questionary.checkbox(
+    raw_selected: list[str] | None = questionary.checkbox(
         "Símbolo(s) a testear (SPACE para toggle, ENTER para confirmar)",
         choices=symbol_choices,
     ).ask()
-    if selected is None:
+    if raw_selected is None:
         return
 
-    if "__custom__" in selected:
+    # Expandir atajos de grupo
+    has_custom = "__custom__" in raw_selected
+    if "__all__" in raw_selected:
+        selected = list(all_symbols)
+    else:
+        expanded: list[str] = []
+        for val in raw_selected:
+            if val.startswith("__group_") and val.endswith("__"):
+                group_name = val[8:-2]
+                expanded.extend(groups.get(group_name, []))
+            elif val not in ("__custom__", "__all__"):
+                expanded.append(val)
+        selected = list(dict.fromkeys(expanded))  # dedup preservando orden
+
+    if has_custom:
         custom_input = questionary.text("Símbolo(s) (separados por coma)").ask()
         if custom_input is None:
             return
         custom_symbols = [s.strip() for s in custom_input.split(",") if s.strip()]
-        selected = [s for s in selected if s != "__custom__"] + custom_symbols
+        selected = selected + custom_symbols
 
     if not selected:
         ui.error("Debes seleccionar al menos un símbolo.")

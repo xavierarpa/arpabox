@@ -182,6 +182,9 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
             print(f"[CACHE HIT] {symbol} ({period} ×{count})")
         else:
             raw = await download_candles(client, iid, period=period, count=count)
+            if not raw:
+                print(f"[SKIP] {symbol} — API devolvió 0 velas")
+                continue
             candle_cache.put(symbol, period, raw)
             print(f"[DOWNLOAD] {symbol} ({period} ×{count}) — cached")
         # eToro API devuelve velas en orden descendente (más reciente primero).

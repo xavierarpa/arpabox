@@ -57,9 +57,20 @@ class InstrumentCache:
         for entry in self._data:
             if entry.get("instrument_id") is not None:
                 continue
-            results = await client.search_instrument(entry["symbol"])
-            instruments = results.get("instruments", [])
-            if instruments:
-                entry["instrument_id"] = instruments[0]["instrumentId"]
-                self._by_symbol[entry["symbol"]] = entry
+            # Intentar con el símbolo y luego con el alias
+            search_terms = [entry["symbol"]]
+            if entry.get("alias") and entry["alias"] != entry["symbol"]:
+                search_terms.append(entry["alias"])
+            resolved = False
+            for term in search_terms:
+                results = await client.search_instrument(term)
+                instruments = results.get("instruments", [])
+                if instruments:
+                    entry["instrument_id"] = instruments[0]["instrumentId"]
+                    self._by_symbol[entry["symbol"]] = entry
+                    print(f"[RESOLVE] {entry['symbol']} → id {entry['instrument_id']}")
+                    resolved = True
+                    break
+            if not resolved:
+                print(f"[RESOLVE] {entry['symbol']} — no encontrado en eToro")
         self._save()
