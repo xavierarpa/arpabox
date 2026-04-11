@@ -22,7 +22,12 @@
             "file": "Scripts/Pines/SubIndicators/BoxEngine.pine",
             "prefix": "bx",
             "renames": {
-                "GRP_COL": "GRP_BX_COL"
+                "GRP_COL": "GRP_BX_COL",
+                "aP":      "bx_aP",
+                "aI":      "bx_aI",
+                "eI":      "bx_eI",
+                "rP":      "bx_rP",
+                "rI":      "bx_rI"
             }
         },
         {
@@ -30,7 +35,12 @@
             "file": "Scripts/Pines/SubIndicators/BubbleEngine.pine",
             "prefix": "bb",
             "renames": {
-                "GRP_COL": "GRP_BB_COL"
+                "GRP_COL": "GRP_BB_COL",
+                "aP":      "bb_aP",
+                "aI":      "bb_aI",
+                "eI":      "bb_eI",
+                "rP":      "bb_rP",
+                "rI":      "bb_rI"
             }
         },
         {
@@ -76,7 +86,11 @@
                 "ph":           "st_ph",
                 "pl":           "st_pl",
                 "_pivBI":       "st_pivBI",
-                "_pivT":        "st_pivT"
+                "_pivT":        "st_pivT",
+                "_top":         "st_top",
+                "_bot":         "st_bot",
+                "_bx":          "st_bx",
+                "_j":           "st_j"
             }
         },
         {
@@ -95,7 +109,9 @@
                 "i_lkWidth":        "i_pvLkWidth",
                 "i_showBoxes":      "i_pvShowBoxes",
                 "i_bxWidth":        "i_pvBxWidth",
+                "i_showRaw":        "i_pvShowRaw",
                 "COL_RAW":          "PV_COL_RAW",
+                "i_showIDs":        "i_pvShowIDs",
                 "COL_AB_ACTIVE":    "PV_AB_ACTIVE",
                 "COL_AB_BROKEN":    "PV_AB_BROKEN",
                 "COL_LINK_INV_H":   "PV_COL_LINK_INV_H",
@@ -136,7 +152,11 @@
                 "ph":               "pv_ph",
                 "pl":               "pv_pl",
                 "_pivBI":           "pv_pivBI",
-                "_pivT":            "pv_pivT"
+                "_pivT":            "pv_pivT",
+                "_top":             "pv_top",
+                "_bot":             "pv_bot",
+                "_bx":              "pv_bx",
+                "_j":               "pv_j"
             }
         }
     ]

@@ -29,7 +29,11 @@ indicator("ArpaBox — Pivot Engine", overlay=true, shorttitle="PivotEng",
 GRP = "▸ Pivot Engine"
 i_lookback = input.int(1, "Swing Lookback", group=GRP, minval=1,
      tooltip="Velas a cada lado para confirmar pivot")
+i_showRaw  = input.bool(true, "Mostrar Raw Pivots", group=GRP,
+     tooltip="Triángulos ▲▼ en cada swing detectado")
 COL_RAW    = input.color(color.new(color.yellow, 20), "Raw Pivots", group=GRP)
+i_showIDs  = input.bool(true, "Mostrar Pivot IDs", group=GRP,
+     tooltip="Labels secuenciales H1,H2… / L1,L2…")
 
 // ── AB Lines ──
 i_showAB   = input.bool(true, "Mostrar AB Lines", group=GRP,
@@ -243,16 +247,17 @@ if barstate.isconfirmed and not na(pl)
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║  PASO 3 — Pivot IDs: Labels secuenciales H1,H2… / L1,L2…               ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
-_atr = ta.atr(14)
-_off = nz(_atr) * 0.1
-if barstate.isconfirmed and not na(ph)
-    id_h += 1
-    label.new(bar_index[i_lookback], ph + _off, "H" + str.tostring(id_h),
-         style=label.style_label_down, textcolor=COL_RAW, color=color.new(color.black, 100), size=size.normal)
-if barstate.isconfirmed and not na(pl)
-    id_l += 1
-    label.new(bar_index[i_lookback], pl - _off, "L" + str.tostring(id_l),
-         style=label.style_label_up, textcolor=COL_RAW, color=color.new(color.black, 100), size=size.normal)
+if i_showIDs
+    _atr = ta.atr(14)
+    _off = nz(_atr) * 0.1
+    if barstate.isconfirmed and not na(ph)
+        id_h += 1
+        label.new(bar_index[i_lookback], ph + _off, "H" + str.tostring(id_h),
+             style=label.style_label_down, textcolor=COL_RAW, color=color.new(color.black, 100), size=size.normal)
+    if barstate.isconfirmed and not na(pl)
+        id_l += 1
+        label.new(bar_index[i_lookback], pl - _off, "L" + str.tostring(id_l),
+             style=label.style_label_up, textcolor=COL_RAW, color=color.new(color.black, 100), size=size.normal)
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║  PASO 4 — AB Lines: Crear desde cada pivot + extender + break            ║
@@ -299,7 +304,7 @@ if barstate.isconfirmed
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║  PASO 6 — Raw Pivots: Triángulos ▲▼ en cada swing                        ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
-plotshape(not na(ph), title="PH", location=location.abovebar,
+plotshape(i_showRaw and not na(ph), title="PH", location=location.abovebar,
      style=shape.triangledown, color=COL_RAW, size=size.tiny, offset=-i_lookback)
-plotshape(not na(pl), title="PL", location=location.belowbar,
+plotshape(i_showRaw and not na(pl), title="PL", location=location.belowbar,
      style=shape.triangleup, color=COL_RAW, size=size.tiny, offset=-i_lookback)

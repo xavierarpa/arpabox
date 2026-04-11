@@ -207,7 +207,11 @@ ST_BEAR_BG  = input.color(color.new(color.red,   88),  "Bear (HH→LL) Fondo", g
 GRP_PV = "▸ Pivot Engine"
 i_pvLookback = input.int(1, "Swing Lookback", group=GRP_PV, minval=1,
      tooltip="Velas a cada lado para confirmar pivot")
+i_pvShowRaw  = input.bool(true, "Mostrar Raw Pivots", group=GRP_PV,
+     tooltip="Triángulos ▲▼ en cada swing detectado")
 PV_COL_RAW    = input.color(color.new(color.yellow, 20), "Raw Pivots", group=GRP_PV)
+i_pvShowIDs  = input.bool(true, "Mostrar Pivot IDs", group=GRP_PV,
+     tooltip="Labels secuenciales H1,H2… / L1,L2…")
 
 // ── AB Lines ──
 i_pvShowAB   = input.bool(true, "Mostrar AB Lines", group=GRP_PV,
@@ -599,30 +603,30 @@ st_labelL(int _bi, float _price, string _cls, int _id) =>
 
 // Crear caja y registrar en arrays para tracking.
 // Después elimina cajas pre-existentes que queden contenidas dentro de la nueva.
-st_addBox(int _leftT, float _top, float _bot, color _brd, color _bg) =>
-    _bx = box.new(_leftT, _top, time, _bot,
+st_addBox(int _leftT, float st_top, float st_bot, color _brd, color _bg) =>
+    st_bx = box.new(_leftT, st_top, time, st_bot,
          border_color=_brd, bgcolor=_bg,
          border_width=i_stBxWidth, border_style=line.style_solid,
          xloc=xloc.bar_time)
     // Limpiar cajas viejas engullidas por la nueva
     int _k = array.size(st_boxes) - 1
     while _k >= 0
-        if array.get(st_tops, _k) <= _top and array.get(st_bots, _k) >= _bot
+        if array.get(st_tops, _k) <= st_top and array.get(st_bots, _k) >= st_bot
             box.delete(array.get(st_boxes, _k))
             array.remove(st_boxes, _k)
             array.remove(st_tops,  _k)
             array.remove(st_bots,  _k)
         _k -= 1
-    array.push(st_boxes, _bx)
-    array.push(st_tops,  _top)
-    array.push(st_bots,  _bot)
+    array.push(st_boxes, st_bx)
+    array.push(st_tops,  st_top)
+    array.push(st_bots,  st_bot)
 
 // ¿La caja propuesta está contenida dentro de una activa?
-st_isContained(float _top, float _bot) =>
+st_isContained(float st_top, float st_bot) =>
     bool _hit = false
     if array.size(st_tops) > 0
         for _k = 0 to array.size(st_tops) - 1
-            if array.get(st_tops, _k) >= _top and array.get(st_bots, _k) <= _bot
+            if array.get(st_tops, _k) >= st_top and array.get(st_bots, _k) <= st_bot
                 _hit := true
                 break
     _hit
@@ -633,16 +637,16 @@ st_isContained(float _top, float _bot) =>
 
 // pv_addBox — Crea una caja entre dos pivots y la registra para tracking.
 // _leftT: timestamp del pivot más antiguo (borde izquierdo, xloc.bar_time)
-// _top/_bot: precio del HIGH y LOW respectivamente
+// pv_top/pv_bot: precio del HIGH y LOW respectivamente
 // _brd/_bg: colores de borde y fondo
-pv_addBox(int _leftT, float _top, float _bot, color _brd, color _bg) =>
-    _bx = box.new(_leftT, _top, time, _bot,
+pv_addBox(int _leftT, float pv_top, float pv_bot, color _brd, color _bg) =>
+    pv_bx = box.new(_leftT, pv_top, time, pv_bot,
          border_color=_brd, bgcolor=_bg,
          border_width=i_pvBxWidth, border_style=line.style_solid,
          xloc=xloc.bar_time)
-    array.push(pv_pbBoxes, _bx)
-    array.push(pv_pbTops, _top)
-    array.push(pv_pbBots, _bot)
+    array.push(pv_pbBoxes, pv_bx)
+    array.push(pv_pbTops, pv_top)
+    array.push(pv_pbBots, pv_bot)
 
 // pv_findBreak — Busca si un nivel S/R ya fue roto dentro del lookback window.
 // Recorre desde lookback-1 hasta la barra actual. Retorna el índice [k] de la
@@ -1789,22 +1793,22 @@ if barstate.isconfirmed and not na(st_pl)
 // ║  (referencia directa, funciona aunque PASO 3 ya haya roto la caja).         ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 if barstate.isconfirmed
-    int st__j = array.size(st_boxes) - 1
-    while st__j >= 0
-        st__bx  = array.get(st_boxes, st__j)
-        st__top = array.get(st_tops, st__j)
-        st__bot = array.get(st_bots, st__j)
+    int st_j = array.size(st_boxes) - 1
+    while st_j >= 0
+        st_bx  = array.get(st_boxes, st_j)
+        st_top = array.get(st_tops, st_j)
+        st_bot = array.get(st_bots, st_j)
 
         // Extender borde derecho a la barra actual
-        box.set_right(st__bx, time)
+        box.set_right(st_bx, time)
 
         // ¿Break? Si el precio supera cualquier extremo, la caja muere
-        if high > st__top or low < st__bot
-            array.remove(st_boxes, st__j)
-            array.remove(st_tops, st__j)
-            array.remove(st_bots, st__j)
+        if high > st_top or low < st_bot
+            array.remove(st_boxes, st_j)
+            array.remove(st_tops, st_j)
+            array.remove(st_bots, st_j)
 
-        st__j -= 1
+        st_j -= 1
 
 
 // ── Pivot Engine ──────────────────────────────────────────────────
@@ -1900,16 +1904,17 @@ if barstate.isconfirmed and not na(pv_pl)
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║  PASO 3 — Pivot IDs: Labels secuenciales H1,H2… / L1,L2…               ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
-_atr = ta.atr(14)
-_off = nz(_atr) * 0.1
-if barstate.isconfirmed and not na(pv_ph)
-    pv_idH += 1
-    label.new(bar_index[i_pvLookback], pv_ph + _off, "H" + str.tostring(pv_idH),
-         style=label.style_label_down, textcolor=PV_COL_RAW, color=color.new(color.black, 100), size=size.normal)
-if barstate.isconfirmed and not na(pv_pl)
-    pv_idL += 1
-    label.new(bar_index[i_pvLookback], pv_pl - _off, "L" + str.tostring(pv_idL),
-         style=label.style_label_up, textcolor=PV_COL_RAW, color=color.new(color.black, 100), size=size.normal)
+if i_pvShowIDs
+    _atr = ta.atr(14)
+    _off = nz(_atr) * 0.1
+    if barstate.isconfirmed and not na(pv_ph)
+        pv_idH += 1
+        label.new(bar_index[i_pvLookback], pv_ph + _off, "H" + str.tostring(pv_idH),
+             style=label.style_label_down, textcolor=PV_COL_RAW, color=color.new(color.black, 100), size=size.normal)
+    if barstate.isconfirmed and not na(pv_pl)
+        pv_idL += 1
+        label.new(bar_index[i_pvLookback], pv_pl - _off, "L" + str.tostring(pv_idL),
+             style=label.style_label_up, textcolor=PV_COL_RAW, color=color.new(color.black, 100), size=size.normal)
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║  PASO 4 — AB Lines: Crear desde cada pivot + extender + break            ║
@@ -1941,24 +1946,24 @@ if barstate.isconfirmed and i_pvShowAB
 // ║  Cada caja se extiende barra a barra. Se rompe si high > top o low < bot ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 if barstate.isconfirmed
-    int pv__j = array.size(pv_pbBoxes) - 1
-    while pv__j >= 0
-        pv__bx  = array.get(pv_pbBoxes, pv__j)
-        pv__top = array.get(pv_pbTops, pv__j)
-        pv__bot = array.get(pv_pbBots, pv__j)
-        box.set_right(pv__bx, time)
-        if high > pv__top or low < pv__bot
-            array.remove(pv_pbBoxes, pv__j)
-            array.remove(pv_pbTops, pv__j)
-            array.remove(pv_pbBots, pv__j)
-        pv__j -= 1
+    int pv_j = array.size(pv_pbBoxes) - 1
+    while pv_j >= 0
+        pv_bx  = array.get(pv_pbBoxes, pv_j)
+        pv_top = array.get(pv_pbTops, pv_j)
+        pv_bot = array.get(pv_pbBots, pv_j)
+        box.set_right(pv_bx, time)
+        if high > pv_top or low < pv_bot
+            array.remove(pv_pbBoxes, pv_j)
+            array.remove(pv_pbTops, pv_j)
+            array.remove(pv_pbBots, pv_j)
+        pv_j -= 1
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║  PASO 6 — Raw Pivots: Triángulos ▲▼ en cada swing                        ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
-plotshape(not na(pv_ph), title="PH", location=location.abovebar,
+plotshape(i_pvShowRaw and not na(pv_ph), title="PH", location=location.abovebar,
      style=shape.triangledown, color=PV_COL_RAW, size=size.tiny, offset=-i_pvLookback)
-plotshape(not na(pv_pl), title="PL", location=location.belowbar,
+plotshape(i_pvShowRaw and not na(pv_pl), title="PL", location=location.belowbar,
      style=shape.triangleup, color=PV_COL_RAW, size=size.tiny, offset=-i_pvLookback)
 
 // ═══════════════════════════════════════════════════════════════════════════
