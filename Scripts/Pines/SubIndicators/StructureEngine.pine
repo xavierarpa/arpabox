@@ -31,30 +31,27 @@ i_lookback = input.int(1, "Swing Lookback", group=GRP, minval=1, maxval=50,
      tooltip="Velas a cada lado para confirmar pivot")
 
 // ── Links ──
-GRP_LK     = "▸ Links (Structure Engine)"
-i_showLK   = input.bool(true, "Mostrar Links", group=GRP_LK)
-i_lkWidth  = input.int(2, "Grosor", group=GRP_LK, minval=1, maxval=5)
-COL_HH     = input.color(color.new(color.green, 20),  "HH — Breakout alcista",  group=GRP_LK)
-COL_HL     = input.color(color.new(color.teal, 20),    "HL — Retrace alcista",   group=GRP_LK)
-COL_LH     = input.color(color.new(color.orange, 20),  "LH — Retrace bajista",  group=GRP_LK)
-COL_LL     = input.color(color.new(color.red, 20),     "LL — Breakout bajista",  group=GRP_LK)
-COL_INIT   = input.color(color.new(color.gray, 40),    "Inicial (sin ref)",      group=GRP_LK)
+i_showLK   = input.bool(true, "Mostrar Links", group=GRP)
+i_lkWidth  = input.int(2, "Grosor", group=GRP, minval=1, maxval=5)
+COL_HH     = input.color(color.new(color.green, 20),  "HH — Breakout alcista",  group=GRP)
+COL_HL     = input.color(color.new(color.teal, 20),    "HL — Retrace alcista",   group=GRP)
+COL_LH     = input.color(color.new(color.orange, 20),  "LH — Retrace bajista",  group=GRP)
+COL_LL     = input.color(color.new(color.red, 20),     "LL — Breakout bajista",  group=GRP)
+COL_INIT   = input.color(color.new(color.gray, 40),    "Inicial (sin ref)",      group=GRP)
 
 // ── Labels ──
-GRP_LBL      = "▸ Labels (Structure Engine)"
-i_showLabels = input.bool(true, "Mostrar Labels", group=GRP_LBL)
+i_showLabels = input.bool(true, "Mostrar Labels", group=GRP)
 
 // ── Boxes ──
-GRP_BX       = "▸ Boxes (Structure Engine)"
-i_showBoxes  = input.bool(true, "Mostrar Boxes", group=GRP_BX)
-i_bxWidth    = input.int(1, "Grosor borde", group=GRP_BX, minval=1, maxval=5)
-i_bxRetrace  = input.string("Último", "Retrace para caja", group=GRP_BX,
+i_showBoxes  = input.bool(true, "Mostrar Boxes", group=GRP)
+i_bxWidth    = input.int(1, "Grosor borde", group=GRP, minval=1, maxval=5)
+i_bxRetrace  = input.string("Último", "Retrace para caja", group=GRP,
      options=["Último", "Más profundo"],
      tooltip="'Último' usa el último LL/HH. 'Más profundo' usa el LL/HH más extremo del tramo.")
-COL_BULL_BRD = input.color(color.new(color.green, 30),  "Bull (LL→HH) Borde", group=GRP_BX)
-COL_BULL_BG  = input.color(color.new(color.green, 88),  "Bull (LL→HH) Fondo", group=GRP_BX)
-COL_BEAR_BRD = input.color(color.new(color.red,   30),  "Bear (HH→LL) Borde", group=GRP_BX)
-COL_BEAR_BG  = input.color(color.new(color.red,   88),  "Bear (HH→LL) Fondo", group=GRP_BX)
+COL_BULL_BRD = input.color(color.new(color.green, 30),  "Bull (LL→HH) Borde", group=GRP)
+COL_BULL_BG  = input.color(color.new(color.green, 88),  "Bull (LL→HH) Fondo", group=GRP)
+COL_BEAR_BRD = input.color(color.new(color.red,   30),  "Bear (HH→LL) Borde", group=GRP)
+COL_BEAR_BG  = input.color(color.new(color.red,   88),  "Bear (HH→LL) Fondo", group=GRP)
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║  MÁQUINA DE ESTADOS                                                      ║

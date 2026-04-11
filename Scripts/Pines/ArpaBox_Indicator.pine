@@ -51,16 +51,15 @@ i_bxConfirmRatio = input.float(0.50,   "Confirm Ratio",   group=GRP_BOX, minval=
 // La línea confirm ratio (amarilla punteada) muestra el nivel exacto
 // que la mecha debe alcanzar para confirmar.
 // La línea vertical blanca marca el momento preciso de confirmación.
-GRP_BX_COL = "▸ Colores (Box Engine)"
-BX_BUILD_COLOR   = input.color(color.new(color.purple, 75), "Building",   group=GRP_BX_COL,
+BX_BUILD_COLOR   = input.color(color.new(color.purple, 75), "Building",   group=GRP_BOX,
      tooltip="Caja en construcción: se detectó un swing anchor y el extremo aún puede expandirse con cada nueva vela")
-BX_CONFIRM_COLOR = input.color(color.new(color.blue,   70), "Confirmed",  group=GRP_BX_COL,
+BX_CONFIRM_COLOR = input.color(color.new(color.blue,   70), "Confirmed",  group=GRP_BOX,
      tooltip="Caja confirmada: el precio retrocedió al menos el Confirm Ratio del rango. Zona de consolidación válida, esperando ruptura")
-BX_BROKEN_COLOR  = input.color(color.new(color.gray,   80), "Broken",     group=GRP_BX_COL,
+BX_BROKEN_COLOR  = input.color(color.new(color.gray,   80), "Broken",     group=GRP_BOX,
      tooltip="Caja rota: una mecha superó el top (break up) o perforó el bottom (break down). La caja se congela")
-BX_50_COLOR      = input.color(color.new(color.yellow, 30), "Línea Confirm Ratio",  group=GRP_BX_COL,
+BX_50_COLOR      = input.color(color.new(color.yellow, 30), "Línea Confirm Ratio",  group=GRP_BOX,
      tooltip="Línea punteada en el nivel de confirmación de la caja. Coincide con el Confirm Ratio configurado")
-BX_VCONFIRM_COLOR = input.color(color.new(#ffffff, 0), "Línea Confirm (vertical)", group=GRP_BX_COL,
+BX_VCONFIRM_COLOR = input.color(color.new(#ffffff, 0), "Línea Confirm (vertical)", group=GRP_BOX,
      tooltip="Línea vertical que marca la vela exacta donde la caja pasa de BUILDING a CONFIRMED")
 var string BX_50_STYLE = line.style_dashed
 
@@ -83,14 +82,13 @@ i_bbLookback     = input.int(1,        "Swing Lookback",  group=GRP_BB, minval=1
 BB_CONFIRM_RATIO = 0.0
 
 // ── Colores ──
-GRP_BB_COL = "▸ Colores (Bubble Engine)"
-BB_BUILD_COLOR   = input.color(color.new(color.purple, 75), "Building",   group=GRP_BB_COL,
+BB_BUILD_COLOR   = input.color(color.new(color.purple, 75), "Building",   group=GRP_BB,
      tooltip="Burbuja en construcción: se detectó un swing anchor y el extremo aún puede expandirse")
-BB_CONFIRM_COLOR = input.color(color.new(color.blue,   70), "Confirmed",  group=GRP_BB_COL,
+BB_CONFIRM_COLOR = input.color(color.new(color.blue,   70), "Confirmed",  group=GRP_BB,
      tooltip="Burbuja confirmada: el lock se activó. Con ratio=0, confirma inmediatamente")
-BB_BROKEN_COLOR  = input.color(color.new(color.gray,   80), "Broken",     group=GRP_BB_COL,
+BB_BROKEN_COLOR  = input.color(color.new(color.gray,   80), "Broken",     group=GRP_BB,
      tooltip="Burbuja rota: una mecha superó el top o perforó el bottom. Se congela")
-BB_VCONFIRM_COLOR = input.color(color.new(#ffffff, 0), "Línea Confirm (vertical)", group=GRP_BB_COL,
+BB_VCONFIRM_COLOR = input.color(color.new(#ffffff, 0), "Línea Confirm (vertical)", group=GRP_BB,
      tooltip="Línea vertical que marca la vela exacta donde la burbuja se confirma (lock activado)")
 
 
@@ -100,30 +98,27 @@ i_stLookback = input.int(1, "Swing Lookback", group=GRP_ST, minval=1, maxval=50,
      tooltip="Velas a cada lado para confirmar pivot")
 
 // ── Links ──
-GRP_ST_LK     = "▸ Links (Structure Engine)"
-i_stShowLK   = input.bool(true, "Mostrar Links", group=GRP_ST_LK)
-i_stLkWidth  = input.int(2, "Grosor", group=GRP_ST_LK, minval=1, maxval=5)
-ST_COL_HH     = input.color(color.new(color.green, 20),  "HH — Breakout alcista",  group=GRP_ST_LK)
-ST_COL_HL     = input.color(color.new(color.teal, 20),    "HL — Retrace alcista",   group=GRP_ST_LK)
-ST_COL_LH     = input.color(color.new(color.orange, 20),  "LH — Retrace bajista",  group=GRP_ST_LK)
-ST_COL_LL     = input.color(color.new(color.red, 20),     "LL — Breakout bajista",  group=GRP_ST_LK)
-ST_COL_INIT   = input.color(color.new(color.gray, 40),    "Inicial (sin ref)",      group=GRP_ST_LK)
+i_stShowLK   = input.bool(true, "Mostrar Links", group=GRP_ST)
+i_stLkWidth  = input.int(2, "Grosor", group=GRP_ST, minval=1, maxval=5)
+ST_COL_HH     = input.color(color.new(color.green, 20),  "HH — Breakout alcista",  group=GRP_ST)
+ST_COL_HL     = input.color(color.new(color.teal, 20),    "HL — Retrace alcista",   group=GRP_ST)
+ST_COL_LH     = input.color(color.new(color.orange, 20),  "LH — Retrace bajista",  group=GRP_ST)
+ST_COL_LL     = input.color(color.new(color.red, 20),     "LL — Breakout bajista",  group=GRP_ST)
+ST_COL_INIT   = input.color(color.new(color.gray, 40),    "Inicial (sin ref)",      group=GRP_ST)
 
 // ── Labels ──
-GRP_ST_LBL      = "▸ Labels (Structure Engine)"
-i_stShowLabels = input.bool(true, "Mostrar Labels", group=GRP_ST_LBL)
+i_stShowLabels = input.bool(true, "Mostrar Labels", group=GRP_ST)
 
 // ── Boxes ──
-GRP_ST_BX       = "▸ Boxes (Structure Engine)"
-i_stShowBoxes  = input.bool(true, "Mostrar Boxes", group=GRP_ST_BX)
-i_stBxWidth    = input.int(1, "Grosor borde", group=GRP_ST_BX, minval=1, maxval=5)
-i_stRetMode  = input.string("Último", "Retrace para caja", group=GRP_ST_BX,
+i_stShowBoxes  = input.bool(true, "Mostrar Boxes", group=GRP_ST)
+i_stBxWidth    = input.int(1, "Grosor borde", group=GRP_ST, minval=1, maxval=5)
+i_stRetMode  = input.string("Último", "Retrace para caja", group=GRP_ST,
      options=["Último", "Más profundo"],
      tooltip="'Último' usa el último LL/HH. 'Más profundo' usa el LL/HH más extremo del tramo.")
-ST_BULL_BRD = input.color(color.new(color.green, 30),  "Bull (LL→HH) Borde", group=GRP_ST_BX)
-ST_BULL_BG  = input.color(color.new(color.green, 88),  "Bull (LL→HH) Fondo", group=GRP_ST_BX)
-ST_BEAR_BRD = input.color(color.new(color.red,   30),  "Bear (HH→LL) Borde", group=GRP_ST_BX)
-ST_BEAR_BG  = input.color(color.new(color.red,   88),  "Bear (HH→LL) Fondo", group=GRP_ST_BX)
+ST_BULL_BRD = input.color(color.new(color.green, 30),  "Bull (LL→HH) Borde", group=GRP_ST)
+ST_BULL_BG  = input.color(color.new(color.green, 88),  "Bull (LL→HH) Fondo", group=GRP_ST)
+ST_BEAR_BRD = input.color(color.new(color.red,   30),  "Bear (HH→LL) Borde", group=GRP_ST)
+ST_BEAR_BG  = input.color(color.new(color.red,   88),  "Bear (HH→LL) Fondo", group=GRP_ST)
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║  MÁQUINA DE ESTADOS                                                      ║
@@ -215,33 +210,30 @@ i_pvLookback = input.int(1, "Swing Lookback", group=GRP_PV, minval=1,
 PV_COL_RAW    = input.color(color.new(color.yellow, 20), "Raw Pivots", group=GRP_PV)
 
 // ── AB Lines ──
-GRP_PV_AB     = "▸ AB Lines (Pivot Engine)"
-i_pvShowAB   = input.bool(true, "Mostrar AB Lines", group=GRP_PV_AB,
+i_pvShowAB   = input.bool(true, "Mostrar AB Lines", group=GRP_PV,
      tooltip="Líneas horizontales desde cada pivot hasta que el precio las rompe")
-i_pvAbWidth  = input.int(1, "Grosor", group=GRP_PV_AB, minval=1, maxval=5)
-PV_AB_ACTIVE = input.color(color.new(#ffa600, 60), "Activa",  group=GRP_PV_AB)
-PV_AB_BROKEN = input.color(color.new(color.gray, 60), "Rota",    group=GRP_PV_AB)
+i_pvAbWidth  = input.int(1, "Grosor", group=GRP_PV, minval=1, maxval=5)
+PV_AB_ACTIVE = input.color(color.new(#ffa600, 60), "Activa",  group=GRP_PV)
+PV_AB_BROKEN = input.color(color.new(color.gray, 60), "Rota",    group=GRP_PV)
 
 // ── Links ──
-GRP_PV_LK     = "▸ Links H↔L (Pivot Engine)"
-i_pvShowLinks = input.bool(true, "Mostrar Links", group=GRP_PV_LK,
+i_pvShowLinks = input.bool(true, "Mostrar Links", group=GRP_PV,
      tooltip="Líneas diagonales entre pivots opuestos")
-i_pvLkWidth  = input.int(2, "Grosor", group=GRP_PV_LK, minval=1, maxval=5)
-PV_COL_LINK       = input.color(color.new(#ffa600, 20),    "Normal (naranja)",  group=GRP_PV_LK)
-PV_COL_LINK_INV_H = input.color(color.new(color.green, 20), "Invertido H<L (verde)", group=GRP_PV_LK)
-PV_COL_LINK_INV_L = input.color(color.new(color.red, 20),   "Invertido L>H (rojo)",  group=GRP_PV_LK)
-PV_COL_LINK_WHITE = input.color(color.new(color.blue, 20),  "Anchor (azul)",   group=GRP_PV_LK)
-PV_COL_LINK_GRAY  = input.color(color.new(color.gray, 20),  "Sin récord (gris)", group=GRP_PV_LK)
+i_pvLkWidth  = input.int(2, "Grosor", group=GRP_PV, minval=1, maxval=5)
+PV_COL_LINK       = input.color(color.new(#ffa600, 20),    "Normal (naranja)",  group=GRP_PV)
+PV_COL_LINK_INV_H = input.color(color.new(color.green, 20), "Invertido H<L (verde)", group=GRP_PV)
+PV_COL_LINK_INV_L = input.color(color.new(color.red, 20),   "Invertido L>H (rojo)",  group=GRP_PV)
+PV_COL_LINK_WHITE = input.color(color.new(color.blue, 20),  "Anchor (azul)",   group=GRP_PV)
+PV_COL_LINK_GRAY  = input.color(color.new(color.gray, 20),  "Sin récord (gris)", group=GRP_PV)
 
 // ── Boxes ──
-GRP_PV_BX     = "▸ Boxes (Pivot Engine)"
-i_pvShowBoxes = input.bool(true, "Mostrar Boxes", group=GRP_PV_BX,
+i_pvShowBoxes = input.bool(true, "Mostrar Boxes", group=GRP_PV,
      tooltip="Cajas entre pivots H↔L")
-i_pvBxWidth  = input.int(1, "Grosor borde", group=GRP_PV_BX, minval=1, maxval=5)
-PV_PB_BRD      = input.color(color.new(color.yellow, 30), "Normal Borde",  group=GRP_PV_BX)
-PV_PB_BG       = input.color(color.new(color.yellow, 90), "Normal Fondo",  group=GRP_PV_BX)
-PV_PB_BLUE_BRD = input.color(color.new(color.blue, 30),   "Anchor Borde",  group=GRP_PV_BX)
-PV_PB_BLUE_BG  = input.color(color.new(color.blue, 90),   "Anchor Fondo",  group=GRP_PV_BX)
+i_pvBxWidth  = input.int(1, "Grosor borde", group=GRP_PV, minval=1, maxval=5)
+PV_PB_BRD      = input.color(color.new(color.yellow, 30), "Normal Borde",  group=GRP_PV)
+PV_PB_BG       = input.color(color.new(color.yellow, 90), "Normal Fondo",  group=GRP_PV)
+PV_PB_BLUE_BRD = input.color(color.new(color.blue, 30),   "Anchor Borde",  group=GRP_PV)
+PV_PB_BLUE_BG  = input.color(color.new(color.blue, 90),   "Anchor Fondo",  group=GRP_PV)
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
 

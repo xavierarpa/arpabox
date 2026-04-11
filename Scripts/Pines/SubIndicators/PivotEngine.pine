@@ -32,33 +32,30 @@ i_lookback = input.int(1, "Swing Lookback", group=GRP, minval=1,
 COL_RAW    = input.color(color.new(color.yellow, 20), "Raw Pivots", group=GRP)
 
 // ── AB Lines ──
-GRP_AB     = "▸ AB Lines (Pivot Engine)"
-i_showAB   = input.bool(true, "Mostrar AB Lines", group=GRP_AB,
+i_showAB   = input.bool(true, "Mostrar AB Lines", group=GRP,
      tooltip="Líneas horizontales desde cada pivot hasta que el precio las rompe")
-i_abWidth  = input.int(1, "Grosor", group=GRP_AB, minval=1, maxval=5)
-COL_AB_ACTIVE = input.color(color.new(#ffa600, 60), "Activa",  group=GRP_AB)
-COL_AB_BROKEN = input.color(color.new(color.gray, 60), "Rota",    group=GRP_AB)
+i_abWidth  = input.int(1, "Grosor", group=GRP, minval=1, maxval=5)
+COL_AB_ACTIVE = input.color(color.new(#ffa600, 60), "Activa",  group=GRP)
+COL_AB_BROKEN = input.color(color.new(color.gray, 60), "Rota",    group=GRP)
 
 // ── Links ──
-GRP_LK     = "▸ Links H↔L (Pivot Engine)"
-i_showLinks = input.bool(true, "Mostrar Links", group=GRP_LK,
+i_showLinks = input.bool(true, "Mostrar Links", group=GRP,
      tooltip="Líneas diagonales entre pivots opuestos")
-i_lkWidth  = input.int(2, "Grosor", group=GRP_LK, minval=1, maxval=5)
-COL_LINK       = input.color(color.new(#ffa600, 20),    "Normal (naranja)",  group=GRP_LK)
-COL_LINK_INV_H = input.color(color.new(color.green, 20), "Invertido H<L (verde)", group=GRP_LK)
-COL_LINK_INV_L = input.color(color.new(color.red, 20),   "Invertido L>H (rojo)",  group=GRP_LK)
-COL_LINK_WHITE = input.color(color.new(color.blue, 20),  "Anchor (azul)",   group=GRP_LK)
-COL_LINK_GRAY  = input.color(color.new(color.gray, 20),  "Sin récord (gris)", group=GRP_LK)
+i_lkWidth  = input.int(2, "Grosor", group=GRP, minval=1, maxval=5)
+COL_LINK       = input.color(color.new(#ffa600, 20),    "Normal (naranja)",  group=GRP)
+COL_LINK_INV_H = input.color(color.new(color.green, 20), "Invertido H<L (verde)", group=GRP)
+COL_LINK_INV_L = input.color(color.new(color.red, 20),   "Invertido L>H (rojo)",  group=GRP)
+COL_LINK_WHITE = input.color(color.new(color.blue, 20),  "Anchor (azul)",   group=GRP)
+COL_LINK_GRAY  = input.color(color.new(color.gray, 20),  "Sin récord (gris)", group=GRP)
 
 // ── Boxes ──
-GRP_BX     = "▸ Boxes (Pivot Engine)"
-i_showBoxes = input.bool(true, "Mostrar Boxes", group=GRP_BX,
+i_showBoxes = input.bool(true, "Mostrar Boxes", group=GRP,
      tooltip="Cajas entre pivots H↔L")
-i_bxWidth  = input.int(1, "Grosor borde", group=GRP_BX, minval=1, maxval=5)
-COL_PB_BRD      = input.color(color.new(color.yellow, 30), "Normal Borde",  group=GRP_BX)
-COL_PB_BG       = input.color(color.new(color.yellow, 90), "Normal Fondo",  group=GRP_BX)
-COL_PB_BLUE_BRD = input.color(color.new(color.blue, 30),   "Anchor Borde",  group=GRP_BX)
-COL_PB_BLUE_BG  = input.color(color.new(color.blue, 90),   "Anchor Fondo",  group=GRP_BX)
+i_bxWidth  = input.int(1, "Grosor borde", group=GRP, minval=1, maxval=5)
+COL_PB_BRD      = input.color(color.new(color.yellow, 30), "Normal Borde",  group=GRP)
+COL_PB_BG       = input.color(color.new(color.yellow, 90), "Normal Fondo",  group=GRP)
+COL_PB_BLUE_BRD = input.color(color.new(color.blue, 30),   "Anchor Borde",  group=GRP)
+COL_PB_BLUE_BG  = input.color(color.new(color.blue, 90),   "Anchor Fondo",  group=GRP)
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║  STATE — Variables persistentes entre barras (var)                        ║

@@ -143,16 +143,15 @@ i_bxConfirmRatio = input.float(0.50,   "Confirm Ratio",   group=GRP_BOX, minval=
 // La línea confirm ratio (amarilla punteada) muestra el nivel exacto
 // que la mecha debe alcanzar para confirmar.
 // La línea vertical blanca marca el momento preciso de confirmación.
-GRP_COL = "▸ Colores (Box Engine)"
-BX_BUILD_COLOR   = input.color(color.new(color.purple, 75), "Building",   group=GRP_COL,
+BX_BUILD_COLOR   = input.color(color.new(color.purple, 75), "Building",   group=GRP_BOX,
      tooltip="Caja en construcción: se detectó un swing anchor y el extremo aún puede expandirse con cada nueva vela")
-BX_CONFIRM_COLOR = input.color(color.new(color.blue,   70), "Confirmed",  group=GRP_COL,
+BX_CONFIRM_COLOR = input.color(color.new(color.blue,   70), "Confirmed",  group=GRP_BOX,
      tooltip="Caja confirmada: el precio retrocedió al menos el Confirm Ratio del rango. Zona de consolidación válida, esperando ruptura")
-BX_BROKEN_COLOR  = input.color(color.new(color.gray,   80), "Broken",     group=GRP_COL,
+BX_BROKEN_COLOR  = input.color(color.new(color.gray,   80), "Broken",     group=GRP_BOX,
      tooltip="Caja rota: una mecha superó el top (break up) o perforó el bottom (break down). La caja se congela")
-BX_50_COLOR      = input.color(color.new(color.yellow, 30), "Línea Confirm Ratio",  group=GRP_COL,
+BX_50_COLOR      = input.color(color.new(color.yellow, 30), "Línea Confirm Ratio",  group=GRP_BOX,
      tooltip="Línea punteada en el nivel de confirmación de la caja. Coincide con el Confirm Ratio configurado")
-BX_VCONFIRM_COLOR = input.color(color.new(#ffffff, 0), "Línea Confirm (vertical)", group=GRP_COL,
+BX_VCONFIRM_COLOR = input.color(color.new(#ffffff, 0), "Línea Confirm (vertical)", group=GRP_BOX,
      tooltip="Línea vertical que marca la vela exacta donde la caja pasa de BUILDING a CONFIRMED")
 var string BX_50_STYLE = line.style_dashed
 

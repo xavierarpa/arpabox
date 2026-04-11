@@ -59,14 +59,13 @@ i_bbLookback     = input.int(1,        "Swing Lookback",  group=GRP_BB, minval=1
 BB_CONFIRM_RATIO = 0.0
 
 // ── Colores ──
-GRP_COL = "▸ Colores (Bubble Engine)"
-BB_BUILD_COLOR   = input.color(color.new(color.purple, 75), "Building",   group=GRP_COL,
+BB_BUILD_COLOR   = input.color(color.new(color.purple, 75), "Building",   group=GRP_BB,
      tooltip="Burbuja en construcción: se detectó un swing anchor y el extremo aún puede expandirse")
-BB_CONFIRM_COLOR = input.color(color.new(color.blue,   70), "Confirmed",  group=GRP_COL,
+BB_CONFIRM_COLOR = input.color(color.new(color.blue,   70), "Confirmed",  group=GRP_BB,
      tooltip="Burbuja confirmada: el lock se activó. Con ratio=0, confirma inmediatamente")
-BB_BROKEN_COLOR  = input.color(color.new(color.gray,   80), "Broken",     group=GRP_COL,
+BB_BROKEN_COLOR  = input.color(color.new(color.gray,   80), "Broken",     group=GRP_BB,
      tooltip="Burbuja rota: una mecha superó el top o perforó el bottom. Se congela")
-BB_VCONFIRM_COLOR = input.color(color.new(#ffffff, 0), "Línea Confirm (vertical)", group=GRP_COL,
+BB_VCONFIRM_COLOR = input.color(color.new(#ffffff, 0), "Línea Confirm (vertical)", group=GRP_BB,
      tooltip="Línea vertical que marca la vela exacta donde la burbuja se confirma (lock activado)")
 
 // ── CONSTANTS ───────────────────────────────────────────────────────────────
