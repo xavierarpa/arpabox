@@ -10,9 +10,9 @@ import argparse
 import sys
 from pathlib import Path
 
-from tools.lib.lexer import tokenize
-from tools.lib.parser import parse
-from tools.lib.settings import extract_settings
+from tools.pine_lib.lexer import tokenize
+from tools.pine_lib.parser import parse
+from tools.pine_lib.settings import extract_settings
 
 from .codegen_mq5 import generate
 

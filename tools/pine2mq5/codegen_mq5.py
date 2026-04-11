@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from tools.lib import ast_nodes as ast
+from tools.pine_lib import ast_nodes as ast
 
 
 class CodegenMQ5Error(Exception):

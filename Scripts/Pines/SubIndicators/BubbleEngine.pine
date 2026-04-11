@@ -59,7 +59,7 @@ i_bbLookback     = input.int(1,        "Swing Lookback",  group=GRP_BB, minval=1
 BB_CONFIRM_RATIO = 0.0
 
 // ── Colores ──
-GRP_COL = "▸ Colores"
+GRP_COL = "▸ Colores (Bubble Engine)"
 BB_BUILD_COLOR   = input.color(color.new(color.purple, 75), "Building",   group=GRP_COL,
      tooltip="Burbuja en construcción: se detectó un swing anchor y el extremo aún puede expandirse")
 BB_CONFIRM_COLOR = input.color(color.new(color.blue,   70), "Confirmed",  group=GRP_COL,

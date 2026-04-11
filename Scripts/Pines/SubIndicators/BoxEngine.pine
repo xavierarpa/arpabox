@@ -143,7 +143,7 @@ i_bxConfirmRatio = input.float(0.50,   "Confirm Ratio",   group=GRP_BOX, minval=
 // La línea confirm ratio (amarilla punteada) muestra el nivel exacto
 // que la mecha debe alcanzar para confirmar.
 // La línea vertical blanca marca el momento preciso de confirmación.
-GRP_COL = "▸ Colores"
+GRP_COL = "▸ Colores (Box Engine)"
 BX_BUILD_COLOR   = input.color(color.new(color.purple, 75), "Building",   group=GRP_COL,
      tooltip="Caja en construcción: se detectó un swing anchor y el extremo aún puede expandirse con cada nueva vela")
 BX_CONFIRM_COLOR = input.color(color.new(color.blue,   70), "Confirmed",  group=GRP_COL,

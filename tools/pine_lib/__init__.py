@@ -1,4 +1,4 @@
-"""lib — Infraestructura compartida de parsing Pine Script v5.
+"""pine_lib — Infraestructura compartida de parsing Pine Script v5.
 
 Contiene lexer, parser, AST y extracción de settings.
 Usado por pine2py, pine2mq5 y pines2pine.

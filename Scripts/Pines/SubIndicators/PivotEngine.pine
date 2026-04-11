@@ -26,13 +26,13 @@ indicator("ArpaBox — Pivot Engine", overlay=true, shorttitle="PivotEng",
          max_boxes_count=500, max_lines_count=500, max_labels_count=500)
 
 // ── INPUTS ──────────────────────────────────────────────────────────────────
-GRP = "▸ General"
+GRP = "▸ Pivot Engine"
 i_lookback = input.int(1, "Swing Lookback", group=GRP, minval=1,
      tooltip="Velas a cada lado para confirmar pivot")
 COL_RAW    = input.color(color.new(color.yellow, 20), "Raw Pivots", group=GRP)
 
 // ── AB Lines ──
-GRP_AB     = "▸ AB Lines"
+GRP_AB     = "▸ AB Lines (Pivot Engine)"
 i_showAB   = input.bool(true, "Mostrar AB Lines", group=GRP_AB,
      tooltip="Líneas horizontales desde cada pivot hasta que el precio las rompe")
 i_abWidth  = input.int(1, "Grosor", group=GRP_AB, minval=1, maxval=5)
@@ -40,7 +40,7 @@ COL_AB_ACTIVE = input.color(color.new(#ffa600, 60), "Activa",  group=GRP_AB)
 COL_AB_BROKEN = input.color(color.new(color.gray, 60), "Rota",    group=GRP_AB)
 
 // ── Links ──
-GRP_LK     = "▸ Links H↔L"
+GRP_LK     = "▸ Links H↔L (Pivot Engine)"
 i_showLinks = input.bool(true, "Mostrar Links", group=GRP_LK,
      tooltip="Líneas diagonales entre pivots opuestos")
 i_lkWidth  = input.int(2, "Grosor", group=GRP_LK, minval=1, maxval=5)
@@ -51,7 +51,7 @@ COL_LINK_WHITE = input.color(color.new(color.blue, 20),  "Anchor (azul)",   grou
 COL_LINK_GRAY  = input.color(color.new(color.gray, 20),  "Sin récord (gris)", group=GRP_LK)
 
 // ── Boxes ──
-GRP_BX     = "▸ Boxes"
+GRP_BX     = "▸ Boxes (Pivot Engine)"
 i_showBoxes = input.bool(true, "Mostrar Boxes", group=GRP_BX,
      tooltip="Cajas entre pivots H↔L")
 i_bxWidth  = input.int(1, "Grosor borde", group=GRP_BX, minval=1, maxval=5)

@@ -51,7 +51,7 @@ i_bxConfirmRatio = input.float(0.50,   "Confirm Ratio",   group=GRP_BOX, minval=
 // La línea confirm ratio (amarilla punteada) muestra el nivel exacto
 // que la mecha debe alcanzar para confirmar.
 // La línea vertical blanca marca el momento preciso de confirmación.
-GRP_BX_COL = "▸ Colores"
+GRP_BX_COL = "▸ Colores (Box Engine)"
 BX_BUILD_COLOR   = input.color(color.new(color.purple, 75), "Building",   group=GRP_BX_COL,
      tooltip="Caja en construcción: se detectó un swing anchor y el extremo aún puede expandirse con cada nueva vela")
 BX_CONFIRM_COLOR = input.color(color.new(color.blue,   70), "Confirmed",  group=GRP_BX_COL,
@@ -83,7 +83,7 @@ i_bbLookback     = input.int(1,        "Swing Lookback",  group=GRP_BB, minval=1
 BB_CONFIRM_RATIO = 0.0
 
 // ── Colores ──
-GRP_BB_COL = "▸ Colores"
+GRP_BB_COL = "▸ Colores (Bubble Engine)"
 BB_BUILD_COLOR   = input.color(color.new(color.purple, 75), "Building",   group=GRP_BB_COL,
      tooltip="Burbuja en construcción: se detectó un swing anchor y el extremo aún puede expandirse")
 BB_CONFIRM_COLOR = input.color(color.new(color.blue,   70), "Confirmed",  group=GRP_BB_COL,
@@ -95,12 +95,12 @@ BB_VCONFIRM_COLOR = input.color(color.new(#ffffff, 0), "Línea Confirm (vertical
 
 
 // ── Structure Engine ──────────────────────────────────────────────
-GRP_ST = "▸ General"
+GRP_ST = "▸ Structure Engine"
 i_stLookback = input.int(1, "Swing Lookback", group=GRP_ST, minval=1, maxval=50,
      tooltip="Velas a cada lado para confirmar pivot")
 
 // ── Links ──
-GRP_ST_LK     = "▸ Links"
+GRP_ST_LK     = "▸ Links (Structure Engine)"
 i_stShowLK   = input.bool(true, "Mostrar Links", group=GRP_ST_LK)
 i_stLkWidth  = input.int(2, "Grosor", group=GRP_ST_LK, minval=1, maxval=5)
 ST_COL_HH     = input.color(color.new(color.green, 20),  "HH — Breakout alcista",  group=GRP_ST_LK)
@@ -110,11 +110,11 @@ ST_COL_LL     = input.color(color.new(color.red, 20),     "LL — Breakout bajis
 ST_COL_INIT   = input.color(color.new(color.gray, 40),    "Inicial (sin ref)",      group=GRP_ST_LK)
 
 // ── Labels ──
-GRP_ST_LBL      = "▸ Labels"
+GRP_ST_LBL      = "▸ Labels (Structure Engine)"
 i_stShowLabels = input.bool(true, "Mostrar Labels", group=GRP_ST_LBL)
 
 // ── Boxes ──
-GRP_ST_BX       = "▸ Boxes"
+GRP_ST_BX       = "▸ Boxes (Structure Engine)"
 i_stShowBoxes  = input.bool(true, "Mostrar Boxes", group=GRP_ST_BX)
 i_stBxWidth    = input.int(1, "Grosor borde", group=GRP_ST_BX, minval=1, maxval=5)
 i_stRetMode  = input.string("Último", "Retrace para caja", group=GRP_ST_BX,
@@ -209,13 +209,13 @@ ST_BEAR_BG  = input.color(color.new(color.red,   88),  "Bear (HH→LL) Fondo", g
 // ╔══════════════════════════════════════════════════════════════════════════╗
 
 // ── Pivot Engine ──────────────────────────────────────────────────
-GRP_PV = "▸ General"
+GRP_PV = "▸ Pivot Engine"
 i_pvLookback = input.int(1, "Swing Lookback", group=GRP_PV, minval=1,
      tooltip="Velas a cada lado para confirmar pivot")
 PV_COL_RAW    = input.color(color.new(color.yellow, 20), "Raw Pivots", group=GRP_PV)
 
 // ── AB Lines ──
-GRP_PV_AB     = "▸ AB Lines"
+GRP_PV_AB     = "▸ AB Lines (Pivot Engine)"
 i_pvShowAB   = input.bool(true, "Mostrar AB Lines", group=GRP_PV_AB,
      tooltip="Líneas horizontales desde cada pivot hasta que el precio las rompe")
 i_pvAbWidth  = input.int(1, "Grosor", group=GRP_PV_AB, minval=1, maxval=5)
@@ -223,7 +223,7 @@ PV_AB_ACTIVE = input.color(color.new(#ffa600, 60), "Activa",  group=GRP_PV_AB)
 PV_AB_BROKEN = input.color(color.new(color.gray, 60), "Rota",    group=GRP_PV_AB)
 
 // ── Links ──
-GRP_PV_LK     = "▸ Links H↔L"
+GRP_PV_LK     = "▸ Links H↔L (Pivot Engine)"
 i_pvShowLinks = input.bool(true, "Mostrar Links", group=GRP_PV_LK,
      tooltip="Líneas diagonales entre pivots opuestos")
 i_pvLkWidth  = input.int(2, "Grosor", group=GRP_PV_LK, minval=1, maxval=5)
@@ -234,7 +234,7 @@ PV_COL_LINK_WHITE = input.color(color.new(color.blue, 20),  "Anchor (azul)",   g
 PV_COL_LINK_GRAY  = input.color(color.new(color.gray, 20),  "Sin récord (gris)", group=GRP_PV_LK)
 
 // ── Boxes ──
-GRP_PV_BX     = "▸ Boxes"
+GRP_PV_BX     = "▸ Boxes (Pivot Engine)"
 i_pvShowBoxes = input.bool(true, "Mostrar Boxes", group=GRP_PV_BX,
      tooltip="Cajas entre pivots H↔L")
 i_pvBxWidth  = input.int(1, "Grosor borde", group=GRP_PV_BX, minval=1, maxval=5)

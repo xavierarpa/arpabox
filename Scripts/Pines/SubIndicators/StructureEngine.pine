@@ -26,12 +26,12 @@ indicator("ArpaBox — Structure Engine", overlay=true, shorttitle="Structure",
          max_lines_count=500, max_labels_count=500, max_boxes_count=500)
 
 // ── INPUTS ──────────────────────────────────────────────────────────────────
-GRP = "▸ General"
+GRP = "▸ Structure Engine"
 i_lookback = input.int(1, "Swing Lookback", group=GRP, minval=1, maxval=50,
      tooltip="Velas a cada lado para confirmar pivot")
 
 // ── Links ──
-GRP_LK     = "▸ Links"
+GRP_LK     = "▸ Links (Structure Engine)"
 i_showLK   = input.bool(true, "Mostrar Links", group=GRP_LK)
 i_lkWidth  = input.int(2, "Grosor", group=GRP_LK, minval=1, maxval=5)
 COL_HH     = input.color(color.new(color.green, 20),  "HH — Breakout alcista",  group=GRP_LK)
@@ -41,11 +41,11 @@ COL_LL     = input.color(color.new(color.red, 20),     "LL — Breakout bajista"
 COL_INIT   = input.color(color.new(color.gray, 40),    "Inicial (sin ref)",      group=GRP_LK)
 
 // ── Labels ──
-GRP_LBL      = "▸ Labels"
+GRP_LBL      = "▸ Labels (Structure Engine)"
 i_showLabels = input.bool(true, "Mostrar Labels", group=GRP_LBL)
 
 // ── Boxes ──
-GRP_BX       = "▸ Boxes"
+GRP_BX       = "▸ Boxes (Structure Engine)"
 i_showBoxes  = input.bool(true, "Mostrar Boxes", group=GRP_BX)
 i_bxWidth    = input.int(1, "Grosor borde", group=GRP_BX, minval=1, maxval=5)
 i_bxRetrace  = input.string("Último", "Retrace para caja", group=GRP_BX,
