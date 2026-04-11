@@ -330,9 +330,11 @@ class _PineMath:
             return b
         if _na_check(b):
             return a
-        if not isinstance(a, (int, float)) or not isinstance(b, (int, float)):
+        # Permitir comparación de tipos homogéneos (int, float, str para timestamps ISO)
+        try:
+            return max(a, b)
+        except TypeError:
             return None
-        return max(a, b)
 
     @staticmethod
     def min(a: Any, b: Any) -> Any:
@@ -341,9 +343,10 @@ class _PineMath:
             return b
         if _na_check(b):
             return a
-        if not isinstance(a, (int, float)) or not isinstance(b, (int, float)):
+        try:
+            return min(a, b)
+        except TypeError:
             return None
-        return min(a, b)
 
     @staticmethod
     def abs(a: Any) -> Any:
