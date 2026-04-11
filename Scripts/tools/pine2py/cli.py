@@ -1,8 +1,8 @@
 """CLI — punto de entrada para convertir Pine Script a Python y ejecutar indicadores.
 
 Uso:
-    python -m tools.pine2py convert <archivo.pine> [-o salida.py]
-    python -m tools.pine2py run <archivo.py> --candles <candles.json> [--symbol GOLD] [--open]
+    python -m pine2py convert <archivo.pine> [-o salida.py]
+    python -m pine2py run <archivo.py> --candles <candles.json> [--symbol GOLD] [--open]
 """
 
 from __future__ import annotations
@@ -13,9 +13,9 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from tools.pine_lib.lexer import tokenize
-from tools.pine_lib.parser import parse
-from tools.pine_lib.settings import extract_settings
+from pine_lib.lexer import tokenize
+from pine_lib.parser import parse
+from pine_lib.settings import extract_settings
 
 from .codegen import generate
 
@@ -30,16 +30,10 @@ def convert(input_path: str, output_path: str | None = None) -> str:
     settings = extract_settings(program)
     python_code = generate(program, settings)
 
-    # Guardar — por defecto en Scripts/Python/ manteniendo el nombre
+    # Guardar — por defecto junto al .pine con extensión .py
     if output_path is None:
         src = Path(input_path).resolve()
         out_dir = src.parent
-        # Si está dentro de .../Scripts/Pines/..., redirigir a Scripts/Python
-        parts = src.parts
-        for i, part in enumerate(parts):
-            if part == "Scripts" and i + 1 < len(parts) and parts[i + 1] == "Pines":
-                out_dir = Path(*parts[:i + 1]) / "Python"
-                break
         out_dir.mkdir(parents=True, exist_ok=True)
         output_path = str(out_dir / src.with_suffix(".py").name)
 

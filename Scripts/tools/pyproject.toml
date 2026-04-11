@@ -1,0 +1,13 @@
+[project]
+name = "pine-tools"
+version = "0.1.0"
+description = "Herramientas independientes para Pine Script: parsing, conversión a Python/MQL5, y fusión de indicadores"
+requires-python = ">=3.11"
+
+[tool.setuptools.packages.find]
+include = ["pine_lib*", "pine2py*", "pine2mq5*", "pines2pine*"]
+
+[project.scripts]
+pine2py = "pine2py.cli:main"
+pine2mq5 = "pine2mq5.cli:main"
+pines2pine = "pines2pine.cli:main"

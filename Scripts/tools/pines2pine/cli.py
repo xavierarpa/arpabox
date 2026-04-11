@@ -1,8 +1,8 @@
 """CLI — punto de entrada para fusionar SubIndicadores Pine Script.
 
 Uso:
-    python -m tools.pines2pine merge [--manifest PATH] [--dry-run]
-    python -m tools.pines2pine scan  [--manifest PATH]
+    python -m pines2pine merge <manifest.json> [--dry-run]
+    python -m pines2pine scan  <manifest.json>
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ if sys.stdout.encoding != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
 
 
-def merge(manifest_path: str = "tools/pines2pine/manifest.json", dry_run: bool = False) -> str:
+def merge(manifest_path: str, dry_run: bool = False) -> str:
     """Lee el manifiesto, fusiona los SubIndicadores y genera el archivo de salida."""
     base_dir = Path.cwd()
     manifest = load_manifest(manifest_path, base_dir)
@@ -35,7 +35,7 @@ def merge(manifest_path: str = "tools/pines2pine/manifest.json", dry_run: bool =
     return str(out_path)
 
 
-def scan(manifest_path: str = "tools/pines2pine/manifest.json") -> None:
+def scan(manifest_path: str) -> None:
     """Escanea los SubIndicadores y muestra símbolos + posibles conflictos."""
     base_dir = Path.cwd()
     manifest = load_manifest(manifest_path, base_dir)
@@ -109,8 +109,8 @@ def main() -> None:
     # merge
     merge_p = sub.add_parser("merge", help="Fusionar SubIndicadores")
     merge_p.add_argument(
-        "--manifest", default="tools/pines2pine/manifest.json",
-        help="Ruta al manifiesto JSON (default: tools/pines2pine/manifest.json)",
+        "manifest",
+        help="Ruta al manifiesto JSON",
     )
     merge_p.add_argument(
         "--dry-run", action="store_true",
@@ -120,7 +120,7 @@ def main() -> None:
     # scan
     scan_p = sub.add_parser("scan", help="Escanear símbolos y detectar conflictos")
     scan_p.add_argument(
-        "--manifest", default="tools/pines2pine/manifest.json",
+        "manifest",
         help="Ruta al manifiesto JSON",
     )
 
