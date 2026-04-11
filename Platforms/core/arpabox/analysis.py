@@ -80,7 +80,7 @@ def _get_pine_engine(overrides: dict[str, Any] | None = None) -> Any:
     if not _ensure_pine_imports():
         raise ImportError("pine2py no disponible — verifica tools/pine2py/")
 
-    from pine2py.pine_engine import PineEngine
+    from tools.pine2py.pine_engine import PineEngine
 
     ws_root = Path(__file__).resolve().parent.parent.parent.parent
     strategy_path = ws_root / "Scripts" / "Python" / "ArpaBox_Strategy.py"

@@ -55,7 +55,7 @@ def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path, indicator_file
     if not _ensure_pine_imports():
         return
 
-    from pine2py.pine_engine import PineEngine
+    from tools.pine2py.pine_engine import PineEngine
 
     ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
     indicator_path = ws_root / "Scripts" / "Python" / indicator_file
@@ -171,26 +171,29 @@ def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path, indicator_file
 
 
 def _ensure_pine_imports() -> bool:
-    """Configura sys.path para importar pine2py. Retorna True si OK."""
+    """Configura sys.path para importar tools.pine2py / tools.lib. Retorna True si OK."""
     import sys
     import types
     ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
     tools_dir = str(ws_root / "tools")
-    if tools_dir not in sys.path:
-        sys.path.insert(0, tools_dir)
+
+    if "tools" in sys.modules:
+        # La plataforma ya cargó su propio 'tools' → extender __path__
+        tools_mod = sys.modules["tools"]
+        if hasattr(tools_mod, "__path__") and tools_dir not in tools_mod.__path__:
+            tools_mod.__path__.insert(0, tools_dir)
+    else:
+        # Registrar un namespace package que apunte al workspace tools/
+        tools_ns = types.ModuleType("tools")
+        tools_ns.__path__ = [tools_dir]
+        tools_ns.__package__ = "tools"
+        sys.modules["tools"] = tools_ns
+
     try:
-        import pine2py  # noqa: F401
+        from tools.pine2py import pine_engine  # noqa: F401
+        return True
     except ImportError:
         return False
-    if "tools.pine2py" not in sys.modules:
-        if "tools" not in sys.modules or not hasattr(sys.modules["tools"], "__path__"):
-            tools_stub = types.ModuleType("tools")
-            tools_stub.__path__ = [str(ws_root / "tools")]
-            sys.modules["tools"] = tools_stub
-        for key, mod in list(sys.modules.items()):
-            if key.startswith("pine2py"):
-                sys.modules.setdefault("tools." + key, mod)
-    return True
 
 
 def _run_pine_strategy(
@@ -211,7 +214,7 @@ def _run_pine_strategy(
     if not _ensure_pine_imports():
         raise ImportError("pine2py no disponible")
 
-    from pine2py.pine_engine import PineEngine
+    from tools.pine2py.pine_engine import PineEngine
 
     ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
     strategy_path = ws_root / "Scripts" / "Python" / strategy_file
