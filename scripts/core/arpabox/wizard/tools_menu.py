@@ -64,6 +64,10 @@ def _pine_tools(cfg: WizardConfig) -> None:
 
 def _pines2pine(cfg: WizardConfig) -> None:
     """Ejecuta pines2pine merge o scan."""
+    if not shutil.which("pines2pine"):
+        ui.error("pines2pine no encontrado. Instala pine-tools: pip install -e scripts/tools")
+        return
+
     action = questionary.select(
         "Acción",
         choices=[
@@ -74,7 +78,7 @@ def _pines2pine(cfg: WizardConfig) -> None:
     if action is None:
         return
 
-    cmd: list[str] = [sys.executable, "-m", "pines2pine", action]
+    cmd: list[str] = ["pines2pine", action]
     ui.info(" ".join(cmd))
     ui.console.print()
     subprocess.run(cmd, cwd=str(cfg.root))
@@ -99,7 +103,11 @@ def _pine_convert(tool: str, cfg: WizardConfig) -> None:
     if selected is None:
         return
 
-    cmd: list[str] = [sys.executable, "-m", tool, "convert", selected]
+    if not shutil.which(tool):
+        ui.error(f"{tool} no encontrado. Instala pine-tools: pip install -e scripts/tools")
+        return
+
+    cmd: list[str] = [tool, "convert", selected]
 
     # pine2mq5: preguntar carpeta destino (Indicators o Experts)
     if tool == "pine2mq5":
