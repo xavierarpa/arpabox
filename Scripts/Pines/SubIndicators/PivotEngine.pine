@@ -38,14 +38,12 @@ i_showIDs  = input.bool(true, "Mostrar Pivot IDs", group=GRP,
 // ── AB Lines ──
 i_showAB   = input.bool(true, "Mostrar AB Lines", group=GRP,
      tooltip="Líneas horizontales desde cada pivot hasta que el precio las rompe")
-i_abWidth  = input.int(1, "Grosor", group=GRP, minval=1, maxval=5)
 COL_AB_ACTIVE = input.color(color.new(#ffa600, 60), "Activa",  group=GRP)
 COL_AB_BROKEN = input.color(color.new(color.gray, 60), "Rota",    group=GRP)
 
 // ── Links ──
 i_showLinks = input.bool(true, "Mostrar Links", group=GRP,
      tooltip="Líneas diagonales entre pivots opuestos")
-i_lkWidth  = input.int(2, "Grosor", group=GRP, minval=1, maxval=5)
 COL_LINK       = input.color(color.new(#ffa600, 20),    "Normal (naranja)",  group=GRP)
 COL_LINK_INV_H = input.color(color.new(color.green, 20), "Invertido H<L (verde)", group=GRP)
 COL_LINK_INV_L = input.color(color.new(color.red, 20),   "Invertido L>H (rojo)",  group=GRP)
@@ -53,9 +51,7 @@ COL_LINK_WHITE = input.color(color.new(color.blue, 20),  "Anchor (azul)",   grou
 COL_LINK_GRAY  = input.color(color.new(color.gray, 20),  "Sin récord (gris)", group=GRP)
 
 // ── Boxes ──
-i_showBoxes = input.bool(true, "Mostrar Boxes", group=GRP,
-     tooltip="Cajas entre pivots H↔L")
-i_bxWidth  = input.int(1, "Grosor borde", group=GRP, minval=1, maxval=5)
+i_showBoxes = input.bool(true, "Mostrar Boxes", group=GRP,tooltip="Cajas entre pivots H↔L")
 COL_PB_BRD      = input.color(color.new(color.yellow, 30), "Normal Borde",  group=GRP)
 COL_PB_BG       = input.color(color.new(color.yellow, 90), "Normal Fondo",  group=GRP)
 COL_PB_BLUE_BRD = input.color(color.new(color.blue, 30),   "Anchor Borde",  group=GRP)
@@ -113,7 +109,7 @@ var float[] pb_bots  = array.new_float()
 f_addBox(int _leftT, float _top, float _bot, color _brd, color _bg) =>
     _bx = box.new(_leftT, _top, time, _bot,
          border_color=_brd, bgcolor=_bg,
-         border_width=i_bxWidth, border_style=line.style_solid,
+         border_width=1, border_style=line.style_solid,
          xloc=xloc.bar_time)
     array.push(pb_boxes, _bx)
     array.push(pb_tops, _top)
@@ -137,7 +133,7 @@ f_findBreak(float _level, bool _isSupp) =>
 // Si no, la registra en los arrays para extensión barra a barra.
 f_addAB(float _level, bool _isSupp) =>
     _ln = line.new(time[i_lookback], _level, time, _level,
-         color=COL_AB_ACTIVE, style=line.style_solid, width=i_abWidth,
+         color=COL_AB_ACTIVE, style=line.style_solid, width=1,
          xloc=xloc.bar_time)
     _breakK = f_findBreak(_level, _isSupp)
     if _breakK >= 0
@@ -150,7 +146,7 @@ f_addAB(float _level, bool _isSupp) =>
 
 // f_drawLink — Dibuja línea diagonal entre dos pivots.
 f_drawLink(int _x1, float _y1, int _x2, float _y2, color _col) =>
-    line.new(_x1, _y1, _x2, _y2, color=_col, width=i_lkWidth)
+    line.new(_x1, _y1, _x2, _y2, color=_col, width=2)
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║  PASO 1 — Detección de pivots                                            ║
@@ -161,7 +157,7 @@ _pivBI = bar_index[i_lookback]
 _pivT  = time[i_lookback]
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
-// ║  PASO 2 — Links H↔L + State tracking + Creación de cajas               ║
+// ║  PASO 2 — Links H↔L + State tracking + Creación de cajas                 ║
 // ║                                                                          ║
 // ║  Para cada nuevo pivot:                                                  ║
 // ║  1) Evaluar tipo de link (invertido / récord / normal / gris)            ║

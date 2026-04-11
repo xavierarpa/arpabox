@@ -231,9 +231,8 @@ PV_COL_LINK_WHITE = input.color(color.new(color.blue, 20),  "Anchor (azul)",   g
 PV_COL_LINK_GRAY  = input.color(color.new(color.gray, 20),  "Sin récord (gris)", group=GRP_PV)
 
 // ── Boxes ──
-i_pvShowBoxes = input.bool(true, "Mostrar Boxes", group=GRP_PV,
-     tooltip="Cajas entre pivots H↔L")
-i_pvBxWidth  = input.int(1, "Grosor borde", group=GRP_PV, minval=1, maxval=5)
+i_pvShowBoxes = input.bool(true, "Mostrar Boxes", group=GRP_PV,tooltip="Cajas entre pivots H↔L")
+// i_pvBxWidth  = input.int(1, "Grosor borde", group=GRP_PV, minval=1, maxval=5)
 PV_PB_BRD      = input.color(color.new(color.yellow, 30), "Normal Borde",  group=GRP_PV)
 PV_PB_BG       = input.color(color.new(color.yellow, 90), "Normal Fondo",  group=GRP_PV)
 PV_PB_BLUE_BRD = input.color(color.new(color.blue, 30),   "Anchor Borde",  group=GRP_PV)
@@ -642,7 +641,7 @@ st_isContained(float st_top, float st_bot) =>
 pv_addBox(int _leftT, float pv_top, float pv_bot, color _brd, color _bg) =>
     pv_bx = box.new(_leftT, pv_top, time, pv_bot,
          border_color=_brd, bgcolor=_bg,
-         border_width=i_pvBxWidth, border_style=line.style_solid,
+         border_width=1, border_style=line.style_solid,
          xloc=xloc.bar_time)
     array.push(pv_pbBoxes, pv_bx)
     array.push(pv_pbTops, pv_top)

@@ -32,7 +32,6 @@ i_lookback = input.int(1, "Swing Lookback", group=GRP, minval=1, maxval=50,
 
 // ── Links ──
 i_showLK   = input.bool(true, "Mostrar Links", group=GRP)
-i_lkWidth  = input.int(2, "Grosor", group=GRP, minval=1, maxval=5)
 COL_HH     = input.color(color.new(color.green, 20),  "HH — Breakout alcista",  group=GRP)
 COL_HL     = input.color(color.new(color.teal, 20),    "HL — Retrace alcista",   group=GRP)
 COL_LH     = input.color(color.new(color.orange, 20),  "LH — Retrace bajista",  group=GRP)
@@ -44,7 +43,6 @@ i_showLabels = input.bool(true, "Mostrar Labels", group=GRP)
 
 // ── Boxes ──
 i_showBoxes  = input.bool(true, "Mostrar Boxes", group=GRP)
-i_bxWidth    = input.int(1, "Grosor borde", group=GRP, minval=1, maxval=5)
 i_bxRetrace  = input.string("Último", "Retrace para caja", group=GRP,
      options=["Último", "Más profundo"],
      tooltip="'Último' usa el último LL/HH. 'Más profundo' usa el LL/HH más extremo del tramo.")
@@ -269,7 +267,7 @@ f_drawLink(int _fromT, float _fromV, int _toT, float _toV, string _cls) =>
     line _ln = na
     if i_showLK and not na(_fromT)
         _ln := line.new(_fromT, _fromV, _toT, _toV,
-             color=f_colForCls(_cls), width=i_lkWidth, xloc=xloc.bar_time)
+             color=f_colForCls(_cls), width=2, xloc=xloc.bar_time)
     _ln
 
 // Label HIGH (encima) — muestra "CLS" + debajo el ID
@@ -297,7 +295,7 @@ f_labelL(int _bi, float _price, string _cls, int _id) =>
 f_addBox(int _leftT, float _top, float _bot, color _brd, color _bg) =>
     _bx = box.new(_leftT, _top, time, _bot,
          border_color=_brd, bgcolor=_bg,
-         border_width=i_bxWidth, border_style=line.style_solid,
+         border_width=1, border_style=line.style_solid,
          xloc=xloc.bar_time)
     // Limpiar cajas viejas engullidas por la nueva
     int _k = array.size(sb_boxes) - 1
