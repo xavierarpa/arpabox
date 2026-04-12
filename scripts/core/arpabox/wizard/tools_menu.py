@@ -72,34 +72,81 @@ def _pine_tools(cfg: WizardConfig) -> None:
 
 
 def _pines2pine(cfg: WizardConfig) -> None:
-    """Run pines2pine merge or scan."""
-    action = questionary.select(
-        "Action",
-        choices=[
-            questionary.Choice("merge — Merge",          value="merge"),
-            questionary.Choice("scan  — Scan symbols", value="scan"),
-        ],
-    ).ask()
-    if action is None:
-        return
-
-    # Search for JSON manifests in the pines folder
+    """Run pines2pine merge: select .pine files → select output → merge."""
+    # Step 1 — Select .pine files to merge (scan all subdirs under pines_dir)
     pines_dir = cfg.resolve(cfg.pines_dir)
-    manifests = sorted(pines_dir.rglob("manifest.json")) if pines_dir.exists() else []
 
-    if not manifests:
-        ui.error(f"No manifest.json found in {pines_dir}")
+    pine_files = sorted(
+        f for f in pines_dir.rglob("*.pine")
+        if f.parent != pines_dir  # skip top-level outputs
+    ) if pines_dir.exists() else []
+    if not pine_files:
+        ui.error(f"No .pine files found in {pines_dir}")
         return
 
-    choices = [
-        questionary.Choice(str(f.relative_to(cfg.root)), value=str(f))
-        for f in manifests
+    file_choices = [
+        questionary.Choice(str(f.relative_to(cfg.root)), value=str(f), checked=True)
+        for f in pine_files
     ]
-    manifest = questionary.select("JSON Manifest", choices=choices).ask()
-    if manifest is None:
+    selected = questionary.checkbox(
+        "Select .pine files to merge",
+        choices=file_choices,
+    ).ask()
+
+    if selected is None or len(selected) < 2:
+        if selected is not None and len(selected) < 2:
+            ui.error("Need at least 2 .pine files to merge")
         return
 
-    cmd: list[str] = [sys.executable, "-m", "pines2pine", action, manifest]
+    # Step 2 — Select output .pine (top-level files in pines_dir)
+    output_files = sorted(
+        f for f in pines_dir.iterdir()
+        if f.suffix == ".pine" and f.is_file()
+    )
+    if not output_files:
+        ui.error(f"No .pine output targets found in {pines_dir}")
+        return
+
+    output_choices = [
+        questionary.Choice(str(f.relative_to(cfg.root)), value=str(f.relative_to(cfg.root)))
+        for f in output_files
+    ]
+    output = questionary.select("Output .pine to overwrite", choices=output_choices).ask()
+    if output is None:
+        return
+
+    # Resolve relative paths for CLI
+    rel_files = [str(Path(f).relative_to(cfg.root)) for f in selected]
+
+    cmd: list[str] = [sys.executable, "-m", "pines2pine", "merge", *rel_files, "-o", output]
+    ui.info(" ".join(cmd))
+    ui.console.print()
+    subprocess.run(cmd, cwd=str(cfg.root), env=_pine_env(cfg))
+    ui.console.print()
+
+
+
+def _pine_convert_file(tool: str, pine_path: str, cfg: WizardConfig) -> None:
+    """Run pine2py or pine2mq5 on a specific .pine file (no interactive selection)."""
+    src_path = Path(pine_path)
+    pines_dir = cfg.resolve(cfg.pines_dir)
+    pines_base = pines_dir.parent  # scripts/pines/
+
+    if tool == "pine2py":
+        out_dir = pines_base / "py"
+        out_file = out_dir / src_path.with_suffix(".py").name
+    else:  # pine2mq5
+        mq5_target = questionary.select(
+            "MQL5 destination folder",
+            choices=["indicators", "experts"],
+        ).ask()
+        if mq5_target is None:
+            return
+        out_dir = pines_base / "mq5" / mq5_target
+        out_file = out_dir / src_path.with_suffix(".mq5").name
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cmd: list[str] = [sys.executable, "-m", tool, "convert", pine_path, "-o", str(out_file)]
     ui.info(" ".join(cmd))
     ui.console.print()
     subprocess.run(cmd, cwd=str(cfg.root), env=_pine_env(cfg))

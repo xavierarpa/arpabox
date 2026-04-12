@@ -76,6 +76,366 @@ def load_manifest(path: str, base_dir: Path | None = None) -> Manifest:
     )
 
 
+# ── Auto-manifest from files ──────────────────────────────────────────────
+
+_PREFIX_MAP: dict[str, str] = {
+    "boxengine": "bx",
+    "bubbleengine": "bb",
+    "structureengine": "st",
+    "pivotengine": "pv",
+    "signals": "sg",
+}
+
+
+def _derive_prefix(filename: str) -> str:
+    """Derive a short prefix from a .pine filename.
+
+    Uses a known map for common engines, otherwise takes first two
+    lowercase consonants (or first two chars).
+    """
+    stem = Path(filename).stem.lower()
+    if stem in _PREFIX_MAP:
+        return _PREFIX_MAP[stem]
+    # Strip common suffixes
+    for suffix in ("engine", "indicator", "sub"):
+        if stem.endswith(suffix):
+            stem = stem[: -len(suffix)]
+    # First 2 consonants, fallback first 2 chars
+    consonants = [c for c in stem if c.isalpha() and c not in "aeiou"]
+    if len(consonants) >= 2:
+        return "".join(consonants[:2])
+    return stem[:2] or "xx"
+
+
+def _derive_name(filename: str) -> str:
+    """Derive a display name from a .pine filename (e.g. BoxEngine → Box Engine)."""
+    stem = Path(filename).stem
+    # Insert space before uppercase letters (camelCase → spaced)
+    return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", stem)
+
+
+# ── @pines2pine directive parsing ──────────────────────────────────────────
+
+@dataclass
+class PineDirectives:
+    """Parsed ``// @pines2pine`` directives from a .pine file."""
+    prefix: str | None = None
+    renames: dict[str, str] = field(default_factory=dict)
+    shared: list[str] = field(default_factory=list)
+
+
+def parse_directives(source: str) -> PineDirectives:
+    """Extract ``// @pines2pine`` directives from source.
+
+    Supported directives (one per comment line):
+      - ``// @pines2pine prefix=bx``
+      - ``// @pines2pine rename OLD=NEW [OLD2=NEW2 ...]``
+      - ``// @pines2pine shared SYM1 SYM2 ...``
+    """
+    result = PineDirectives()
+
+    for line in source.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("// @pines2pine"):
+            continue
+
+        # Remove the directive marker
+        rest = stripped[len("// @pines2pine"):].strip()
+        if not rest:
+            continue
+
+        if rest.startswith("prefix="):
+            result.prefix = rest[len("prefix="):].strip()
+        elif rest.startswith("rename "):
+            pairs = rest[len("rename "):].strip().split()
+            for pair in pairs:
+                if "=" in pair:
+                    old, new = pair.split("=", 1)
+                    result.renames[old] = new
+        elif rest.startswith("shared "):
+            symbols = rest[len("shared "):].strip().split()
+            result.shared.extend(symbols)
+
+    return result
+
+
+# ── Read metadata from existing output file ────────────────────────────────
+
+@dataclass
+class OutputMetadata:
+    """Metadata extracted from an existing merged .pine output file."""
+    indicator_name: str = ""
+    shorttitle: str = ""
+    max_boxes_count: int = 500
+    max_labels_count: int = 500
+    max_lines_count: int = 500
+
+
+def extract_output_metadata(output_path: Path) -> OutputMetadata | None:
+    """Parse indicator() call from an existing output to extract metadata.
+
+    Returns None if the file doesn't exist or has no indicator() call.
+    """
+    if not output_path.exists():
+        return None
+
+    source = output_path.read_text(encoding="utf-8")
+    meta = OutputMetadata()
+
+    # Match indicator("name", ..., shorttitle="...", max_boxes_count=N, ...)
+    # Can span multiple lines — join first 20 lines
+    header = "\n".join(source.splitlines()[:20])
+
+    m = re.search(r'indicator\(\s*"([^"]+)"', header)
+    if not m:
+        return None
+    meta.indicator_name = m.group(1)
+
+    m_short = re.search(r'shorttitle\s*=\s*"([^"]+)"', header)
+    if m_short:
+        meta.shorttitle = m_short.group(1)
+
+    for attr in ("max_boxes_count", "max_labels_count", "max_lines_count"):
+        m_val = re.search(rf"{attr}\s*=\s*(\d+)", header)
+        if m_val:
+            setattr(meta, attr, int(m_val.group(1)))
+
+    return meta
+
+
+# ── _tail.pine convention ──────────────────────────────────────────────────
+
+def collect_tail_files(pine_files: list[str], base_dir: Path) -> str:
+    """Find _tail.pine / _*.pine files in the same directories as input files.
+
+    Convention: any .pine file starting with ``_`` in a directory containing
+    selected SubIndicators is appended after the merge (e.g. ``_tail.pine``
+    for MA500 or extra plots).
+
+    Returns concatenated content of all tail files.
+    """
+    seen_dirs: set[Path] = set()
+    tail_parts: list[str] = []
+
+    for filepath_str in pine_files:
+        parent = (base_dir / filepath_str).parent
+        if parent in seen_dirs:
+            continue
+        seen_dirs.add(parent)
+
+        tail_files = sorted(parent.glob("_*.pine"))
+        for tf in tail_files:
+            content = tf.read_text(encoding="utf-8").strip()
+            if content:
+                # Strip indicator()/strategy() header if present
+                body_start = find_body_start(content)
+                body = "\n".join(content.splitlines()[body_start:]).strip()
+                if body:
+                    tail_parts.append(f"// ── {tf.stem} ──")
+                    tail_parts.append(body)
+
+    return "\n".join(tail_parts)
+
+
+# ── Shared symbol detection ────────────────────────────────────────────────
+
+def _detect_shared_symbols(
+    all_symbols: dict[str, dict[str, list[str]]],
+) -> tuple[list[str], list[str]]:
+    """Detect symbols present in ALL engines — likely shared (constants + functions).
+
+    Returns (shared_constants, shared_functions).
+    """
+    if len(all_symbols) < 2:
+        return [], []
+
+    engine_names = list(all_symbols.keys())
+
+    # Collect constants and functions per engine
+    const_sets = [set(all_symbols[e].get("constants", [])) for e in engine_names]
+    func_sets = [set(all_symbols[e].get("functions", [])) for e in engine_names]
+
+    # Shared = present in ALL engines
+    shared_constants = sorted(set.intersection(*const_sets)) if const_sets else []
+    shared_functions = sorted(set.intersection(*func_sets)) if func_sets else []
+
+    return shared_constants, shared_functions
+
+
+def _compute_auto_renames(
+    engine_symbols: dict[str, list[str]],
+    prefix: str,
+    shared_names: set[str],
+    conflicting_names: set[str],
+) -> dict[str, str]:
+    """Generate renames for all conflicting symbols using engine prefix.
+
+    Skips shared symbols (they will be deduplicated, not renamed).
+    """
+    renames: dict[str, str] = {}
+    all_names = set()
+    for names in engine_symbols.values():
+        all_names.update(names)
+
+    for name in all_names:
+        if name in shared_names:
+            continue
+        if name in conflicting_names:
+            # Constant-style → PREFIX_NAME, otherwise prefix_name
+            if re.match(r"^[A-Z][A-Z_0-9]+$", name):
+                renames[name] = f"{prefix.upper()}_{name}"
+            else:
+                renames[name] = f"{prefix}_{name}"
+
+    return renames
+
+
+def build_manifest_from_files(
+    pine_files: list[str],
+    base_dir: Path | None = None,
+    output: str | None = None,
+    indicator_name: str | None = None,
+    shorttitle: str | None = None,
+) -> Manifest:
+    """Build a Manifest automatically from a list of .pine files.
+
+    Auto-detects: prefixes, shared symbols, generates renames for conflicts.
+    Reads ``// @pines2pine`` directives for per-file overrides.
+    Reads metadata from existing output file if available.
+    Collects ``_tail.pine`` files for extra_tail.
+    """
+    base = base_dir or Path.cwd()
+
+    # Default output path (needed early for name derivation)
+    if not output:
+        first_parent = Path(pine_files[0]).parent
+        output = str(first_parent / "merged_output.pine")
+
+    # Try to read metadata from existing output file
+    out_path = base / output
+    existing_meta = extract_output_metadata(out_path)
+
+    # Derive fallback name from output filename: ArpaBox_Indicator.pine → "ArpaBox Indicator"
+    stem = out_path.stem.replace("_", " ")
+
+    # Resolve indicator_name / shorttitle: explicit > existing output > filename
+    final_name = indicator_name or (existing_meta.indicator_name if existing_meta else None) or stem
+    final_short = shorttitle or (existing_meta.shorttitle if existing_meta else None) or stem
+    max_boxes = existing_meta.max_boxes_count if existing_meta else 500
+    max_labels = existing_meta.max_labels_count if existing_meta else 500
+    max_lines = existing_meta.max_lines_count if existing_meta else 500
+
+    # Collect directive-declared shared symbols across all files
+    directive_shared: list[str] = []
+
+    # Build engine configs
+    engines: list[EngineConfig] = []
+    all_symbols: dict[str, dict[str, list[str]]] = {}
+
+    for filepath_str in pine_files:
+        filepath = Path(filepath_str)
+        source = (base / filepath).read_text(encoding="utf-8")
+
+        # Parse directives
+        directives = parse_directives(source)
+        directive_shared.extend(directives.shared)
+
+        name = _derive_name(filepath.name)
+        prefix = directives.prefix or _derive_prefix(filepath.name)
+
+        # Ensure prefix uniqueness
+        used_prefixes = {e.prefix for e in engines}
+        orig_prefix = prefix
+        counter = 2
+        while prefix in used_prefixes:
+            prefix = f"{orig_prefix}{counter}"
+            counter += 1
+
+        symbols = extract_symbols(source)
+        all_symbols[name] = symbols
+
+        engines.append(EngineConfig(
+            name=name,
+            file=str(filepath),
+            prefix=prefix,
+            renames=dict(directives.renames),  # seed with explicit renames
+        ))
+
+    # Detect shared symbols (auto + directive-declared)
+    shared_constants, shared_functions = _detect_shared_symbols(all_symbols)
+    # Merge directive-declared shared into the appropriate lists
+    for sym in directive_shared:
+        if re.match(r"^[A-Z][A-Z_0-9]+$", sym):
+            if sym not in shared_constants:
+                shared_constants.append(sym)
+        else:
+            if sym not in shared_functions:
+                shared_functions.append(sym)
+    shared_names = set(shared_constants + shared_functions)
+
+    # Detect conflicts (same name in 2+ engines, excluding shared)
+    name_to_engines: dict[str, list[str]] = {}
+    for engine_name, symbols in all_symbols.items():
+        for category, names in symbols.items():
+            for sym_name in names:
+                name_to_engines.setdefault(sym_name, []).append(engine_name)
+
+    conflicting_names = {
+        name for name, eng_list in name_to_engines.items()
+        if len(eng_list) > 1 and name not in shared_names
+    }
+
+    # Generate auto-renames per engine (merge with directive renames)
+    for engine in engines:
+        engine_syms = all_symbols[engine.name]
+        auto_renames = _compute_auto_renames(
+            engine_syms, engine.prefix, shared_names, conflicting_names,
+        )
+        # Directive renames override auto-renames
+        merged = {**auto_renames, **engine.renames}
+        engine.renames = merged
+
+    # Collect _tail.pine files
+    extra_tail = collect_tail_files(pine_files, base)
+
+    return Manifest(
+        output=output,
+        engines=engines,
+        shared_constants=shared_constants,
+        shared_functions=shared_functions,
+        indicator_name=final_name,
+        shorttitle=final_short,
+        max_boxes_count=max_boxes,
+        max_labels_count=max_labels,
+        max_lines_count=max_lines,
+        extra_tail=extra_tail,
+    )
+
+
+def manifest_to_dict(manifest: Manifest) -> dict:
+    """Serialize a Manifest to a JSON-serializable dict."""
+    return {
+        "output": manifest.output,
+        "indicator_name": manifest.indicator_name,
+        "shorttitle": manifest.shorttitle,
+        "max_boxes_count": manifest.max_boxes_count,
+        "max_labels_count": manifest.max_labels_count,
+        "max_lines_count": manifest.max_lines_count,
+        "shared_constants": manifest.shared_constants,
+        "shared_functions": manifest.shared_functions,
+        "extra_tail": manifest.extra_tail,
+        "engines": [
+            {
+                "name": e.name,
+                "file": e.file,
+                "prefix": e.prefix,
+                "renames": e.renames,
+            }
+            for e in manifest.engines
+        ],
+    }
+
+
 # ── Analysis with pine2py ──────────────────────────────────────────────────
 
 def _is_input_value(node: ast.Node | None) -> bool:

@@ -1,9 +1,14 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// MA 500
+// Moving Average (MA) SubIndicator for ArpaBox
+// This script calculates and plots a Simple Moving Average (SMA) based on user-defined length
 // ═══════════════════════════════════════════════════════════════════════════
 
 //@version=5
-indicator("ArpaBox — Structure Engine", overlay=true, shorttitle="Structure", max_lines_count=500, max_labels_count=500, max_boxes_count=500)
+indicator("ArpaBox — MA", overlay=true, shorttitle="MA")
 
-ma500 = ta.sma(close, 500)
-plot(ma500, "MA500", color=color.new(#ffffff, 0), linewidth=4)
+// ─── INPUTS ───
+maLength = input.int(500, "MA Length", minval=1)
+
+// ─── MA ───
+ma = ta.sma(close, maLength)
+plot(ma, "MA", color=color.new(#ffffff, 0), linewidth=4)

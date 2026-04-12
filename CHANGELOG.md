@@ -7,6 +7,46 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `// @pines2pine` directive parsing in `.pine` files: `prefix=`, `rename OLD=NEW`, `shared SYM1 SYM2`
+- `_tail.pine` convention: `_*.pine` files in SubIndicator dirs are auto-appended after merge
+- Output metadata extraction: re-merge reads `indicator_name`, `shorttitle`, `max_*_count` from existing output `.pine`
+
+### Changed
+- Default `indicator_name`/`shorttitle` now derived from output `.pine` filename (e.g. `ArpaBox_Indicator.pine` → `"ArpaBox Indicator"`) instead of hardcoded `"Merged Indicator"`
+- `--pine-output` flag on `pines2pine generate-manifest` to set target `.pine` (for metadata extraction)
+- Safety guard: `generate-manifest --output` refuses to overwrite `.pine` files with JSON
+
+### Removed
+- "Save manifest for future use?" prompt from `pines2pine` wizard (use CLI `generate-manifest` instead)
+
+### Changed
+- Renamed `MA500.pine` indicator to "ArpaBox — MA" with configurable `input.int` length (default 500)
+- Rewrote `pines2pine` wizard UX in `tools_menu.py`: step 1 = select .pine files, step 2 = select output .pine to overwrite
+- `pines2pine` wizard now scans all subdirs under `pines_dir` (not just `subindicators/`) for .pine files
+- Output step now shows existing top-level .pine files as select list instead of free text input
+- Removed convert-to-Python/MQL5 chain prompts from merge wizard
+
+### Added
+- Manifest-free auto mode in `pines2pine`: merge .pine files directly without a manifest.json
+- Auto-detection of shared symbols (constants, functions) via AST set intersection across engines
+- Auto-generation of conflict renames using `{prefix}_{name}` pattern from derived prefixes
+- New `pines2pine generate-manifest` subcommand to create manifest.json from .pine files
+- `--save-manifest` flag on `pines2pine merge` to persist auto-generated config
+- `build_manifest_from_files()` and `manifest_to_dict()` in `merger.py`
+
+### Changed
+- `pines2pine merge/scan/list` now accept .pine files directly (in addition to manifest.json)
+- Updated `PINES2PINE_UX.md` with new 2-step flow: select files → output .pine
+
+### Added
+- Engine filtering in `pines2pine`: `--include`/`-i` and `--exclude`/`-e` flags to select which `.pine` SubIndicators to merge
+- Output override in `pines2pine`: `--output`/`-o` flag to set target `.pine` file (overrides manifest)
+- New `pines2pine list` subcommand to show available engines from a manifest
+
+### Fixed
+- Removed non-existent `BubbleEngine.pine` entry from `manifest.json` that caused `FileNotFoundError` on merge
+
+### Added
 - New `VariantBoxEngine.pine` — bar-limited variant of BoxEngine that only processes the last N bars (configurable via `Bar Limit` input, default 500, 0 = no limit)
 - Added `Bar Limit` input to `BoxEngine.pine` (default 0 = no limit, >0 = only last N bars)
 - Detailed per-tool UX docs in `documentation/interfaces/wizard/ux/tools/`: `PINES2PINE_UX.md`, `PINE2PY_UX.md`, `PINE2MQ5_UX.md`, `DEPLOY_MT5_UX.md`, `CLEAN_UX.md`
