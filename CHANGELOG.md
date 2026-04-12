@@ -6,6 +6,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- New `VariantBoxEngine.pine` — bar-limited variant of BoxEngine that only processes the last N bars (configurable via `Bar Limit` input, default 500, 0 = no limit)
+- Added `Bar Limit` input to `BoxEngine.pine` (default 0 = no limit, >0 = only last N bars)
+- Detailed per-tool UX docs in `documentation/interfaces/wizard/ux/tools/`: `PINES2PINE_UX.md`, `PINE2PY_UX.md`, `PINE2MQ5_UX.md`, `DEPLOY_MT5_UX.md`, `CLEAN_UX.md`
+
+### Changed
+- Refactored `TOOLS_UX.md` into an index page linking to individual tool detail pages
+
 ### Fixed
 - Fixed wizard `_execute()` in `wizard/backtest.py` — command builder now dispatches per platform: TV uses `backtest SYMBOLS --period`, eToro uses `bot backtest --symbol`, MT5 drops unsupported flags (`--indicator`, `--strategy`, `--no-cache`, `--symbol`)
 

@@ -1,6 +1,6 @@
-# Tools -- UX Simulation
+# Tools — UX Simulation (Index)
 
-Simulation navigating the **Tools** menu in the wizard.
+Overview of the **Tools** menu in the wizard. Each tool has its own detailed UX document.
 
 ---
 
@@ -23,177 +23,54 @@ Simulation navigating the **Tools** menu in the wizard.
     <- Back
 ```
 
-> Change: "Clean logs" and "Clean caches" merged into a single "Clean" submenu.
+> Change vs current: "Clean logs" and "Clean caches" merged into a single "Clean" submenu.
 
 ---
 
-## Pine Tools
+## Tool Detail Pages
 
-```
-? What to do?
-  > pines2pine -- Merge SubIndicators into a final .pine
-    pine2py    -- Convert Pine -> Python
-    pine2mq5   -- Convert Pine -> MQL5
-    <- Back
-```
+### Pine Tools
+
+| Tool | Description | Detail |
+|------|-------------|--------|
+| **pines2pine** | Merge SubIndicators into a single `.pine` | [PINES2PINE_UX.md](tools/PINES2PINE_UX.md) |
+| **pine2py** | Convert Pine Script → Python | [PINE2PY_UX.md](tools/PINE2PY_UX.md) |
+| **pine2mq5** | Convert Pine Script → MQL5 | [PINE2MQ5_UX.md](tools/PINE2MQ5_UX.md) |
+
+### Other Tools
+
+| Tool | Description | Detail |
+|------|-------------|--------|
+| **Deploy to MT5** | Copy `.mq5` files to MT5 terminal | [DEPLOY_MT5_UX.md](tools/DEPLOY_MT5_UX.md) |
+| **Clean** | Delete logs, caches, operation data | [CLEAN_UX.md](tools/CLEAN_UX.md) |
 
 ---
 
-### pines2pine -- Merge
+## Tool Chain Flows
+
+Tools can be chained automatically:
 
 ```
-? Action
-  > merge -- Merge according to manifest.json
-    scan  -- Scan symbols used
-```
-
-I select **merge**.
-
-```
-[pines2pine] Reading manifest: scripts/tools/pines2pine/manifest.json
-[pines2pine] Merging 4 SubIndicators + base...
-[pines2pine] Output: scripts/pines/pine/ArpaBox_Indicator.pine OK
-
-? Convert to Python too? (Y/n)
-```
-
-> New: after successful merge, offers to chain pine2py automatically.
-> Complete workflow: merge -> convert -> ready for backtest.
-
-If I accept:
-
-```
-[pine2py] Converting ArpaBox_Indicator.pine -> ArpaBox_Indicator.py
-[pine2py] Output: scripts/pines/py/ArpaBox_Indicator.py OK
-
-Convert to MQL5 too? (y/N)
+pines2pine merge
+   │ "Convert to Python too?" (Y/n)
+   └── pine2py convert
+          │ "Convert to MQL5 too?" (y/N)
+          └── pine2mq5 convert
+                 │ "Deploy to MT5 now?" (y/N)
+                 └── Deploy to MT5
 ```
 
 ---
 
-### pine2py -- Convert Pine -> Python
+## Implementation Status
 
-```
-? Input .pine file
-  x scripts/pines/pine/ArpaBox_Indicator.pine
-    scripts/pines/pine/ArpaBox_Strategy.pine
-    scripts/pines/pine/subindicators/BoxEngine.pine
-    scripts/pines/pine/subindicators/BubbleEngine.pine
-    scripts/pines/pine/subindicators/StructureEngine.pine
-    scripts/pines/pine/subindicators/Signals.pine
-```
+| Tool | Wizard | CLI | Notes |
+|------|--------|-----|-------|
+| pines2pine | OK | OK | Manifest coupled to ArpaBox |
+| pine2py | OK (convert only) | OK (convert + run) | `run` not in wizard |
+| pine2mq5 | OK | OK | Prefix/branding hardcoded |
+| Deploy to MT5 | OK | — | No auto-compile |
+| Clean logs | OK | OK | Spanish text in scripts |
+| Clean caches | OK | OK | No size reporting |
 
-I select **ArpaBox_Indicator.pine**.
-
-```
-[pine2py] Converting ArpaBox_Indicator.pine -> ArpaBox_Indicator.py
-[pine2py] Output: scripts/pines/py/ArpaBox_Indicator.py OK
-```
-
----
-
-### pine2mq5 -- Convert Pine -> MQL5
-
-```
-? Input .pine file
-  x scripts/pines/pine/ArpaBox_Indicator.pine
-    scripts/pines/pine/ArpaBox_Strategy.pine
-
-? Destination folder in MQL5
-  x indicators
-    experts
-```
-
-I select **ArpaBox_Strategy.pine** -> **Experts**.
-
-```
-[pine2mq5] Converting ArpaBox_Strategy.pine -> ArpaBox_Strategy.mq5
-[pine2mq5] Output: scripts/pines/mq5/experts/ArpaBox_Strategy.mq5 OK
-
-? Deploy to MT5 now? (y/N)
-```
-
-> New: offers direct deploy after conversion.
-
----
-
-## Deploy to MT5
-
-```
-? What to deploy?
-  > Everything (Indicators + Experts)
-    Indicators only
-    Experts only
-```
-
-I select **Everything**.
-
-```
-? MT5 terminal path: C:/Users/.../MQL5  [from arpabox.toml]
-  Correct? (Y/n)
-```
-
-```
-  ArpaBox_Indicator.mq5 -> .../MQL5/Indicators/ArpaBox/ OK
-  ArpaBox_Strategy.mq5  -> .../MQL5/Experts/ArpaBox/    OK
-
-OK 2 file(s) deployed to MT5.
-```
-
-> Changes vs current:
-> - Option to deploy selectively (indicators/experts/everything)
-> - Confirms path before copying
-> - Same underlying functionality (shutil.copy2)
-
----
-
-## Clean
-
-```
-? What to clean?
-  > Backtest logs
-    Operation logs
-    Data caches
-    Everything
-    <- Back
-```
-
-I select **Backtest logs**.
-
-```
-? From which source?
-  > eToro API       (11 logs, 24 MB)
-    Yahoo Finance    (3 logs, 8 MB)
-    All              (14 logs, 32 MB)
-```
-
-I select **eToro API**.
-
-```
-WARNING: This will delete 11 backtest directories:
-   logs/etoro/backtest/
-
-? Delete? (y/N)
-```
-
-> Changes vs current:
-> - Mandatory confirmation (previously there was none)
-> - Shows count + size
-> - Default = No (safety)
-> - Separation of backtest logs / operation logs / caches
-
-### Clean caches
-
-```
-? From which source?
-  > eToro API       (156 files, 12 MB)
-    MetaTrader 5     (0 files)
-    All              (156 files, 12 MB)
-```
-
-```
-WARNING: This will delete the eToro API candle cache:
-   logs/etoro/cache/
-
-? Delete? (y/N)
-```
+See [WIZARD_TODO.md](../WIZARD_TODO.md) and [scripts/tools/TODO.md](../../../../scripts/tools/TODO.md) for full backlog.
