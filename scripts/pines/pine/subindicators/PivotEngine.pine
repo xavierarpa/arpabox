@@ -29,10 +29,10 @@ indicator("ArpaBox — Pivot Engine", overlay=true, shorttitle="PivotEng",
 GRP = "▸ Pivot Engine"
 i_lookback = input.int(1, "Swing Lookback", group=GRP, minval=1,
      tooltip="Bars on each side to confirm pivot")
-i_showRaw  = input.bool(true, "Show Raw Pivots", group=GRP,
+i_showRaw  = input.bool(false, "Show Raw Pivots", group=GRP,
      tooltip="▲▼ triangles at each detected swing")
 COL_RAW    = input.color(color.new(color.yellow, 20), "Raw Pivots", group=GRP)
-i_showIDs  = input.bool(true, "Show Pivot IDs", group=GRP,
+i_showIDs  = input.bool(false, "Show Pivot IDs", group=GRP,
      tooltip="Sequential labels H1,H2… / L1,L2…")
 
 // ── AB Lines ──
@@ -42,7 +42,7 @@ COL_AB_ACTIVE = input.color(color.new(#ffa600, 60), "Active",  group=GRP)
 COL_AB_BROKEN = input.color(color.new(color.gray, 60), "Broken",    group=GRP)
 
 // ── Links ──
-i_showLinks = input.bool(true, "Show Links", group=GRP,
+i_showLinks = input.bool(false, "Show Links", group=GRP,
      tooltip="Diagonal lines between opposite pivots")
 COL_LINK       = input.color(color.new(#ffa600, 20),    "Normal (orange)",  group=GRP)
 COL_LINK_INV_H = input.color(color.new(color.green, 20), "Inverted H<L (green)", group=GRP)
@@ -51,7 +51,7 @@ COL_LINK_WHITE = input.color(color.new(color.blue, 20),  "Anchor (blue)",   grou
 COL_LINK_GRAY  = input.color(color.new(color.gray, 20),  "No record (gray)", group=GRP)
 
 // ── Boxes ──
-i_showBoxes = input.bool(true, "Show Boxes", group=GRP,tooltip="Boxes between H↔L pivots")
+i_showBoxes = input.bool(false, "Show Boxes", group=GRP,tooltip="Boxes between H↔L pivots")
 COL_PB_BRD      = input.color(color.new(color.yellow, 30), "Normal Border",  group=GRP)
 COL_PB_BG       = input.color(color.new(color.yellow, 90), "Normal Fill",  group=GRP)
 COL_PB_BLUE_BRD = input.color(color.new(color.blue, 30),   "Anchor Border",  group=GRP)

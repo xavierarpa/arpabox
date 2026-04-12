@@ -31,7 +31,7 @@ i_lookback = input.int(1, "Swing Lookback", group=GRP, minval=1, maxval=50,
      tooltip="Velas a cada lado para confirmar pivot")
 
 // ── Links ──
-i_showLK   = input.bool(true, "Mostrar Links", group=GRP)
+i_showLK   = input.bool(false, "Mostrar Links", group=GRP)
 COL_HH     = input.color(color.new(color.green, 20),  "HH — Breakout alcista",  group=GRP)
 COL_HL     = input.color(color.new(color.teal, 20),    "HL — Retrace alcista",   group=GRP)
 COL_LH     = input.color(color.new(color.orange, 20),  "LH — Retrace bajista",  group=GRP)
@@ -39,7 +39,7 @@ COL_LL     = input.color(color.new(color.red, 20),     "LL — Breakout bajista"
 COL_INIT   = input.color(color.new(color.gray, 40),    "Inicial (sin ref)",      group=GRP)
 
 // ── Labels ──
-i_showLabels = input.bool(true, "Mostrar Labels", group=GRP)
+i_showLabels = input.bool(false, "Mostrar Labels", group=GRP)
 
 // ── Boxes ──
 i_showBoxes  = input.bool(true, "Mostrar Boxes", group=GRP)

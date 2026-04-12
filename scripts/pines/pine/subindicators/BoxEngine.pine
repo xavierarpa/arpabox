@@ -145,13 +145,13 @@ i_bxConfirmRatio = input.float(0.40,   "Confirm Ratio",   group=GRP_BOX, minval=
 // Each phase has its own color for instant visual identification.
 // The confirm lines (yellow solid) show the exact level
 // that the wick must reach for confirmation and the moment it happens.
-BX_BUILD_COLOR   = input.color(color.new(#800080, 100), "Building",   group=GRP_BOX,
+BX_BUILD_COLOR   = input.color(color.new(#000000, 100), "Building",   group=GRP_BOX,
      tooltip="Box under construction: a swing anchor was detected and the extreme can still expand with each new candle")
-BX_CONFIRM_COLOR = input.color(color.new(#0000ff, 100), "Confirmed",  group=GRP_BOX,
+BX_CONFIRM_COLOR = input.color(color.new(#ffffff, 80), "Confirmed",  group=GRP_BOX,
      tooltip="Confirmed box: price retraced at least the Confirm Ratio of the range. Valid consolidation zone, awaiting breakout")
-BX_BROKEN_COLOR  = input.color(color.new(#808080, 100), "Broken",     group=GRP_BOX,
+BX_BROKEN_COLOR  = input.color(color.new(#000000, 80), "Broken",     group=GRP_BOX,
      tooltip="Broken box: a wick exceeded the top (break up) or pierced the bottom (break down). The box freezes")
-BX_CONFIRM_LINE_COLOR = input.color(color.new(#ffff00, 0), "Confirm Lines",   group=GRP_BOX,
+BX_CONFIRM_LINE_COLOR = input.color(color.new(#ffffff, 0), "Confirm Lines",   group=GRP_BOX,
      tooltip="Color for both the confirm ratio line and the vertical confirmation line")
 var string BX_CONFIRM_LINE_STYLE = line.style_solid
 

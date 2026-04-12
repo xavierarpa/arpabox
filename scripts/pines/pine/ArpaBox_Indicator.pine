@@ -54,13 +54,13 @@ i_bxConfirmRatio = input.float(0.40,   "Confirm Ratio",   group=BX_GRP_BOX, minv
 // Each phase has its own color for instant visual identification.
 // The confirm lines (yellow solid) show the exact level
 // that the wick must reach for confirmation and the moment it happens.
-BX_BUILD_COLOR   = input.color(color.new(#800080, 100), "Building",   group=BX_GRP_BOX,
+BX_BUILD_COLOR   = input.color(color.new(#000000, 100), "Building",   group=BX_GRP_BOX,
      tooltip="Box under construction: a swing anchor was detected and the extreme can still expand with each new candle")
-BX_CONFIRM_COLOR = input.color(color.new(#0000ff, 100), "Confirmed",  group=BX_GRP_BOX,
+BX_CONFIRM_COLOR = input.color(color.new(#ffffff, 80), "Confirmed",  group=BX_GRP_BOX,
      tooltip="Confirmed box: price retraced at least the Confirm Ratio of the range. Valid consolidation zone, awaiting breakout")
-BX_BROKEN_COLOR  = input.color(color.new(#808080, 100), "Broken",     group=BX_GRP_BOX,
+BX_BROKEN_COLOR  = input.color(color.new(#000000, 80), "Broken",     group=BX_GRP_BOX,
      tooltip="Broken box: a wick exceeded the top (break up) or pierced the bottom (break down). The box freezes")
-BX_CONFIRM_LINE_COLOR = input.color(color.new(#ffff00, 0), "Confirm Lines",   group=BX_GRP_BOX,
+BX_CONFIRM_LINE_COLOR = input.color(color.new(#ffffff, 0), "Confirm Lines",   group=BX_GRP_BOX,
      tooltip="Color for both the confirm ratio line and the vertical confirmation line")
 var string BX_CONFIRM_LINE_STYLE = line.style_solid
 
@@ -78,10 +78,10 @@ plot(ma, "MA", color=color.new(#ffffff, 0), linewidth=4)
 PV_GRP = "▸ Pivot Engine"
 pv_i_lookback = input.int(1, "Swing Lookback", group=PV_GRP, minval=1,
      tooltip="Bars on each side to confirm pivot")
-i_showRaw  = input.bool(true, "Show Raw Pivots", group=PV_GRP,
+i_showRaw  = input.bool(false, "Show Raw Pivots", group=PV_GRP,
      tooltip="▲▼ triangles at each detected swing")
 COL_RAW    = input.color(color.new(color.yellow, 20), "Raw Pivots", group=PV_GRP)
-i_showIDs  = input.bool(true, "Show Pivot IDs", group=PV_GRP,
+i_showIDs  = input.bool(false, "Show Pivot IDs", group=PV_GRP,
      tooltip="Sequential labels H1,H2… / L1,L2…")
 
 // ── AB Lines ──
@@ -91,7 +91,7 @@ COL_AB_ACTIVE = input.color(color.new(#ffa600, 60), "Active",  group=PV_GRP)
 COL_AB_BROKEN = input.color(color.new(color.gray, 60), "Broken",    group=PV_GRP)
 
 // ── Links ──
-i_showLinks = input.bool(true, "Show Links", group=PV_GRP,
+i_showLinks = input.bool(false, "Show Links", group=PV_GRP,
      tooltip="Diagonal lines between opposite pivots")
 COL_LINK       = input.color(color.new(#ffa600, 20),    "Normal (orange)",  group=PV_GRP)
 COL_LINK_INV_H = input.color(color.new(color.green, 20), "Inverted H<L (green)", group=PV_GRP)
@@ -100,7 +100,7 @@ COL_LINK_WHITE = input.color(color.new(color.blue, 20),  "Anchor (blue)",   grou
 COL_LINK_GRAY  = input.color(color.new(color.gray, 20),  "No record (gray)", group=PV_GRP)
 
 // ── Boxes ──
-pv_i_showBoxes = input.bool(true, "Show Boxes", group=PV_GRP,tooltip="Boxes between H↔L pivots")
+pv_i_showBoxes = input.bool(false, "Show Boxes", group=PV_GRP,tooltip="Boxes between H↔L pivots")
 COL_PB_BRD      = input.color(color.new(color.yellow, 30), "Normal Border",  group=PV_GRP)
 COL_PB_BG       = input.color(color.new(color.yellow, 90), "Normal Fill",  group=PV_GRP)
 COL_PB_BLUE_BRD = input.color(color.new(color.blue, 30),   "Anchor Border",  group=PV_GRP)
@@ -114,7 +114,7 @@ st_i_lookback = input.int(1, "Swing Lookback", group=ST_GRP, minval=1, maxval=50
      tooltip="Velas a cada lado para confirmar pivot")
 
 // ── Links ──
-i_showLK   = input.bool(true, "Mostrar Links", group=ST_GRP)
+i_showLK   = input.bool(false, "Mostrar Links", group=ST_GRP)
 COL_HH     = input.color(color.new(color.green, 20),  "HH — Breakout alcista",  group=ST_GRP)
 COL_HL     = input.color(color.new(color.teal, 20),    "HL — Retrace alcista",   group=ST_GRP)
 COL_LH     = input.color(color.new(color.orange, 20),  "LH — Retrace bajista",  group=ST_GRP)
@@ -122,7 +122,7 @@ COL_LL     = input.color(color.new(color.red, 20),     "LL — Breakout bajista"
 COL_INIT   = input.color(color.new(color.gray, 40),    "Inicial (sin ref)",      group=ST_GRP)
 
 // ── Labels ──
-i_showLabels = input.bool(true, "Mostrar Labels", group=ST_GRP)
+i_showLabels = input.bool(false, "Mostrar Labels", group=ST_GRP)
 
 // ── Boxes ──
 st_i_showBoxes  = input.bool(true, "Mostrar Boxes", group=ST_GRP)
