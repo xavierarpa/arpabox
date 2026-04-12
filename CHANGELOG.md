@@ -7,6 +7,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- Fixed log output path in eToro, MetaTrader5, and TradingView backtest CLIs — resolved to `scripts/logs/` instead of workspace root `logs/`
+
+### Fixed
 - Added `plot(na, display=display.none)` to `BoxEngine.pine` and `StructureEngine.pine` — Pine Script v5 requires at least one output function call; `box.new()`/`line.new()` only qualify in v6+
 
 ### Added
