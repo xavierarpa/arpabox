@@ -38,8 +38,8 @@ i_showIDs  = input.bool(false, "Show Pivot IDs", group=GRP,
 // ── AB Lines ──
 i_showAB   = input.bool(true, "Show AB Lines", group=GRP,
      tooltip="Horizontal lines from each pivot until price breaks them")
-COL_AB_ACTIVE = input.color(color.new(#ffa600, 60), "Active",  group=GRP)
-COL_AB_BROKEN = input.color(color.new(color.gray, 60), "Broken",    group=GRP)
+COL_AB_ACTIVE = input.color(color.new(color.yellow, 50), "Active",  group=GRP)
+COL_AB_BROKEN = input.color(color.new(#ffffff, 80), "Broken",    group=GRP)
 
 // ── Links ──
 i_showLinks = input.bool(false, "Show Links", group=GRP,

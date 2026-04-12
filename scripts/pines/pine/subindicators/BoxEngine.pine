@@ -138,7 +138,7 @@ i_bxBarLimit     = input.int(100,        "Bar Limit",       group=GRP_BOX, minva
      "Values > 0 = less clutter and faster computation.")
 i_bxLookback     = input.int(1,        "Swing Lookback",  group=GRP_BOX, minval=1, maxval=100,
      tooltip="Candles on each side for swing high/low detection. 1 = most sensitive")
-i_bxConfirmRatio = input.float(0.40,   "Confirm Ratio",   group=GRP_BOX, minval=0, maxval=1, step=0.05,
+i_bxConfirmRatio = input.float(0.50,   "Confirm Ratio",   group=GRP_BOX, minval=0, maxval=1, step=0.05,
      tooltip="Proportion of the range that price must retrace to confirm (0.50 = 50%)")
 
 // ── Colors ──

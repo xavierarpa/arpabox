@@ -7,6 +7,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- Translated all Spanish comments, input labels, tooltips, and documentation blocks to English in `StructureEngine.pine`
+- Changed `i_bxRetrace` options from `"Último"/"Más profundo"` to `"Latest"/"Deepest"` in `StructureEngine.pine`
 - Unified confirm lines in `BoxEngine.pine`: single yellow color, solid style, width=1 for both confirm ratio line and vertical confirm line (removed separate white dashed vertical line)
 
 ### Added
