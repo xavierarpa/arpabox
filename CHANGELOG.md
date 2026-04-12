@@ -7,6 +7,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Enable/disable input toggle (`maEnabled`) in `MovingAverage.pine` SubIndicator
+- Tooltips for all inputs in `MovingAverage.pine`
+
+### Changed
+- Translated Spanish strings to English in `scripts/tools/clean_caches.py` and `scripts/tools/clean_logs.py`
+
+### Added
 - `// @pines2pine` directive parsing in `.pine` files: `prefix=`, `rename OLD=NEW`, `shared SYM1 SYM2`
 - `_tail.pine` convention: `_*.pine` files in SubIndicator dirs are auto-appended after merge
 - Output metadata extraction: re-merge reads `indicator_name`, `shorttitle`, `max_*_count` from existing output `.pine`
@@ -20,6 +27,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `pines2pine` section detector no longer mistakes `"State always updates..."` sentences for STATE section headers — only short headlines (≤3 words before dash) are recognized
 - `STEP 1`/`STEP 2`/`STEP 3` section markers in `║` format now correctly detected as LOGIC (were silently falling into FUNCTIONS)
 - `pv_ph`/`st_ph` variables now defined before first usage in merged output
+- `pines2pine merge <output.pine>` now auto-discovers source engines from `subindicators/` dir instead of treating the merged output as a source engine — fixes cascading `rp_` prefix renames and undeclared identifiers like `_boxTop`
 
 ### Removed
 - "Save manifest for future use?" prompt from `pines2pine` wizard (use CLI `generate-manifest` instead)

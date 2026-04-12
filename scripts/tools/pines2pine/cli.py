@@ -75,14 +75,42 @@ def _resolve_manifest(
     include: list[str] | None = None,
     exclude: list[str] | None = None,
 ) -> "Manifest":
-    """Resolve a Manifest from either a JSON path or a list of .pine files."""
+    """Resolve a Manifest from either a JSON path or a list of .pine files.
+
+    Special case: when given a single .pine file and a ``subindicators/``
+    directory exists next to it, the .pine is treated as the **output** and
+    the subindicators are used as source engines.
+    """
     base_dir = Path.cwd()
 
     if len(args_files) == 1 and _is_manifest(args_files[0]):
         # Traditional manifest mode
         manifest = load_manifest(args_files[0], base_dir)
+    elif len(args_files) == 1 and args_files[0].endswith(".pine"):
+        # Single .pine — check for subindicators/ convention
+        pine_path = base_dir / args_files[0]
+        sub_dir = pine_path.parent / "subindicators"
+        if sub_dir.is_dir():
+            # Auto-discover source engines from subindicators/
+            sources = sorted(
+                str(p.relative_to(base_dir))
+                for p in sub_dir.glob("*.pine")
+            )
+            if not sources:
+                raise SystemExit(
+                    f"No .pine files found in {sub_dir}. "
+                    "Place source engines there or pass them explicitly."
+                )
+            manifest = build_manifest_from_files(
+                sources, base_dir, output=output or args_files[0],
+            )
+        else:
+            # No subindicators/ — treat the file as a single source
+            manifest = build_manifest_from_files(
+                args_files, base_dir, output=output,
+            )
     else:
-        # Auto mode: .pine files directly
+        # Auto mode: multiple .pine files directly
         pine_files = args_files
         for f in pine_files:
             if not (base_dir / f).exists():

@@ -16,18 +16,18 @@ def clean(name: str, path: Path) -> None:
         for f in path.glob("*.json"):
             f.unlink()
             count += 1
-    print(f"  {name}: {count} archivos eliminados")
+    print(f"  {name}: {count} files deleted")
 
 
 target = sys.argv[1] if len(sys.argv) > 1 else "All"
 
-print(f"Limpiando cache: {target}\n")
+print(f"Cleaning cache: {target}\n")
 if target == "All":
     for name, path in TARGETS.items():
         clean(name, path)
 elif target in TARGETS:
     clean(target, TARGETS[target])
 else:
-    print(f"Target desconocido: {target}")
+    print(f"Unknown target: {target}")
 
 print("\nDone.")

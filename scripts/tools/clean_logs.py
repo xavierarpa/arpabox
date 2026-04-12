@@ -17,17 +17,17 @@ def clean(name: str, path: Path) -> None:
             if child.is_dir():
                 shutil.rmtree(child)
                 count += 1
-    print(f"  {name}: {count} carpetas eliminadas")
+    print(f"  {name}: {count} folders deleted")
 
 target = sys.argv[1] if len(sys.argv) > 1 else "All"
 
-print(f"Limpiando logs: {target}\n")
+print(f"Cleaning logs: {target}\n")
 if target == "All":
     for name, path in TARGETS.items():
         clean(name, path)
 elif target in TARGETS:
     clean(target, TARGETS[target])
 else:
-    print(f"Target desconocido: {target}")
+    print(f"Unknown target: {target}")
 
 print("\nDone.")

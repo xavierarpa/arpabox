@@ -7,8 +7,10 @@
 indicator("ArpaBox — MA", overlay=true, shorttitle="MA")
 
 // ─── INPUTS ───
-maLength = input.int(500, "MA Length", minval=1)
+GRP_BOX = "▸ Moving Average"
+maEnabled = input.bool(true, "Enable MA", group=GRP_BOX, tooltip="Toggle the Moving Average overlay on/off")
+maLength = input.int(500, "MA Length", minval=1, group=GRP_BOX, tooltip="Number of bars used to calculate the SMA. Default 500 for macro trend filtering")
 
 // ─── MA ───
-ma = ta.sma(close, maLength)
+ma = maEnabled ? ta.sma(close, maLength) : na
 plot(ma, "MA", color=color.new(#ffffff, 0), linewidth=4)
