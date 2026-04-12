@@ -1,0 +1,636 @@
+{
+  "instruments": 15,
+  "period": "OneMinute",
+  "candles": 1000,
+  "initial_capital_per_instrument": 666.67,
+  "total_initial_capital": 10000.05,
+  "total_final_equity": -41796.9,
+  "metrics": {
+    "total_trades": 77,
+    "wins": 10,
+    "losses": 67,
+    "win_rate": 0.1299,
+    "avg_win": 11105.52,
+    "avg_loss": -773.09,
+    "profit_factor": 2.1440479734532785,
+    "expectancy": 769.59,
+    "kelly_fraction": 0.0693,
+    "net_pnl": 59258.26,
+    "worst_instrument_drawdown_pct": 30.1573,
+    "avg_sharpe_ratio": -4.37
+  },
+  "trade_stats": {
+    "avg_bars_held": 56.8,
+    "min_bars_held": 0,
+    "max_bars_held": 498,
+    "sl_moved_to_be": 0,
+    "sl_trailed": 0,
+    "avg_r_multiple": 0.71,
+    "best_r": 43.32,
+    "worst_r": -1.0,
+    "avg_mae": -1254.77,
+    "avg_mfe": 4546.54
+  },
+  "per_instrument": {
+    "AUDUSD": {
+      "metrics": {
+        "total_trades": 13,
+        "wins": 0,
+        "losses": 13,
+        "win_rate": 0.0,
+        "avg_win": 0.0,
+        "avg_loss": -1546.53772270813,
+        "profit_factor": 0.0,
+        "expectancy": -1546.53772270813,
+        "max_drawdown_pct": 30.15733480613451,
+        "max_drawdown_abs": 20104.990395205692,
+        "net_pnl": -20104.990395205692,
+        "sharpe_ratio": -5.259013237034477,
+        "risk_of_ruin": 0.0,
+        "kelly_fraction": 0.0
+      },
+      "monte_carlo": {
+        "iterations": 10000,
+        "median_final_equity": -19438.320395205694,
+        "p5_equity": -19438.320395205697,
+        "p95_equity": -19438.32039520569,
+        "prob_ruin": 1.0,
+        "median_max_drawdown_pct": 30.15733480613451
+      },
+      "initial_capital": 666.67,
+      "final_equity": -19438.320395205694,
+      "trade_stats": {
+        "avg_bars_held": 16.4,
+        "min_bars_held": 0,
+        "max_bars_held": 65,
+        "sl_moved_to_be": 0,
+        "sl_trailed": 0,
+        "avg_r_multiple": -1.0,
+        "best_r": -1.0,
+        "worst_r": -1.0,
+        "avg_mae": -1980.66,
+        "avg_mfe": 5744.43
+      }
+    },
+    "BTC": {
+      "metrics": {
+        "total_trades": 5,
+        "wins": 1,
+        "losses": 4,
+        "win_rate": 0.2,
+        "avg_win": 8664.020887717943,
+        "avg_loss": -190.8198074513554,
+        "profit_factor": 11.351050243993424,
+        "expectancy": 1580.1483315825044,
+        "max_drawdown_pct": 1.1449131201425315,
+        "max_drawdown_abs": 763.2792298054214,
+        "net_pnl": 7900.741657912521,
+        "sharpe_ratio": 0.39900926854952923,
+        "risk_of_ruin": 1.0,
+        "kelly_fraction": 0.18238048500350593
+      },
+      "monte_carlo": {
+        "iterations": 10000,
+        "median_final_equity": 8567.411657912522,
+        "p5_equity": 8567.411657912522,
+        "p95_equity": 8567.411657912522,
+        "prob_ruin": 0.5299,
+        "median_max_drawdown_pct": 0.5449161200836854
+      },
+      "initial_capital": 666.67,
+      "final_equity": -96.60922980542153,
+      "trade_stats": {
+        "avg_bars_held": 97.0,
+        "min_bars_held": 0,
+        "max_bars_held": 430,
+        "sl_moved_to_be": 0,
+        "sl_trailed": 0,
+        "avg_r_multiple": 7.86,
+        "best_r": 43.32,
+        "worst_r": -1.0,
+        "avg_mae": -1968.25,
+        "avg_mfe": 2497.59
+      }
+    },
+    "DJ30": {
+      "metrics": {
+        "total_trades": 2,
+        "wins": 0,
+        "losses": 2,
+        "win_rate": 0.0,
+        "avg_win": 0.0,
+        "avg_loss": -128.31837016577734,
+        "profit_factor": 0.0,
+        "expectancy": -128.31837016577734,
+        "max_drawdown_pct": 0.38495318573140347,
+        "max_drawdown_abs": 256.63674033155473,
+        "net_pnl": -256.6367403315547,
+        "sharpe_ratio": -43.8677714460838,
+        "risk_of_ruin": 0.0,
+        "kelly_fraction": 0.0
+      },
+      "monte_carlo": {
+        "iterations": 10000,
+        "median_final_equity": 410.0332596684452,
+        "p5_equity": 410.0332596684452,
+        "p95_equity": 410.0332596684453,
+        "prob_ruin": 0.0,
+        "median_max_drawdown_pct": 0.38495318573140347
+      },
+      "initial_capital": 666.67,
+      "final_equity": 410.0332596684452,
+      "trade_stats": {
+        "avg_bars_held": 39.0,
+        "min_bars_held": 1,
+        "max_bars_held": 77,
+        "sl_moved_to_be": 0,
+        "sl_trailed": 0,
+        "avg_r_multiple": -1.0,
+        "best_r": -1.0,
+        "worst_r": -1.0,
+        "avg_mae": -150.86,
+        "avg_mfe": 1520.62
+      }
+    },
+    "EURUSD": {
+      "metrics": {
+        "total_trades": 2,
+        "wins": 1,
+        "losses": 1,
+        "win_rate": 0.5,
+        "avg_win": 22374.999999977103,
+        "avg_loss": -1999.9999999999998,
+        "profit_factor": 11.187499999988553,
+        "expectancy": 10187.499999988551,
+        "max_drawdown_pct": 2.9999850000749997,
+        "max_drawdown_abs": 2000.0,
+        "net_pnl": 20374.999999977103,
+        "sharpe_ratio": 0.5910687452994153,
+        "risk_of_ruin": 1.0,
+        "kelly_fraction": 0.45530726256978665
+      },
+      "monte_carlo": {
+        "iterations": 10000,
+        "median_final_equity": 21041.6699999771,
+        "p5_equity": 21041.6699999771,
+        "p95_equity": 21041.6699999771,
+        "prob_ruin": 0.5098,
+        "median_max_drawdown_pct": 2.9999850000749997
+      },
+      "initial_capital": 666.67,
+      "final_equity": -1333.33,
+      "trade_stats": {
+        "avg_bars_held": 248.0,
+        "min_bars_held": 12,
+        "max_bars_held": 484,
+        "sl_moved_to_be": 0,
+        "sl_trailed": 0,
+        "avg_r_multiple": 7.64,
+        "best_r": 16.27,
+        "worst_r": -1.0,
+        "avg_mae": -1712.5,
+        "avg_mfe": 20070.83
+      }
+    },
+    "GBPUSD": {
+      "metrics": {
+        "total_trades": 1,
+        "wins": 1,
+        "losses": 0,
+        "win_rate": 1.0,
+        "avg_win": 30769.23076923944,
+        "avg_loss": 0.0,
+        "profit_factor": Infinity,
+        "expectancy": 30769.23076923944,
+        "max_drawdown_pct": 0.0,
+        "max_drawdown_abs": 0.0,
+        "net_pnl": 30769.23076923944,
+        "sharpe_ratio": 0.0,
+        "risk_of_ruin": 0.0,
+        "kelly_fraction": 0.0
+      },
+      "monte_carlo": {
+        "iterations": 10000,
+        "median_final_equity": 31435.900769239437,
+        "p5_equity": 31435.900769239437,
+        "p95_equity": 31435.900769239437,
+        "prob_ruin": 0.0,
+        "median_max_drawdown_pct": 0.0
+      },
+      "initial_capital": 666.67,
+      "final_equity": 666.67,
+      "trade_stats": {
+        "avg_bars_held": 498.0,
+        "min_bars_held": 498,
+        "max_bars_held": 498,
+        "sl_moved_to_be": 0,
+        "sl_trailed": 0,
+        "avg_r_multiple": 25.0,
+        "best_r": 25.0,
+        "worst_r": 25.0,
+        "avg_mae": -1076.92,
+        "avg_mfe": 50000.0
+      }
+    },
+    "GOLD.24-7": {
+      "metrics": {
+        "total_trades": 6,
+        "wins": 1,
+        "losses": 5,
+        "win_rate": 0.16666666666666666,
+        "avg_win": 479.83870967737187,
+        "avg_loss": -169.09498353210722,
+        "profit_factor": 0.5675374865112561,
+        "expectancy": -60.939367997194054,
+        "max_drawdown_pct": 1.268206035460627,
+        "max_drawdown_abs": 845.4749176605361,
+        "net_pnl": -365.63620798316424,
+        "sharpe_ratio": -0.22810621202355308,
+        "risk_of_ruin": 1.0,
+        "kelly_fraction": 0.0
+      },
+      "monte_carlo": {
+        "iterations": 10000,
+        "median_final_equity": 301.0337920168357,
+        "p5_equity": 301.0337920168357,
+        "p95_equity": 301.0337920168357,
+        "prob_ruin": 1.0,
+        "median_max_drawdown_pct": 0.7374343609639504
+      },
+      "initial_capital": 666.67,
+      "final_equity": -178.80491766053618,
+      "trade_stats": {
+        "avg_bars_held": 77.5,
+        "min_bars_held": 2,
+        "max_bars_held": 361,
+        "sl_moved_to_be": 0,
+        "sl_trailed": 0,
+        "avg_r_multiple": -0.17,
+        "best_r": 3.98,
+        "worst_r": -1.0,
+        "avg_mae": -328.32,
+        "avg_mfe": 886.81
+      }
+    },
+    "NSDQ100": {
+      "metrics": {
+        "total_trades": 10,
+        "wins": 1,
+        "losses": 9,
+        "win_rate": 0.1,
+        "avg_win": 619.4444444445736,
+        "avg_loss": -163.85113857609088,
+        "profit_factor": 0.4200590920024571,
+        "expectancy": -85.52158027402444,
+        "max_drawdown_pct": 2.211979310880673,
+        "max_drawdown_abs": 1474.6602471848182,
+        "net_pnl": -855.2158027402444,
+        "sharpe_ratio": -0.34425795889425576,
+        "risk_of_ruin": 1.0,
+        "kelly_fraction": 0.0
+      },
+      "monte_carlo": {
+        "iterations": 10000,
+        "median_final_equity": -188.54580274024445,
+        "p5_equity": -188.54580274024454,
+        "p95_equity": -188.54580274024434,
+        "prob_ruin": 1.0,
+        "median_max_drawdown_pct": 1.2828172900239165
+      },
+      "initial_capital": 666.67,
+      "final_equity": -807.9902471848181,
+      "trade_stats": {
+        "avg_bars_held": 26.7,
+        "min_bars_held": 0,
+        "max_bars_held": 112,
+        "sl_moved_to_be": 0,
+        "sl_trailed": 0,
+        "avg_r_multiple": -0.58,
+        "best_r": 3.23,
+        "worst_r": -1.0,
+        "avg_mae": -237.89,
+        "avg_mfe": 645.46
+      }
+    },
+    "NZDUSD": {
+      "metrics": {
+        "total_trades": 6,
+        "wins": 1,
+        "losses": 5,
+        "win_rate": 0.16666666666666666,
+        "avg_win": 666.6666666658442,
+        "avg_loss": -1769.523809523943,
+        "profit_factor": 0.07534983853596164,
+        "expectancy": -1363.492063492312,
+        "max_drawdown_pct": 13.2713622146185,
+        "max_drawdown_abs": 8847.619047619715,
+        "net_pnl": -8180.952380953871,
+        "sharpe_ratio": -1.3199616976051798,
+        "risk_of_ruin": 1.0,
+        "kelly_fraction": 0.0
+      },
+      "monte_carlo": {
+        "iterations": 10000,
+        "median_final_equity": -7514.282380953871,
+        "p5_equity": -7514.282380953872,
+        "p95_equity": -7514.282380953871,
+        "prob_ruin": 1.0,
+        "median_max_drawdown_pct": 12.271367214594735
+      },
+      "initial_capital": 666.67,
+      "final_equity": -8180.949047619716,
+      "trade_stats": {
+        "avg_bars_held": 20.7,
+        "min_bars_held": 0,
+        "max_bars_held": 69,
+        "sl_moved_to_be": 0,
+        "sl_trailed": 0,
+        "avg_r_multiple": -0.77,
+        "best_r": 0.37,
+        "worst_r": -1.0,
+        "avg_mae": -3196.03,
+        "avg_mfe": 4959.79
+      }
+    },
+    "OIL": {
+      "metrics": {
+        "total_trades": 10,
+        "wins": 1,
+        "losses": 9,
+        "win_rate": 0.1,
+        "avg_win": 619.4444444445736,
+        "avg_loss": -163.85113857609088,
+        "profit_factor": 0.4200590920024571,
+        "expectancy": -85.52158027402444,
+        "max_drawdown_pct": 2.211979310880673,
+        "max_drawdown_abs": 1474.6602471848182,
+        "net_pnl": -855.2158027402444,
+        "sharpe_ratio": -0.34425795889425576,
+        "risk_of_ruin": 1.0,
+        "kelly_fraction": 0.0
+      },
+      "monte_carlo": {
+        "iterations": 10000,
+        "median_final_equity": -188.54580274024445,
+        "p5_equity": -188.54580274024454,
+        "p95_equity": -188.54580274024434,
+        "prob_ruin": 1.0,
+        "median_max_drawdown_pct": 1.2828172900239165
+      },
+      "initial_capital": 666.67,
+      "final_equity": -807.9902471848181,
+      "trade_stats": {
+        "avg_bars_held": 26.7,
+        "min_bars_held": 0,
+        "max_bars_held": 112,
+        "sl_moved_to_be": 0,
+        "sl_trailed": 0,
+        "avg_r_multiple": -0.58,
+        "best_r": 3.23,
+        "worst_r": -1.0,
+        "avg_mae": -237.89,
+        "avg_mfe": 645.46
+      }
+    },
+    "SILVER.24-7": {
+      "metrics": {
+        "total_trades": 1,
+        "wins": 1,
+        "losses": 0,
+        "win_rate": 1.0,
+        "avg_win": 4.429301533270045,
+        "avg_loss": 0.0,
+        "profit_factor": Infinity,
+        "expectancy": 4.429301533270045,
+        "max_drawdown_pct": 0.0,
+        "max_drawdown_abs": 0.0,
+        "net_pnl": 4.429301533270045,
+        "sharpe_ratio": 0.0,
+        "risk_of_ruin": 0.0,
+        "kelly_fraction": 0.0
+      },
+      "monte_carlo": {
+        "iterations": 10000,
+        "median_final_equity": 671.09930153327,
+        "p5_equity": 671.09930153327,
+        "p95_equity": 671.09930153327,
+        "prob_ruin": 0.0,
+        "median_max_drawdown_pct": 0.0
+      },
+      "initial_capital": 666.67,
+      "final_equity": 666.67,
+      "trade_stats": {
+        "avg_bars_held": 35.0,
+        "min_bars_held": 35,
+        "max_bars_held": 35,
+        "sl_moved_to_be": 0,
+        "sl_trailed": 0,
+        "avg_r_multiple": 0.03,
+        "best_r": 0.03,
+        "worst_r": 0.03,
+        "avg_mae": -121.98,
+        "avg_mfe": 662.01
+      }
+    },
+    "SPX500": {
+      "metrics": {
+        "total_trades": 7,
+        "wins": 0,
+        "losses": 7,
+        "win_rate": 0.0,
+        "avg_win": 0.0,
+        "avg_loss": -146.68610202569675,
+        "profit_factor": 0.0,
+        "expectancy": -146.68610202569675,
+        "max_drawdown_pct": 1.5401963702879646,
+        "max_drawdown_abs": 1026.8027141798773,
+        "net_pnl": -1026.8027141798773,
+        "sharpe_ratio": -4.574063803782375,
+        "risk_of_ruin": 0.0,
+        "kelly_fraction": 0.0
+      },
+      "monte_carlo": {
+        "iterations": 10000,
+        "median_final_equity": -360.1327141798774,
+        "p5_equity": -360.13271417987744,
+        "p95_equity": -360.1327141798773,
+        "prob_ruin": 1.0,
+        "median_max_drawdown_pct": 1.5401963702879646
+      },
+      "initial_capital": 666.67,
+      "final_equity": -360.1327141798773,
+      "trade_stats": {
+        "avg_bars_held": 29.1,
+        "min_bars_held": 0,
+        "max_bars_held": 97,
+        "sl_moved_to_be": 0,
+        "sl_trailed": 0,
+        "avg_r_multiple": -1.0,
+        "best_r": -1.0,
+        "worst_r": -1.0,
+        "avg_mae": -211.44,
+        "avg_mfe": 374.68
+      }
+    },
+    "TSLA": {
+      "metrics": {
+        "total_trades": 4,
+        "wins": 0,
+        "losses": 4,
+        "win_rate": 0.0,
+        "avg_win": 0.0,
+        "avg_loss": -151.54088050314465,
+        "profit_factor": 0.0,
+        "expectancy": -151.54088050314465,
+        "max_drawdown_pct": 0.9092407368151839,
+        "max_drawdown_abs": 606.1635220125786,
+        "net_pnl": -606.1635220125786,
+        "sharpe_ratio": -4.32897943814825,
+        "risk_of_ruin": 0.0,
+        "kelly_fraction": 0.0
+      },
+      "monte_carlo": {
+        "iterations": 10000,
+        "median_final_equity": 60.506477987421334,
+        "p5_equity": 60.506477987421306,
+        "p95_equity": 60.50647798742139,
+        "prob_ruin": 1.0,
+        "median_max_drawdown_pct": 0.9092407368151839
+      },
+      "initial_capital": 666.67,
+      "final_equity": 60.506477987421306,
+      "trade_stats": {
+        "avg_bars_held": 99.0,
+        "min_bars_held": 0,
+        "max_bars_held": 227,
+        "sl_moved_to_be": 0,
+        "sl_trailed": 0,
+        "avg_r_multiple": -1.0,
+        "best_r": -1.0,
+        "worst_r": -1.0,
+        "avg_mae": -791.54,
+        "avg_mfe": 557.92
+      }
+    },
+    "USDCAD": {
+      "metrics": {
+        "total_trades": 4,
+        "wins": 1,
+        "losses": 3,
+        "win_rate": 0.25,
+        "avg_win": 37428.57142856146,
+        "avg_loss": -1844.4444444456997,
+        "profit_factor": 6.764199655759516,
+        "expectancy": 7973.8095238060905,
+        "max_drawdown_pct": 8.299958500213148,
+        "max_drawdown_abs": 5533.333333337099,
+        "net_pnl": 31895.23809522436,
+        "sharpe_ratio": 0.40606076844198824,
+        "risk_of_ruin": 1.0,
+        "kelly_fraction": 0.2130407124681584
+      },
+      "monte_carlo": {
+        "iterations": 10000,
+        "median_final_equity": 32561.90809522436,
+        "p5_equity": 32561.908095224357,
+        "p95_equity": 32561.90809522436,
+        "prob_ruin": 0.753,
+        "median_max_drawdown_pct": 5.299973500134449
+      },
+      "initial_capital": 666.67,
+      "final_equity": -4866.663333337099,
+      "trade_stats": {
+        "avg_bars_held": 70.5,
+        "min_bars_held": 1,
+        "max_bars_held": 169,
+        "sl_moved_to_be": 0,
+        "sl_trailed": 0,
+        "avg_r_multiple": 4.71,
+        "best_r": 21.83,
+        "worst_r": -1.0,
+        "avg_mae": -1422.22,
+        "avg_mfe": 13311.9
+      }
+    },
+    "USDCHF": {
+      "metrics": {
+        "total_trades": 4,
+        "wins": 0,
+        "losses": 4,
+        "win_rate": 0.0,
+        "avg_win": 0.0,
+        "avg_loss": -1715.8332253055337,
+        "profit_factor": 0.0,
+        "expectancy": -1715.8332253055337,
+        "max_drawdown_pct": 10.294947877093817,
+        "max_drawdown_abs": 6863.332901222135,
+        "net_pnl": -6863.332901222135,
+        "sharpe_ratio": -7.195452976146013,
+        "risk_of_ruin": 0.0,
+        "kelly_fraction": 0.0
+      },
+      "monte_carlo": {
+        "iterations": 10000,
+        "median_final_equity": -6196.662901222135,
+        "p5_equity": -6196.662901222136,
+        "p95_equity": -6196.662901222135,
+        "prob_ruin": 1.0,
+        "median_max_drawdown_pct": 10.294947877093817
+      },
+      "initial_capital": 666.67,
+      "final_equity": -6196.662901222135,
+      "trade_stats": {
+        "avg_bars_held": 69.5,
+        "min_bars_held": 1,
+        "max_bars_held": 164,
+        "sl_moved_to_be": 0,
+        "sl_trailed": 0,
+        "avg_r_multiple": -1.0,
+        "best_r": -1.0,
+        "worst_r": -1.0,
+        "avg_mae": -4357.13,
+        "avg_mfe": 9361.95
+      }
+    },
+    "USDJPY": {
+      "metrics": {
+        "total_trades": 2,
+        "wins": 1,
+        "losses": 1,
+        "win_rate": 0.5,
+        "avg_win": 9428.571428570975,
+        "avg_loss": -2000.0,
+        "profit_factor": 4.714285714285487,
+        "expectancy": 3714.2857142854873,
+        "max_drawdown_pct": 2.9999850000749997,
+        "max_drawdown_abs": 2000.0,
+        "net_pnl": 7428.571428570975,
+        "sharpe_ratio": 0.4596194077712461,
+        "risk_of_ruin": 1.0,
+        "kelly_fraction": 0.3939393939393888
+      },
+      "monte_carlo": {
+        "iterations": 10000,
+        "median_final_equity": 8095.241428570975,
+        "p5_equity": 8095.241428570975,
+        "p95_equity": 8095.241428570975,
+        "prob_ruin": 0.4912,
+        "median_max_drawdown_pct": 0.19811314213246198
+      },
+      "initial_capital": 666.67,
+      "final_equity": -1333.33,
+      "trade_stats": {
+        "avg_bars_held": 143.5,
+        "min_bars_held": 109,
+        "max_bars_held": 178,
+        "sl_moved_to_be": 0,
+        "sl_trailed": 0,
+        "avg_r_multiple": 1.86,
+        "best_r": 4.71,
+        "worst_r": -1.0,
+        "avg_mae": -1216.93,
+        "avg_mfe": 12767.2
+      }
+    }
+  }
+}

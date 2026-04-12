@@ -121,6 +121,9 @@ class PineEngine:
             if key in (self._inputs or {}):
                 rt.state[key] = self._inputs[key]
 
+        # Set total bar count so last_bar_index works
+        rt._total_bars = len(candles)
+
         # Feed candles bar-by-bar
         for idx, candle in enumerate(candles):
             o = candle.get("o", candle.get("open", 0.0))

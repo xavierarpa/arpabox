@@ -649,6 +649,9 @@ class PineRuntime:
         # Current bar index
         self._bar_index: int = -1
 
+        # Total bars in dataset (set by PineEngine before first bar)
+        self._total_bars: int = 0
+
         # Persistent state (for `var` variables)
         self.state: dict[str, Any] = {}
 
@@ -735,6 +738,11 @@ class PineRuntime:
     @property
     def bar_index(self) -> list[int]:
         return self.bar_index_data
+
+    @property
+    def last_bar_index(self) -> int:
+        """Pine's last_bar_index — index of the last bar in the dataset."""
+        return self._total_bars - 1 if self._total_bars > 0 else 0
 
     # ─── series_get — emula series[n] ────────────────────────────────────
     def series_get(self, series: Any, n: int) -> Any:

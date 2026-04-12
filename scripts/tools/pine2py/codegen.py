@@ -98,6 +98,7 @@ class PythonGenerator:
         self._emit("volume = rt.volume")
         self._emit("time = rt.time")
         self._emit("bar_index = rt.bar_index")
+        self._emit("last_bar_index = rt.last_bar_index")
         self._emit("strategy = rt.strategy")
         self._emit("timeframe = rt.timeframe")
         self._emit_blank()

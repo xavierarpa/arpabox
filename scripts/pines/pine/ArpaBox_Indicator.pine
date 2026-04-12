@@ -87,8 +87,8 @@ i_showIDs  = input.bool(false, "Show Pivot IDs", group=PV_GRP,
 // ── AB Lines ──
 i_showAB   = input.bool(true, "Show AB Lines", group=PV_GRP,
      tooltip="Horizontal lines from each pivot until price breaks them")
-COL_AB_ACTIVE = input.color(color.new(#ffa600, 60), "Active",  group=PV_GRP)
-COL_AB_BROKEN = input.color(color.new(color.gray, 60), "Broken",    group=PV_GRP)
+COL_AB_ACTIVE = input.color(color.new(color.yellow, 50), "Active",  group=PV_GRP)
+COL_AB_BROKEN = input.color(color.new(#ffffff, 80), "Broken",    group=PV_GRP)
 
 // ── Links ──
 i_showLinks = input.bool(false, "Show Links", group=PV_GRP,
@@ -111,108 +111,108 @@ COL_PB_BLUE_BG  = input.color(color.new(color.blue, 90),   "Anchor Fill",  group
 // ── Structure Engine ──────────────────────────────────────────────
 ST_GRP = "▸ Structure Engine"
 st_i_lookback = input.int(1, "Swing Lookback", group=ST_GRP, minval=1, maxval=50,
-     tooltip="Velas a cada lado para confirmar pivot")
+     tooltip="Bars on each side to confirm pivot")
 
 // ── Links ──
-i_showLK   = input.bool(false, "Mostrar Links", group=ST_GRP)
-COL_HH     = input.color(color.new(color.green, 20),  "HH — Breakout alcista",  group=ST_GRP)
-COL_HL     = input.color(color.new(color.teal, 20),    "HL — Retrace alcista",   group=ST_GRP)
-COL_LH     = input.color(color.new(color.orange, 20),  "LH — Retrace bajista",  group=ST_GRP)
-COL_LL     = input.color(color.new(color.red, 20),     "LL — Breakout bajista",  group=ST_GRP)
-COL_INIT   = input.color(color.new(color.gray, 40),    "Inicial (sin ref)",      group=ST_GRP)
+i_showLK   = input.bool(false, "Show Links", group=ST_GRP)
+COL_HH     = input.color(color.new(color.green, 20),  "HH — Bullish breakout",  group=ST_GRP)
+COL_HL     = input.color(color.new(color.teal, 20),    "HL — Bullish retrace",   group=ST_GRP)
+COL_LH     = input.color(color.new(color.orange, 20),  "LH — Bearish retrace",  group=ST_GRP)
+COL_LL     = input.color(color.new(color.red, 20),     "LL — Bearish breakout",  group=ST_GRP)
+COL_INIT   = input.color(color.new(color.gray, 40),    "Initial (no ref)",       group=ST_GRP)
 
 // ── Labels ──
-i_showLabels = input.bool(false, "Mostrar Labels", group=ST_GRP)
+i_showLabels = input.bool(false, "Show Labels", group=ST_GRP)
 
 // ── Boxes ──
-st_i_showBoxes  = input.bool(true, "Mostrar Boxes", group=ST_GRP)
-i_bxRetrace  = input.string("Último", "Retrace para caja", group=ST_GRP,
-     options=["Último", "Más profundo"],
-     tooltip="'Último' usa el último LL/HH. 'Más profundo' usa el LL/HH más extremo del tramo.")
-COL_BULL_BRD = input.color(color.new(color.green, 30),  "Bull (LL→HH) Borde", group=ST_GRP)
-COL_BULL_BG  = input.color(color.new(color.green, 88),  "Bull (LL→HH) Fondo", group=ST_GRP)
-COL_BEAR_BRD = input.color(color.new(color.red,   30),  "Bear (HH→LL) Borde", group=ST_GRP)
-COL_BEAR_BG  = input.color(color.new(color.red,   88),  "Bear (HH→LL) Fondo", group=ST_GRP)
+st_i_showBoxes  = input.bool(true, "Show Boxes", group=ST_GRP)
+i_bxRetrace  = input.string("Latest", "Box retrace mode", group=ST_GRP,
+     options=["Latest", "Deepest"],
+     tooltip="'Latest' uses the last LL/HH. 'Deepest' uses the most extreme LL/HH of the leg.")
+COL_BULL_BRD = input.color(color.new(color.green, 30),  "Bull (LL→HH) Border", group=ST_GRP)
+COL_BULL_BG  = input.color(color.new(color.green, 88),  "Bull (LL→HH) Fill",   group=ST_GRP)
+COL_BEAR_BRD = input.color(color.new(color.red,   30),  "Bear (HH→LL) Border", group=ST_GRP)
+COL_BEAR_BG  = input.color(color.new(color.red,   88),  "Bear (HH→LL) Fill",   group=ST_GRP)
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
-// ║  MÁQUINA DE ESTADOS                                                      ║
+// ║  STATE MACHINE                                                           ║
 // ║                                                                          ║
-// ║  st_dir controla qué tipo de pivot esperamos:                            ║
+// ║  st_dir controls which pivot type we expect:                             ║
 // ║                                                                          ║
 // ║    ┌──────────┐  pivot HIGH   ┌──────────┐  pivot LOW   ┌──────────┐    ║
 // ║    │  INIT    │──────────────▶│  DIR = 1 │─────────────▶│  DIR =-1 │    ║
-// ║    │  dir = 0 │  pivot LOW   │  espera L│  pivot HIGH  │  espera H│    ║
+// ║    │  dir = 0 │  pivot LOW   │ awaits L │  pivot HIGH  │ awaits H │    ║
 // ║    │          │──────────────▶│          │◀─────────────│          │    ║
 // ║    └──────────┘               └────┬─────┘              └────┬─────┘    ║
-// ║                                    │ H >= H actual          │ L <= L    ║
-// ║                                    └── REESCRITURA ──┐      └── REESCRITURA
-// ║                                       (borra label+  │         (borra label+
-// ║                                        link previo,  │          link previo,
-// ║                                        reclasifica)  │          reclasifica)
+// ║                                    │ H >= current H         │ L <= L    ║
+// ║                                    └── REWRITE ──────┐      └── REWRITE
+// ║                                       (delete label+ │         (delete label+
+// ║                                        prev link,    │          prev link,
+// ║                                        reclassify)   │          reclassify)
 // ║                                                                          ║
-// ║  CLASIFICACIÓN (compara con el swing anterior DEL MISMO TIPO):           ║
-// ║    HH = High > previo High  →  breakout alcista                          ║
-// ║    LH = High < previo High  →  retrace bajista                           ║
-// ║    HL = Low  > previo Low   →  retrace alcista                           ║
-// ║    LL = Low  < previo Low   →  breakout bajista                          ║
+// ║  CLASSIFICATION (compares with prev swing OF THE SAME TYPE):             ║
+// ║    HH = High > prev High  →  bullish breakout                            ║
+// ║    LH = High < prev High  →  bearish retrace                             ║
+// ║    HL = Low  > prev Low   →  bullish retrace                             ║
+// ║    LL = Low  < prev Low   →  bearish breakout                            ║
 // ║                                                                          ║
-// ║  BOXES — Ciclo de vida completo:                                        ║
+// ║  BOXES — Full lifecycle:                                                ║
 // ║                                                                          ║
-// ║  1. FORMACIÓN: una caja nace al confirmar un patrón estructural:         ║
-// ║     · Bull box: HH confirma tras (LL o HL).                               ║
-// ║       Top = precio del HH.                                               ║
-// ║       Bot = según modo:                                                   ║
-// ║         "Último"       → st_swL (el LOW inmediatamente anterior)           ║
-// ║         "Más profundo" → st_deepL (el LOW más bajo desde la última box)  ║
-// ║                          Si deepL es na → fallback a st_swL.              ║
-// ║     · Bear box: LL confirma tras (HH o LH).                               ║
-// ║       Bot = precio del LL.                                               ║
-// ║       Top = según modo:                                                   ║
-// ║         "Último"       → st_swH (el HIGH inmediatamente anterior)          ║
-// ║         "Más profundo" → st_deepH (el HIGH más alto desde la última box) ║
-// ║                          Si deepH es na → fallback a st_swH.              ║
-// ║     · Filtros antes de crearla:                                           ║
-// ║       a) f_isContained: no crear si ya existe una caja que la envuelve   ║
-// ║       b) st_f_addBox limpia cajas viejas engullidas por la nueva             ║
+// ║  1. FORMATION: a box is born when a structural pattern is confirmed:     ║
+// ║     · Bull box: HH confirmed after (LL or HL).                            ║
+// ║       Top = HH price.                                                    ║
+// ║       Bot = depending on mode:                                            ║
+// ║         "Latest"    → st_swL (the immediately previous LOW)               ║
+// ║         "Deepest"   → st_deepL (the lowest LOW since last box)           ║
+// ║                       If deepL is na → fallback to st_swL.                ║
+// ║     · Bear box: LL confirmed after (HH or LH).                            ║
+// ║       Bot = LL price.                                                    ║
+// ║       Top = depending on mode:                                            ║
+// ║         "Latest"    → st_swH (the immediately previous HIGH)              ║
+// ║         "Deepest"   → st_deepH (the highest HIGH since last box)         ║
+// ║                       If deepH is na → fallback to st_swH.                ║
+// ║     · Filters before creation:                                            ║
+// ║       a) f_isContained: skip if an existing box already encloses it      ║
+// ║       b) st_f_addBox cleans old boxes engulfed by the new one                ║
 // ║                                                                          ║
-// ║  2. CRECIMIENTO: cada barra, PASO 3 extiende el borde derecho (set_right)║
-// ║     La caja crece indefinidamente mientras el precio se mantenga dentro.  ║
+// ║  2. GROWTH: each bar, STEP 3 extends the right edge (set_right)          ║
+// ║     The box grows indefinitely while price stays inside.                  ║
 // ║                                                                          ║
-// ║  3. MUERTE — la caja puede morir de DOS formas:                           ║
-// ║     a) BREAK (PASO 3): high > top o low < bot → eliminada de arrays.     ║
-// ║        La caja visual queda en el chart hasta el punto de ruptura.        ║
-// ║     b) INVALIDACIÓN (reescritura): si el pivot que creó la caja se        ║
-// ║        reescribe con una clasificación que NO es box-triggering            ║
-// ║        (ej: HH se reescribe como LH, o LL como HL), la caja              ║
-// ║        se borra visualmente y se elimina de arrays.                       ║
-// ║        Tracking con st_pBoxTop/st_pBoxBot.                                ║
+// ║  3. DEATH — a box can die in TWO ways:                                    ║
+// ║     a) BREAK (STEP 3): high > top or low < bot → removed from arrays.    ║
+// ║        The visual box remains on chart up to the breakout point.          ║
+// ║     b) INVALIDATION (rewrite): if the pivot that created the box is       ║
+// ║        rewritten with a non-box-triggering classification                 ║
+// ║        (e.g.: HH rewritten as LH, or LL as HL), the box is               ║
+// ║        visually deleted and removed from arrays.                          ║
+// ║        Tracked via st_pBoxTop/st_pBoxBot.                                 ║
 // ║                                                                          ║
-// ║  4. NUEVO TRAMO: tras crear una caja, st_deepL/H se resetea a na,        ║
-// ║     iniciando un tracking fresco para la próxima caja del mismo tipo.    ║
+// ║  4. NEW LEG: after creating a box, st_deepL/H resets to na,              ║
+// ║     starting fresh tracking for the next box of the same type.           ║
 // ║                                                                          ║
-// ║  DEEP TRACKING — Ciclo de vida de st_deepL y st_deepH:                  ║
+// ║  DEEP TRACKING — Lifecycle of st_deepL and st_deepH:                    ║
 // ║                                                                          ║
-// ║  st_deepL (LOW más profundo — se usa como BOT de bull boxes):            ║
-// ║    · Se ACTUALIZA con cada LOW (HL o LL) si es más bajo que el actual    ║
-// ║    · Se RESETEA a na en UN solo momento:                                  ║
-// ║      Tras crear una bull box exitosamente → nuevo tramo limpio            ║
-// ║    · Se LEE al crear bull box: si "Más profundo" y no na → usa deepL    ║
-// ║      como bot; si na → fallback a st_swL (último Low del zigzag)        ║
+// ║  st_deepL (deepest LOW — used as BOT of bull boxes):                     ║
+// ║    · UPDATED with each LOW (HL or LL) if lower than current              ║
+// ║    · RESET to na at ONE single moment:                                    ║
+// ║      After successfully creating a bull box → clean new leg               ║
+// ║    · READ when creating bull box: if "Deepest" and not na → use deepL   ║
+// ║      as bot; if na → fallback to st_swL (last Low in zigzag)            ║
 // ║                                                                          ║
-// ║  st_deepH (HIGH más alto — se usa como TOP de bear boxes):               ║
-// ║    · Se ACTUALIZA con cada HIGH (HH o LH) si es más alto que el actual  ║
-// ║    · Se RESETEA a na en UN solo momento:                                  ║
-// ║      Tras crear una bear box exitosamente → nuevo tramo limpio            ║
-// ║    · Se LEE al crear bear box: si "Más profundo" y no na → usa deepH    ║
-// ║      como top; si na → fallback a st_swH (último High del zigzag)       ║
+// ║  st_deepH (highest HIGH — used as TOP of bear boxes):                    ║
+// ║    · UPDATED with each HIGH (HH or LH) if higher than current            ║
+// ║    · RESET to na at ONE single moment:                                    ║
+// ║      After successfully creating a bear box → clean new leg               ║
+// ║    · READ when creating bear box: if "Deepest" and not na → use deepH   ║
+// ║      as top; if na → fallback to st_swH (last High in zigzag)           ║
 // ║                                                                          ║
-// ║  Ejemplo st_deepL en secuencia LL461→LH528→HL550→LH529→LL462→HH506:  ║
-// ║    LL461 confirmado  →  track: deepL=na → deepL=LL461                   ║
-// ║    LH528 confirmado  →  HIGH, no efecto en deepL                         ║
-// ║    HL550 confirmado  →  track: HL550>LL461 → sin cambio, deepL=LL461    ║
-// ║    LH529 confirmado  →  HIGH, no efecto en deepL                         ║
-// ║    LL462 confirmado  →  track: LL462>LL461 → sin cambio, deepL=LL461    ║
-// ║    HH506 confirmado  →  bull box(bot=LL461) → reset deepL=na            ║
+// ║  Example st_deepL in sequence LL461→LH528→HL550→LH529→LL462→HH506:   ║
+// ║    LL461 confirmed  →  track: deepL=na → deepL=LL461                    ║
+// ║    LH528 confirmed  →  HIGH, no effect on deepL                          ║
+// ║    HL550 confirmed  →  track: HL550>LL461 → no change, deepL=LL461      ║
+// ║    LH529 confirmed  →  HIGH, no effect on deepL                          ║
+// ║    LL462 confirmed  →  track: LL462>LL461 → no change, deepL=LL461      ║
+// ║    HH506 confirmed  →  bull box(bot=LL461) → reset deepL=na             ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
@@ -336,17 +336,17 @@ var float[] pb_bots  = array.new_float()
 
 // ── Structure Engine ──────────────────────────────────────────────
 
-// ── Dirección del zigzag ──
-// 0  = sin pivots aún (estado inicial)
-// 1  = último pivot fue HIGH → esperamos un LOW (alternancia) o un HIGH >= (reescritura)
-// -1 = último pivot fue LOW  → esperamos un HIGH (alternancia) o un LOW <= (reescritura)
+// ── Zigzag direction ──
+// 0  = no pivots yet (initial state)
+// 1  = last pivot was HIGH → we expect a LOW (alternation) or a HIGH >= (rewrite)
+// -1 = last pivot was LOW  → we expect a HIGH (alternation) or a LOW <= (rewrite)
 var int st_dir = 0
 
-// ── Swing actual de cada lado ──
-// Se actualizan al confirmar alternancia (B) o reescritura (C)
-// st_swH/L  = precio del pivot
-// st_swHt/Lt = timestamp (para xloc=xloc.bar_time en links y boxes)
-// st_swHbi/Lbi = bar_index (para posicionar labels)
+// ── Current swing on each side ──
+// Updated when confirming alternation (B) or rewrite (C)
+// st_swH/L  = pivot price
+// st_swHt/Lt = timestamp (for xloc=xloc.bar_time in links and boxes)
+// st_swHbi/Lbi = bar_index (for positioning labels)
 var float st_swH   = na
 var int   st_swHt  = na
 var int   st_swHbi = na
@@ -354,73 +354,73 @@ var float st_swL   = na
 var int   st_swLt  = na
 var int   st_swLbi = na
 
-// ── Swing PREVIO del mismo tipo ──
-// Se usa SOLO en reescritura (C) para clasificar correctamente.
-// Cuando un H se reescribe, comparamos el nuevo H con st_swHprev (no con st_swH
-// que es el que estamos borrando). Se actualiza justo antes de que st_swH cambie.
+// ── PREVIOUS swing of the same type ──
+// Used ONLY in rewrite (C) to classify correctly.
+// When an H is rewritten, we compare the new H with st_swHprev (not st_swH
+// which is the one being deleted). Updated just before st_swH changes.
 var float st_swHprev = na
 var float st_swLprev = na
 
-// ── Último dibujo (para reescritura) ──
-// En reescritura (C) borramos el label y link anterior antes de redibujar.
-// st_pCls guarda la clasificación del label borrado para decrementar su contador.
-var label  st_pLbl = na     // Último label dibujado
-var line   st_pLK  = na     // Último link dibujado
-var string st_pCls = na     // Clasificación del último pivot ("HH","HL","LH","LL")
+// ── Last drawing (for rewrite) ──
+// In rewrite (C) we delete the previous label and link before redrawing.
+// st_pCls stores the deleted label's classification to decrement its counter.
+var label  st_pLbl = na     // Last label drawn
+var line   st_pLK  = na     // Last link drawn
+var string st_pCls = na     // Classification of last pivot ("HH","HL","LH","LL")
 
-// ── Contadores secuenciales por clasificación ──
-// Índices: [0]=HH, [1]=HL, [2]=LH, [3]=LL
-// Se incrementan en f_incCls al clasificar un pivot.
-// Se decrementan en f_decCls al reescribir (para reusar el ID).
-// Usamos array porque Pine Script no permite modificar scalares `var int` dentro de funciones.
+// ── Sequential counters per classification ──
+// Indices: [0]=HH, [1]=HL, [2]=LH, [3]=LL
+// Incremented in f_incCls when classifying a pivot.
+// Decremented in f_decCls when rewriting (to reuse the ID).
+// We use array because Pine Script does not allow modifying `var int` scalars inside functions.
 var int[] ids = array.from(0, 0, 0, 0)
 
-// ── Clasificación CONFIRMADA de cada lado ──
-// st_clsH = última clasificación asignada a un HIGH ("HH" o "LH")
-// st_clsL = última clasificación asignada a un LOW  ("HL" o "LL")
-// Se usan para decidir si se crea box:
-//   Bull box requiere: st__cls=="HH" AND (st_clsL=="LL" OR st_clsL=="HL")
-//   Bear box requiere: st__cls=="LL" AND (st_clsH=="HH" OR st_clsH=="LH")
+// ── CONFIRMED classification on each side ──
+// st_clsH = last classification assigned to a HIGH ("HH" or "LH")
+// st_clsL = last classification assigned to a LOW  ("HL" or "LL")
+// Used to decide whether to create a box:
+//   Bull box requires: st__cls=="HH" AND (st_clsL=="LL" OR st_clsL=="HL")
+//   Bear box requires: st__cls=="LL" AND (st_clsH=="HH" OR st_clsH=="LH")
 var string st_clsH = na
 var string st_clsL = na
 
-// ── Deep tracking: retrace más profundo del tramo ──
-// Ver diagrama de ciclo de vida en la sección MÁQUINA DE ESTADOS arriba.
+// ── Deep tracking: deepest retrace of the leg ──
+// See lifecycle diagram in the STATE MACHINE section above.
 //
-// st_deepL  = LOW más profundo (precio) desde el último reset
-// st_deepLt = timestamp de ese LOW
-//   → Se usa como BOT de bull boxes cuando modo="Más profundo"
-//   → Se actualiza con CADA low (HL y LL), no solo LL
-//   → Se resetea: (1) al confirmar patrón bajista, (2) tras crear bull box
+// st_deepL  = deepest LOW (price) since last reset
+// st_deepLt = timestamp of that LOW
+//   → Used as BOT of bull boxes when mode="Deepest"
+//   → Updated with EVERY low (HL and LL), not just LL
+//   → Reset: (1) when confirming bearish pattern, (2) after creating bull box
 //
-// st_deepH  = HIGH más alto (precio) desde el último reset
-// st_deepHt = timestamp de ese HIGH
-//   → Se usa como TOP de bear boxes cuando modo="Más profundo"
-//   → Se actualiza con CADA high (HH y LH), no solo HH
-//   → Se resetea: (1) al confirmar patrón alcista, (2) tras crear bear box
+// st_deepH  = highest HIGH (price) since last reset
+// st_deepHt = timestamp of that HIGH
+//   → Used as TOP of bear boxes when mode="Deepest"
+//   → Updated with EVERY high (HH and LH), not just HH
+//   → Reset: (1) when confirming bullish pattern, (2) after creating bear box
 var float  st_deepL  = na
 var int    st_deepLt = na
 var float  st_deepH  = na
 var int    st_deepHt = na
 
-// ── Structure Boxes: 3 arrays paralelos ──
-// sb_boxes[i] = objeto box (para extender/borrar visualmente)
-// sb_tops[i]  = precio del top de la caja (para detectar break y containment)
-// sb_bots[i]  = precio del bot de la caja (idem)
-// Se extienden cada barra en PASO 3. Se eliminan si price rompe top o bot.
+// ── Structure Boxes: 3 parallel arrays ──
+// sb_boxes[i] = box object (for extending/deleting visually)
+// sb_tops[i]  = box top price (for detecting break and containment)
+// sb_bots[i]  = box bot price (same)
+// Extended each bar in STEP 3. Removed if price breaks top or bot.
 var box[]   sb_boxes = array.new_box()
 var float[] sb_tops  = array.new_float()
 var float[] sb_bots  = array.new_float()
 
-// ── Última caja creada por el pivot actual (para invalidación en reescritura) ──
-// Si en reescritura el pivot anterior creó una caja, la borramos siempre
-// (será reemplazada si la clasificación sigue, o eliminada si cambió).
-// st_pBox guarda la referencia directa al box para poder hacer box.delete()
-// incluso si PASO 3 ya la rompió y la sacó de los arrays de tracking.
-// Se resetean en cada alternancia B (nuevo pivot) y en init A.
+// ── Last box created by current pivot (for invalidation on rewrite) ──
+// If the previous pivot created a box during rewrite, we always delete it
+// (it will be replaced if classification holds, or removed if it changed).
+// st_pBox stores the direct reference to the box so we can do box.delete()
+// even if STEP 3 already broke it and removed it from tracking arrays.
+// Reset on each alternation B (new pivot) and on init A.
 var float st_pBoxTop = na
 var float st_pBoxBot = na
-var box   st_pBox    = na     // Referencia directa al box (para borrar aunque PASO 3 lo haya roto)
+var box   st_pBox    = na     // Direct box reference (works even if STEP 3 already broke it)
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
 
@@ -547,7 +547,7 @@ f_clsHigh(float _ph, float _ref) =>
 f_clsLow(float _pl, float _ref) =>
     na(_ref) ? "Low" : _pl > _ref ? "HL" : "LL"
 
-// Color según clasificación
+// Color by classification
 f_colForCls(string st__cls) =>
     switch st__cls
         "HH"   => COL_HH
@@ -556,7 +556,7 @@ f_colForCls(string st__cls) =>
         "LL"   => COL_LL
         => COL_INIT
 
-// Índice en array ids según clasificación
+// Index in ids array by classification
 f_idxCls(string st__cls) =>
     switch st__cls
         "HH" => 0
@@ -565,19 +565,19 @@ f_idxCls(string st__cls) =>
         "LL" => 3
         => 0
 
-// Incrementar contador y devolver el ID
+// Increment counter and return the ID
 f_incCls(string st__cls) =>
     int _i = f_idxCls(st__cls)
     int _v = array.get(ids, _i) + 1
     array.set(ids, _i, _v)
     _v
 
-// Decrementar contador (para reescritura)
+// Decrement counter (for rewrite)
 f_decCls(string st__cls) =>
     int _i = f_idxCls(st__cls)
     array.set(ids, _i, array.get(ids, _i) - 1)
 
-// Link entre dos pivots, color según clasificación del destino
+// Link between two pivots, colored by destination classification
 st_f_drawLink(int _fromT, float _fromV, int _toT, float _toV, string st__cls) =>
     line _ln = na
     if i_showLK and not na(_fromT)
@@ -585,7 +585,7 @@ st_f_drawLink(int _fromT, float _fromV, int _toT, float _toV, string st__cls) =>
              color=f_colForCls(st__cls), width=2, xloc=xloc.bar_time)
     _ln
 
-// Label HIGH (encima) — muestra "CLS" + debajo el ID
+// Label HIGH (above) — shows "CLS" + ID below
 f_labelH(int _bi, float _price, string st__cls, int st__id) =>
     label _lbl = na
     if i_showLabels
@@ -595,7 +595,7 @@ f_labelH(int _bi, float _price, string st__cls, int st__id) =>
              size=size.small, style=label.style_label_down)
     _lbl
 
-// Label LOW (debajo) — muestra "CLS" + encima el ID
+// Label LOW (below) — shows "CLS" + ID above
 f_labelL(int _bi, float _price, string st__cls, int st__id) =>
     label _lbl = na
     if i_showLabels
@@ -605,14 +605,14 @@ f_labelL(int _bi, float _price, string st__cls, int st__id) =>
              size=size.small, style=label.style_label_up)
     _lbl
 
-// Crear caja y registrar en arrays para tracking.
-// Después elimina cajas pre-existentes que queden contenidas dentro de la nueva.
+// Create box and register in arrays for tracking.
+// Then removes pre-existing boxes contained within the new one.
 st_f_addBox(int _leftT, float st__top, float st__bot, color _brd, color _bg) =>
     st__bx = box.new(_leftT, st__top, time, st__bot,
          border_color=_brd, bgcolor=_bg,
          border_width=1, border_style=line.style_solid,
          xloc=xloc.bar_time)
-    // Limpiar cajas viejas engullidas por la nueva
+    // Clean old boxes engulfed by the new one
     int _k = array.size(sb_boxes) - 1
     while _k >= 0
         if array.get(sb_tops, _k) <= st__top and array.get(sb_bots, _k) >= st__bot
@@ -625,7 +625,7 @@ st_f_addBox(int _leftT, float st__top, float st__bot, color _brd, color _bg) =>
     array.push(sb_tops,  st__top)
     array.push(sb_bots,  st__bot)
 
-// ¿La caja propuesta está contenida dentro de una activa?
+// Is the proposed box contained within an active one?
 f_isContained(float st__top, float st__bot) =>
     bool _hit = false
     if array.size(sb_tops) > 0
@@ -1257,61 +1257,61 @@ st__pivBI = bar_index[st_i_lookback]
 st__pivT  = time[st_i_lookback]
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
-// ║  PASO 2 — Links: Alternancia + Reescritura + Clasificación               ║
+// ║  STEP 2 — Links: Alternation + Rewrite + Classification                  ║
 // ║                                                                          ║
-// ║  Para cada pivot detectado (st_ph o st_pl), hay 3 casos posibles:              ║
+// ║  For each detected pivot (st_ph or st_pl), there are 3 possible cases:         ║
 // ║                                                                          ║
 // ║  A) INIT (st_dir == 0)                                                   ║
-// ║     → Primer pivot del chart. Solo guarda precio/tiempo, pone dir.       ║
-// ║     → Dibuja label "High"/"Low" sin ID (no hay referencia previa).       ║
-// ║     → No crea link ni box.                                               ║
+// ║     → First pivot on chart. Only stores price/time, sets dir.            ║
+// ║     → Draws label "High"/"Low" without ID (no previous reference).      ║
+// ║     → Does not create link or box.                                      ║
 // ║                                                                          ║
-// ║  B) ALTERNANCIA (tipo opuesto al esperado: H tras L, o L tras H)         ║
-// ║     → Clasificar comparando con el swing anterior del mismo tipo:        ║
-// ║       · f_clsHigh(st_ph, st_swH) → "HH" si st_ph > st_swH, "LH" si no        ║
-// ║       · f_clsLow(st_pl, st_swL)  → "HL" si st_pl > st_swL, "LL" si no         ║
-// ║     → Dibujar label + link + incrementar contador                        ║
-// ║     → Deep tracking: actualizar st_deepH o st_deepL                      ║
-// ║     → Box: si el patrón aplica, crear caja                               ║
-// ║     → Actualizar st_swH/L, st_swHprev/Lprev, st_dir                     ║
+// ║  B) ALTERNATION (opposite type expected: H after L, or L after H)        ║
+// ║     → Classify comparing with previous swing of same type:              ║
+// ║       · f_clsHigh(st_ph, st_swH) → "HH" if st_ph > st_swH, "LH" otherwise    ║
+// ║       · f_clsLow(st_pl, st_swL)  → "HL" if st_pl > st_swL, "LL" otherwise    ║
+// ║     → Draw label + link + increment counter                             ║
+// ║     → Deep tracking: update st_deepH or st_deepL                        ║
+// ║     → Box: if pattern applies, create box                               ║
+// ║     → Update st_swH/L, st_swHprev/Lprev, st_dir                        ║
 // ║                                                                          ║
-// ║  C) REESCRITURA (mismo tipo, supera o iguala al actual)                  ║
-// ║     → Se activa si: HIGH y st_ph >= st_swH, o LOW y st_pl <= st_swL            ║
-// ║     → Borrar label+link anterior. Decrementar contador del borrado.      ║
-// ║     → Re-clasificar comparando con st_swHprev/Lprev (NO con st_swH/L    ║
-// ║       porque ése es el pivot que estamos reemplazando).                   ║
-// ║     → Redibujar label + link + incrementar nuevo contador                ║
-// ║     → Deep tracking + Box: misma lógica que alternancia                  ║
-// ║     → Actualizar st_swH/L (st_swHprev/Lprev NO cambia: sigue siendo     ║
-// ║       la referencia correcta para futuras reescrituras).                  ║
-// ║     → st_dir NO cambia (seguimos esperando el mismo tipo opuesto).       ║
-// ║     → Si NO supera: se ignora completamente.                             ║
+// ║  C) REWRITE (same type, exceeds or equals current)                       ║
+// ║     → Activated if: HIGH and st_ph >= st_swH, or LOW and st_pl <= st_swL      ║
+// ║     → Delete prev label+link. Decrement deleted counter.                ║
+// ║     → Re-classify comparing with st_swHprev/Lprev (NOT st_swH/L         ║
+// ║       because that's the pivot being replaced).                          ║
+// ║     → Redraw label + link + increment new counter                       ║
+// ║     → Deep tracking + Box: same logic as alternation                    ║
+// ║     → Update st_swH/L (st_swHprev/Lprev does NOT change: still          ║
+// ║       the correct reference for future rewrites).                        ║
+// ║     → st_dir does NOT change (still awaiting the opposite type).        ║
+// ║     → If does NOT exceed: ignored completely.                            ║
 // ║                                                                          ║
-// ║  ORDEN DENTRO DE B/C (para HIGH):                                        ║
-// ║    1. Clasificar + dibujar label + link                                  ║
-// ║    2. Si HH + patrón alcista → reset st_deepH (nuevo tramo)              ║
-// ║    3. Tracking: actualizar st_deepH si st_ph > actual (todos los HIGHs)     ║
-// ║    4. Si HH + patrón alcista + showBoxes →                               ║
-// ║       a. Elegir bot: "Más profundo" ? st_deepL : st_swL                  ║
-// ║       b. Si no está contenida → crear bull box                           ║
-// ║       c. Tras crear → reset st_deepL (nuevo tramo)                       ║
-// ║    5. Actualizar st_swH, st_swHprev, st_dir                              ║
+// ║  ORDER WITHIN B/C (for HIGH):                                            ║
+// ║    1. Classify + draw label + link                                       ║
+// ║    2. If HH + bullish pattern → reset st_deepH (new leg)                 ║
+// ║    3. Tracking: update st_deepH if st_ph > current (all HIGHs)              ║
+// ║    4. If HH + bullish pattern + showBoxes →                              ║
+// ║       a. Choose bot: "Deepest" ? st_deepL : st_swL                       ║
+// ║       b. If not contained → create bull box                              ║
+// ║       c. After creation → reset st_deepL (new leg)                       ║
+// ║    5. Update st_swH, st_swHprev, st_dir                                  ║
 // ║                                                                          ║
-// ║  ORDEN DENTRO DE B/C (para LOW):                                         ║
-// ║    1. Clasificar + dibujar label + link                                  ║
-// ║    2. Si LL + patrón bajista → reset st_deepL (nuevo tramo)              ║
-// ║    3. Tracking: actualizar st_deepL si st_pl < actual (todos los LOWs)      ║
-// ║    4. Si LL + patrón bajista + showBoxes →                               ║
-// ║       a. Elegir top: "Más profundo" ? st_deepH : st_swH                  ║
-// ║       b. Si no está contenida → crear bear box                           ║
-// ║       c. Tras crear → reset st_deepH (nuevo tramo)                       ║
-// ║    5. Actualizar st_swL, st_swLprev, st_dir                              ║
+// ║  ORDER WITHIN B/C (for LOW):                                             ║
+// ║    1. Classify + draw label + link                                       ║
+// ║    2. If LL + bearish pattern → reset st_deepL (new leg)                 ║
+// ║    3. Tracking: update st_deepL if st_pl < current (all LOWs)               ║
+// ║    4. If LL + bearish pattern + showBoxes →                              ║
+// ║       a. Choose top: "Deepest" ? st_deepH : st_swH                       ║
+// ║       b. If not contained → create bear box                              ║
+// ║       c. After creation → reset st_deepH (new leg)                       ║
+// ║    5. Update st_swL, st_swLprev, st_dir                                  ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 
 // ── PIVOT HIGH ──────────────────────────────────────────────────────────────
 if barstate.isconfirmed and not na(st_ph)
 
-    // A) Primer pivot HIGH
+    // A) First pivot HIGH
     if st_dir == 0
         st_swH   := st_ph
         st_swHt  := st__pivT
@@ -1327,80 +1327,80 @@ if barstate.isconfirmed and not na(st_ph)
         st_pBoxBot := na
         st_pBox    := na
 
-    // ── B) ALTERNANCIA — High tras Low ──
-    // st_dir == -1 → el último pivot fue LOW, ahora llega un HIGH: es alternancia válida.
-    // Clasificamos comparando con st_swH (el HIGH anterior, no el LOW que acabamos de dejar).
+    // ── B) ALTERNATION — High after Low ──
+    // st_dir == -1 → last pivot was LOW, now a HIGH arrives: valid alternation.
+    // We classify comparing with st_swH (the previous HIGH, not the LOW we just left).
     else if st_dir == -1
-        // 1. Clasificar: st_ph vs st_swH → "HH" o "LH"
+        // 1. Classify: st_ph vs st_swH → "HH" or "LH"
         st__cls = f_clsHigh(st_ph, st_swH)
         st__id  = f_incCls(st__cls)
-        // 2. Dibujar label (encima del pivot) y link (desde último LOW hasta este HIGH)
+        // 2. Draw label (above pivot) and link (from last LOW to this HIGH)
         st_pLbl := f_labelH(st__pivBI, st_ph, st__cls, st__id)
         st_pLK  := st_f_drawLink(st_swLt, st_swL, st__pivT, st_ph, st__cls)
         st_pCls := st__cls
-        st_clsH := st__cls   // Guardar clasificación HIGH para futuras condiciones de box
-        st_pBoxTop := na   // Nuevo pivot: limpiar referencia de caja anterior
+        st_clsH := st__cls   // Store HIGH classification for future box conditions
+        st_pBoxTop := na   // New pivot: clear previous box reference
         st_pBoxBot := na
         st_pBox    := na
 
-        // 3. DEEP TRACKING — st_deepH (para futuras BEAR boxes)
-        //    Trackear TODOS los HIGHs (HH y LH) como candidatos a deepH.
-        //    Si este HIGH supera el actual, actualizamos.
-        //    Solo se resetea tras crear una bear box exitosamente.
+        // 3. DEEP TRACKING — st_deepH (for future BEAR boxes)
+        //    Track ALL HIGHs (HH and LH) as deepH candidates.
+        //    If this HIGH exceeds the current, we update.
+        //    Only reset after successfully creating a bear box.
         if na(st_deepH) or st_ph > st_deepH
             st_deepH  := st_ph
             st_deepHt := st__pivT
 
-        // 4. BULL BOX — HH confirma patrón alcista con LL/HL previo
-        //    Top de la caja  = st_ph (el HH confirmado)
-        //    Bot de la caja  = según modo:
-        //      "Último"       → st_swL (el LOW que acabamos de alternar desde)
-        //      "Más profundo" → st_deepL si existe (el LOW más bajo del tramo),
-        //                        fallback a st_swL si deepL es na
+        // 4. BULL BOX — HH confirms bullish pattern with prev LL/HL
+        //    Box top  = st_ph (the confirmed HH)
+        //    Box bot  = depending on mode:
+        //      "Latest"    → st_swL (the LOW we just alternated from)
+        //      "Deepest"   → st_deepL if exists (the lowest LOW of the leg),
+        //                     fallback to st_swL if deepL is na
         if st__cls == "HH" and (st_clsL == "LL" or st_clsL == "HL") and st_i_showBoxes
-            st__boxBot  = i_bxRetrace == "Más profundo" and not na(st_deepL) ? st_deepL : st_swL
-            st__boxBotT = i_bxRetrace == "Más profundo" and not na(st_deepLt) ? st_deepLt : st_swLt
-            // Solo crear si la caja NO está contenida dentro de una activa
+            st__boxBot  = i_bxRetrace == "Deepest" and not na(st_deepL) ? st_deepL : st_swL
+            st__boxBotT = i_bxRetrace == "Deepest" and not na(st_deepLt) ? st_deepLt : st_swLt
+            // Only create if box is NOT contained within an active one
             if not f_isContained(st_ph, st__boxBot)
                 st_f_addBox(math.min(st__boxBotT, st__pivT), st_ph, st__boxBot, COL_BULL_BRD, COL_BULL_BG)
-                // Trackear caja para posible invalidación en reescritura
+                // Track box for possible invalidation on rewrite
                 st_pBoxTop := st_ph
                 st_pBoxBot := st__boxBot
                 st_pBox    := array.last(sb_boxes)
-                // Reset deepL — el tramo ascendente terminó con esta bull box.
-                // Los próximos LOWs empezarán un nuevo tracking desde cero.
+                // Reset deepL — the ascending leg ended with this bull box.
+                // Upcoming LOWs will start a new tracking from scratch.
                 st_deepL  := na
                 st_deepLt := na
 
-        // 5. Actualizar estado del zigzag
-        st_swHprev := st_swH    // Guardar para futuras reescrituras
-        st_swH     := st_ph        // Nuevo swing HIGH actual
+        // 5. Update zigzag state
+        st_swHprev := st_swH    // Store for future rewrites
+        st_swH     := st_ph        // New current swing HIGH
         st_swHt    := st__pivT
         st_swHbi   := st__pivBI
-        st_dir     := 1         // Ahora esperamos un LOW
+        st_dir     := 1         // Now we expect a LOW
 
-    // ── C) REESCRITURA — High tras High (solo si >= actual) ──
-    // st_dir == 1 → el último pivot fue HIGH, y llega OTRO HIGH.
-    // Solo lo procesamos si st_ph >= st_swH (supera o iguala el HIGH actual).
-    // Si st_ph < st_swH → se ignora completamente (el zigzag no cambia).
+    // ── C) REWRITE — High after High (only if >= current) ──
+    // st_dir == 1 → last pivot was HIGH, and ANOTHER HIGH arrives.
+    // We only process it if st_ph >= st_swH (exceeds or equals current HIGH).
+    // If st_ph < st_swH → ignored completely (zigzag doesn't change).
     else
         if st_ph >= st_swH
-            // 1. Revertir el contador del label que vamos a borrar.
-            //    Si el pivot anterior era "HH" con ID 5, decrementamos HH para
-            //    que el nuevo pivot pueda reutilizar el ID correcto.
+            // 1. Revert the counter of the label we're about to delete.
+            //    If the previous pivot was "HH" with ID 5, we decrement HH so
+            //    the new pivot can reuse the correct ID.
             if not na(st_pCls)
                 f_decCls(st_pCls)
-            // 2. Re-clasificar contra st_swHprev (NO st_swH, que es el que borramos)
+            // 2. Re-classify against st_swHprev (NOT st_swH, which is the one we're deleting)
             st__cls = f_clsHigh(st_ph, st_swHprev)
             st__id  = f_incCls(st__cls)
 
-            // 2b. INVALIDACIÓN DE CAJA: si el pivot anterior creó bull box,
-            //     borrarla. Si st__cls sigue HH se reemplazará; si cambió a LH, desaparece.
+            // 2b. BOX INVALIDATION: if the previous pivot created a bull box,
+            //     delete it. If st__cls remains HH it will be replaced; if changed to LH, it vanishes.
             if st_pCls == "HH" and not na(st_pBoxTop)
-                // Borrar visualmente (funciona incluso si PASO 3 ya la rompió)
+                // Delete visually (works even if STEP 3 already broke it)
                 if not na(st_pBox)
                     box.delete(st_pBox)
-                // Limpiar de arrays de tracking si aún está presente
+                // Clean from tracking arrays if still present
                 if array.size(sb_tops) > 0
                     for _k = 0 to array.size(sb_tops) - 1
                         if array.get(sb_tops, _k) == st_pBoxTop and array.get(sb_bots, _k) == st_pBoxBot
@@ -1411,7 +1411,7 @@ if barstate.isconfirmed and not na(st_ph)
             st_pBoxTop := na
             st_pBoxBot := na
             st_pBox    := na
-            // 3. Borrar dibujos anteriores y redibujar
+            // 3. Delete previous drawings and redraw
             label.delete(st_pLbl)
             line.delete(st_pLK)
             st_pLbl := f_labelH(st__pivBI, st_ph, st__cls, st__id)
@@ -1419,15 +1419,15 @@ if barstate.isconfirmed and not na(st_ph)
             st_pCls := st__cls
             st_clsH := st__cls
 
-            // 4. DEEP TRACKING — misma lógica que alternancia (B)
+            // 4. DEEP TRACKING — same logic as alternation (B)
             if na(st_deepH) or st_ph > st_deepH
                 st_deepH  := st_ph
                 st_deepHt := st__pivT
 
-            // 5. BULL BOX — misma lógica que alternancia (B)
+            // 5. BULL BOX — same logic as alternation (B)
             if st__cls == "HH" and (st_clsL == "LL" or st_clsL == "HL") and st_i_showBoxes
-                st__boxBot  = i_bxRetrace == "Más profundo" and not na(st_deepL) ? st_deepL : st_swL
-                st__boxBotT = i_bxRetrace == "Más profundo" and not na(st_deepLt) ? st_deepLt : st_swLt
+                st__boxBot  = i_bxRetrace == "Deepest" and not na(st_deepL) ? st_deepL : st_swL
+                st__boxBotT = i_bxRetrace == "Deepest" and not na(st_deepLt) ? st_deepLt : st_swLt
                 if not f_isContained(st_ph, st__boxBot)
                     st_f_addBox(math.min(st__boxBotT, st__pivT), st_ph, st__boxBot, COL_BULL_BRD, COL_BULL_BG)
                     st_pBoxTop := st_ph
@@ -1436,16 +1436,16 @@ if barstate.isconfirmed and not na(st_ph)
                     st_deepL  := na
                     st_deepLt := na
 
-            // 6. Actualizar swing (st_swHprev NO cambia — sigue siendo la ref correcta)
+            // 6. Update swing (st_swHprev does NOT change — still the correct ref)
             st_swH   := st_ph
             st_swHt  := st__pivT
             st_swHbi := st__pivBI
-            // st_dir sigue = 1 (seguimos esperando un LOW)
+            // st_dir stays = 1 (still awaiting a LOW)
 
 // ── PIVOT LOW ───────────────────────────────────────────────────────────────
 if barstate.isconfirmed and not na(st_pl)
 
-    // A) Primer pivot LOW
+    // A) First pivot LOW
     if st_dir == 0
         st_swL   := st_pl
         st_swLt  := st__pivT
@@ -1461,78 +1461,78 @@ if barstate.isconfirmed and not na(st_pl)
         st_pBoxBot := na
         st_pBox    := na
 
-    // ── B) ALTERNANCIA — Low tras High ──
-    // st_dir == 1 → el último pivot fue HIGH, ahora llega un LOW: alternancia válida.
-    // Clasificamos comparando con st_swL (el LOW anterior).
+    // ── B) ALTERNATION — Low after High ──
+    // st_dir == 1 → last pivot was HIGH, now a LOW arrives: valid alternation.
+    // We classify comparing with st_swL (the previous LOW).
     else if st_dir == 1
-        // 1. Clasificar: st_pl vs st_swL → "HL" o "LL"
+        // 1. Classify: st_pl vs st_swL → "HL" or "LL"
         st__cls = f_clsLow(st_pl, st_swL)
         st__id  = f_incCls(st__cls)
-        // 2. Dibujar label (debajo del pivot) y link (desde último HIGH hasta este LOW)
+        // 2. Draw label (below pivot) and link (from last HIGH to this LOW)
         st_pLbl := f_labelL(st__pivBI, st_pl, st__cls, st__id)
         st_pLK  := st_f_drawLink(st_swHt, st_swH, st__pivT, st_pl, st__cls)
         st_pCls := st__cls
-        st_clsL := st__cls   // Guardar clasificación LOW para futuras condiciones de box
-        st_pBoxTop := na   // Nuevo pivot: limpiar referencia de caja anterior
+        st_clsL := st__cls   // Store LOW classification for future box conditions
+        st_pBoxTop := na   // New pivot: clear previous box reference
         st_pBoxBot := na
         st_pBox    := na
 
-        // 3. DEEP TRACKING — st_deepL (para futuras BULL boxes)
-        //    Trackear TODOS los LOWs (LL y HL) como candidatos a deepL.
-        //    Si este LOW es más bajo que el actual, actualizamos.
-        //    Solo se resetea tras crear una bull box exitosamente.
+        // 3. DEEP TRACKING — st_deepL (for future BULL boxes)
+        //    Track ALL LOWs (LL and HL) as deepL candidates.
+        //    If this LOW is lower than current, we update.
+        //    Only reset after successfully creating a bull box.
         if na(st_deepL) or st_pl < st_deepL
             st_deepL  := st_pl
             st_deepLt := st__pivT
 
-        // 4. BEAR BOX — LL confirma patrón bajista con HH/LH previo
-        //    Bot de la caja  = st_pl (el LL confirmado)
-        //    Top de la caja  = según modo:
-        //      "Último"       → st_swH (el HIGH que acabamos de alternar desde)
-        //      "Más profundo" → st_deepH si existe (el HIGH más alto del tramo),
-        //                        fallback a st_swH si deepH es na
+        // 4. BEAR BOX — LL confirms bearish pattern with prev HH/LH
+        //    Box bot  = st_pl (the confirmed LL)
+        //    Box top  = depending on mode:
+        //      "Latest"    → st_swH (the HIGH we just alternated from)
+        //      "Deepest"   → st_deepH if exists (the highest HIGH of the leg),
+        //                     fallback to st_swH if deepH is na
         if st__cls == "LL" and (st_clsH == "HH" or st_clsH == "LH") and st_i_showBoxes
-            st__boxTop  = i_bxRetrace == "Más profundo" and not na(st_deepH) ? st_deepH : st_swH
-            st__boxTopT = i_bxRetrace == "Más profundo" and not na(st_deepHt) ? st_deepHt : st_swHt
-            // Solo crear si la caja NO está contenida dentro de una activa
+            st__boxTop  = i_bxRetrace == "Deepest" and not na(st_deepH) ? st_deepH : st_swH
+            st__boxTopT = i_bxRetrace == "Deepest" and not na(st_deepHt) ? st_deepHt : st_swHt
+            // Only create if box is NOT contained within an active one
             if not f_isContained(st__boxTop, st_pl)
                 st_f_addBox(math.min(st__boxTopT, st__pivT), st__boxTop, st_pl, COL_BEAR_BRD, COL_BEAR_BG)
-                // Trackear caja para posible invalidación en reescritura
+                // Track box for possible invalidation on rewrite
                 st_pBoxTop := st__boxTop
                 st_pBoxBot := st_pl
                 st_pBox    := array.last(sb_boxes)
-                // Reset deepH — el tramo descendente terminó con esta bear box.
-                // Los próximos HIGHs empezarán un nuevo tracking desde cero.
+                // Reset deepH — the descending leg ended with this bear box.
+                // Upcoming HIGHs will start a new tracking from scratch.
                 st_deepH  := na
                 st_deepHt := na
 
-        // 5. Actualizar estado del zigzag
-        st_swLprev := st_swL    // Guardar para futuras reescrituras
-        st_swL     := st_pl        // Nuevo swing LOW actual
+        // 5. Update zigzag state
+        st_swLprev := st_swL    // Store for future rewrites
+        st_swL     := st_pl        // New current swing LOW
         st_swLt    := st__pivT
         st_swLbi   := st__pivBI
-        st_dir     := -1        // Ahora esperamos un HIGH
+        st_dir     := -1        // Now we expect a HIGH
 
-    // ── C) REESCRITURA — Low tras Low (solo si <= actual) ──
-    // st_dir == -1 → el último pivot fue LOW, y llega OTRO LOW.
-    // Solo lo procesamos si st_pl <= st_swL (supera o iguala el LOW actual hacia abajo).
-    // Si st_pl > st_swL → se ignora completamente.
+    // ── C) REWRITE — Low after Low (only if <= current) ──
+    // st_dir == -1 → last pivot was LOW, and ANOTHER LOW arrives.
+    // We only process it if st_pl <= st_swL (exceeds or equals current LOW downward).
+    // If st_pl > st_swL → ignored completely.
     else
         if st_pl <= st_swL
-            // 1. Revertir contador del label que vamos a borrar
+            // 1. Revert counter of the label we're about to delete
             if not na(st_pCls)
                 f_decCls(st_pCls)
-            // 2. Re-clasificar contra st_swLprev (NO st_swL, que es el que borramos)
+            // 2. Re-classify against st_swLprev (NOT st_swL, which is the one we're deleting)
             st__cls = f_clsLow(st_pl, st_swLprev)
             st__id  = f_incCls(st__cls)
 
-            // 2b. INVALIDACIÓN DE CAJA: si el pivot anterior creó bear box,
-            //     borrarla. Si st__cls sigue LL se reemplazará; si cambió a HL, desaparece.
+            // 2b. BOX INVALIDATION: if the previous pivot created a bear box,
+            //     delete it. If st__cls remains LL it will be replaced; if changed to HL, it vanishes.
             if st_pCls == "LL" and not na(st_pBoxTop)
-                // Borrar visualmente (funciona incluso si PASO 3 ya la rompió)
+                // Delete visually (works even if STEP 3 already broke it)
                 if not na(st_pBox)
                     box.delete(st_pBox)
-                // Limpiar de arrays de tracking si aún está presente
+                // Clean from tracking arrays if still present
                 if array.size(sb_tops) > 0
                     for _k = 0 to array.size(sb_tops) - 1
                         if array.get(sb_tops, _k) == st_pBoxTop and array.get(sb_bots, _k) == st_pBoxBot
@@ -1543,7 +1543,7 @@ if barstate.isconfirmed and not na(st_pl)
             st_pBoxTop := na
             st_pBoxBot := na
             st_pBox    := na
-            // 3. Borrar dibujos anteriores y redibujar
+            // 3. Delete previous drawings and redraw
             label.delete(st_pLbl)
             line.delete(st_pLK)
             st_pLbl := f_labelL(st__pivBI, st_pl, st__cls, st__id)
@@ -1551,15 +1551,15 @@ if barstate.isconfirmed and not na(st_pl)
             st_pCls := st__cls
             st_clsL := st__cls
 
-            // 4. DEEP TRACKING — misma lógica que alternancia (B)
+            // 4. DEEP TRACKING — same logic as alternation (B)
             if na(st_deepL) or st_pl < st_deepL
                 st_deepL  := st_pl
                 st_deepLt := st__pivT
 
-            // 5. BEAR BOX — misma lógica que alternancia (B)
+            // 5. BEAR BOX — same logic as alternation (B)
             if st__cls == "LL" and (st_clsH == "HH" or st_clsH == "LH") and st_i_showBoxes
-                st__boxTop  = i_bxRetrace == "Más profundo" and not na(st_deepH) ? st_deepH : st_swH
-                st__boxTopT = i_bxRetrace == "Más profundo" and not na(st_deepHt) ? st_deepHt : st_swHt
+                st__boxTop  = i_bxRetrace == "Deepest" and not na(st_deepH) ? st_deepH : st_swH
+                st__boxTopT = i_bxRetrace == "Deepest" and not na(st_deepHt) ? st_deepHt : st_swHt
                 if not f_isContained(st__boxTop, st_pl)
                     st_f_addBox(math.min(st__boxTopT, st__pivT), st__boxTop, st_pl, COL_BEAR_BRD, COL_BEAR_BG)
                     st_pBoxTop := st__boxTop
@@ -1568,31 +1568,31 @@ if barstate.isconfirmed and not na(st_pl)
                     st_deepH  := na
                     st_deepHt := na
 
-            // 6. Actualizar swing (st_swLprev NO cambia)
+            // 6. Update swing (st_swLprev does NOT change)
             st_swL   := st_pl
             st_swLt  := st__pivT
             st_swLbi := st__pivBI
-            // st_dir sigue = -1 (seguimos esperando un HIGH)
+            // st_dir stays = -1 (still awaiting a HIGH)
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
-// ║  PASO 3 — Structure Boxes: Extender activas + detectar break             ║
+// ║  STEP 3 — Structure Boxes: Extend active + detect break                  ║
 // ║                                                                          ║
-// ║  Cada barra, iteramos TODAS las cajas activas (de atrás hacia adelante   ║
-// ║  para poder eliminar sin romper índices):                                 ║
+// ║  Each bar, we iterate ALL active boxes (backwards to allow               ║
+// ║  safe removal without breaking indices):                                  ║
 // ║                                                                          ║
-// ║  1. Extender: mover el borde derecho de la caja a la barra actual        ║
-// ║  2. Break: si el precio actual rompe top o bot, eliminar la caja         ║
-// ║     · high > top → break por arriba (bull breakout de bear box,          ║
-// ║       o extensión fallida de bull box)                                    ║
-// ║     · low < bot  → break por abajo (bear breakout de bull box,           ║
-// ║       o extensión fallida de bear box)                                    ║
+// ║  1. Extend: move the right edge of the box to the current bar            ║
+// ║  2. Break: if current price breaks top or bot, remove the box            ║
+// ║     · high > top → break upward (bull breakout of bear box,              ║
+// ║       or failed extension of bull box)                                    ║
+// ║     · low < bot  → break downward (bear breakout of bull box,            ║
+// ║       or failed extension of bear box)                                    ║
 // ║                                                                          ║
-// ║  NOTA: al hacer break solo se elimina de los arrays de tracking.         ║
-// ║  La caja visual permanece en el chart hasta el punto donde se rompió     ║
-// ║  (el último set_right fue la barra actual, que es donde termina).        ║
+// ║  NOTE: on break, only removed from tracking arrays.                      ║
+// ║  The visual box remains on chart up to the point where it broke          ║
+// ║  (the last set_right was the current bar, which is where it ends).       ║
 // ║                                                                          ║
-// ║  Las cajas fantasma de pivots reescritos se borran con st_pBox              ║
-// ║  (referencia directa, funciona aunque PASO 3 ya haya roto la caja).         ║
+// ║  Ghost boxes from rewritten pivots are deleted via st_pBox                  ║
+// ║  (direct reference, works even if STEP 3 already broke the box).            ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 if barstate.isconfirmed
     int st__j = array.size(sb_boxes) - 1
@@ -1601,10 +1601,10 @@ if barstate.isconfirmed
         st__top = array.get(sb_tops, st__j)
         st__bot = array.get(sb_bots, st__j)
 
-        // Extender borde derecho a la barra actual
+        // Extend right edge to current bar
         box.set_right(st__bx, time)
 
-        // ¿Break? Si el precio supera cualquier extremo, la caja muere
+        // Break? If price exceeds any extreme, box dies
         if high > st__top or low < st__bot
             array.remove(sb_boxes, st__j)
             array.remove(sb_tops, st__j)

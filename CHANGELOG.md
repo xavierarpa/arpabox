@@ -6,6 +6,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- New `pine_lib.strip` module — strips comments, blank lines, and trailing whitespace from Pine Script files (CLI + API). Reduces `ArpaBox_Indicator.pine` from ~83K to ~39K chars (53% reduction)
+
+### Fixed
+- Added `last_bar_index` property to `pine2py` runtime, codegen, and `PineEngine` — fixes `name 'last_bar_index' is not defined` error during backtest that caused Box Engine bar-limit guard to crash and suppress all indicator output
+
 ### Changed
 - Translated all Spanish comments, input labels, tooltips, and documentation blocks to English in `StructureEngine.pine`
 - Changed `i_bxRetrace` options from `"Último"/"Más profundo"` to `"Latest"/"Deepest"` in `StructureEngine.pine`

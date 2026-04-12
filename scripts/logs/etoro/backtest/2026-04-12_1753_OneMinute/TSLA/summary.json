@@ -1,0 +1,40 @@
+{
+  "metrics": {
+    "total_trades": 4,
+    "wins": 0,
+    "losses": 4,
+    "win_rate": 0.0,
+    "avg_win": 0.0,
+    "avg_loss": -151.54088050314465,
+    "profit_factor": 0.0,
+    "expectancy": -151.54088050314465,
+    "max_drawdown_pct": 0.9092407368151839,
+    "max_drawdown_abs": 606.1635220125786,
+    "net_pnl": -606.1635220125786,
+    "sharpe_ratio": -4.32897943814825,
+    "risk_of_ruin": 0.0,
+    "kelly_fraction": 0.0
+  },
+  "monte_carlo": {
+    "iterations": 10000,
+    "median_final_equity": 60.506477987421334,
+    "p5_equity": 60.506477987421306,
+    "p95_equity": 60.50647798742139,
+    "prob_ruin": 1.0,
+    "median_max_drawdown_pct": 0.9092407368151839
+  },
+  "initial_capital": 666.67,
+  "final_equity": 60.506477987421306,
+  "trade_stats": {
+    "avg_bars_held": 99.0,
+    "min_bars_held": 0,
+    "max_bars_held": 227,
+    "sl_moved_to_be": 0,
+    "sl_trailed": 0,
+    "avg_r_multiple": -1.0,
+    "best_r": -1.0,
+    "worst_r": -1.0,
+    "avg_mae": -791.54,
+    "avg_mfe": 557.92
+  }
+}

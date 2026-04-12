@@ -1,0 +1,76 @@
+{
+  "instruments": 1,
+  "period": "OneMinute",
+  "candles": 1000,
+  "initial_capital_per_instrument": 10000.0,
+  "total_initial_capital": 10000.0,
+  "total_final_equity": 9697.88,
+  "metrics": {
+    "total_trades": 2,
+    "wins": 0,
+    "losses": 2,
+    "win_rate": 0.0,
+    "avg_win": 0.0,
+    "avg_loss": -151.06,
+    "profit_factor": 0.0,
+    "expectancy": -151.06,
+    "kelly_fraction": 0.0,
+    "net_pnl": -302.12,
+    "worst_instrument_drawdown_pct": 0.0302,
+    "avg_sharpe_ratio": -48.03
+  },
+  "trade_stats": {
+    "avg_bars_held": 7.0,
+    "min_bars_held": 5,
+    "max_bars_held": 9,
+    "sl_moved_to_be": 0,
+    "sl_trailed": 0,
+    "avg_r_multiple": -1.0,
+    "best_r": -1.0,
+    "worst_r": -1.0,
+    "avg_mae": -283.2,
+    "avg_mfe": 61.35
+  },
+  "per_instrument": {
+    "GOLD.24-7": {
+      "metrics": {
+        "total_trades": 2,
+        "wins": 0,
+        "losses": 2,
+        "win_rate": 0.0,
+        "avg_win": 0.0,
+        "avg_loss": -151.06094041774548,
+        "profit_factor": 0.0,
+        "expectancy": -151.06094041774548,
+        "max_drawdown_pct": 0.030212188083549155,
+        "max_drawdown_abs": 302.12188083549154,
+        "net_pnl": -302.12188083549097,
+        "sharpe_ratio": -48.034681268367564,
+        "risk_of_ruin": 0.0,
+        "kelly_fraction": 0.0
+      },
+      "monte_carlo": {
+        "iterations": 10000,
+        "median_final_equity": 9697.878119164508,
+        "p5_equity": 9697.878119164508,
+        "p95_equity": 9697.878119164508,
+        "prob_ruin": 0.0,
+        "median_max_drawdown_pct": 0.030212188083549155
+      },
+      "initial_capital": 10000.0,
+      "final_equity": 9697.878119164508,
+      "trade_stats": {
+        "avg_bars_held": 7.0,
+        "min_bars_held": 5,
+        "max_bars_held": 9,
+        "sl_moved_to_be": 0,
+        "sl_trailed": 0,
+        "avg_r_multiple": -1.0,
+        "best_r": -1.0,
+        "worst_r": -1.0,
+        "avg_mae": -283.21,
+        "avg_mfe": 61.35
+      }
+    }
+  }
+}
