@@ -6,6 +6,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Fixed wizard `_execute()` in `wizard/backtest.py` — command builder now dispatches per platform: TV uses `backtest SYMBOLS --period`, eToro uses `bot backtest --symbol`, MT5 drops unsupported flags (`--indicator`, `--strategy`, `--no-cache`, `--symbol`)
+
 ### Changed
 - Translated all Spanish text (comments, tooltips, input labels, section headers) to English in `scripts/pines/pine/ArpaBox_Strategy.pine`
 - Translated all remaining Spanish comments to English in `backtest/visualize.py` — 3 Python comments + 72 JavaScript comments inside f-string HTML template

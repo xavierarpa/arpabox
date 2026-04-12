@@ -334,9 +334,30 @@ def _execute(cfg: WizardConfig, params: dict[str, Any]) -> None:
         return
 
     cwd = cfg.resolve(meta["cwd"])
-    period_internal = resolve_period(params["period"])
     symbols = params.get("symbols", list(cfg.backtest.symbols))
 
+    if source == "yahoo":
+        cmd = _build_cmd_tv(params, symbols)
+    elif source == "mt5":
+        cmd = _build_cmd_mt5(params, symbols)
+    else:
+        cmd = _build_cmd_etoro(params, symbols)
+
+    ui.info(f"cd {cwd}")
+    ui.info(" ".join(cmd))
+    ui.console.print()
+
+    result = subprocess.run(cmd, cwd=str(cwd))
+
+    if result.returncode == 0:
+        ui.success("Backtest completed.")
+    else:
+        ui.error(f"Backtest finished with code {result.returncode}.")
+
+
+def _build_cmd_etoro(params: dict[str, Any], symbols: list[str]) -> list[str]:
+    """Build command for eToro CLI: python -m tools bot backtest ..."""
+    period_internal = resolve_period(params["period"])
     cmd: list[str] = [
         sys.executable, "-m", "tools",
         "bot", "backtest",
@@ -348,7 +369,6 @@ def _execute(cfg: WizardConfig, params: dict[str, Any]) -> None:
         "--session", params["session"],
     ]
 
-    # Range
     range_mode = params.get("range_mode", "count")
     if range_mode == "count":
         cmd.extend(["--count", str(params["count"])])
@@ -370,16 +390,73 @@ def _execute(cfg: WizardConfig, params: dict[str, Any]) -> None:
     if strategy:
         cmd.extend(["--strategy", strategy])
 
-    ui.info(f"cd {cwd}")
-    ui.info(" ".join(cmd))
-    ui.console.print()
+    return cmd
 
-    result = subprocess.run(cmd, cwd=str(cwd))
 
-    if result.returncode == 0:
-        ui.success("Backtest completed.")
-    else:
-        ui.error(f"Backtest finished with code {result.returncode}.")
+def _build_cmd_mt5(params: dict[str, Any], symbols: list[str]) -> list[str]:
+    """Build command for MT5 CLI: python -m tools bot backtest ..."""
+    period_internal = resolve_period(params["period"])
+    cmd: list[str] = [
+        sys.executable, "-m", "tools",
+        "bot", "backtest",
+        "--period", period_internal,
+        "--capital", str(params["capital"]),
+        "--risk-pct", str(params["risk_pct"]),
+        "--max-trades", str(params["max_trades"]),
+        "--session", params["session"],
+    ]
+
+    range_mode = params.get("range_mode", "count")
+    if range_mode == "count":
+        cmd.extend(["--count", str(params["count"])])
+    elif range_mode == "dates":
+        cmd.extend(["--from", params["range_start"]])
+        if params.get("range_end"):
+            cmd.extend(["--to", params["range_end"]])
+
+    return cmd
+
+
+# Approximate yfinance period for a given candle count + timeframe
+_COUNT_TO_YFINANCE_PERIOD: list[tuple[int, str]] = [
+    (390,    "1d"),    # ~1 day of 1m bars
+    (1_950,  "5d"),
+    (8_500,  "1mo"),
+    (25_000, "3mo"),
+    (50_000, "6mo"),
+    (100_000, "1y"),
+    (200_000, "2y"),
+    (500_000, "5y"),
+]
+
+
+def _count_to_yf_period(count: int) -> str:
+    """Map a candle count to the smallest yfinance period that covers it."""
+    for threshold, period in _COUNT_TO_YFINANCE_PERIOD:
+        if count <= threshold:
+            return period
+    return "max"
+
+
+def _build_cmd_tv(params: dict[str, Any], symbols: list[str]) -> list[str]:
+    """Build command for TradingView CLI: python -m tools backtest ..."""
+    cmd: list[str] = [
+        sys.executable, "-m", "tools",
+        "backtest",
+        *symbols,
+    ]
+
+    range_mode = params.get("range_mode", "count")
+    if range_mode == "count":
+        cmd.extend(["--period", _count_to_yf_period(params["count"])])
+    elif range_mode == "period":
+        cmd.extend(["--period", params["range_period"]])
+    elif range_mode == "dates":
+        cmd.extend(["--start", params["range_start"]])
+        if params.get("range_end"):
+            cmd.extend(["--end", params["range_end"]])
+
+    return cmd
 
 
 def _validate_positive_int(v: str) -> bool | str:
