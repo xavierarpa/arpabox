@@ -6,6 +6,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Added `plot(na, display=display.none)` to `BoxEngine.pine` and `StructureEngine.pine` — Pine Script v5 requires at least one output function call; `box.new()`/`line.new()` only qualify in v6+
+
 ### Added
 - New `pine_lib.strip` module — strips comments, blank lines, and trailing whitespace from Pine Script files (CLI + API). Reduces `ArpaBox_Indicator.pine` from ~83K to ~39K chars (53% reduction)
 

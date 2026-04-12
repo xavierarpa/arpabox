@@ -109,6 +109,11 @@
 indicator("ArpaBox — Box Engine [Test]", overlay=true, shorttitle="BX Test",
          max_boxes_count=500, max_labels_count=500, max_lines_count=500)
 
+// ── OUTPUT ───────────────────────────────────────────────────────────────────
+// Pine Script v5 requires at least one output function call.
+// box.new() / line.new() only qualify as output in v6+.
+plot(na, display=display.none)
+
 // ── INPUTS ──────────────────────────────────────────────────────────────────
 // User-configurable parameters from the TradingView panel.
 //

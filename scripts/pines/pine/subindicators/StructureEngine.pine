@@ -25,6 +25,11 @@
 indicator("ArpaBox — Structure Engine", overlay=true, shorttitle="Structure",
          max_lines_count=500, max_labels_count=500, max_boxes_count=500)
 
+// ── OUTPUT ───────────────────────────────────────────────────────────────────
+// Pine Script v5 requires at least one output function call.
+// box.new() / line.new() only qualify as output in v6+.
+plot(na, display=display.none)
+
 // ── INPUTS ──────────────────────────────────────────────────────────────────
 GRP = "▸ Structure Engine"
 i_lookback = input.int(1, "Swing Lookback", group=GRP, minval=1, maxval=50,
