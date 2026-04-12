@@ -23,58 +23,58 @@
 
 
 input group "GRP_BOX"
-input bool   InpBxEnabled         = true             // Activar
+input bool   InpBxEnabled         = true             // Enable
 input int    InpBxLookback        = 1                // Swing Lookback
 input double InpBxConfirmRatio    = 0.5              // Confirm Ratio
 input color  Inp_BX_BUILD_COLOR   = AB_ApplyAlpha(C'128,0,128', 75)  // Building
 input color  Inp_BX_CONFIRM_COLOR = AB_ApplyAlpha(clrBlue, 70)  // Confirmed
 input color  Inp_BX_BROKEN_COLOR  = AB_ApplyAlpha(clrGray, 80)  // Broken
-input color  Inp_BX_50_COLOR      = AB_ApplyAlpha(clrYellow, 30)  // Línea Confirm Ratio
-input color  Inp_BX_VCONFIRM_COLOR = AB_ApplyAlpha("#ffffff", 0)  // Línea Confirm (vertical)
+input color  Inp_BX_50_COLOR      = AB_ApplyAlpha(clrYellow, 30)  // Confirm Ratio Line
+input color  Inp_BX_VCONFIRM_COLOR = AB_ApplyAlpha("#ffffff", 0)  // Confirm Line (vertical)
 
 input group "GRP_BB"
-input bool   InpBbEnabled         = true             // Activar
+input bool   InpBbEnabled         = true             // Enable
 input int    InpBbLookback        = 1                // Swing Lookback
 input color  Inp_BB_BUILD_COLOR   = AB_ApplyAlpha(C'128,0,128', 75)  // Building
 input color  Inp_BB_CONFIRM_COLOR = AB_ApplyAlpha(clrBlue, 70)  // Confirmed
 input color  Inp_BB_BROKEN_COLOR  = AB_ApplyAlpha(clrGray, 80)  // Broken
-input color  Inp_BB_VCONFIRM_COLOR = AB_ApplyAlpha("#ffffff", 0)  // Línea Confirm (vertical)
+input color  Inp_BB_VCONFIRM_COLOR = AB_ApplyAlpha("#ffffff", 0)  // Confirm Line (vertical)
 
 input group "GRP_ST"
 input int    InpStLookback        = 1                // Swing Lookback
-input bool   InpStShowLK          = true             // Mostrar Links
-input color  Inp_ST_COL_HH        = AB_ApplyAlpha(clrGreen, 20)  // HH — Breakout alcista
-input color  Inp_ST_COL_HL        = AB_ApplyAlpha(clrTeal, 20)  // HL — Retrace alcista
-input color  Inp_ST_COL_LH        = AB_ApplyAlpha(clrOrange, 20)  // LH — Retrace bajista
-input color  Inp_ST_COL_LL        = AB_ApplyAlpha(clrRed, 20)  // LL — Breakout bajista
-input color  Inp_ST_COL_INIT      = AB_ApplyAlpha(clrGray, 40)  // Inicial (sin ref)
-input bool   InpStShowLabels      = true             // Mostrar Labels
-input bool   InpStShowBoxes       = true             // Mostrar Boxes
-input string InpStRetMode         = "Último"         // Retrace para caja
-input color  Inp_ST_BULL_BRD      = AB_ApplyAlpha(clrGreen, 30)  // Bull (LL→HH) Borde
-input color  Inp_ST_BULL_BG       = AB_ApplyAlpha(clrGreen, 88)  // Bull (LL→HH) Fondo
-input color  Inp_ST_BEAR_BRD      = AB_ApplyAlpha(clrRed, 30)  // Bear (HH→LL) Borde
-input color  Inp_ST_BEAR_BG       = AB_ApplyAlpha(clrRed, 88)  // Bear (HH→LL) Fondo
+input bool   InpStShowLK          = true             // Show Links
+input color  Inp_ST_COL_HH        = AB_ApplyAlpha(clrGreen, 20)  // HH — Bullish breakout
+input color  Inp_ST_COL_HL        = AB_ApplyAlpha(clrTeal, 20)  // HL — Bullish retrace
+input color  Inp_ST_COL_LH        = AB_ApplyAlpha(clrOrange, 20)  // LH — Bearish retrace
+input color  Inp_ST_COL_LL        = AB_ApplyAlpha(clrRed, 20)  // LL — Bearish breakout
+input color  Inp_ST_COL_INIT      = AB_ApplyAlpha(clrGray, 40)  // Initial (no ref)
+input bool   InpStShowLabels      = true             // Show Labels
+input bool   InpStShowBoxes       = true             // Show Boxes
+input string InpStRetMode         = "Latest"         // Box retrace mode
+input color  Inp_ST_BULL_BRD      = AB_ApplyAlpha(clrGreen, 30)  // Bull (LL→HH) Border
+input color  Inp_ST_BULL_BG       = AB_ApplyAlpha(clrGreen, 88)  // Bull (LL→HH) Fill
+input color  Inp_ST_BEAR_BRD      = AB_ApplyAlpha(clrRed, 30)  // Bear (HH→LL) Border
+input color  Inp_ST_BEAR_BG       = AB_ApplyAlpha(clrRed, 88)  // Bear (HH→LL) Fill
 
 input group "GRP_PV"
 input int    InpPvLookback        = 1                // Swing Lookback
-input bool   InpPvShowRaw         = true             // Mostrar Raw Pivots
+input bool   InpPvShowRaw         = true             // Show Raw Pivots
 input color  Inp_PV_COL_RAW       = AB_ApplyAlpha(clrYellow, 20)  // Raw Pivots
-input bool   InpPvShowIDs         = true             // Mostrar Pivot IDs
-input bool   InpPvShowAB          = true             // Mostrar AB Lines
-input color  Inp_PV_AB_ACTIVE     = AB_ApplyAlpha("#ffa600", 60)  // Activa
-input color  Inp_PV_AB_BROKEN     = AB_ApplyAlpha(clrGray, 60)  // Rota
-input bool   InpPvShowLinks       = true             // Mostrar Links
-input color  Inp_PV_COL_LINK      = AB_ApplyAlpha("#ffa600", 20)  // Normal (naranja)
-input color  Inp_PV_COL_LINK_INV_H = AB_ApplyAlpha(clrGreen, 20)  // Invertido H<L (verde)
-input color  Inp_PV_COL_LINK_INV_L = AB_ApplyAlpha(clrRed, 20)  // Invertido L>H (rojo)
-input color  Inp_PV_COL_LINK_WHITE = AB_ApplyAlpha(clrBlue, 20)  // Anchor (azul)
-input color  Inp_PV_COL_LINK_GRAY = AB_ApplyAlpha(clrGray, 20)  // Sin récord (gris)
-input bool   InpPvShowBoxes       = true             // Mostrar Boxes
-input color  Inp_PV_PB_BRD        = AB_ApplyAlpha(clrYellow, 30)  // Normal Borde
-input color  Inp_PV_PB_BG         = AB_ApplyAlpha(clrYellow, 90)  // Normal Fondo
-input color  Inp_PV_PB_BLUE_BRD   = AB_ApplyAlpha(clrBlue, 30)  // Anchor Borde
-input color  Inp_PV_PB_BLUE_BG    = AB_ApplyAlpha(clrBlue, 90)  // Anchor Fondo
+input bool   InpPvShowIDs         = true             // Show Pivot IDs
+input bool   InpPvShowAB          = true             // Show AB Lines
+input color  Inp_PV_AB_ACTIVE     = AB_ApplyAlpha("#ffa600", 60)  // Active
+input color  Inp_PV_AB_BROKEN     = AB_ApplyAlpha(clrGray, 60)  // Broken
+input bool   InpPvShowLinks       = true             // Show Links
+input color  Inp_PV_COL_LINK      = AB_ApplyAlpha("#ffa600", 20)  // Normal (orange)
+input color  Inp_PV_COL_LINK_INV_H = AB_ApplyAlpha(clrGreen, 20)  // Inverted H<L (green)
+input color  Inp_PV_COL_LINK_INV_L = AB_ApplyAlpha(clrRed, 20)  // Inverted L>H (red)
+input color  Inp_PV_COL_LINK_WHITE = AB_ApplyAlpha(clrBlue, 20)  // Anchor (blue)
+input color  Inp_PV_COL_LINK_GRAY = AB_ApplyAlpha(clrGray, 20)  // No record (gray)
+input bool   InpPvShowBoxes       = true             // Show Boxes
+input color  Inp_PV_PB_BRD        = AB_ApplyAlpha(clrYellow, 30)  // Normal Border
+input color  Inp_PV_PB_BG         = AB_ApplyAlpha(clrYellow, 90)  // Normal Fill
+input color  Inp_PV_PB_BLUE_BRD   = AB_ApplyAlpha(clrBlue, 30)  // Anchor Border
+input color  Inp_PV_PB_BLUE_BG    = AB_ApplyAlpha(clrBlue, 90)  // Anchor Fill
 
 // ======================================================================
 // CONSTANTS
@@ -597,6 +597,428 @@ int OnCalculate(const int rates_total,
    for(int i = limit; i < rates_total; i++)
    {
       double BB_CONFIRM_RATIO = 0.0;
+      if((true && !(pv_ph == EMPTY_VALUE)))
+      {
+         if(!(pv_lastL == EMPTY_VALUE))
+         {
+            double _inverted = (pv_ph < pv_lastL);
+            double _beatsRecord = ((pv_highestH == EMPTY_VALUE) || (pv_ph > pv_highestH));
+            if(InpPvShowLinks)
+            {
+               double _col = (_inverted ? Inp_PV_COL_LINK_INV_H : (_beatsRecord ? Inp_PV_COL_LINK : Inp_PV_COL_LINK_GRAY));
+               pv_drawLink(pv_lastLB, pv_lastL, pv_pivBI, pv_ph, _col);
+            }
+            if(((InpPvShowBoxes && !_inverted) && _beatsRecord))
+            {
+               pv_addBox(math.min(pv_lastLT, pv_pivT), pv_ph, pv_lastL, Inp_PV_PB_BRD, Inp_PV_PB_BG);
+            }
+         }
+         if(((pv_highestH == EMPTY_VALUE) || (pv_ph > pv_highestH)))
+         {
+            pv_highestH = pv_ph;
+         }
+         if(((pv_lastL == EMPTY_VALUE) || (pv_ph > pv_lastL)))
+         {
+            pv_deepestL = EMPTY_VALUE;
+         }
+         if((!(pv_anchorL == EMPTY_VALUE) && (pv_anchorLB != pv_lastLB)))
+         {
+            if(InpPvShowLinks)
+            {
+               pv_drawLink(pv_anchorLB, pv_anchorL, pv_pivBI, pv_ph, Inp_PV_COL_LINK_WHITE);
+            }
+            if((InpPvShowBoxes && (pv_ph > pv_anchorL)))
+            {
+               pv_addBox(math.min(pv_anchorLT, pv_pivT), pv_ph, pv_anchorL, Inp_PV_PB_BLUE_BRD, Inp_PV_PB_BLUE_BG);
+            }
+         }
+         pv_lastH = pv_ph;
+         pv_lastHB = pv_pivBI;
+         pv_lastHT = pv_pivT;
+         if(((pv_lastL == EMPTY_VALUE) || (pv_ph > pv_lastL)))
+         {
+            pv_anchorH = pv_ph;
+            pv_anchorHB = pv_pivBI;
+            pv_anchorHT = pv_pivT;
+            pv_anchorL = pv_lastL;
+            pv_anchorLB = pv_lastLB;
+            pv_anchorLT = pv_lastLT;
+         }
+      }
+      if((true && !(pv_pl == EMPTY_VALUE)))
+      {
+         if(!(pv_lastH == EMPTY_VALUE))
+         {
+            double _inverted = (pv_pl > pv_lastH);
+            double _beatsRecord = ((pv_deepestL == EMPTY_VALUE) || (pv_pl < pv_deepestL));
+            if(InpPvShowLinks)
+            {
+               double _col = (_inverted ? Inp_PV_COL_LINK_INV_L : (_beatsRecord ? Inp_PV_COL_LINK : Inp_PV_COL_LINK_GRAY));
+               pv_drawLink(pv_lastHB, pv_lastH, pv_pivBI, pv_pl, _col);
+            }
+            if(((InpPvShowBoxes && !_inverted) && _beatsRecord))
+            {
+               pv_addBox(math.min(pv_lastHT, pv_pivT), pv_lastH, pv_pl, Inp_PV_PB_BRD, Inp_PV_PB_BG);
+            }
+         }
+         if(((pv_deepestL == EMPTY_VALUE) || (pv_pl < pv_deepestL)))
+         {
+            pv_deepestL = pv_pl;
+         }
+         if(((pv_lastH == EMPTY_VALUE) || (pv_lastH > pv_pl)))
+         {
+            pv_highestH = EMPTY_VALUE;
+         }
+         if((!(pv_anchorH == EMPTY_VALUE) && (pv_anchorHB != pv_lastHB)))
+         {
+            if(InpPvShowLinks)
+            {
+               pv_drawLink(pv_anchorHB, pv_anchorH, pv_pivBI, pv_pl, Inp_PV_COL_LINK_WHITE);
+            }
+            if((InpPvShowBoxes && (pv_anchorH > pv_pl)))
+            {
+               pv_addBox(math.min(pv_anchorHT, pv_pivT), pv_anchorH, pv_pl, Inp_PV_PB_BLUE_BRD, Inp_PV_PB_BLUE_BG);
+            }
+         }
+         pv_lastL = pv_pl;
+         pv_lastLB = pv_pivBI;
+         pv_lastLT = pv_pivT;
+         if(((pv_lastH == EMPTY_VALUE) || (pv_lastH > pv_pl)))
+         {
+            pv_anchorL = pv_pl;
+            pv_anchorLB = pv_pivBI;
+            pv_anchorLT = pv_pivT;
+            pv_anchorH = pv_lastH;
+            pv_anchorHB = pv_lastHB;
+            pv_anchorHT = pv_lastHT;
+         }
+      }
+      if(InpPvShowIDs)
+      {
+         double _atr = ta.atr(14);
+         double _off = (AB_nz(_atr, 0.0) * 0.1);
+         if((true && !(pv_ph == EMPTY_VALUE)))
+         {
+            pv_idH += 1;
+            AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index[i - (InpPvLookback)], (pv_ph + _off), ("H" + str.tostring(pv_idH)), AB_ApplyAlpha(clrBlack, 100));
+         }
+         if((true && !(pv_pl == EMPTY_VALUE)))
+         {
+            pv_idL += 1;
+            AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index[i - (InpPvLookback)], (pv_pl - _off), ("L" + str.tostring(pv_idL)), AB_ApplyAlpha(clrBlack, 100));
+         }
+      }
+      if((true && InpPvShowAB))
+      {
+         if(!(pv_ph == EMPTY_VALUE))
+         {
+            pv_addAB(pv_ph, false);
+         }
+         if(!(pv_pl == EMPTY_VALUE))
+         {
+            pv_addAB(pv_pl, true);
+         }
+      }
+      if((true && InpPvShowAB))
+      {
+         int _i = (ArraySize(array) - 1);
+         while((_i >= 0))
+         {
+            double _ln = array[pv_abLines];
+            double _lv = array[pv_abLevels];
+            double _sp = array[pv_abSupp];
+            ObjectSetInteger(0, _ln, OBJPROP_TIME, 1, time);
+            double _broken = (_sp ? (low < _lv) : (high > _lv));
+            if(_broken)
+            {
+               ObjectSetInteger(0, _ln, OBJPROP_COLOR, Inp_PV_AB_BROKEN);
+               ArrayRemove(array, pv_abLines, 1);
+               ArrayRemove(array, pv_abLevels, 1);
+               ArrayRemove(array, pv_abSupp, 1);
+            }
+            _i -= 1;
+         }
+      }
+      if(true)
+      {
+         int pv_j = (ArraySize(array) - 1);
+         while((pv_j >= 0))
+         {
+            double pv_bx = array[pv_pbBoxes];
+            double pv_top = array[pv_pbTops];
+            double pv_bot = array[pv_pbBots];
+            ObjectSetInteger(0, pv_bx, OBJPROP_TIME, 1, time);
+            if(((high > pv_top) || (low < pv_bot)))
+            {
+               ArrayRemove(array, pv_pbBoxes, 1);
+               ArrayRemove(array, pv_pbTops, 1);
+               ArrayRemove(array, pv_pbBots, 1);
+            }
+            pv_j -= 1;
+         }
+      }
+      double st_ph = ta.pivothigh(high, InpStLookback, InpStLookback);
+      double st_pl = ta.pivotlow(low, InpStLookback, InpStLookback);
+      double st_pivBI = bar_index[i - (InpStLookback)];
+      double st_pivT = time[i - (InpStLookback)];
+      if((true && !(st_ph == EMPTY_VALUE)))
+      {
+         if((st_dir == 0))
+         {
+            st_swH = st_ph;
+            st_swHt = st_pivT;
+            st_swHbi = st_pivBI;
+            st_dir = 1;
+            AB_DeleteObject(st_pLbl);
+            AB_DeleteObject(st_pLK);
+            st_pLbl = st_labelH(st_pivBI, st_ph, "High", 0);
+            st_pCls = EMPTY_VALUE;
+            st_clsH = EMPTY_VALUE;
+            st_pLK = EMPTY_VALUE;
+            st_pBoxTop = EMPTY_VALUE;
+            st_pBoxBot = EMPTY_VALUE;
+            st_pBox = EMPTY_VALUE;
+         }
+         else if((st_dir == (-1)))
+         {
+            double _cls = st_clsHigh(st_ph, st_swH);
+            double _id = st_incCls(_cls);
+            st_pLbl = st_labelH(st_pivBI, st_ph, _cls, _id);
+            st_pLK = st_drawLink(st_swLt, st_swL, st_pivT, st_ph, _cls);
+            st_pCls = _cls;
+            st_clsH = _cls;
+            st_pBoxTop = EMPTY_VALUE;
+            st_pBoxBot = EMPTY_VALUE;
+            st_pBox = EMPTY_VALUE;
+            if(((st_deepH == EMPTY_VALUE) || (st_ph > st_deepH)))
+            {
+               st_deepH = st_ph;
+               st_deepHt = st_pivT;
+            }
+            if((((_cls == "HH") && ((st_clsL == "LL") || (st_clsL == "HL"))) && InpStShowBoxes))
+            {
+               double _boxBot = (((InpStRetMode == "Deepest") && !(st_deepL == EMPTY_VALUE)) ? st_deepL : st_swL);
+               double _boxBotT = (((InpStRetMode == "Deepest") && !(st_deepLt == EMPTY_VALUE)) ? st_deepLt : st_swLt);
+               if(!st_isContained(st_ph, _boxBot))
+               {
+                  st_addBox(math.min(_boxBotT, st_pivT), st_ph, _boxBot, Inp_ST_BULL_BRD, Inp_ST_BULL_BG);
+                  st_pBoxTop = st_ph;
+                  st_pBoxBot = _boxBot;
+                  st_pBox = array.last(st_boxes);
+                  st_deepL = EMPTY_VALUE;
+                  st_deepLt = EMPTY_VALUE;
+               }
+            }
+            st_swHprev = st_swH;
+            st_swH = st_ph;
+            st_swHt = st_pivT;
+            st_swHbi = st_pivBI;
+            st_dir = 1;
+         }
+         else
+         {
+            if((st_ph >= st_swH))
+            {
+               if(!(st_pCls == EMPTY_VALUE))
+               {
+                  st_decCls(st_pCls);
+               }
+               double _cls = st_clsHigh(st_ph, st_swHprev);
+               double _id = st_incCls(_cls);
+               if(((st_pCls == "HH") && !(st_pBoxTop == EMPTY_VALUE)))
+               {
+                  if(!(st_pBox == EMPTY_VALUE))
+                  {
+                     AB_DeleteObject(st_pBox);
+                  }
+                  if((ArraySize(array) > 0))
+                  {
+                     for(int _k = 0; _k <= (ArraySize(array) - 1); _k += 1)
+                     {
+                        if(((array[st_tops] == st_pBoxTop) && (array[st_bots] == st_pBoxBot)))
+                        {
+                           ArrayRemove(array, st_boxes, 1);
+                           ArrayRemove(array, st_tops, 1);
+                           ArrayRemove(array, st_bots, 1);
+                           break;
+                        }
+                     }
+                  }
+               }
+               st_pBoxTop = EMPTY_VALUE;
+               st_pBoxBot = EMPTY_VALUE;
+               st_pBox = EMPTY_VALUE;
+               AB_DeleteObject(st_pLbl);
+               AB_DeleteObject(st_pLK);
+               st_pLbl = st_labelH(st_pivBI, st_ph, _cls, _id);
+               st_pLK = st_drawLink(st_swLt, st_swL, st_pivT, st_ph, _cls);
+               st_pCls = _cls;
+               st_clsH = _cls;
+               if(((st_deepH == EMPTY_VALUE) || (st_ph > st_deepH)))
+               {
+                  st_deepH = st_ph;
+                  st_deepHt = st_pivT;
+               }
+               if((((_cls == "HH") && ((st_clsL == "LL") || (st_clsL == "HL"))) && InpStShowBoxes))
+               {
+                  double _boxBot = (((InpStRetMode == "Deepest") && !(st_deepL == EMPTY_VALUE)) ? st_deepL : st_swL);
+                  double _boxBotT = (((InpStRetMode == "Deepest") && !(st_deepLt == EMPTY_VALUE)) ? st_deepLt : st_swLt);
+                  if(!st_isContained(st_ph, _boxBot))
+                  {
+                     st_addBox(math.min(_boxBotT, st_pivT), st_ph, _boxBot, Inp_ST_BULL_BRD, Inp_ST_BULL_BG);
+                     st_pBoxTop = st_ph;
+                     st_pBoxBot = _boxBot;
+                     st_pBox = array.last(st_boxes);
+                     st_deepL = EMPTY_VALUE;
+                     st_deepLt = EMPTY_VALUE;
+                  }
+               }
+               st_swH = st_ph;
+               st_swHt = st_pivT;
+               st_swHbi = st_pivBI;
+            }
+         }
+      }
+      if((true && !(st_pl == EMPTY_VALUE)))
+      {
+         if((st_dir == 0))
+         {
+            st_swL = st_pl;
+            st_swLt = st_pivT;
+            st_swLbi = st_pivBI;
+            st_dir = (-1);
+            AB_DeleteObject(st_pLbl);
+            AB_DeleteObject(st_pLK);
+            st_pLbl = st_labelL(st_pivBI, st_pl, "Low", 0);
+            st_pCls = EMPTY_VALUE;
+            st_clsL = EMPTY_VALUE;
+            st_pLK = EMPTY_VALUE;
+            st_pBoxTop = EMPTY_VALUE;
+            st_pBoxBot = EMPTY_VALUE;
+            st_pBox = EMPTY_VALUE;
+         }
+         else if((st_dir == 1))
+         {
+            double _cls = st_clsLow(st_pl, st_swL);
+            double _id = st_incCls(_cls);
+            st_pLbl = st_labelL(st_pivBI, st_pl, _cls, _id);
+            st_pLK = st_drawLink(st_swHt, st_swH, st_pivT, st_pl, _cls);
+            st_pCls = _cls;
+            st_clsL = _cls;
+            st_pBoxTop = EMPTY_VALUE;
+            st_pBoxBot = EMPTY_VALUE;
+            st_pBox = EMPTY_VALUE;
+            if(((st_deepL == EMPTY_VALUE) || (st_pl < st_deepL)))
+            {
+               st_deepL = st_pl;
+               st_deepLt = st_pivT;
+            }
+            if((((_cls == "LL") && ((st_clsH == "HH") || (st_clsH == "LH"))) && InpStShowBoxes))
+            {
+               double _boxTop = (((InpStRetMode == "Deepest") && !(st_deepH == EMPTY_VALUE)) ? st_deepH : st_swH);
+               double _boxTopT = (((InpStRetMode == "Deepest") && !(st_deepHt == EMPTY_VALUE)) ? st_deepHt : st_swHt);
+               if(!st_isContained(_boxTop, st_pl))
+               {
+                  st_addBox(math.min(_boxTopT, st_pivT), _boxTop, st_pl, Inp_ST_BEAR_BRD, Inp_ST_BEAR_BG);
+                  st_pBoxTop = _boxTop;
+                  st_pBoxBot = st_pl;
+                  st_pBox = array.last(st_boxes);
+                  st_deepH = EMPTY_VALUE;
+                  st_deepHt = EMPTY_VALUE;
+               }
+            }
+            st_swLprev = st_swL;
+            st_swL = st_pl;
+            st_swLt = st_pivT;
+            st_swLbi = st_pivBI;
+            st_dir = (-1);
+         }
+         else
+         {
+            if((st_pl <= st_swL))
+            {
+               if(!(st_pCls == EMPTY_VALUE))
+               {
+                  st_decCls(st_pCls);
+               }
+               double _cls = st_clsLow(st_pl, st_swLprev);
+               double _id = st_incCls(_cls);
+               if(((st_pCls == "LL") && !(st_pBoxTop == EMPTY_VALUE)))
+               {
+                  if(!(st_pBox == EMPTY_VALUE))
+                  {
+                     AB_DeleteObject(st_pBox);
+                  }
+                  if((ArraySize(array) > 0))
+                  {
+                     for(int _k = 0; _k <= (ArraySize(array) - 1); _k += 1)
+                     {
+                        if(((array[st_tops] == st_pBoxTop) && (array[st_bots] == st_pBoxBot)))
+                        {
+                           ArrayRemove(array, st_boxes, 1);
+                           ArrayRemove(array, st_tops, 1);
+                           ArrayRemove(array, st_bots, 1);
+                           break;
+                        }
+                     }
+                  }
+               }
+               st_pBoxTop = EMPTY_VALUE;
+               st_pBoxBot = EMPTY_VALUE;
+               st_pBox = EMPTY_VALUE;
+               AB_DeleteObject(st_pLbl);
+               AB_DeleteObject(st_pLK);
+               st_pLbl = st_labelL(st_pivBI, st_pl, _cls, _id);
+               st_pLK = st_drawLink(st_swHt, st_swH, st_pivT, st_pl, _cls);
+               st_pCls = _cls;
+               st_clsL = _cls;
+               if(((st_deepH == EMPTY_VALUE) || (st_ph > st_deepH)))
+               {
+                  st_deepH = st_ph;
+                  st_deepHt = st_pivT;
+               }
+               if((((_cls == "HH") && ((st_clsL == "LL") || (st_clsL == "HL"))) && InpStShowBoxes))
+               {
+                  double _boxBot = (((InpStRetMode == "Deepest") && !(st_deepL == EMPTY_VALUE)) ? st_deepL : st_swL);
+                  double _boxBotT = (((InpStRetMode == "Deepest") && !(st_deepLt == EMPTY_VALUE)) ? st_deepLt : st_swLt);
+                  if(!st_isContained(_boxTop, st_pl))
+                  {
+                     st_addBox(math.min(_boxTopT, st_pivT), _boxTop, st_pl, Inp_ST_BEAR_BRD, Inp_ST_BEAR_BG);
+                     st_pBoxTop = _boxTop;
+                     st_pBoxBot = st_pl;
+                     st_pBox = array.last(st_boxes);
+                     st_deepH = EMPTY_VALUE;
+                     st_deepHt = EMPTY_VALUE;
+                  }
+               }
+               st_swL = st_pl;
+               st_swLt = st_pivT;
+               st_swLbi = st_pivBI;
+            }
+         }
+      }
+      if(true)
+      {
+         int st_j = (ArraySize(array) - 1);
+         while((st_j >= 0))
+         {
+            double st_bx = array[st_boxes];
+            double st_top = array[st_tops];
+            double st_bot = array[st_bots];
+            ObjectSetInteger(0, st_bx, OBJPROP_TIME, 1, time);
+            if(((high > st_top) || (low < st_bot)))
+            {
+               ArrayRemove(array, st_boxes, 1);
+               ArrayRemove(array, st_tops, 1);
+               ArrayRemove(array, st_bots, 1);
+            }
+            st_j -= 1;
+         }
+      }
+      double pv_ph = ta.pivothigh(high, InpPvLookback, InpPvLookback);
+      double pv_pl = ta.pivotlow(low, InpPvLookback, InpPvLookback);
+      double pv_pivBI = bar_index[i - (InpPvLookback)];
+      double pv_pivT = time[i - (InpPvLookback)];
       if(true)
       {
          if(InpBxEnabled)
@@ -1389,428 +1811,6 @@ int OnCalculate(const int rates_total,
                   line.set_y2(bb_confirmVL, bb_top);
                }
             }
-         }
-      }
-      double st_ph = ta.pivothigh(high, InpStLookback, InpStLookback);
-      double st_pl = ta.pivotlow(low, InpStLookback, InpStLookback);
-      double st_pivBI = bar_index[i - (InpStLookback)];
-      double st_pivT = time[i - (InpStLookback)];
-      if((true && !(st_ph == EMPTY_VALUE)))
-      {
-         if((st_dir == 0))
-         {
-            st_swH = st_ph;
-            st_swHt = st_pivT;
-            st_swHbi = st_pivBI;
-            st_dir = 1;
-            AB_DeleteObject(st_pLbl);
-            AB_DeleteObject(st_pLK);
-            st_pLbl = st_labelH(st_pivBI, st_ph, "High", 0);
-            st_pCls = EMPTY_VALUE;
-            st_clsH = EMPTY_VALUE;
-            st_pLK = EMPTY_VALUE;
-            st_pBoxTop = EMPTY_VALUE;
-            st_pBoxBot = EMPTY_VALUE;
-            st_pBox = EMPTY_VALUE;
-         }
-         else if((st_dir == (-1)))
-         {
-            double _cls = st_clsHigh(st_ph, st_swH);
-            double _id = st_incCls(_cls);
-            st_pLbl = st_labelH(st_pivBI, st_ph, _cls, _id);
-            st_pLK = st_drawLink(st_swLt, st_swL, st_pivT, st_ph, _cls);
-            st_pCls = _cls;
-            st_clsH = _cls;
-            st_pBoxTop = EMPTY_VALUE;
-            st_pBoxBot = EMPTY_VALUE;
-            st_pBox = EMPTY_VALUE;
-            if(((st_deepH == EMPTY_VALUE) || (st_ph > st_deepH)))
-            {
-               st_deepH = st_ph;
-               st_deepHt = st_pivT;
-            }
-            if((((_cls == "HH") && ((st_clsL == "LL") || (st_clsL == "HL"))) && InpStShowBoxes))
-            {
-               double _boxBot = (((InpStRetMode == "Más profundo") && !(st_deepL == EMPTY_VALUE)) ? st_deepL : st_swL);
-               double _boxBotT = (((InpStRetMode == "Más profundo") && !(st_deepLt == EMPTY_VALUE)) ? st_deepLt : st_swLt);
-               if(!st_isContained(st_ph, _boxBot))
-               {
-                  st_addBox(math.min(_boxBotT, st_pivT), st_ph, _boxBot, Inp_ST_BULL_BRD, Inp_ST_BULL_BG);
-                  st_pBoxTop = st_ph;
-                  st_pBoxBot = _boxBot;
-                  st_pBox = array.last(st_boxes);
-                  st_deepL = EMPTY_VALUE;
-                  st_deepLt = EMPTY_VALUE;
-               }
-            }
-            st_swHprev = st_swH;
-            st_swH = st_ph;
-            st_swHt = st_pivT;
-            st_swHbi = st_pivBI;
-            st_dir = 1;
-         }
-         else
-         {
-            if((st_ph >= st_swH))
-            {
-               if(!(st_pCls == EMPTY_VALUE))
-               {
-                  st_decCls(st_pCls);
-               }
-               double _cls = st_clsHigh(st_ph, st_swHprev);
-               double _id = st_incCls(_cls);
-               if(((st_pCls == "HH") && !(st_pBoxTop == EMPTY_VALUE)))
-               {
-                  if(!(st_pBox == EMPTY_VALUE))
-                  {
-                     AB_DeleteObject(st_pBox);
-                  }
-                  if((ArraySize(array) > 0))
-                  {
-                     for(int _k = 0; _k <= (ArraySize(array) - 1); _k += 1)
-                     {
-                        if(((array[st_tops] == st_pBoxTop) && (array[st_bots] == st_pBoxBot)))
-                        {
-                           ArrayRemove(array, st_boxes, 1);
-                           ArrayRemove(array, st_tops, 1);
-                           ArrayRemove(array, st_bots, 1);
-                           break;
-                        }
-                     }
-                  }
-               }
-               st_pBoxTop = EMPTY_VALUE;
-               st_pBoxBot = EMPTY_VALUE;
-               st_pBox = EMPTY_VALUE;
-               AB_DeleteObject(st_pLbl);
-               AB_DeleteObject(st_pLK);
-               st_pLbl = st_labelH(st_pivBI, st_ph, _cls, _id);
-               st_pLK = st_drawLink(st_swLt, st_swL, st_pivT, st_ph, _cls);
-               st_pCls = _cls;
-               st_clsH = _cls;
-               if(((st_deepH == EMPTY_VALUE) || (st_ph > st_deepH)))
-               {
-                  st_deepH = st_ph;
-                  st_deepHt = st_pivT;
-               }
-               if((((_cls == "HH") && ((st_clsL == "LL") || (st_clsL == "HL"))) && InpStShowBoxes))
-               {
-                  double _boxBot = (((InpStRetMode == "Más profundo") && !(st_deepL == EMPTY_VALUE)) ? st_deepL : st_swL);
-                  double _boxBotT = (((InpStRetMode == "Más profundo") && !(st_deepLt == EMPTY_VALUE)) ? st_deepLt : st_swLt);
-                  if(!st_isContained(st_ph, _boxBot))
-                  {
-                     st_addBox(math.min(_boxBotT, st_pivT), st_ph, _boxBot, Inp_ST_BULL_BRD, Inp_ST_BULL_BG);
-                     st_pBoxTop = st_ph;
-                     st_pBoxBot = _boxBot;
-                     st_pBox = array.last(st_boxes);
-                     st_deepL = EMPTY_VALUE;
-                     st_deepLt = EMPTY_VALUE;
-                  }
-               }
-               st_swH = st_ph;
-               st_swHt = st_pivT;
-               st_swHbi = st_pivBI;
-            }
-         }
-      }
-      if((true && !(st_pl == EMPTY_VALUE)))
-      {
-         if((st_dir == 0))
-         {
-            st_swL = st_pl;
-            st_swLt = st_pivT;
-            st_swLbi = st_pivBI;
-            st_dir = (-1);
-            AB_DeleteObject(st_pLbl);
-            AB_DeleteObject(st_pLK);
-            st_pLbl = st_labelL(st_pivBI, st_pl, "Low", 0);
-            st_pCls = EMPTY_VALUE;
-            st_clsL = EMPTY_VALUE;
-            st_pLK = EMPTY_VALUE;
-            st_pBoxTop = EMPTY_VALUE;
-            st_pBoxBot = EMPTY_VALUE;
-            st_pBox = EMPTY_VALUE;
-         }
-         else if((st_dir == 1))
-         {
-            double _cls = st_clsLow(st_pl, st_swL);
-            double _id = st_incCls(_cls);
-            st_pLbl = st_labelL(st_pivBI, st_pl, _cls, _id);
-            st_pLK = st_drawLink(st_swHt, st_swH, st_pivT, st_pl, _cls);
-            st_pCls = _cls;
-            st_clsL = _cls;
-            st_pBoxTop = EMPTY_VALUE;
-            st_pBoxBot = EMPTY_VALUE;
-            st_pBox = EMPTY_VALUE;
-            if(((st_deepL == EMPTY_VALUE) || (st_pl < st_deepL)))
-            {
-               st_deepL = st_pl;
-               st_deepLt = st_pivT;
-            }
-            if((((_cls == "LL") && ((st_clsH == "HH") || (st_clsH == "LH"))) && InpStShowBoxes))
-            {
-               double _boxTop = (((InpStRetMode == "Más profundo") && !(st_deepH == EMPTY_VALUE)) ? st_deepH : st_swH);
-               double _boxTopT = (((InpStRetMode == "Más profundo") && !(st_deepHt == EMPTY_VALUE)) ? st_deepHt : st_swHt);
-               if(!st_isContained(_boxTop, st_pl))
-               {
-                  st_addBox(math.min(_boxTopT, st_pivT), _boxTop, st_pl, Inp_ST_BEAR_BRD, Inp_ST_BEAR_BG);
-                  st_pBoxTop = _boxTop;
-                  st_pBoxBot = st_pl;
-                  st_pBox = array.last(st_boxes);
-                  st_deepH = EMPTY_VALUE;
-                  st_deepHt = EMPTY_VALUE;
-               }
-            }
-            st_swLprev = st_swL;
-            st_swL = st_pl;
-            st_swLt = st_pivT;
-            st_swLbi = st_pivBI;
-            st_dir = (-1);
-         }
-         else
-         {
-            if((st_pl <= st_swL))
-            {
-               if(!(st_pCls == EMPTY_VALUE))
-               {
-                  st_decCls(st_pCls);
-               }
-               double _cls = st_clsLow(st_pl, st_swLprev);
-               double _id = st_incCls(_cls);
-               if(((st_pCls == "LL") && !(st_pBoxTop == EMPTY_VALUE)))
-               {
-                  if(!(st_pBox == EMPTY_VALUE))
-                  {
-                     AB_DeleteObject(st_pBox);
-                  }
-                  if((ArraySize(array) > 0))
-                  {
-                     for(int _k = 0; _k <= (ArraySize(array) - 1); _k += 1)
-                     {
-                        if(((array[st_tops] == st_pBoxTop) && (array[st_bots] == st_pBoxBot)))
-                        {
-                           ArrayRemove(array, st_boxes, 1);
-                           ArrayRemove(array, st_tops, 1);
-                           ArrayRemove(array, st_bots, 1);
-                           break;
-                        }
-                     }
-                  }
-               }
-               st_pBoxTop = EMPTY_VALUE;
-               st_pBoxBot = EMPTY_VALUE;
-               st_pBox = EMPTY_VALUE;
-               AB_DeleteObject(st_pLbl);
-               AB_DeleteObject(st_pLK);
-               st_pLbl = st_labelL(st_pivBI, st_pl, _cls, _id);
-               st_pLK = st_drawLink(st_swHt, st_swH, st_pivT, st_pl, _cls);
-               st_pCls = _cls;
-               st_clsL = _cls;
-               if(((st_deepL == EMPTY_VALUE) || (st_pl < st_deepL)))
-               {
-                  st_deepL = st_pl;
-                  st_deepLt = st_pivT;
-               }
-               if((((_cls == "LL") && ((st_clsH == "HH") || (st_clsH == "LH"))) && InpStShowBoxes))
-               {
-                  double _boxTop = (((InpStRetMode == "Más profundo") && !(st_deepH == EMPTY_VALUE)) ? st_deepH : st_swH);
-                  double _boxTopT = (((InpStRetMode == "Más profundo") && !(st_deepHt == EMPTY_VALUE)) ? st_deepHt : st_swHt);
-                  if(!st_isContained(_boxTop, st_pl))
-                  {
-                     st_addBox(math.min(_boxTopT, st_pivT), _boxTop, st_pl, Inp_ST_BEAR_BRD, Inp_ST_BEAR_BG);
-                     st_pBoxTop = _boxTop;
-                     st_pBoxBot = st_pl;
-                     st_pBox = array.last(st_boxes);
-                     st_deepH = EMPTY_VALUE;
-                     st_deepHt = EMPTY_VALUE;
-                  }
-               }
-               st_swL = st_pl;
-               st_swLt = st_pivT;
-               st_swLbi = st_pivBI;
-            }
-         }
-      }
-      if(true)
-      {
-         int st_j = (ArraySize(array) - 1);
-         while((st_j >= 0))
-         {
-            double st_bx = array[st_boxes];
-            double st_top = array[st_tops];
-            double st_bot = array[st_bots];
-            ObjectSetInteger(0, st_bx, OBJPROP_TIME, 1, time);
-            if(((high > st_top) || (low < st_bot)))
-            {
-               ArrayRemove(array, st_boxes, 1);
-               ArrayRemove(array, st_tops, 1);
-               ArrayRemove(array, st_bots, 1);
-            }
-            st_j -= 1;
-         }
-      }
-      double pv_ph = ta.pivothigh(high, InpPvLookback, InpPvLookback);
-      double pv_pl = ta.pivotlow(low, InpPvLookback, InpPvLookback);
-      double pv_pivBI = bar_index[i - (InpPvLookback)];
-      double pv_pivT = time[i - (InpPvLookback)];
-      if((true && !(pv_ph == EMPTY_VALUE)))
-      {
-         if(!(pv_lastL == EMPTY_VALUE))
-         {
-            double _inverted = (pv_ph < pv_lastL);
-            double _beatsRecord = ((pv_highestH == EMPTY_VALUE) || (pv_ph > pv_highestH));
-            if(InpPvShowLinks)
-            {
-               double _col = (_inverted ? Inp_PV_COL_LINK_INV_H : (_beatsRecord ? Inp_PV_COL_LINK : Inp_PV_COL_LINK_GRAY));
-               pv_drawLink(pv_lastLB, pv_lastL, pv_pivBI, pv_ph, _col);
-            }
-            if(((InpPvShowBoxes && !_inverted) && _beatsRecord))
-            {
-               pv_addBox(math.min(pv_lastLT, pv_pivT), pv_ph, pv_lastL, Inp_PV_PB_BRD, Inp_PV_PB_BG);
-            }
-         }
-         if(((pv_highestH == EMPTY_VALUE) || (pv_ph > pv_highestH)))
-         {
-            pv_highestH = pv_ph;
-         }
-         if(((pv_lastL == EMPTY_VALUE) || (pv_ph > pv_lastL)))
-         {
-            pv_deepestL = EMPTY_VALUE;
-         }
-         if((!(pv_anchorL == EMPTY_VALUE) && (pv_anchorLB != pv_lastLB)))
-         {
-            if(InpPvShowLinks)
-            {
-               pv_drawLink(pv_anchorLB, pv_anchorL, pv_pivBI, pv_ph, Inp_PV_COL_LINK_WHITE);
-            }
-            if((InpPvShowBoxes && (pv_ph > pv_anchorL)))
-            {
-               pv_addBox(math.min(pv_anchorLT, pv_pivT), pv_ph, pv_anchorL, Inp_PV_PB_BLUE_BRD, Inp_PV_PB_BLUE_BG);
-            }
-         }
-         pv_lastH = pv_ph;
-         pv_lastHB = pv_pivBI;
-         pv_lastHT = pv_pivT;
-         if(((pv_lastL == EMPTY_VALUE) || (pv_ph > pv_lastL)))
-         {
-            pv_anchorH = pv_ph;
-            pv_anchorHB = pv_pivBI;
-            pv_anchorHT = pv_pivT;
-            pv_anchorL = pv_lastL;
-            pv_anchorLB = pv_lastLB;
-            pv_anchorLT = pv_lastLT;
-         }
-      }
-      if((true && !(pv_pl == EMPTY_VALUE)))
-      {
-         if(!(pv_lastH == EMPTY_VALUE))
-         {
-            double _inverted = (pv_pl > pv_lastH);
-            double _beatsRecord = ((pv_deepestL == EMPTY_VALUE) || (pv_pl < pv_deepestL));
-            if(InpPvShowLinks)
-            {
-               double _col = (_inverted ? Inp_PV_COL_LINK_INV_L : (_beatsRecord ? Inp_PV_COL_LINK : Inp_PV_COL_LINK_GRAY));
-               pv_drawLink(pv_lastHB, pv_lastH, pv_pivBI, pv_pl, _col);
-            }
-            if(((InpPvShowBoxes && !_inverted) && _beatsRecord))
-            {
-               pv_addBox(math.min(pv_lastHT, pv_pivT), pv_lastH, pv_pl, Inp_PV_PB_BRD, Inp_PV_PB_BG);
-            }
-         }
-         if(((pv_deepestL == EMPTY_VALUE) || (pv_pl < pv_deepestL)))
-         {
-            pv_deepestL = pv_pl;
-         }
-         if(((pv_lastH == EMPTY_VALUE) || (pv_lastH > pv_pl)))
-         {
-            pv_highestH = EMPTY_VALUE;
-         }
-         if((!(pv_anchorH == EMPTY_VALUE) && (pv_anchorHB != pv_lastHB)))
-         {
-            if(InpPvShowLinks)
-            {
-               pv_drawLink(pv_anchorHB, pv_anchorH, pv_pivBI, pv_pl, Inp_PV_COL_LINK_WHITE);
-            }
-            if((InpPvShowBoxes && (pv_anchorH > pv_pl)))
-            {
-               pv_addBox(math.min(pv_anchorHT, pv_pivT), pv_anchorH, pv_pl, Inp_PV_PB_BLUE_BRD, Inp_PV_PB_BLUE_BG);
-            }
-         }
-         pv_lastL = pv_pl;
-         pv_lastLB = pv_pivBI;
-         pv_lastLT = pv_pivT;
-         if(((pv_lastH == EMPTY_VALUE) || (pv_lastH > pv_pl)))
-         {
-            pv_anchorL = pv_pl;
-            pv_anchorLB = pv_pivBI;
-            pv_anchorLT = pv_pivT;
-            pv_anchorH = pv_lastH;
-            pv_anchorHB = pv_lastHB;
-            pv_anchorHT = pv_lastHT;
-         }
-      }
-      if(InpPvShowIDs)
-      {
-         double _atr = ta.atr(14);
-         double _off = (AB_nz(_atr, 0.0) * 0.1);
-         if((true && !(pv_ph == EMPTY_VALUE)))
-         {
-            pv_idH += 1;
-            AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index[i - (InpPvLookback)], (pv_ph + _off), ("H" + str.tostring(pv_idH)), AB_ApplyAlpha(clrBlack, 100));
-         }
-         if((true && !(pv_pl == EMPTY_VALUE)))
-         {
-            pv_idL += 1;
-            AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index[i - (InpPvLookback)], (pv_pl - _off), ("L" + str.tostring(pv_idL)), AB_ApplyAlpha(clrBlack, 100));
-         }
-      }
-      if((true && InpPvShowAB))
-      {
-         if(!(pv_ph == EMPTY_VALUE))
-         {
-            pv_addAB(pv_ph, false);
-         }
-         if(!(pv_pl == EMPTY_VALUE))
-         {
-            pv_addAB(pv_pl, true);
-         }
-      }
-      if((true && InpPvShowAB))
-      {
-         int _i = (ArraySize(array) - 1);
-         while((_i >= 0))
-         {
-            double _ln = array[pv_abLines];
-            double _lv = array[pv_abLevels];
-            double _sp = array[pv_abSupp];
-            ObjectSetInteger(0, _ln, OBJPROP_TIME, 1, time);
-            double _broken = (_sp ? (low < _lv) : (high > _lv));
-            if(_broken)
-            {
-               ObjectSetInteger(0, _ln, OBJPROP_COLOR, Inp_PV_AB_BROKEN);
-               ArrayRemove(array, pv_abLines, 1);
-               ArrayRemove(array, pv_abLevels, 1);
-               ArrayRemove(array, pv_abSupp, 1);
-            }
-            _i -= 1;
-         }
-      }
-      if(true)
-      {
-         int pv_j = (ArraySize(array) - 1);
-         while((pv_j >= 0))
-         {
-            double pv_bx = array[pv_pbBoxes];
-            double pv_top = array[pv_pbTops];
-            double pv_bot = array[pv_pbBots];
-            ObjectSetInteger(0, pv_bx, OBJPROP_TIME, 1, time);
-            if(((high > pv_top) || (low < pv_bot)))
-            {
-               ArrayRemove(array, pv_pbBoxes, 1);
-               ArrayRemove(array, pv_pbTops, 1);
-               ArrayRemove(array, pv_pbBots, 1);
-            }
-            pv_j -= 1;
          }
       }
       if(((InpBxEnabled && (bx_phase != PHASE_NONE)) && !(bx_boxDraw == EMPTY_VALUE)))

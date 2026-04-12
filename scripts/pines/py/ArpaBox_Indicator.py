@@ -505,106 +505,400 @@ def pine_main(rt: PineRuntime) -> None:
 
     GRP_BOX = '▸ Box Engine'
     rt.state['GRP_BOX'] = GRP_BOX
-    i_bxEnabled = rt.input_bool(True, 'Activar', group=GRP_BOX, tooltip=_add(_add(_add(_add(_add(_add(_add('Motor de cajas de consolidación.\\n\\n', 'Ciclo de vida:\\n'), '1. BUILDING (púrpura): Se detectó un swing y la caja se está formando. '), 'El extremo aún puede expandirse con nuevas velas.\\n\\n'), '2. CONFIRMED (azul): El precio retrocedió lo suficiente (Confirm Ratio). '), 'Zona de consolidación válida, esperamos ruptura.\\n\\n'), '3. BROKEN (gris): Una mecha superó el borde de la caja. '), 'Se congela y se inicia una nueva caja desde el retrace o el extremo.'))
+    i_bxEnabled = rt.input_bool(True, 'Enable', group=GRP_BOX, tooltip=_add(_add(_add(_add(_add(_add(_add('Consolidation box engine.\\n\\n', 'Lifecycle:\\n'), '1. BUILDING (purple): A swing was detected and the box is forming. '), 'The extreme can still expand with new candles.\\n\\n'), '2. CONFIRMED (blue): Price retraced enough (Confirm Ratio). '), 'Valid consolidation zone, awaiting breakout.\\n\\n'), '3. BROKEN (gray): A wick exceeded the box edge. '), 'It freezes and a new box starts from the retrace or the extreme.'))
     rt.state['i_bxEnabled'] = i_bxEnabled
-    i_bxLookback = rt.input_int(1, 'Swing Lookback', group=GRP_BOX, minval=1, maxval=100, tooltip='Velas a cada lado para detectar swing high/low. 1 = más sensible')
+    i_bxLookback = rt.input_int(1, 'Swing Lookback', group=GRP_BOX, minval=1, maxval=100, tooltip='Candles on each side for swing high/low detection. 1 = most sensitive')
     rt.state['i_bxLookback'] = i_bxLookback
-    i_bxConfirmRatio = rt.input_float(0.5, 'Confirm Ratio', group=GRP_BOX, minval=0, maxval=1, step=0.05, tooltip='Proporción del rango que debe retroceder el precio para confirmar (0.50 = 50%)')
+    i_bxConfirmRatio = rt.input_float(0.5, 'Confirm Ratio', group=GRP_BOX, minval=0, maxval=1, step=0.05, tooltip='Proportion of the range that price must retrace to confirm (0.50 = 50%)')
     rt.state['i_bxConfirmRatio'] = i_bxConfirmRatio
-    BX_BUILD_COLOR = rt.input_color(color.new(color.purple, 75), 'Building', group=GRP_BOX, tooltip='Caja en construcción: se detectó un swing anchor y el extremo aún puede expandirse con cada nueva vela')
+    BX_BUILD_COLOR = rt.input_color(color.new(color.purple, 75), 'Building', group=GRP_BOX, tooltip='Box under construction: a swing anchor was detected and the extreme can still expand with each new candle')
     rt.state['BX_BUILD_COLOR'] = BX_BUILD_COLOR
-    BX_CONFIRM_COLOR = rt.input_color(color.new(color.blue, 70), 'Confirmed', group=GRP_BOX, tooltip='Caja confirmada: el precio retrocedió al menos el Confirm Ratio del rango. Zona de consolidación válida, esperando ruptura')
+    BX_CONFIRM_COLOR = rt.input_color(color.new(color.blue, 70), 'Confirmed', group=GRP_BOX, tooltip='Confirmed box: price retraced at least the Confirm Ratio of the range. Valid consolidation zone, awaiting breakout')
     rt.state['BX_CONFIRM_COLOR'] = BX_CONFIRM_COLOR
-    BX_BROKEN_COLOR = rt.input_color(color.new(color.gray, 80), 'Broken', group=GRP_BOX, tooltip='Caja rota: una mecha superó el top (break up) o perforó el bottom (break down). La caja se congela')
+    BX_BROKEN_COLOR = rt.input_color(color.new(color.gray, 80), 'Broken', group=GRP_BOX, tooltip='Broken box: a wick exceeded the top (break up) or pierced the bottom (break down). The box freezes')
     rt.state['BX_BROKEN_COLOR'] = BX_BROKEN_COLOR
-    BX_50_COLOR = rt.input_color(color.new(color.yellow, 30), 'Línea Confirm Ratio', group=GRP_BOX, tooltip='Línea punteada en el nivel de confirmación de la caja. Coincide con el Confirm Ratio configurado')
+    BX_50_COLOR = rt.input_color(color.new(color.yellow, 30), 'Confirm Ratio Line', group=GRP_BOX, tooltip='Dashed line at the box confirmation level. Matches the configured Confirm Ratio')
     rt.state['BX_50_COLOR'] = BX_50_COLOR
-    BX_VCONFIRM_COLOR = rt.input_color(color.new('#ffffff', 0), 'Línea Confirm (vertical)', group=GRP_BOX, tooltip='Línea vertical que marca la vela exacta donde la caja pasa de BUILDING a CONFIRMED')
+    BX_VCONFIRM_COLOR = rt.input_color(color.new('#ffffff', 0), 'Confirm Line (vertical)', group=GRP_BOX, tooltip='Vertical line marking the exact candle where the box transitions from BUILDING to CONFIRMED')
     rt.state['BX_VCONFIRM_COLOR'] = BX_VCONFIRM_COLOR
     GRP_BB = '▸ Bubble Engine'
     rt.state['GRP_BB'] = GRP_BB
-    i_bbEnabled = rt.input_bool(True, 'Activar', group=GRP_BB, tooltip=_add(_add(_add(_add(_add(_add('Motor de burbujas (BoxEngine con ratio=0).\\n\\n', 'Ciclo de vida:\\n'), '1. BUILDING (púrpura): Se detectó un swing y la burbuja se está formando.\\n\\n'), '2. CONFIRMED (azul): El lock se activó (el precio dejó de empujar). '), 'Con ratio=0, la confirmación es inmediata al lock.\\n\\n'), '3. BROKEN (gris): Una mecha superó el borde. '), 'Se congela y se inicia una nueva burbuja.'))
+    i_bbEnabled = rt.input_bool(True, 'Enable', group=GRP_BB, tooltip=_add(_add(_add(_add(_add(_add('Bubble engine (BoxEngine with ratio=0).\\n\\n', 'Lifecycle:\\n'), '1. BUILDING (purple): A swing was detected and the bubble is forming.\\n\\n'), '2. CONFIRMED (blue): The lock activated (price stopped pushing). '), 'With ratio=0, confirmation is immediate upon lock.\\n\\n'), '3. BROKEN (gray): A wick exceeded the border. '), 'It freezes and a new bubble starts.'))
     rt.state['i_bbEnabled'] = i_bbEnabled
-    i_bbLookback = rt.input_int(1, 'Swing Lookback', group=GRP_BB, minval=1, maxval=100, tooltip='Velas a cada lado para detectar swing high/low. 1 = más sensible')
+    i_bbLookback = rt.input_int(1, 'Swing Lookback', group=GRP_BB, minval=1, maxval=100, tooltip='Bars on each side to detect swing high/low. 1 = most sensitive')
     rt.state['i_bbLookback'] = i_bbLookback
     BB_CONFIRM_RATIO = 0.0
     rt.state['BB_CONFIRM_RATIO'] = BB_CONFIRM_RATIO
-    BB_BUILD_COLOR = rt.input_color(color.new(color.purple, 75), 'Building', group=GRP_BB, tooltip='Burbuja en construcción: se detectó un swing anchor y el extremo aún puede expandirse')
+    BB_BUILD_COLOR = rt.input_color(color.new(color.purple, 75), 'Building', group=GRP_BB, tooltip='Bubble under construction: a swing anchor was detected and the extreme can still expand')
     rt.state['BB_BUILD_COLOR'] = BB_BUILD_COLOR
-    BB_CONFIRM_COLOR = rt.input_color(color.new(color.blue, 70), 'Confirmed', group=GRP_BB, tooltip='Burbuja confirmada: el lock se activó. Con ratio=0, confirma inmediatamente')
+    BB_CONFIRM_COLOR = rt.input_color(color.new(color.blue, 70), 'Confirmed', group=GRP_BB, tooltip='Confirmed bubble: the lock activated. With ratio=0, confirms immediately')
     rt.state['BB_CONFIRM_COLOR'] = BB_CONFIRM_COLOR
-    BB_BROKEN_COLOR = rt.input_color(color.new(color.gray, 80), 'Broken', group=GRP_BB, tooltip='Burbuja rota: una mecha superó el top o perforó el bottom. Se congela')
+    BB_BROKEN_COLOR = rt.input_color(color.new(color.gray, 80), 'Broken', group=GRP_BB, tooltip='Broken bubble: a wick exceeded the top or pierced the bottom. It freezes')
     rt.state['BB_BROKEN_COLOR'] = BB_BROKEN_COLOR
-    BB_VCONFIRM_COLOR = rt.input_color(color.new('#ffffff', 0), 'Línea Confirm (vertical)', group=GRP_BB, tooltip='Línea vertical que marca la vela exacta donde la burbuja se confirma (lock activado)')
+    BB_VCONFIRM_COLOR = rt.input_color(color.new('#ffffff', 0), 'Confirm Line (vertical)', group=GRP_BB, tooltip='Vertical line marking the exact bar where the bubble confirms (lock activated)')
     rt.state['BB_VCONFIRM_COLOR'] = BB_VCONFIRM_COLOR
     GRP_ST = '▸ Structure Engine'
     rt.state['GRP_ST'] = GRP_ST
-    i_stLookback = rt.input_int(1, 'Swing Lookback', group=GRP_ST, minval=1, maxval=50, tooltip='Velas a cada lado para confirmar pivot')
+    i_stLookback = rt.input_int(1, 'Swing Lookback', group=GRP_ST, minval=1, maxval=50, tooltip='Bars on each side to confirm pivot')
     rt.state['i_stLookback'] = i_stLookback
-    i_stShowLK = rt.input_bool(True, 'Mostrar Links', group=GRP_ST)
+    i_stShowLK = rt.input_bool(True, 'Show Links', group=GRP_ST)
     rt.state['i_stShowLK'] = i_stShowLK
-    ST_COL_HH = rt.input_color(color.new(color.green, 20), 'HH — Breakout alcista', group=GRP_ST)
+    ST_COL_HH = rt.input_color(color.new(color.green, 20), 'HH — Bullish breakout', group=GRP_ST)
     rt.state['ST_COL_HH'] = ST_COL_HH
-    ST_COL_HL = rt.input_color(color.new(color.teal, 20), 'HL — Retrace alcista', group=GRP_ST)
+    ST_COL_HL = rt.input_color(color.new(color.teal, 20), 'HL — Bullish retrace', group=GRP_ST)
     rt.state['ST_COL_HL'] = ST_COL_HL
-    ST_COL_LH = rt.input_color(color.new(color.orange, 20), 'LH — Retrace bajista', group=GRP_ST)
+    ST_COL_LH = rt.input_color(color.new(color.orange, 20), 'LH — Bearish retrace', group=GRP_ST)
     rt.state['ST_COL_LH'] = ST_COL_LH
-    ST_COL_LL = rt.input_color(color.new(color.red, 20), 'LL — Breakout bajista', group=GRP_ST)
+    ST_COL_LL = rt.input_color(color.new(color.red, 20), 'LL — Bearish breakout', group=GRP_ST)
     rt.state['ST_COL_LL'] = ST_COL_LL
-    ST_COL_INIT = rt.input_color(color.new(color.gray, 40), 'Inicial (sin ref)', group=GRP_ST)
+    ST_COL_INIT = rt.input_color(color.new(color.gray, 40), 'Initial (no ref)', group=GRP_ST)
     rt.state['ST_COL_INIT'] = ST_COL_INIT
-    i_stShowLabels = rt.input_bool(True, 'Mostrar Labels', group=GRP_ST)
+    i_stShowLabels = rt.input_bool(True, 'Show Labels', group=GRP_ST)
     rt.state['i_stShowLabels'] = i_stShowLabels
-    i_stShowBoxes = rt.input_bool(True, 'Mostrar Boxes', group=GRP_ST)
+    i_stShowBoxes = rt.input_bool(True, 'Show Boxes', group=GRP_ST)
     rt.state['i_stShowBoxes'] = i_stShowBoxes
-    i_stRetMode = rt.input_string('Último', 'Retrace para caja', group=GRP_ST, options=['Último', 'Más profundo'], tooltip="'Último' usa el último LL/HH. 'Más profundo' usa el LL/HH más extremo del tramo.")
+    i_stRetMode = rt.input_string('Latest', 'Box retrace mode', group=GRP_ST, options=['Latest', 'Deepest'], tooltip="'Latest' uses the last LL/HH. 'Deepest' uses the most extreme LL/HH of the leg.")
     rt.state['i_stRetMode'] = i_stRetMode
-    ST_BULL_BRD = rt.input_color(color.new(color.green, 30), 'Bull (LL→HH) Borde', group=GRP_ST)
+    ST_BULL_BRD = rt.input_color(color.new(color.green, 30), 'Bull (LL→HH) Border', group=GRP_ST)
     rt.state['ST_BULL_BRD'] = ST_BULL_BRD
-    ST_BULL_BG = rt.input_color(color.new(color.green, 88), 'Bull (LL→HH) Fondo', group=GRP_ST)
+    ST_BULL_BG = rt.input_color(color.new(color.green, 88), 'Bull (LL→HH) Fill', group=GRP_ST)
     rt.state['ST_BULL_BG'] = ST_BULL_BG
-    ST_BEAR_BRD = rt.input_color(color.new(color.red, 30), 'Bear (HH→LL) Borde', group=GRP_ST)
+    ST_BEAR_BRD = rt.input_color(color.new(color.red, 30), 'Bear (HH→LL) Border', group=GRP_ST)
     rt.state['ST_BEAR_BRD'] = ST_BEAR_BRD
-    ST_BEAR_BG = rt.input_color(color.new(color.red, 88), 'Bear (HH→LL) Fondo', group=GRP_ST)
+    ST_BEAR_BG = rt.input_color(color.new(color.red, 88), 'Bear (HH→LL) Fill', group=GRP_ST)
     rt.state['ST_BEAR_BG'] = ST_BEAR_BG
     GRP_PV = '▸ Pivot Engine'
     rt.state['GRP_PV'] = GRP_PV
-    i_pvLookback = rt.input_int(1, 'Swing Lookback', group=GRP_PV, minval=1, tooltip='Velas a cada lado para confirmar pivot')
+    i_pvLookback = rt.input_int(1, 'Swing Lookback', group=GRP_PV, minval=1, tooltip='Bars on each side to confirm pivot')
     rt.state['i_pvLookback'] = i_pvLookback
-    i_pvShowRaw = rt.input_bool(True, 'Mostrar Raw Pivots', group=GRP_PV, tooltip='Triángulos ▲▼ en cada swing detectado')
+    i_pvShowRaw = rt.input_bool(True, 'Show Raw Pivots', group=GRP_PV, tooltip='▲▼ triangles at each detected swing')
     rt.state['i_pvShowRaw'] = i_pvShowRaw
     PV_COL_RAW = rt.input_color(color.new(color.yellow, 20), 'Raw Pivots', group=GRP_PV)
     rt.state['PV_COL_RAW'] = PV_COL_RAW
-    i_pvShowIDs = rt.input_bool(True, 'Mostrar Pivot IDs', group=GRP_PV, tooltip='Labels secuenciales H1,H2… / L1,L2…')
+    i_pvShowIDs = rt.input_bool(True, 'Show Pivot IDs', group=GRP_PV, tooltip='Sequential labels H1,H2… / L1,L2…')
     rt.state['i_pvShowIDs'] = i_pvShowIDs
-    i_pvShowAB = rt.input_bool(True, 'Mostrar AB Lines', group=GRP_PV, tooltip='Líneas horizontales desde cada pivot hasta que el precio las rompe')
+    i_pvShowAB = rt.input_bool(True, 'Show AB Lines', group=GRP_PV, tooltip='Horizontal lines from each pivot until price breaks them')
     rt.state['i_pvShowAB'] = i_pvShowAB
-    PV_AB_ACTIVE = rt.input_color(color.new('#ffa600', 60), 'Activa', group=GRP_PV)
+    PV_AB_ACTIVE = rt.input_color(color.new('#ffa600', 60), 'Active', group=GRP_PV)
     rt.state['PV_AB_ACTIVE'] = PV_AB_ACTIVE
-    PV_AB_BROKEN = rt.input_color(color.new(color.gray, 60), 'Rota', group=GRP_PV)
+    PV_AB_BROKEN = rt.input_color(color.new(color.gray, 60), 'Broken', group=GRP_PV)
     rt.state['PV_AB_BROKEN'] = PV_AB_BROKEN
-    i_pvShowLinks = rt.input_bool(True, 'Mostrar Links', group=GRP_PV, tooltip='Líneas diagonales entre pivots opuestos')
+    i_pvShowLinks = rt.input_bool(True, 'Show Links', group=GRP_PV, tooltip='Diagonal lines between opposite pivots')
     rt.state['i_pvShowLinks'] = i_pvShowLinks
-    PV_COL_LINK = rt.input_color(color.new('#ffa600', 20), 'Normal (naranja)', group=GRP_PV)
+    PV_COL_LINK = rt.input_color(color.new('#ffa600', 20), 'Normal (orange)', group=GRP_PV)
     rt.state['PV_COL_LINK'] = PV_COL_LINK
-    PV_COL_LINK_INV_H = rt.input_color(color.new(color.green, 20), 'Invertido H<L (verde)', group=GRP_PV)
+    PV_COL_LINK_INV_H = rt.input_color(color.new(color.green, 20), 'Inverted H<L (green)', group=GRP_PV)
     rt.state['PV_COL_LINK_INV_H'] = PV_COL_LINK_INV_H
-    PV_COL_LINK_INV_L = rt.input_color(color.new(color.red, 20), 'Invertido L>H (rojo)', group=GRP_PV)
+    PV_COL_LINK_INV_L = rt.input_color(color.new(color.red, 20), 'Inverted L>H (red)', group=GRP_PV)
     rt.state['PV_COL_LINK_INV_L'] = PV_COL_LINK_INV_L
-    PV_COL_LINK_WHITE = rt.input_color(color.new(color.blue, 20), 'Anchor (azul)', group=GRP_PV)
+    PV_COL_LINK_WHITE = rt.input_color(color.new(color.blue, 20), 'Anchor (blue)', group=GRP_PV)
     rt.state['PV_COL_LINK_WHITE'] = PV_COL_LINK_WHITE
-    PV_COL_LINK_GRAY = rt.input_color(color.new(color.gray, 20), 'Sin récord (gris)', group=GRP_PV)
+    PV_COL_LINK_GRAY = rt.input_color(color.new(color.gray, 20), 'No record (gray)', group=GRP_PV)
     rt.state['PV_COL_LINK_GRAY'] = PV_COL_LINK_GRAY
-    i_pvShowBoxes = rt.input_bool(True, 'Mostrar Boxes', group=GRP_PV, tooltip='Cajas entre pivots H↔L')
+    i_pvShowBoxes = rt.input_bool(True, 'Show Boxes', group=GRP_PV, tooltip='Boxes between H↔L pivots')
     rt.state['i_pvShowBoxes'] = i_pvShowBoxes
-    PV_PB_BRD = rt.input_color(color.new(color.yellow, 30), 'Normal Borde', group=GRP_PV)
+    PV_PB_BRD = rt.input_color(color.new(color.yellow, 30), 'Normal Border', group=GRP_PV)
     rt.state['PV_PB_BRD'] = PV_PB_BRD
-    PV_PB_BG = rt.input_color(color.new(color.yellow, 90), 'Normal Fondo', group=GRP_PV)
+    PV_PB_BG = rt.input_color(color.new(color.yellow, 90), 'Normal Fill', group=GRP_PV)
     rt.state['PV_PB_BG'] = PV_PB_BG
-    PV_PB_BLUE_BRD = rt.input_color(color.new(color.blue, 30), 'Anchor Borde', group=GRP_PV)
+    PV_PB_BLUE_BRD = rt.input_color(color.new(color.blue, 30), 'Anchor Border', group=GRP_PV)
     rt.state['PV_PB_BLUE_BRD'] = PV_PB_BLUE_BRD
-    PV_PB_BLUE_BG = rt.input_color(color.new(color.blue, 90), 'Anchor Fondo', group=GRP_PV)
+    PV_PB_BLUE_BG = rt.input_color(color.new(color.blue, 90), 'Anchor Fill', group=GRP_PV)
     rt.state['PV_PB_BLUE_BG'] = PV_PB_BLUE_BG
+    if (barstate.isconfirmed and (not na(pv_ph))):
+        if (not na(pv_lastL)):
+            _inverted = _cmp(pv_ph, pv_lastL, '<')
+            _beatsRecord = (na(pv_highestH) or _cmp(pv_ph, pv_highestH, '>'))
+            if i_pvShowLinks:
+                _col = (PV_COL_LINK_INV_H if _inverted else (PV_COL_LINK if _beatsRecord else PV_COL_LINK_GRAY))
+                pv_drawLink(rt, pv_lastLB, pv_lastL, pv_pivBI, pv_ph, _col)
+            if ((i_pvShowBoxes and (not _inverted)) and _beatsRecord):
+                pv_addBox(rt, pine_math.min(pv_lastLT, pv_pivT), pv_ph, pv_lastL, PV_PB_BRD, PV_PB_BG)
+        if (na(pv_highestH) or _cmp(pv_ph, pv_highestH, '>')):
+            pv_highestH = pv_ph
+        if (na(pv_lastL) or _cmp(pv_ph, pv_lastL, '>')):
+            pv_deepestL = None
+        if ((not na(pv_anchorL)) and (pv_anchorLB != pv_lastLB)):
+            if i_pvShowLinks:
+                pv_drawLink(rt, pv_anchorLB, pv_anchorL, pv_pivBI, pv_ph, PV_COL_LINK_WHITE)
+            if (i_pvShowBoxes and _cmp(pv_ph, pv_anchorL, '>')):
+                pv_addBox(rt, pine_math.min(pv_anchorLT, pv_pivT), pv_ph, pv_anchorL, PV_PB_BLUE_BRD, PV_PB_BLUE_BG)
+        pv_lastH = pv_ph
+        pv_lastHB = pv_pivBI
+        pv_lastHT = pv_pivT
+        if (na(pv_lastL) or _cmp(pv_ph, pv_lastL, '>')):
+            pv_anchorH = pv_ph
+            pv_anchorHB = pv_pivBI
+            pv_anchorHT = pv_pivT
+            pv_anchorL = pv_lastL
+            pv_anchorLB = pv_lastLB
+            pv_anchorLT = pv_lastLT
+    if (barstate.isconfirmed and (not na(pv_pl))):
+        if (not na(pv_lastH)):
+            _inverted = _cmp(pv_pl, pv_lastH, '>')
+            _beatsRecord = (na(pv_deepestL) or _cmp(pv_pl, pv_deepestL, '<'))
+            if i_pvShowLinks:
+                _col = (PV_COL_LINK_INV_L if _inverted else (PV_COL_LINK if _beatsRecord else PV_COL_LINK_GRAY))
+                pv_drawLink(rt, pv_lastHB, pv_lastH, pv_pivBI, pv_pl, _col)
+            if ((i_pvShowBoxes and (not _inverted)) and _beatsRecord):
+                pv_addBox(rt, pine_math.min(pv_lastHT, pv_pivT), pv_lastH, pv_pl, PV_PB_BRD, PV_PB_BG)
+        if (na(pv_deepestL) or _cmp(pv_pl, pv_deepestL, '<')):
+            pv_deepestL = pv_pl
+        if (na(pv_lastH) or _cmp(pv_lastH, pv_pl, '>')):
+            pv_highestH = None
+        if ((not na(pv_anchorH)) and (pv_anchorHB != pv_lastHB)):
+            if i_pvShowLinks:
+                pv_drawLink(rt, pv_anchorHB, pv_anchorH, pv_pivBI, pv_pl, PV_COL_LINK_WHITE)
+            if (i_pvShowBoxes and _cmp(pv_anchorH, pv_pl, '>')):
+                pv_addBox(rt, pine_math.min(pv_anchorHT, pv_pivT), pv_anchorH, pv_pl, PV_PB_BLUE_BRD, PV_PB_BLUE_BG)
+        pv_lastL = pv_pl
+        pv_lastLB = pv_pivBI
+        pv_lastLT = pv_pivT
+        if (na(pv_lastH) or _cmp(pv_lastH, pv_pl, '>')):
+            pv_anchorL = pv_pl
+            pv_anchorLB = pv_pivBI
+            pv_anchorLT = pv_pivT
+            pv_anchorH = pv_lastH
+            pv_anchorHB = pv_lastHB
+            pv_anchorHT = pv_lastHT
+    if i_pvShowIDs:
+        _atr = rt.ta_atr(14)
+        _off = _mul(nz(_atr), 0.1)
+        if (barstate.isconfirmed and (not na(pv_ph))):
+            pv_idH += 1
+            rt.label_new(rt.series_get(bar_index, i_pvLookback), _add(pv_ph, _off), _add('H', str_tostring(pv_idH)), style=label_mod.style_label_down, textcolor=PV_COL_RAW, color=color.new(color.black, 100), size=rt.size.normal)
+        if (barstate.isconfirmed and (not na(pv_pl))):
+            pv_idL += 1
+            rt.label_new(rt.series_get(bar_index, i_pvLookback), _sub(pv_pl, _off), _add('L', str_tostring(pv_idL)), style=label_mod.style_label_up, textcolor=PV_COL_RAW, color=color.new(color.black, 100), size=rt.size.normal)
+    if (barstate.isconfirmed and i_pvShowAB):
+        if (not na(pv_ph)):
+            pv_addAB(rt, pv_ph, False)
+        if (not na(pv_pl)):
+            pv_addAB(rt, pv_pl, True)
+    if (barstate.isconfirmed and i_pvShowAB):
+        _i = _sub(rt.array_size(pv_abLines), 1)
+        while _cmp(_i, 0, '>='):
+            _ln = rt.array_get(pv_abLines, _i)
+            _lv = rt.array_get(pv_abLevels, _i)
+            _sp = rt.array_get(pv_abSupp, _i)
+            rt.line_set_x2(_ln, time)
+            _broken = (_cmp(low, _lv, '<') if _sp else _cmp(high, _lv, '>'))
+            if _broken:
+                rt.line_set_color(_ln, PV_AB_BROKEN)
+                rt.array_remove(pv_abLines, _i)
+                rt.array_remove(pv_abLevels, _i)
+                rt.array_remove(pv_abSupp, _i)
+            _i -= 1
+    if barstate.isconfirmed:
+        pv_j = _sub(rt.array_size(pv_pbBoxes), 1)
+        while _cmp(pv_j, 0, '>='):
+            pv_bx = rt.array_get(pv_pbBoxes, pv_j)
+            pv_top = rt.array_get(pv_pbTops, pv_j)
+            pv_bot = rt.array_get(pv_pbBots, pv_j)
+            rt.box_set_right(pv_bx, time)
+            if (_cmp(high, pv_top, '>') or _cmp(low, pv_bot, '<')):
+                rt.array_remove(pv_pbBoxes, pv_j)
+                rt.array_remove(pv_pbTops, pv_j)
+                rt.array_remove(pv_pbBots, pv_j)
+            pv_j -= 1
+    rt.plotshape((i_pvShowRaw and (not na(pv_ph))), title='PH', location=rt.location.abovebar, style=rt.shape.triangledown, color=PV_COL_RAW, size=rt.size.tiny, offset=_neg(i_pvLookback))
+    rt.plotshape((i_pvShowRaw and (not na(pv_pl))), title='PL', location=rt.location.belowbar, style=rt.shape.triangleup, color=PV_COL_RAW, size=rt.size.tiny, offset=_neg(i_pvLookback))
+    st_ph = ta.pivothigh(high, i_stLookback, i_stLookback)
+    rt.state['st_ph'] = st_ph
+    st_pl = ta.pivotlow(low, i_stLookback, i_stLookback)
+    rt.state['st_pl'] = st_pl
+    st_pivBI = rt.series_get(bar_index, i_stLookback)
+    rt.state['st_pivBI'] = st_pivBI
+    st_pivT = rt.series_get(time, i_stLookback)
+    rt.state['st_pivT'] = st_pivT
+    if (barstate.isconfirmed and (not na(st_ph))):
+        if (st_dir == 0):
+            st_swH = st_ph
+            st_swHt = st_pivT
+            st_swHbi = st_pivBI
+            st_dir = 1
+            rt.label_delete(st_pLbl)
+            rt.line_delete(st_pLK)
+            st_pLbl = st_labelH(rt, st_pivBI, st_ph, 'High', 0)
+            st_pCls = None
+            st_clsH = None
+            st_pLK = None
+            st_pBoxTop = None
+            st_pBoxBot = None
+            st_pBox = None
+        elif (st_dir == _neg(1)):
+            _cls = st_clsHigh(rt, st_ph, st_swH)
+            _id = st_incCls(rt, _cls)
+            st_pLbl = st_labelH(rt, st_pivBI, st_ph, _cls, _id)
+            st_pLK = st_drawLink(rt, st_swLt, st_swL, st_pivT, st_ph, _cls)
+            st_pCls = _cls
+            st_clsH = _cls
+            st_pBoxTop = None
+            st_pBoxBot = None
+            st_pBox = None
+            if (na(st_deepH) or _cmp(st_ph, st_deepH, '>')):
+                st_deepH = st_ph
+                st_deepHt = st_pivT
+            if (((_cls == 'HH') and ((st_clsL == 'LL') or (st_clsL == 'HL'))) and i_stShowBoxes):
+                _boxBot = (st_deepL if ((i_stRetMode == 'Deepest') and (not na(st_deepL))) else st_swL)
+                _boxBotT = (st_deepLt if ((i_stRetMode == 'Deepest') and (not na(st_deepLt))) else st_swLt)
+                if (not st_isContained(rt, st_ph, _boxBot)):
+                    st_addBox(rt, pine_math.min(_boxBotT, st_pivT), st_ph, _boxBot, ST_BULL_BRD, ST_BULL_BG)
+                    st_pBoxTop = st_ph
+                    st_pBoxBot = _boxBot
+                    st_pBox = rt.array_last(st_boxes)
+                    st_deepL = None
+                    st_deepLt = None
+            st_swHprev = st_swH
+            st_swH = st_ph
+            st_swHt = st_pivT
+            st_swHbi = st_pivBI
+            st_dir = 1
+        else:
+            if _cmp(st_ph, st_swH, '>='):
+                if (not na(st_pCls)):
+                    st_decCls(rt, st_pCls)
+                _cls = st_clsHigh(rt, st_ph, st_swHprev)
+                _id = st_incCls(rt, _cls)
+                if ((st_pCls == 'HH') and (not na(st_pBoxTop))):
+                    if (not na(st_pBox)):
+                        rt.box_delete(st_pBox)
+                    if _cmp(rt.array_size(st_tops), 0, '>'):
+                        for _k in range(int(0), int(_sub(rt.array_size(st_tops), 1)) + 1):
+                            if ((rt.array_get(st_tops, _k) == st_pBoxTop) and (rt.array_get(st_bots, _k) == st_pBoxBot)):
+                                rt.array_remove(st_boxes, _k)
+                                rt.array_remove(st_tops, _k)
+                                rt.array_remove(st_bots, _k)
+                                break
+                st_pBoxTop = None
+                st_pBoxBot = None
+                st_pBox = None
+                rt.label_delete(st_pLbl)
+                rt.line_delete(st_pLK)
+                st_pLbl = st_labelH(rt, st_pivBI, st_ph, _cls, _id)
+                st_pLK = st_drawLink(rt, st_swLt, st_swL, st_pivT, st_ph, _cls)
+                st_pCls = _cls
+                st_clsH = _cls
+                if (na(st_deepH) or _cmp(st_ph, st_deepH, '>')):
+                    st_deepH = st_ph
+                    st_deepHt = st_pivT
+                if (((_cls == 'HH') and ((st_clsL == 'LL') or (st_clsL == 'HL'))) and i_stShowBoxes):
+                    _boxBot = (st_deepL if ((i_stRetMode == 'Deepest') and (not na(st_deepL))) else st_swL)
+                    _boxBotT = (st_deepLt if ((i_stRetMode == 'Deepest') and (not na(st_deepLt))) else st_swLt)
+                    if (not st_isContained(rt, st_ph, _boxBot)):
+                        st_addBox(rt, pine_math.min(_boxBotT, st_pivT), st_ph, _boxBot, ST_BULL_BRD, ST_BULL_BG)
+                        st_pBoxTop = st_ph
+                        st_pBoxBot = _boxBot
+                        st_pBox = rt.array_last(st_boxes)
+                        st_deepL = None
+                        st_deepLt = None
+                st_swH = st_ph
+                st_swHt = st_pivT
+                st_swHbi = st_pivBI
+    if (barstate.isconfirmed and (not na(st_pl))):
+        if (st_dir == 0):
+            st_swL = st_pl
+            st_swLt = st_pivT
+            st_swLbi = st_pivBI
+            st_dir = _neg(1)
+            rt.label_delete(st_pLbl)
+            rt.line_delete(st_pLK)
+            st_pLbl = st_labelL(rt, st_pivBI, st_pl, 'Low', 0)
+            st_pCls = None
+            st_clsL = None
+            st_pLK = None
+            st_pBoxTop = None
+            st_pBoxBot = None
+            st_pBox = None
+        elif (st_dir == 1):
+            _cls = st_clsLow(rt, st_pl, st_swL)
+            _id = st_incCls(rt, _cls)
+            st_pLbl = st_labelL(rt, st_pivBI, st_pl, _cls, _id)
+            st_pLK = st_drawLink(rt, st_swHt, st_swH, st_pivT, st_pl, _cls)
+            st_pCls = _cls
+            st_clsL = _cls
+            st_pBoxTop = None
+            st_pBoxBot = None
+            st_pBox = None
+            if (na(st_deepL) or _cmp(st_pl, st_deepL, '<')):
+                st_deepL = st_pl
+                st_deepLt = st_pivT
+            if (((_cls == 'LL') and ((st_clsH == 'HH') or (st_clsH == 'LH'))) and i_stShowBoxes):
+                _boxTop = (st_deepH if ((i_stRetMode == 'Deepest') and (not na(st_deepH))) else st_swH)
+                _boxTopT = (st_deepHt if ((i_stRetMode == 'Deepest') and (not na(st_deepHt))) else st_swHt)
+                if (not st_isContained(rt, _boxTop, st_pl)):
+                    st_addBox(rt, pine_math.min(_boxTopT, st_pivT), _boxTop, st_pl, ST_BEAR_BRD, ST_BEAR_BG)
+                    st_pBoxTop = _boxTop
+                    st_pBoxBot = st_pl
+                    st_pBox = rt.array_last(st_boxes)
+                    st_deepH = None
+                    st_deepHt = None
+            st_swLprev = st_swL
+            st_swL = st_pl
+            st_swLt = st_pivT
+            st_swLbi = st_pivBI
+            st_dir = _neg(1)
+        else:
+            if _cmp(st_pl, st_swL, '<='):
+                if (not na(st_pCls)):
+                    st_decCls(rt, st_pCls)
+                _cls = st_clsLow(rt, st_pl, st_swLprev)
+                _id = st_incCls(rt, _cls)
+                if ((st_pCls == 'LL') and (not na(st_pBoxTop))):
+                    if (not na(st_pBox)):
+                        rt.box_delete(st_pBox)
+                    if _cmp(rt.array_size(st_tops), 0, '>'):
+                        for _k in range(int(0), int(_sub(rt.array_size(st_tops), 1)) + 1):
+                            if ((rt.array_get(st_tops, _k) == st_pBoxTop) and (rt.array_get(st_bots, _k) == st_pBoxBot)):
+                                rt.array_remove(st_boxes, _k)
+                                rt.array_remove(st_tops, _k)
+                                rt.array_remove(st_bots, _k)
+                                break
+                st_pBoxTop = None
+                st_pBoxBot = None
+                st_pBox = None
+                rt.label_delete(st_pLbl)
+                rt.line_delete(st_pLK)
+                st_pLbl = st_labelL(rt, st_pivBI, st_pl, _cls, _id)
+                st_pLK = st_drawLink(rt, st_swHt, st_swH, st_pivT, st_pl, _cls)
+                st_pCls = _cls
+                st_clsL = _cls
+                if (na(st_deepH) or _cmp(st_ph, st_deepH, '>')):
+                    st_deepH = st_ph
+                    st_deepHt = st_pivT
+                if (((_cls == 'HH') and ((st_clsL == 'LL') or (st_clsL == 'HL'))) and i_stShowBoxes):
+                    _boxBot = (st_deepL if ((i_stRetMode == 'Deepest') and (not na(st_deepL))) else st_swL)
+                    _boxBotT = (st_deepLt if ((i_stRetMode == 'Deepest') and (not na(st_deepLt))) else st_swLt)
+                    if (not st_isContained(rt, _boxTop, st_pl)):
+                        st_addBox(rt, pine_math.min(_boxTopT, st_pivT), _boxTop, st_pl, ST_BEAR_BRD, ST_BEAR_BG)
+                        st_pBoxTop = _boxTop
+                        st_pBoxBot = st_pl
+                        st_pBox = rt.array_last(st_boxes)
+                        st_deepH = None
+                        st_deepHt = None
+                st_swL = st_pl
+                st_swLt = st_pivT
+                st_swLbi = st_pivBI
+    if barstate.isconfirmed:
+        st_j = _sub(rt.array_size(st_boxes), 1)
+        while _cmp(st_j, 0, '>='):
+            st_bx = rt.array_get(st_boxes, st_j)
+            st_top = rt.array_get(st_tops, st_j)
+            st_bot = rt.array_get(st_bots, st_j)
+            rt.box_set_right(st_bx, time)
+            if (_cmp(high, st_top, '>') or _cmp(low, st_bot, '<')):
+                rt.array_remove(st_boxes, st_j)
+                rt.array_remove(st_tops, st_j)
+                rt.array_remove(st_bots, st_j)
+            st_j -= 1
+    pv_ph = ta.pivothigh(high, i_pvLookback, i_pvLookback)
+    rt.state['pv_ph'] = pv_ph
+    pv_pl = ta.pivotlow(low, i_pvLookback, i_pvLookback)
+    rt.state['pv_pl'] = pv_pl
+    pv_pivBI = rt.series_get(bar_index, i_pvLookback)
+    rt.state['pv_pivBI'] = pv_pivBI
+    pv_pivT = rt.series_get(time, i_pvLookback)
+    rt.state['pv_pivT'] = pv_pivT
     if barstate.isconfirmed:
         if i_bxEnabled:
             if (bx_phase == PHASE_NONE):
@@ -1135,300 +1429,6 @@ def pine_main(rt: PineRuntime) -> None:
                 if (not na(bb_confirmVL)):
                     rt.line_set_y1(bb_confirmVL, bb_bottom)
                     rt.line_set_y2(bb_confirmVL, bb_top)
-    st_ph = ta.pivothigh(high, i_stLookback, i_stLookback)
-    rt.state['st_ph'] = st_ph
-    st_pl = ta.pivotlow(low, i_stLookback, i_stLookback)
-    rt.state['st_pl'] = st_pl
-    st_pivBI = rt.series_get(bar_index, i_stLookback)
-    rt.state['st_pivBI'] = st_pivBI
-    st_pivT = rt.series_get(time, i_stLookback)
-    rt.state['st_pivT'] = st_pivT
-    if (barstate.isconfirmed and (not na(st_ph))):
-        if (st_dir == 0):
-            st_swH = st_ph
-            st_swHt = st_pivT
-            st_swHbi = st_pivBI
-            st_dir = 1
-            rt.label_delete(st_pLbl)
-            rt.line_delete(st_pLK)
-            st_pLbl = st_labelH(rt, st_pivBI, st_ph, 'High', 0)
-            st_pCls = None
-            st_clsH = None
-            st_pLK = None
-            st_pBoxTop = None
-            st_pBoxBot = None
-            st_pBox = None
-        elif (st_dir == _neg(1)):
-            _cls = st_clsHigh(rt, st_ph, st_swH)
-            _id = st_incCls(rt, _cls)
-            st_pLbl = st_labelH(rt, st_pivBI, st_ph, _cls, _id)
-            st_pLK = st_drawLink(rt, st_swLt, st_swL, st_pivT, st_ph, _cls)
-            st_pCls = _cls
-            st_clsH = _cls
-            st_pBoxTop = None
-            st_pBoxBot = None
-            st_pBox = None
-            if (na(st_deepH) or _cmp(st_ph, st_deepH, '>')):
-                st_deepH = st_ph
-                st_deepHt = st_pivT
-            if (((_cls == 'HH') and ((st_clsL == 'LL') or (st_clsL == 'HL'))) and i_stShowBoxes):
-                _boxBot = (st_deepL if ((i_stRetMode == 'Más profundo') and (not na(st_deepL))) else st_swL)
-                _boxBotT = (st_deepLt if ((i_stRetMode == 'Más profundo') and (not na(st_deepLt))) else st_swLt)
-                if (not st_isContained(rt, st_ph, _boxBot)):
-                    st_addBox(rt, pine_math.min(_boxBotT, st_pivT), st_ph, _boxBot, ST_BULL_BRD, ST_BULL_BG)
-                    st_pBoxTop = st_ph
-                    st_pBoxBot = _boxBot
-                    st_pBox = rt.array_last(st_boxes)
-                    st_deepL = None
-                    st_deepLt = None
-            st_swHprev = st_swH
-            st_swH = st_ph
-            st_swHt = st_pivT
-            st_swHbi = st_pivBI
-            st_dir = 1
-        else:
-            if _cmp(st_ph, st_swH, '>='):
-                if (not na(st_pCls)):
-                    st_decCls(rt, st_pCls)
-                _cls = st_clsHigh(rt, st_ph, st_swHprev)
-                _id = st_incCls(rt, _cls)
-                if ((st_pCls == 'HH') and (not na(st_pBoxTop))):
-                    if (not na(st_pBox)):
-                        rt.box_delete(st_pBox)
-                    if _cmp(rt.array_size(st_tops), 0, '>'):
-                        for _k in range(int(0), int(_sub(rt.array_size(st_tops), 1)) + 1):
-                            if ((rt.array_get(st_tops, _k) == st_pBoxTop) and (rt.array_get(st_bots, _k) == st_pBoxBot)):
-                                rt.array_remove(st_boxes, _k)
-                                rt.array_remove(st_tops, _k)
-                                rt.array_remove(st_bots, _k)
-                                break
-                st_pBoxTop = None
-                st_pBoxBot = None
-                st_pBox = None
-                rt.label_delete(st_pLbl)
-                rt.line_delete(st_pLK)
-                st_pLbl = st_labelH(rt, st_pivBI, st_ph, _cls, _id)
-                st_pLK = st_drawLink(rt, st_swLt, st_swL, st_pivT, st_ph, _cls)
-                st_pCls = _cls
-                st_clsH = _cls
-                if (na(st_deepH) or _cmp(st_ph, st_deepH, '>')):
-                    st_deepH = st_ph
-                    st_deepHt = st_pivT
-                if (((_cls == 'HH') and ((st_clsL == 'LL') or (st_clsL == 'HL'))) and i_stShowBoxes):
-                    _boxBot = (st_deepL if ((i_stRetMode == 'Más profundo') and (not na(st_deepL))) else st_swL)
-                    _boxBotT = (st_deepLt if ((i_stRetMode == 'Más profundo') and (not na(st_deepLt))) else st_swLt)
-                    if (not st_isContained(rt, st_ph, _boxBot)):
-                        st_addBox(rt, pine_math.min(_boxBotT, st_pivT), st_ph, _boxBot, ST_BULL_BRD, ST_BULL_BG)
-                        st_pBoxTop = st_ph
-                        st_pBoxBot = _boxBot
-                        st_pBox = rt.array_last(st_boxes)
-                        st_deepL = None
-                        st_deepLt = None
-                st_swH = st_ph
-                st_swHt = st_pivT
-                st_swHbi = st_pivBI
-    if (barstate.isconfirmed and (not na(st_pl))):
-        if (st_dir == 0):
-            st_swL = st_pl
-            st_swLt = st_pivT
-            st_swLbi = st_pivBI
-            st_dir = _neg(1)
-            rt.label_delete(st_pLbl)
-            rt.line_delete(st_pLK)
-            st_pLbl = st_labelL(rt, st_pivBI, st_pl, 'Low', 0)
-            st_pCls = None
-            st_clsL = None
-            st_pLK = None
-            st_pBoxTop = None
-            st_pBoxBot = None
-            st_pBox = None
-        elif (st_dir == 1):
-            _cls = st_clsLow(rt, st_pl, st_swL)
-            _id = st_incCls(rt, _cls)
-            st_pLbl = st_labelL(rt, st_pivBI, st_pl, _cls, _id)
-            st_pLK = st_drawLink(rt, st_swHt, st_swH, st_pivT, st_pl, _cls)
-            st_pCls = _cls
-            st_clsL = _cls
-            st_pBoxTop = None
-            st_pBoxBot = None
-            st_pBox = None
-            if (na(st_deepL) or _cmp(st_pl, st_deepL, '<')):
-                st_deepL = st_pl
-                st_deepLt = st_pivT
-            if (((_cls == 'LL') and ((st_clsH == 'HH') or (st_clsH == 'LH'))) and i_stShowBoxes):
-                _boxTop = (st_deepH if ((i_stRetMode == 'Más profundo') and (not na(st_deepH))) else st_swH)
-                _boxTopT = (st_deepHt if ((i_stRetMode == 'Más profundo') and (not na(st_deepHt))) else st_swHt)
-                if (not st_isContained(rt, _boxTop, st_pl)):
-                    st_addBox(rt, pine_math.min(_boxTopT, st_pivT), _boxTop, st_pl, ST_BEAR_BRD, ST_BEAR_BG)
-                    st_pBoxTop = _boxTop
-                    st_pBoxBot = st_pl
-                    st_pBox = rt.array_last(st_boxes)
-                    st_deepH = None
-                    st_deepHt = None
-            st_swLprev = st_swL
-            st_swL = st_pl
-            st_swLt = st_pivT
-            st_swLbi = st_pivBI
-            st_dir = _neg(1)
-        else:
-            if _cmp(st_pl, st_swL, '<='):
-                if (not na(st_pCls)):
-                    st_decCls(rt, st_pCls)
-                _cls = st_clsLow(rt, st_pl, st_swLprev)
-                _id = st_incCls(rt, _cls)
-                if ((st_pCls == 'LL') and (not na(st_pBoxTop))):
-                    if (not na(st_pBox)):
-                        rt.box_delete(st_pBox)
-                    if _cmp(rt.array_size(st_tops), 0, '>'):
-                        for _k in range(int(0), int(_sub(rt.array_size(st_tops), 1)) + 1):
-                            if ((rt.array_get(st_tops, _k) == st_pBoxTop) and (rt.array_get(st_bots, _k) == st_pBoxBot)):
-                                rt.array_remove(st_boxes, _k)
-                                rt.array_remove(st_tops, _k)
-                                rt.array_remove(st_bots, _k)
-                                break
-                st_pBoxTop = None
-                st_pBoxBot = None
-                st_pBox = None
-                rt.label_delete(st_pLbl)
-                rt.line_delete(st_pLK)
-                st_pLbl = st_labelL(rt, st_pivBI, st_pl, _cls, _id)
-                st_pLK = st_drawLink(rt, st_swHt, st_swH, st_pivT, st_pl, _cls)
-                st_pCls = _cls
-                st_clsL = _cls
-                if (na(st_deepL) or _cmp(st_pl, st_deepL, '<')):
-                    st_deepL = st_pl
-                    st_deepLt = st_pivT
-                if (((_cls == 'LL') and ((st_clsH == 'HH') or (st_clsH == 'LH'))) and i_stShowBoxes):
-                    _boxTop = (st_deepH if ((i_stRetMode == 'Más profundo') and (not na(st_deepH))) else st_swH)
-                    _boxTopT = (st_deepHt if ((i_stRetMode == 'Más profundo') and (not na(st_deepHt))) else st_swHt)
-                    if (not st_isContained(rt, _boxTop, st_pl)):
-                        st_addBox(rt, pine_math.min(_boxTopT, st_pivT), _boxTop, st_pl, ST_BEAR_BRD, ST_BEAR_BG)
-                        st_pBoxTop = _boxTop
-                        st_pBoxBot = st_pl
-                        st_pBox = rt.array_last(st_boxes)
-                        st_deepH = None
-                        st_deepHt = None
-                st_swL = st_pl
-                st_swLt = st_pivT
-                st_swLbi = st_pivBI
-    if barstate.isconfirmed:
-        st_j = _sub(rt.array_size(st_boxes), 1)
-        while _cmp(st_j, 0, '>='):
-            st_bx = rt.array_get(st_boxes, st_j)
-            st_top = rt.array_get(st_tops, st_j)
-            st_bot = rt.array_get(st_bots, st_j)
-            rt.box_set_right(st_bx, time)
-            if (_cmp(high, st_top, '>') or _cmp(low, st_bot, '<')):
-                rt.array_remove(st_boxes, st_j)
-                rt.array_remove(st_tops, st_j)
-                rt.array_remove(st_bots, st_j)
-            st_j -= 1
-    pv_ph = ta.pivothigh(high, i_pvLookback, i_pvLookback)
-    rt.state['pv_ph'] = pv_ph
-    pv_pl = ta.pivotlow(low, i_pvLookback, i_pvLookback)
-    rt.state['pv_pl'] = pv_pl
-    pv_pivBI = rt.series_get(bar_index, i_pvLookback)
-    rt.state['pv_pivBI'] = pv_pivBI
-    pv_pivT = rt.series_get(time, i_pvLookback)
-    rt.state['pv_pivT'] = pv_pivT
-    if (barstate.isconfirmed and (not na(pv_ph))):
-        if (not na(pv_lastL)):
-            _inverted = _cmp(pv_ph, pv_lastL, '<')
-            _beatsRecord = (na(pv_highestH) or _cmp(pv_ph, pv_highestH, '>'))
-            if i_pvShowLinks:
-                _col = (PV_COL_LINK_INV_H if _inverted else (PV_COL_LINK if _beatsRecord else PV_COL_LINK_GRAY))
-                pv_drawLink(rt, pv_lastLB, pv_lastL, pv_pivBI, pv_ph, _col)
-            if ((i_pvShowBoxes and (not _inverted)) and _beatsRecord):
-                pv_addBox(rt, pine_math.min(pv_lastLT, pv_pivT), pv_ph, pv_lastL, PV_PB_BRD, PV_PB_BG)
-        if (na(pv_highestH) or _cmp(pv_ph, pv_highestH, '>')):
-            pv_highestH = pv_ph
-        if (na(pv_lastL) or _cmp(pv_ph, pv_lastL, '>')):
-            pv_deepestL = None
-        if ((not na(pv_anchorL)) and (pv_anchorLB != pv_lastLB)):
-            if i_pvShowLinks:
-                pv_drawLink(rt, pv_anchorLB, pv_anchorL, pv_pivBI, pv_ph, PV_COL_LINK_WHITE)
-            if (i_pvShowBoxes and _cmp(pv_ph, pv_anchorL, '>')):
-                pv_addBox(rt, pine_math.min(pv_anchorLT, pv_pivT), pv_ph, pv_anchorL, PV_PB_BLUE_BRD, PV_PB_BLUE_BG)
-        pv_lastH = pv_ph
-        pv_lastHB = pv_pivBI
-        pv_lastHT = pv_pivT
-        if (na(pv_lastL) or _cmp(pv_ph, pv_lastL, '>')):
-            pv_anchorH = pv_ph
-            pv_anchorHB = pv_pivBI
-            pv_anchorHT = pv_pivT
-            pv_anchorL = pv_lastL
-            pv_anchorLB = pv_lastLB
-            pv_anchorLT = pv_lastLT
-    if (barstate.isconfirmed and (not na(pv_pl))):
-        if (not na(pv_lastH)):
-            _inverted = _cmp(pv_pl, pv_lastH, '>')
-            _beatsRecord = (na(pv_deepestL) or _cmp(pv_pl, pv_deepestL, '<'))
-            if i_pvShowLinks:
-                _col = (PV_COL_LINK_INV_L if _inverted else (PV_COL_LINK if _beatsRecord else PV_COL_LINK_GRAY))
-                pv_drawLink(rt, pv_lastHB, pv_lastH, pv_pivBI, pv_pl, _col)
-            if ((i_pvShowBoxes and (not _inverted)) and _beatsRecord):
-                pv_addBox(rt, pine_math.min(pv_lastHT, pv_pivT), pv_lastH, pv_pl, PV_PB_BRD, PV_PB_BG)
-        if (na(pv_deepestL) or _cmp(pv_pl, pv_deepestL, '<')):
-            pv_deepestL = pv_pl
-        if (na(pv_lastH) or _cmp(pv_lastH, pv_pl, '>')):
-            pv_highestH = None
-        if ((not na(pv_anchorH)) and (pv_anchorHB != pv_lastHB)):
-            if i_pvShowLinks:
-                pv_drawLink(rt, pv_anchorHB, pv_anchorH, pv_pivBI, pv_pl, PV_COL_LINK_WHITE)
-            if (i_pvShowBoxes and _cmp(pv_anchorH, pv_pl, '>')):
-                pv_addBox(rt, pine_math.min(pv_anchorHT, pv_pivT), pv_anchorH, pv_pl, PV_PB_BLUE_BRD, PV_PB_BLUE_BG)
-        pv_lastL = pv_pl
-        pv_lastLB = pv_pivBI
-        pv_lastLT = pv_pivT
-        if (na(pv_lastH) or _cmp(pv_lastH, pv_pl, '>')):
-            pv_anchorL = pv_pl
-            pv_anchorLB = pv_pivBI
-            pv_anchorLT = pv_pivT
-            pv_anchorH = pv_lastH
-            pv_anchorHB = pv_lastHB
-            pv_anchorHT = pv_lastHT
-    if i_pvShowIDs:
-        _atr = rt.ta_atr(14)
-        _off = _mul(nz(_atr), 0.1)
-        if (barstate.isconfirmed and (not na(pv_ph))):
-            pv_idH += 1
-            rt.label_new(rt.series_get(bar_index, i_pvLookback), _add(pv_ph, _off), _add('H', str_tostring(pv_idH)), style=label_mod.style_label_down, textcolor=PV_COL_RAW, color=color.new(color.black, 100), size=rt.size.normal)
-        if (barstate.isconfirmed and (not na(pv_pl))):
-            pv_idL += 1
-            rt.label_new(rt.series_get(bar_index, i_pvLookback), _sub(pv_pl, _off), _add('L', str_tostring(pv_idL)), style=label_mod.style_label_up, textcolor=PV_COL_RAW, color=color.new(color.black, 100), size=rt.size.normal)
-    if (barstate.isconfirmed and i_pvShowAB):
-        if (not na(pv_ph)):
-            pv_addAB(rt, pv_ph, False)
-        if (not na(pv_pl)):
-            pv_addAB(rt, pv_pl, True)
-    if (barstate.isconfirmed and i_pvShowAB):
-        _i = _sub(rt.array_size(pv_abLines), 1)
-        while _cmp(_i, 0, '>='):
-            _ln = rt.array_get(pv_abLines, _i)
-            _lv = rt.array_get(pv_abLevels, _i)
-            _sp = rt.array_get(pv_abSupp, _i)
-            rt.line_set_x2(_ln, time)
-            _broken = (_cmp(low, _lv, '<') if _sp else _cmp(high, _lv, '>'))
-            if _broken:
-                rt.line_set_color(_ln, PV_AB_BROKEN)
-                rt.array_remove(pv_abLines, _i)
-                rt.array_remove(pv_abLevels, _i)
-                rt.array_remove(pv_abSupp, _i)
-            _i -= 1
-    if barstate.isconfirmed:
-        pv_j = _sub(rt.array_size(pv_pbBoxes), 1)
-        while _cmp(pv_j, 0, '>='):
-            pv_bx = rt.array_get(pv_pbBoxes, pv_j)
-            pv_top = rt.array_get(pv_pbTops, pv_j)
-            pv_bot = rt.array_get(pv_pbBots, pv_j)
-            rt.box_set_right(pv_bx, time)
-            if (_cmp(high, pv_top, '>') or _cmp(low, pv_bot, '<')):
-                rt.array_remove(pv_pbBoxes, pv_j)
-                rt.array_remove(pv_pbTops, pv_j)
-                rt.array_remove(pv_pbBots, pv_j)
-            pv_j -= 1
-    rt.plotshape((i_pvShowRaw and (not na(pv_ph))), title='PH', location=rt.location.abovebar, style=rt.shape.triangledown, color=PV_COL_RAW, size=rt.size.tiny, offset=_neg(i_pvLookback))
-    rt.plotshape((i_pvShowRaw and (not na(pv_pl))), title='PL', location=rt.location.belowbar, style=rt.shape.triangleup, color=PV_COL_RAW, size=rt.size.tiny, offset=_neg(i_pvLookback))
     if ((i_bxEnabled and (bx_phase != PHASE_NONE)) and (not na(bx_boxDraw))):
         bxLiveTop = (pine_math.max(bx_top, high) if ((bx_phase == PHASE_BUILDING) and (bx_dir == DIR_UP)) else bx_top)
         bxLiveBottom = (pine_math.min(bx_bottom, low) if ((bx_phase == PHASE_BUILDING) and (bx_dir == DIR_DOWN)) else bx_bottom)
@@ -1540,4 +1540,4 @@ def pine_main(rt: PineRuntime) -> None:
     rt.state['pv_pbTops'] = pv_pbTops
     rt.state['pv_pbBots'] = pv_pbBots
 
-PINE_SETTINGS = {'indicator': 'Arpa Box Indicator v4', 'inputs': [{'key': '▸ Box Engine::Activar', 'var': 'i_bxEnabled', 'group': '▸ Box Engine', 'title': 'Activar', 'type': 'bool', 'value': True, 'default': True, 'tooltip': ''}, {'key': '▸ Box Engine::Swing Lookback', 'var': 'i_bxLookback', 'group': '▸ Box Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'max': 100, 'tooltip': 'Velas a cada lado para detectar swing high/low. 1 = más sensible'}, {'key': '▸ Box Engine::Confirm Ratio', 'var': 'i_bxConfirmRatio', 'group': '▸ Box Engine', 'title': 'Confirm Ratio', 'type': 'float', 'value': 0.5, 'default': 0.5, 'min': 0, 'max': 1, 'step': 0.05, 'tooltip': 'Proporción del rango que debe retroceder el precio para confirmar (0.50 = 50%)'}, {'key': '▸ Box Engine::Building', 'var': 'BX_BUILD_COLOR', 'group': '▸ Box Engine', 'title': 'Building', 'type': 'color', 'value': '#8000803F', 'default': '#8000803F', 'tooltip': 'Caja en construcción: se detectó un swing anchor y el extremo aún puede expandirse con cada nueva vela'}, {'key': '▸ Box Engine::Confirmed', 'var': 'BX_CONFIRM_COLOR', 'group': '▸ Box Engine', 'title': 'Confirmed', 'type': 'color', 'value': '#0000FF4C', 'default': '#0000FF4C', 'tooltip': 'Caja confirmada: el precio retrocedió al menos el Confirm Ratio del rango. Zona de consolidación válida, esperando ruptura'}, {'key': '▸ Box Engine::Broken', 'var': 'BX_BROKEN_COLOR', 'group': '▸ Box Engine', 'title': 'Broken', 'type': 'color', 'value': '#80808033', 'default': '#80808033', 'tooltip': 'Caja rota: una mecha superó el top (break up) o perforó el bottom (break down). La caja se congela'}, {'key': '▸ Box Engine::Línea Confirm Ratio', 'var': 'BX_50_COLOR', 'group': '▸ Box Engine', 'title': 'Línea Confirm Ratio', 'type': 'color', 'value': '#FFFF00B2', 'default': '#FFFF00B2', 'tooltip': 'Línea punteada en el nivel de confirmación de la caja. Coincide con el Confirm Ratio configurado'}, {'key': '▸ Box Engine::Línea Confirm (vertical)', 'var': 'BX_VCONFIRM_COLOR', 'group': '▸ Box Engine', 'title': 'Línea Confirm (vertical)', 'type': 'color', 'value': '#FFFFFFFF', 'default': '#FFFFFFFF', 'tooltip': 'Línea vertical que marca la vela exacta donde la caja pasa de BUILDING a CONFIRMED'}, {'key': '▸ Bubble Engine::Activar', 'var': 'i_bbEnabled', 'group': '▸ Bubble Engine', 'title': 'Activar', 'type': 'bool', 'value': True, 'default': True, 'tooltip': ''}, {'key': '▸ Bubble Engine::Swing Lookback', 'var': 'i_bbLookback', 'group': '▸ Bubble Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'max': 100, 'tooltip': 'Velas a cada lado para detectar swing high/low. 1 = más sensible'}, {'key': '▸ Bubble Engine::Building', 'var': 'BB_BUILD_COLOR', 'group': '▸ Bubble Engine', 'title': 'Building', 'type': 'color', 'value': '#8000803F', 'default': '#8000803F', 'tooltip': 'Burbuja en construcción: se detectó un swing anchor y el extremo aún puede expandirse'}, {'key': '▸ Bubble Engine::Confirmed', 'var': 'BB_CONFIRM_COLOR', 'group': '▸ Bubble Engine', 'title': 'Confirmed', 'type': 'color', 'value': '#0000FF4C', 'default': '#0000FF4C', 'tooltip': 'Burbuja confirmada: el lock se activó. Con ratio=0, confirma inmediatamente'}, {'key': '▸ Bubble Engine::Broken', 'var': 'BB_BROKEN_COLOR', 'group': '▸ Bubble Engine', 'title': 'Broken', 'type': 'color', 'value': '#80808033', 'default': '#80808033', 'tooltip': 'Burbuja rota: una mecha superó el top o perforó el bottom. Se congela'}, {'key': '▸ Bubble Engine::Línea Confirm (vertical)', 'var': 'BB_VCONFIRM_COLOR', 'group': '▸ Bubble Engine', 'title': 'Línea Confirm (vertical)', 'type': 'color', 'value': '#FFFFFFFF', 'default': '#FFFFFFFF', 'tooltip': 'Línea vertical que marca la vela exacta donde la burbuja se confirma (lock activado)'}, {'key': '▸ Structure Engine::Swing Lookback', 'var': 'i_stLookback', 'group': '▸ Structure Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'max': 50, 'tooltip': 'Velas a cada lado para confirmar pivot'}, {'key': '▸ Structure Engine::Mostrar Links', 'var': 'i_stShowLK', 'group': '▸ Structure Engine', 'title': 'Mostrar Links', 'type': 'bool', 'value': True, 'default': True}, {'key': '▸ Structure Engine::HH — Breakout alcista', 'var': 'ST_COL_HH', 'group': '▸ Structure Engine', 'title': 'HH — Breakout alcista', 'type': 'color', 'value': '#00FF00CC', 'default': '#00FF00CC'}, {'key': '▸ Structure Engine::HL — Retrace alcista', 'var': 'ST_COL_HL', 'group': '▸ Structure Engine', 'title': 'HL — Retrace alcista', 'type': 'color', 'value': '#008080CC', 'default': '#008080CC'}, {'key': '▸ Structure Engine::LH — Retrace bajista', 'var': 'ST_COL_LH', 'group': '▸ Structure Engine', 'title': 'LH — Retrace bajista', 'type': 'color', 'value': '#FFA500CC', 'default': '#FFA500CC'}, {'key': '▸ Structure Engine::LL — Breakout bajista', 'var': 'ST_COL_LL', 'group': '▸ Structure Engine', 'title': 'LL — Breakout bajista', 'type': 'color', 'value': '#FF0000CC', 'default': '#FF0000CC'}, {'key': '▸ Structure Engine::Inicial (sin ref)', 'var': 'ST_COL_INIT', 'group': '▸ Structure Engine', 'title': 'Inicial (sin ref)', 'type': 'color', 'value': '#80808099', 'default': '#80808099'}, {'key': '▸ Structure Engine::Mostrar Labels', 'var': 'i_stShowLabels', 'group': '▸ Structure Engine', 'title': 'Mostrar Labels', 'type': 'bool', 'value': True, 'default': True}, {'key': '▸ Structure Engine::Mostrar Boxes', 'var': 'i_stShowBoxes', 'group': '▸ Structure Engine', 'title': 'Mostrar Boxes', 'type': 'bool', 'value': True, 'default': True}, {'key': '▸ Structure Engine::Retrace para caja', 'var': 'i_stRetMode', 'group': '▸ Structure Engine', 'title': 'Retrace para caja', 'type': 'string', 'value': 'Último', 'default': 'Último', 'options': ['Último', 'Más profundo'], 'tooltip': "'Último' usa el último LL/HH. 'Más profundo' usa el LL/HH más extremo del tramo."}, {'key': '▸ Structure Engine::Bull (LL→HH) Borde', 'var': 'ST_BULL_BRD', 'group': '▸ Structure Engine', 'title': 'Bull (LL→HH) Borde', 'type': 'color', 'value': '#00FF00B2', 'default': '#00FF00B2'}, {'key': '▸ Structure Engine::Bull (LL→HH) Fondo', 'var': 'ST_BULL_BG', 'group': '▸ Structure Engine', 'title': 'Bull (LL→HH) Fondo', 'type': 'color', 'value': '#00FF001E', 'default': '#00FF001E'}, {'key': '▸ Structure Engine::Bear (HH→LL) Borde', 'var': 'ST_BEAR_BRD', 'group': '▸ Structure Engine', 'title': 'Bear (HH→LL) Borde', 'type': 'color', 'value': '#FF0000B2', 'default': '#FF0000B2'}, {'key': '▸ Structure Engine::Bear (HH→LL) Fondo', 'var': 'ST_BEAR_BG', 'group': '▸ Structure Engine', 'title': 'Bear (HH→LL) Fondo', 'type': 'color', 'value': '#FF00001E', 'default': '#FF00001E'}, {'key': '▸ Pivot Engine::Swing Lookback', 'var': 'i_pvLookback', 'group': '▸ Pivot Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'tooltip': 'Velas a cada lado para confirmar pivot'}, {'key': '▸ Pivot Engine::Mostrar Raw Pivots', 'var': 'i_pvShowRaw', 'group': '▸ Pivot Engine', 'title': 'Mostrar Raw Pivots', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Triángulos ▲▼ en cada swing detectado'}, {'key': '▸ Pivot Engine::Raw Pivots', 'var': 'PV_COL_RAW', 'group': '▸ Pivot Engine', 'title': 'Raw Pivots', 'type': 'color', 'value': '#FFFF00CC', 'default': '#FFFF00CC'}, {'key': '▸ Pivot Engine::Mostrar Pivot IDs', 'var': 'i_pvShowIDs', 'group': '▸ Pivot Engine', 'title': 'Mostrar Pivot IDs', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Labels secuenciales H1,H2… / L1,L2…'}, {'key': '▸ Pivot Engine::Mostrar AB Lines', 'var': 'i_pvShowAB', 'group': '▸ Pivot Engine', 'title': 'Mostrar AB Lines', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Líneas horizontales desde cada pivot hasta que el precio las rompe'}, {'key': '▸ Pivot Engine::Activa', 'var': 'PV_AB_ACTIVE', 'group': '▸ Pivot Engine', 'title': 'Activa', 'type': 'color', 'value': '#FFA60066', 'default': '#FFA60066'}, {'key': '▸ Pivot Engine::Rota', 'var': 'PV_AB_BROKEN', 'group': '▸ Pivot Engine', 'title': 'Rota', 'type': 'color', 'value': '#80808066', 'default': '#80808066'}, {'key': '▸ Pivot Engine::Mostrar Links', 'var': 'i_pvShowLinks', 'group': '▸ Pivot Engine', 'title': 'Mostrar Links', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Líneas diagonales entre pivots opuestos'}, {'key': '▸ Pivot Engine::Normal (naranja)', 'var': 'PV_COL_LINK', 'group': '▸ Pivot Engine', 'title': 'Normal (naranja)', 'type': 'color', 'value': '#FFA600CC', 'default': '#FFA600CC'}, {'key': '▸ Pivot Engine::Invertido H<L (verde)', 'var': 'PV_COL_LINK_INV_H', 'group': '▸ Pivot Engine', 'title': 'Invertido H<L (verde)', 'type': 'color', 'value': '#00FF00CC', 'default': '#00FF00CC'}, {'key': '▸ Pivot Engine::Invertido L>H (rojo)', 'var': 'PV_COL_LINK_INV_L', 'group': '▸ Pivot Engine', 'title': 'Invertido L>H (rojo)', 'type': 'color', 'value': '#FF0000CC', 'default': '#FF0000CC'}, {'key': '▸ Pivot Engine::Anchor (azul)', 'var': 'PV_COL_LINK_WHITE', 'group': '▸ Pivot Engine', 'title': 'Anchor (azul)', 'type': 'color', 'value': '#0000FFCC', 'default': '#0000FFCC'}, {'key': '▸ Pivot Engine::Sin récord (gris)', 'var': 'PV_COL_LINK_GRAY', 'group': '▸ Pivot Engine', 'title': 'Sin récord (gris)', 'type': 'color', 'value': '#808080CC', 'default': '#808080CC'}, {'key': '▸ Pivot Engine::Mostrar Boxes', 'var': 'i_pvShowBoxes', 'group': '▸ Pivot Engine', 'title': 'Mostrar Boxes', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Cajas entre pivots H↔L'}, {'key': '▸ Pivot Engine::Normal Borde', 'var': 'PV_PB_BRD', 'group': '▸ Pivot Engine', 'title': 'Normal Borde', 'type': 'color', 'value': '#FFFF00B2', 'default': '#FFFF00B2'}, {'key': '▸ Pivot Engine::Normal Fondo', 'var': 'PV_PB_BG', 'group': '▸ Pivot Engine', 'title': 'Normal Fondo', 'type': 'color', 'value': '#FFFF0019', 'default': '#FFFF0019'}, {'key': '▸ Pivot Engine::Anchor Borde', 'var': 'PV_PB_BLUE_BRD', 'group': '▸ Pivot Engine', 'title': 'Anchor Borde', 'type': 'color', 'value': '#0000FFB2', 'default': '#0000FFB2'}, {'key': '▸ Pivot Engine::Anchor Fondo', 'var': 'PV_PB_BLUE_BG', 'group': '▸ Pivot Engine', 'title': 'Anchor Fondo', 'type': 'color', 'value': '#0000FF19', 'default': '#0000FF19'}], 'styles': [{'key': 'BX_50_STYLE', 'name': 'Box 50 Style', 'type': 'string', 'value': 'dashed', 'default': 'dashed'}]}
+PINE_SETTINGS = {'indicator': 'Arpa Box Indicator v4', 'inputs': [{'key': '▸ Box Engine::Enable', 'var': 'i_bxEnabled', 'group': '▸ Box Engine', 'title': 'Enable', 'type': 'bool', 'value': True, 'default': True, 'tooltip': ''}, {'key': '▸ Box Engine::Swing Lookback', 'var': 'i_bxLookback', 'group': '▸ Box Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'max': 100, 'tooltip': 'Candles on each side for swing high/low detection. 1 = most sensitive'}, {'key': '▸ Box Engine::Confirm Ratio', 'var': 'i_bxConfirmRatio', 'group': '▸ Box Engine', 'title': 'Confirm Ratio', 'type': 'float', 'value': 0.5, 'default': 0.5, 'min': 0, 'max': 1, 'step': 0.05, 'tooltip': 'Proportion of the range that price must retrace to confirm (0.50 = 50%)'}, {'key': '▸ Box Engine::Building', 'var': 'BX_BUILD_COLOR', 'group': '▸ Box Engine', 'title': 'Building', 'type': 'color', 'value': '#8000803F', 'default': '#8000803F', 'tooltip': 'Box under construction: a swing anchor was detected and the extreme can still expand with each new candle'}, {'key': '▸ Box Engine::Confirmed', 'var': 'BX_CONFIRM_COLOR', 'group': '▸ Box Engine', 'title': 'Confirmed', 'type': 'color', 'value': '#0000FF4C', 'default': '#0000FF4C', 'tooltip': 'Confirmed box: price retraced at least the Confirm Ratio of the range. Valid consolidation zone, awaiting breakout'}, {'key': '▸ Box Engine::Broken', 'var': 'BX_BROKEN_COLOR', 'group': '▸ Box Engine', 'title': 'Broken', 'type': 'color', 'value': '#80808033', 'default': '#80808033', 'tooltip': 'Broken box: a wick exceeded the top (break up) or pierced the bottom (break down). The box freezes'}, {'key': '▸ Box Engine::Confirm Ratio Line', 'var': 'BX_50_COLOR', 'group': '▸ Box Engine', 'title': 'Confirm Ratio Line', 'type': 'color', 'value': '#FFFF00B2', 'default': '#FFFF00B2', 'tooltip': 'Dashed line at the box confirmation level. Matches the configured Confirm Ratio'}, {'key': '▸ Box Engine::Confirm Line (vertical)', 'var': 'BX_VCONFIRM_COLOR', 'group': '▸ Box Engine', 'title': 'Confirm Line (vertical)', 'type': 'color', 'value': '#FFFFFFFF', 'default': '#FFFFFFFF', 'tooltip': 'Vertical line marking the exact candle where the box transitions from BUILDING to CONFIRMED'}, {'key': '▸ Bubble Engine::Enable', 'var': 'i_bbEnabled', 'group': '▸ Bubble Engine', 'title': 'Enable', 'type': 'bool', 'value': True, 'default': True, 'tooltip': ''}, {'key': '▸ Bubble Engine::Swing Lookback', 'var': 'i_bbLookback', 'group': '▸ Bubble Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'max': 100, 'tooltip': 'Bars on each side to detect swing high/low. 1 = most sensitive'}, {'key': '▸ Bubble Engine::Building', 'var': 'BB_BUILD_COLOR', 'group': '▸ Bubble Engine', 'title': 'Building', 'type': 'color', 'value': '#8000803F', 'default': '#8000803F', 'tooltip': 'Bubble under construction: a swing anchor was detected and the extreme can still expand'}, {'key': '▸ Bubble Engine::Confirmed', 'var': 'BB_CONFIRM_COLOR', 'group': '▸ Bubble Engine', 'title': 'Confirmed', 'type': 'color', 'value': '#0000FF4C', 'default': '#0000FF4C', 'tooltip': 'Confirmed bubble: the lock activated. With ratio=0, confirms immediately'}, {'key': '▸ Bubble Engine::Broken', 'var': 'BB_BROKEN_COLOR', 'group': '▸ Bubble Engine', 'title': 'Broken', 'type': 'color', 'value': '#80808033', 'default': '#80808033', 'tooltip': 'Broken bubble: a wick exceeded the top or pierced the bottom. It freezes'}, {'key': '▸ Bubble Engine::Confirm Line (vertical)', 'var': 'BB_VCONFIRM_COLOR', 'group': '▸ Bubble Engine', 'title': 'Confirm Line (vertical)', 'type': 'color', 'value': '#FFFFFFFF', 'default': '#FFFFFFFF', 'tooltip': 'Vertical line marking the exact bar where the bubble confirms (lock activated)'}, {'key': '▸ Structure Engine::Swing Lookback', 'var': 'i_stLookback', 'group': '▸ Structure Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'max': 50, 'tooltip': 'Bars on each side to confirm pivot'}, {'key': '▸ Structure Engine::Show Links', 'var': 'i_stShowLK', 'group': '▸ Structure Engine', 'title': 'Show Links', 'type': 'bool', 'value': True, 'default': True}, {'key': '▸ Structure Engine::HH — Bullish breakout', 'var': 'ST_COL_HH', 'group': '▸ Structure Engine', 'title': 'HH — Bullish breakout', 'type': 'color', 'value': '#00FF00CC', 'default': '#00FF00CC'}, {'key': '▸ Structure Engine::HL — Bullish retrace', 'var': 'ST_COL_HL', 'group': '▸ Structure Engine', 'title': 'HL — Bullish retrace', 'type': 'color', 'value': '#008080CC', 'default': '#008080CC'}, {'key': '▸ Structure Engine::LH — Bearish retrace', 'var': 'ST_COL_LH', 'group': '▸ Structure Engine', 'title': 'LH — Bearish retrace', 'type': 'color', 'value': '#FFA500CC', 'default': '#FFA500CC'}, {'key': '▸ Structure Engine::LL — Bearish breakout', 'var': 'ST_COL_LL', 'group': '▸ Structure Engine', 'title': 'LL — Bearish breakout', 'type': 'color', 'value': '#FF0000CC', 'default': '#FF0000CC'}, {'key': '▸ Structure Engine::Initial (no ref)', 'var': 'ST_COL_INIT', 'group': '▸ Structure Engine', 'title': 'Initial (no ref)', 'type': 'color', 'value': '#80808099', 'default': '#80808099'}, {'key': '▸ Structure Engine::Show Labels', 'var': 'i_stShowLabels', 'group': '▸ Structure Engine', 'title': 'Show Labels', 'type': 'bool', 'value': True, 'default': True}, {'key': '▸ Structure Engine::Show Boxes', 'var': 'i_stShowBoxes', 'group': '▸ Structure Engine', 'title': 'Show Boxes', 'type': 'bool', 'value': True, 'default': True}, {'key': '▸ Structure Engine::Box retrace mode', 'var': 'i_stRetMode', 'group': '▸ Structure Engine', 'title': 'Box retrace mode', 'type': 'string', 'value': 'Latest', 'default': 'Latest', 'options': ['Latest', 'Deepest'], 'tooltip': "'Latest' uses the last LL/HH. 'Deepest' uses the most extreme LL/HH of the leg."}, {'key': '▸ Structure Engine::Bull (LL→HH) Border', 'var': 'ST_BULL_BRD', 'group': '▸ Structure Engine', 'title': 'Bull (LL→HH) Border', 'type': 'color', 'value': '#00FF00B2', 'default': '#00FF00B2'}, {'key': '▸ Structure Engine::Bull (LL→HH) Fill', 'var': 'ST_BULL_BG', 'group': '▸ Structure Engine', 'title': 'Bull (LL→HH) Fill', 'type': 'color', 'value': '#00FF001E', 'default': '#00FF001E'}, {'key': '▸ Structure Engine::Bear (HH→LL) Border', 'var': 'ST_BEAR_BRD', 'group': '▸ Structure Engine', 'title': 'Bear (HH→LL) Border', 'type': 'color', 'value': '#FF0000B2', 'default': '#FF0000B2'}, {'key': '▸ Structure Engine::Bear (HH→LL) Fill', 'var': 'ST_BEAR_BG', 'group': '▸ Structure Engine', 'title': 'Bear (HH→LL) Fill', 'type': 'color', 'value': '#FF00001E', 'default': '#FF00001E'}, {'key': '▸ Pivot Engine::Swing Lookback', 'var': 'i_pvLookback', 'group': '▸ Pivot Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'tooltip': 'Bars on each side to confirm pivot'}, {'key': '▸ Pivot Engine::Show Raw Pivots', 'var': 'i_pvShowRaw', 'group': '▸ Pivot Engine', 'title': 'Show Raw Pivots', 'type': 'bool', 'value': True, 'default': True, 'tooltip': '▲▼ triangles at each detected swing'}, {'key': '▸ Pivot Engine::Raw Pivots', 'var': 'PV_COL_RAW', 'group': '▸ Pivot Engine', 'title': 'Raw Pivots', 'type': 'color', 'value': '#FFFF00CC', 'default': '#FFFF00CC'}, {'key': '▸ Pivot Engine::Show Pivot IDs', 'var': 'i_pvShowIDs', 'group': '▸ Pivot Engine', 'title': 'Show Pivot IDs', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Sequential labels H1,H2… / L1,L2…'}, {'key': '▸ Pivot Engine::Show AB Lines', 'var': 'i_pvShowAB', 'group': '▸ Pivot Engine', 'title': 'Show AB Lines', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Horizontal lines from each pivot until price breaks them'}, {'key': '▸ Pivot Engine::Active', 'var': 'PV_AB_ACTIVE', 'group': '▸ Pivot Engine', 'title': 'Active', 'type': 'color', 'value': '#FFA60066', 'default': '#FFA60066'}, {'key': '▸ Pivot Engine::Broken', 'var': 'PV_AB_BROKEN', 'group': '▸ Pivot Engine', 'title': 'Broken', 'type': 'color', 'value': '#80808066', 'default': '#80808066'}, {'key': '▸ Pivot Engine::Show Links', 'var': 'i_pvShowLinks', 'group': '▸ Pivot Engine', 'title': 'Show Links', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Diagonal lines between opposite pivots'}, {'key': '▸ Pivot Engine::Normal (orange)', 'var': 'PV_COL_LINK', 'group': '▸ Pivot Engine', 'title': 'Normal (orange)', 'type': 'color', 'value': '#FFA600CC', 'default': '#FFA600CC'}, {'key': '▸ Pivot Engine::Inverted H<L (green)', 'var': 'PV_COL_LINK_INV_H', 'group': '▸ Pivot Engine', 'title': 'Inverted H<L (green)', 'type': 'color', 'value': '#00FF00CC', 'default': '#00FF00CC'}, {'key': '▸ Pivot Engine::Inverted L>H (red)', 'var': 'PV_COL_LINK_INV_L', 'group': '▸ Pivot Engine', 'title': 'Inverted L>H (red)', 'type': 'color', 'value': '#FF0000CC', 'default': '#FF0000CC'}, {'key': '▸ Pivot Engine::Anchor (blue)', 'var': 'PV_COL_LINK_WHITE', 'group': '▸ Pivot Engine', 'title': 'Anchor (blue)', 'type': 'color', 'value': '#0000FFCC', 'default': '#0000FFCC'}, {'key': '▸ Pivot Engine::No record (gray)', 'var': 'PV_COL_LINK_GRAY', 'group': '▸ Pivot Engine', 'title': 'No record (gray)', 'type': 'color', 'value': '#808080CC', 'default': '#808080CC'}, {'key': '▸ Pivot Engine::Show Boxes', 'var': 'i_pvShowBoxes', 'group': '▸ Pivot Engine', 'title': 'Show Boxes', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Boxes between H↔L pivots'}, {'key': '▸ Pivot Engine::Normal Border', 'var': 'PV_PB_BRD', 'group': '▸ Pivot Engine', 'title': 'Normal Border', 'type': 'color', 'value': '#FFFF00B2', 'default': '#FFFF00B2'}, {'key': '▸ Pivot Engine::Normal Fill', 'var': 'PV_PB_BG', 'group': '▸ Pivot Engine', 'title': 'Normal Fill', 'type': 'color', 'value': '#FFFF0019', 'default': '#FFFF0019'}, {'key': '▸ Pivot Engine::Anchor Border', 'var': 'PV_PB_BLUE_BRD', 'group': '▸ Pivot Engine', 'title': 'Anchor Border', 'type': 'color', 'value': '#0000FFB2', 'default': '#0000FFB2'}, {'key': '▸ Pivot Engine::Anchor Fill', 'var': 'PV_PB_BLUE_BG', 'group': '▸ Pivot Engine', 'title': 'Anchor Fill', 'type': 'color', 'value': '#0000FF19', 'default': '#0000FF19'}], 'styles': [{'key': 'BX_50_STYLE', 'name': 'Box 50 Style', 'type': 'string', 'value': 'dashed', 'default': 'dashed'}]}
