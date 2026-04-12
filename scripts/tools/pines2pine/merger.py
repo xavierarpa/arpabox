@@ -605,15 +605,19 @@ def _detect_section(line: str) -> str | None:
     if "LIVE UPDATE" in upper:
         return "LIVE_UPDATE"
 
-    # Format ║ MARKER ║ (box comments)
+    # Format ║ MARKER ║ (box comments) — only short section headers, not sentences
     if "║" in s:
         content = re.sub(r"[║╔╚═\s/]", " ", s).strip().upper()
-        if content.startswith("STATE"):
-            return "STATE"
-        if content.startswith("FUNCIONES") or content.startswith("FUNCTIONS"):
-            return "FUNCTIONS"
-        if content.startswith("PASO 1") or content.startswith("PASO 2"):
-            return "LOGIC"
+        # Section headers are short: "STATE — ...", "FUNCTIONS", "STEP 1 — ..."
+        # Reject full sentences (more than ~6 words before any dash)
+        head = re.split(r"\s*[—\-:]\s*", content, maxsplit=1)[0]
+        if len(head.split()) <= 3:
+            if head == "STATE":
+                return "STATE"
+            if head in ("FUNCIONES", "FUNCTIONS"):
+                return "FUNCTIONS"
+            if head.startswith("PASO") or head.startswith("STEP"):
+                return "LOGIC"
 
     return None
 

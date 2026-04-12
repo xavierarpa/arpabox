@@ -16,6 +16,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `--pine-output` flag on `pines2pine generate-manifest` to set target `.pine` (for metadata extraction)
 - Safety guard: `generate-manifest --output` refuses to overwrite `.pine` files with JSON
 
+### Fixed
+- `pines2pine` section detector no longer mistakes `"State always updates..."` sentences for STATE section headers — only short headlines (≤3 words before dash) are recognized
+- `STEP 1`/`STEP 2`/`STEP 3` section markers in `║` format now correctly detected as LOGIC (were silently falling into FUNCTIONS)
+- `pv_ph`/`st_ph` variables now defined before first usage in merged output
+
 ### Removed
 - "Save manifest for future use?" prompt from `pines2pine` wizard (use CLI `generate-manifest` instead)
 
