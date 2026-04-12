@@ -823,7 +823,7 @@ if barstate.isconfirmed
                 if not na(bx_boxDraw)
                     box.set_right(bx_boxDraw, time)
                     box.set_bgcolor(bx_boxDraw, BX_BROKEN_COLOR)
-                    box.set_border_color(bx_boxDraw, color.new(color.gray, 40))
+                    box.set_border_color(bx_boxDraw, color.new(BX_BROKEN_COLOR, 20))
                 if not na(bx_midLine)
                     line.set_x2(bx_midLine, time)
                 if not na(bx_confirmVL)
@@ -892,7 +892,7 @@ if barstate.isconfirmed
             // Draw box
             if bx_phase != PHASE_NONE
                 bxCol    = bx_phase == PHASE_BUILDING ? BX_BUILD_COLOR : BX_CONFIRM_COLOR
-                bxBrd    = bx_phase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
+                bxBrd    = color.new(bxCol, 20)
                 if not na(bx_boxDraw)
                     box.set_right(bx_boxDraw, time)
                     box.set_top(bx_boxDraw, bx_top)
@@ -992,7 +992,7 @@ if barstate.isconfirmed
                 if not na(bx_boxDraw)
                     box.set_right(bx_boxDraw, time)
                     box.set_bgcolor(bx_boxDraw, BX_BROKEN_COLOR)
-                    box.set_border_color(bx_boxDraw, color.new(color.gray, 40))
+                    box.set_border_color(bx_boxDraw, color.new(BX_BROKEN_COLOR, 20))
                 if not na(bx_midLine)
                     line.set_x2(bx_midLine, time)
                 if not na(bx_confirmVL)
@@ -1074,7 +1074,7 @@ if barstate.isconfirmed
             // box) it gets drawn.  If there was no breakout and it's
             // still CONFIRMED, the current box is updated (right edge).
             bxCol2 = bx_phase == PHASE_BUILDING ? BX_BUILD_COLOR : BX_CONFIRM_COLOR
-            bxBrd2 = bx_phase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
+            bxBrd2 = color.new(bxCol2, 20)
             if not na(bx_boxDraw)
                 box.set_right(bx_boxDraw, time)
                 box.set_top(bx_boxDraw, bx_top)

@@ -7,6 +7,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- Fixed BoxEngine border colors hardcoded (purple/blue/gray) ignoring user color inputs — now derived from fill color via `color.new(fillColor, 20)` in both `BoxEngine.pine` and `ArpaBox_Indicator.pine`
+
+### Changed
+- Replaced single `BX_BROKEN_COLOR` input with directional `BX_BREAK_UP_COLOR` (teal) and `BX_BREAK_DN_COLOR` (red) in `BoxEngine.pine` and `ArpaBox_Indicator.pine`
+- Updated default `BX_CONFIRM_COLOR` from faint white to semi-transparent blue `#2962FF` matching Pine conventions
+- Applied same BoxEngine fixes to both `subindicators/BoxEngine.pine` (standalone) and `ArpaBox_Indicator.pine` (merged)
+
+### Fixed
 - Fixed log output path in eToro, MetaTrader5, and TradingView backtest CLIs — resolved to `scripts/logs/` instead of workspace root `logs/`
 
 ### Fixed
