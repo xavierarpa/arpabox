@@ -6,7 +6,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Unified confirm lines in `BoxEngine.pine`: single yellow color, solid style, width=1 for both confirm ratio line and vertical confirm line (removed separate white dashed vertical line)
+
 ### Added
+- Enable/disable toggles (`i_bx50hEnabled`, `i_bx50vEnabled`) for 50% horizontal and vertical center lines in `BoxEngine.pine`, active across all box states (Building, Confirmed, Broken)
 - Enable/disable input toggle (`maEnabled`) in `MovingAverage.pine` SubIndicator
 - Tooltips for all inputs in `MovingAverage.pine`
 
