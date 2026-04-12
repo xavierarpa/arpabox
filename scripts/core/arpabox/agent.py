@@ -58,7 +58,7 @@ class ArpaBoxAgentBase(ABC):
         self.llm_can_execute = llm_can_execute
 
         self.scheduler = Scheduler(agent.cycle_interval_seconds)
-        self._pine_engine: Any = None  # PineEngine, inicializado lazy
+        self._pine_engine: Any = None  # PineEngine, lazy initialized
         self._cycle_count = 0
 
         # LLM bridge (lazy init)
@@ -133,28 +133,28 @@ class ArpaBoxAgentBase(ABC):
         self._cycle_count += 1
         now = datetime.now(timezone.utc)
         print(f"\n{'='*60}")
-        print(f"🔄 [Ciclo {self._cycle_count}] {now.strftime('%H:%M:%S UTC')}")
+        print(f"🔄 [Cycle {self._cycle_count}] {now.strftime('%H:%M:%S UTC')}")
 
         block = self.safeguards.check()
         if block:
-            print(f"   ⏸️  Pausado: {block}")
+            print(f"   ⏸️  Paused: {block}")
             self._log_state(paused=True, reason=block)
             return
 
         if not in_trading_session(now, self.sessions.timezone,
                                    session_mode=self.sessions.session_mode):
-            print(f"   ⏳ Fuera de sesión de trading ({self.sessions.session_mode}) — esperando próxima ventana")
+            print(f"   ⏳ Outside trading session ({self.sessions.session_mode}) — waiting for next window")
             self._log_state(paused=False, reason="Outside trading session")
             return
 
-        print(f"   ✅ Sesión activa — analizando {len(self.instruments)} instrumentos")
+        print(f"   ✅ Session active — analyzing {len(self.instruments)} instruments")
 
         for instr in self.instruments:
             symbol = self._resolve_symbol(instr)
             try:
                 await self._process_instrument(symbol, instr)
             except Exception as exc:
-                print(f"   ❌ Error en {symbol}: {exc}")
+                print(f"   ❌ Error in {symbol}: {exc}")
                 self.logger.error(ErrorLog(
                     ts=now,
                     module="agent.cycle",
@@ -168,20 +168,20 @@ class ArpaBoxAgentBase(ABC):
     # -- PineEngine setup ------------------------------------------------
 
     def _get_pine_engine(self) -> Any:
-        """Inicializa PineEngine lazy (una sola instancia compartida)."""
+        """Lazy-init PineEngine (single shared instance)."""
         if self._pine_engine is not None:
             return self._pine_engine
 
         from .backtest.runner import _ensure_pine_imports
         if not _ensure_pine_imports():
-            raise ImportError("pine2py no disponible — verifica tools/pine2py/")
+            raise ImportError("pine2py not available — check tools/pine2py/")
 
         from tools.pine2py.pine_engine import PineEngine
 
         ws_root = Path(__file__).resolve().parent.parent.parent.parent
         strategy_path = ws_root / "scripts" / "pines" / "py" / "ArpaBox_Strategy.py"
         if not strategy_path.exists():
-            raise FileNotFoundError(f"ArpaBox_Strategy.py no encontrado en {strategy_path}")
+            raise FileNotFoundError(f"ArpaBox_Strategy.py not found at {strategy_path}")
 
         s = self.strategy
         overrides: dict[str, Any] = {
@@ -201,7 +201,7 @@ class ArpaBoxAgentBase(ABC):
 
     @staticmethod
     def _unwrap(val: Any) -> Any:
-        """Extraer valor escalar de un estado Pine que puede ser lista (series) o float."""
+        """Extract scalar value from a Pine state that may be a list (series) or float."""
         if isinstance(val, list):
             return val[-1] if val else None
         if hasattr(val, "current"):  # Series object
@@ -214,10 +214,10 @@ class ArpaBoxAgentBase(ABC):
 
         candles_1h = await self._get_candles(symbol, "OneHour", 600)
         if len(candles_1h) < 500:
-            print(f"   ⚠️  {symbol}: datos insuficientes (1H={len(candles_1h)})")
+            print(f"   ⚠️  {symbol}: insufficient data (1H={len(candles_1h)})")
             return
 
-        # Ejecutar PineEngine con ArpaBox_Strategy.py (fuente de verdad)
+        # Run PineEngine with ArpaBox_Strategy.py (source of truth)
         engine = self._get_pine_engine()
         candle_dicts = [
             {"o": c.open, "h": c.high, "l": c.low, "c": c.close, "v": c.volume, "t": c.timestamp}
@@ -226,7 +226,7 @@ class ArpaBoxAgentBase(ABC):
         result = engine.run(candle_dicts)
         st = result.strategy_state
 
-        # Extraer análisis del estado de la estrategia Pine
+        # Extract analysis from Pine strategy state
         ma_bullish = st.get("maBullish", False)
         ma_bearish = st.get("maBearish", False)
         if ma_bullish and not ma_bearish:
@@ -263,10 +263,10 @@ class ArpaBoxAgentBase(ABC):
             session_active=True,
         ))
 
-        box_info = f"box={phase_str} [{bx_bottom:.2f}—{bx_top:.2f}]" if bx_top and bx_bottom and phase_str else "sin caja"
+        box_info = f"box={phase_str} [{bx_bottom:.2f}—{bx_top:.2f}]" if bx_top and bx_bottom and phase_str else "no box"
         print(f"   📊 {symbol}: trend={trend.value}, MA500={ma500_val:.2f}, close={last_close:.2f}, {box_info}")
 
-        # Gestión de posiciones existentes
+        # Existing positions management
         has_pos = any(p.symbol == symbol for p in self.positions.positions.values())
         if has_pos:
             pine_box = None
@@ -285,17 +285,17 @@ class ArpaBoxAgentBase(ABC):
                     await self.positions.trail_sl_with_box(pos, pine_box)
             return
 
-        # Sin señales pendientes → nada que hacer
+        # No pending signals → nothing to do
         pending = result.pending_entries
         if not pending:
             if bx_phase == 2:
-                print(f"   🔍 {symbol}: caja CONFIRMED pero sin señal")
+                print(f"   🔍 {symbol}: box CONFIRMED but no signal")
             return
 
         if not self.tracker.can_trade():
             return
 
-        # Construir Signal desde el estado del PineEngine
+        # Build Signal from PineEngine state
         sig_dir = st.get("sig_dir", 0)
         sig_entry = self._unwrap(st.get("sig_entry"))
         sig_sl = self._unwrap(st.get("sig_sl"))
@@ -307,7 +307,7 @@ class ArpaBoxAgentBase(ABC):
         direction = Trend.BULLISH if sig_dir == 1 else Trend.BEARISH
         sig_type = SignalType.SIGNAL_A if sig_pending_a or any("SigA" in eid for eid in pending) else SignalType.SIGNAL_B
 
-        # Construir Box adapter para Signal (requerido por la interfaz)
+        # Build Box adapter for Signal (required by the interface)
         pine_box = Box(
             top=bx_top or 0.0,
             bottom=bx_bottom or 0.0,
@@ -324,7 +324,7 @@ class ArpaBoxAgentBase(ABC):
             timestamp=str(now),
         )
 
-        print(f"   🎯 {symbol}: ¡SEÑAL {sig.type.value}! dir={sig.direction.value} entry={sig.entry_price:.2f} sl={sig.sl_price:.2f}")
+        print(f"   🎯 {symbol}: SIGNAL {sig.type.value}! dir={sig.direction.value} entry={sig.entry_price:.2f} sl={sig.sl_price:.2f}")
 
         pv = instr.get("point_value", 1.0)
         n_entries = len(pending)
@@ -350,7 +350,7 @@ class ArpaBoxAgentBase(ABC):
             lot=lot * n_entries,
         ))
 
-        # Consulta LLM
+        # LLM consultation
         if self.llm:
             llm_ctx = {
                 "symbol": symbol,
@@ -378,9 +378,9 @@ class ArpaBoxAgentBase(ABC):
             if verdict.verdict == LLMVerdict.ABSTAIN and verdict.confidence < 0.5:
                 return
 
-        # Colocar órdenes — usar niveles de entrada del PineEngine directamente
+        # Place orders — use PineEngine entry levels directly
         if n_entries > 1:
-            # Entradas fragmentadas: Pine ya calculó los niveles (SigA_50, SigA_618, SigA_764)
+            # Fragmented entries: Pine already calculated the levels (SigA_50, SigA_618, SigA_764)
             from .strategy.risk import FragmentedOrder
             frag_orders: list[FragmentedOrder] = []
             for eid, entry in pending.items():

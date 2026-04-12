@@ -1,7 +1,7 @@
-"""Runtime — entorno de ejecución que emula las funciones built-in de Pine Script.
+"""Runtime — execution environment that emulates Pine Script built-in functions.
 
-Proporciona Series, ta.*, barstate, y funciones de dibujo (box/line/label)
-que recolectan artefactos en lugar de renderizar.
+Provides Series, ta.*, barstate, and drawing functions (box/line/label)
+that collect artifacts instead of rendering.
 """
 
 from __future__ import annotations
@@ -13,11 +13,11 @@ from typing import Any
 
 # ─── Sentinel / na ───────────────────────────────────────────────────────────
 _NA = float("nan")
-_MISSING = object()  # sentinel para distinguir na() sin args de na(None)
+_MISSING = object()  # sentinel to distinguish na() with no args from na(None)
 
 
 def na(x: Any = _MISSING) -> Any:
-    """Pine na() — con argumento retorna True/False; sin args retorna None (el sentinel na)."""
+    """Pine na() — with argument returns True/False; without args returns None (the na sentinel)."""
     if x is _MISSING:
         return None
     if x is None:
@@ -28,7 +28,7 @@ def na(x: Any = _MISSING) -> Any:
 
 
 def nz(x: Any, replacement: Any = 0) -> Any:
-    """Pine nz() — retorna replacement si x es na/None."""
+    """Pine nz() — returns replacement if x is na/None."""
     if x is None:
         return replacement
     if isinstance(x, float) and _math.isnan(x):
@@ -36,9 +36,9 @@ def nz(x: Any, replacement: Any = 0) -> Any:
     return x
 
 
-# ─── Comparaciones seguras (na propaga como False) ──────────────────────
+# ─── Safe comparisons (na propagates as False) ──────────────────────────────
 def _cmp(a: Any, b: Any, op: str) -> bool:
-    """Comparación na-safe: si alguno es None/NaN retorna False."""
+    """Na-safe comparison: if either is None/NaN returns False."""
     a, b = _unwrap(a), _unwrap(b)
     if _na_check(a) or _na_check(b):
         return False
@@ -58,7 +58,7 @@ def _na_check(a: Any) -> bool:
 
 
 def _unwrap(a: Any) -> Any:
-    """Si a es una lista (Series), devuelve el último valor (barra actual)."""
+    """If a is a list (Series), returns the last value (current bar)."""
     if isinstance(a, list):
         return a[-1] if a else None
     return a
@@ -112,7 +112,7 @@ def _neg(a: Any) -> Any:
 
 # ─── Series ──────────────────────────────────────────────────────────────────
 class Series:
-    """Emula una serie de Pine Script con acceso histórico via [n]."""
+    """Emulates a Pine Script series with historical access via [n]."""
 
     def __init__(self, initial: Any = None) -> None:
         self._data: list[Any] = []
@@ -123,7 +123,7 @@ class Series:
         self._data.append(value)
 
     def __getitem__(self, n: int) -> Any:
-        """series[n] = valor de n barras atrás."""
+        """series[n] = value from n bars ago."""
         idx = len(self._data) - 1 - n
         if idx < 0 or idx >= len(self._data):
             return None
@@ -142,11 +142,11 @@ class Series:
 
 # ─── ta module ───────────────────────────────────────────────────────────────
 class _TA:
-    """Funciones del namespace ta."""
+    """Functions in the ta namespace."""
 
     @staticmethod
     def pivothigh(source: list[float], left: int, right: int) -> float | None:
-        """Detecta pivot high. source es la historia completa, retorna valor o None."""
+        """Detects pivot high. source is the full history, returns value or None."""
         if len(source) < left + right + 1:
             return None
         pivot_idx = len(source) - 1 - right
@@ -165,7 +165,7 @@ class _TA:
 
     @staticmethod
     def pivotlow(source: list[float], left: int, right: int) -> float | None:
-        """Detecta pivot low."""
+        """Detects pivot low."""
         if len(source) < left + right + 1:
             return None
         pivot_idx = len(source) - 1 - right
@@ -184,7 +184,7 @@ class _TA:
 
     @staticmethod
     def sma(source: list[float], length: int) -> float | None:
-        """Media móvil simple."""
+        """Simple moving average."""
         if len(source) < length:
             return None
         window = source[-length:]
@@ -199,9 +199,9 @@ ta = _TA()
 
 # ─── color module ────────────────────────────────────────────────────────────
 class _Color:
-    """Emula funciones de color de Pine."""
+    """Emulates Pine color functions."""
 
-    # Colores base como strings
+    # Base colors as strings
     white = "#FFFFFF"
     black = "#000000"
     red = "#FF0000"
@@ -222,7 +222,7 @@ class _Color:
 
     @staticmethod
     def new(base: str, transparency: int = 0) -> str:
-        """Retorna un color con transparencia (0-100)."""
+        """Returns a color with transparency (0-100)."""
         alpha = int(255 * (100 - transparency) / 100)
         if isinstance(base, str) and base.startswith("#"):
             return f"{base}{alpha:02X}"
@@ -253,7 +253,7 @@ line_mod = _LineModule()
 box_mod = _BoxModule()
 label_mod = _LabelModule()
 
-# Aliases para que el código generado pueda hacer:
+# Aliases so generated code can do:
 #   from runtime import line as line_mod, box as box_mod, ...
 line = line_mod
 box = box_mod
@@ -293,7 +293,7 @@ format_ = format_mod
 
 
 def str_tostring(value: Any, fmt: str | None = None) -> str | None:
-    """Pine str.tostring(value, format) — convierte valor a string."""
+    """Pine str.tostring(value, format) — converts value to string."""
     value = _unwrap(value)
     if _na_check(value):
         return None
@@ -304,8 +304,8 @@ def str_tostring(value: Any, fmt: str | None = None) -> str | None:
 
 # ─── barstate ────────────────────────────────────────────────────────────────
 class _Barstate:
-    """Emula barstate de Pine.
-    En backtest, isconfirmed=True en la mayoría de barras (backtesting usa barras cerradas).
+    """Emulates Pine barstate.
+    In backtest, isconfirmed=True for most bars (backtesting uses closed bars).
     """
     isconfirmed: bool = True
     islast: bool = False
@@ -316,7 +316,7 @@ class _Barstate:
 barstate = _Barstate()
 
 
-# ─── Series helpers para bar_index y time ────────────────────────────────────
+# ─── Series helpers for bar_index and time ────────────────────────────────────
 bar_index_series: list[int] = []
 time_series: list[int] = []
 
@@ -330,7 +330,7 @@ class _PineMath:
             return b
         if _na_check(b):
             return a
-        # Permitir comparación de tipos homogéneos (int, float, str para timestamps ISO)
+        # Allow comparison of homogeneous types (int, float, str for ISO timestamps)
         try:
             return max(a, b)
         except TypeError:
@@ -381,7 +381,7 @@ math_ = _PineMath()
 
 # ─── strategy module ────────────────────────────────────────────────────────
 class _StrategyCommission:
-    """Constantes de commission_type para strategy()."""
+    """commission_type constants for strategy()."""
     percent = "percent"
     cash_per_contract = "cash_per_contract"
     cash_per_order = "cash_per_order"
@@ -389,7 +389,7 @@ class _StrategyCommission:
 
 @dataclass
 class StrategyTrade:
-    """Trade completado por el simulador de estrategia."""
+    """Completed trade from the strategy simulator."""
     id: str
     direction: int          # 1=long, -1=short
     qty: float
@@ -403,16 +403,16 @@ class StrategyTrade:
     exit_reason: str = ""
     sl_price: float = 0.0
     original_sl: float = 0.0
-    mae: float = 0.0        # max adverse excursion (moneda)
-    mfe: float = 0.0        # max favorable excursion (moneda)
+    mae: float = 0.0        # max adverse excursion (currency)
+    mfe: float = 0.0        # max favorable excursion (currency)
 
 
 class _Strategy:
-    """Namespace strategy.* — simulador completo de posiciones.
+    """Namespace strategy.* — full position simulator.
 
-    Cuando ``live=False`` (default) opera en modo visual (no-op),
-    para mantener compatibilidad con el indicador transpilado.
-    Cuando ``live=True`` trackea posiciones, stops y genera trades.
+    When ``live=False`` (default) operates in visual mode (no-op),
+    to maintain compatibility with the transpiled indicator.
+    When ``live=True`` tracks positions, stops and generates trades.
     """
     long: int = 1
     short: int = -1
@@ -427,7 +427,7 @@ class _Strategy:
         self._live = live
         self._point_value = point_value
 
-        # Estado de posiciones (solo activo si live=True)
+        # Position state (only active if live=True)
         self._positions: dict[str, dict[str, Any]] = {}
         self._pending_entries: dict[str, dict[str, Any]] = {}
         self._stops: dict[str, float] = {}      # entry_id → stop price
@@ -436,7 +436,7 @@ class _Strategy:
         self._equity = initial_capital
         self._equity_curve: list[float] = [initial_capital]
 
-        # Datos de barra actual (set por _process_bar)
+        # Current bar data (set by _process_bar)
         self._bar_idx: int = -1
         self._bar_time: Any = None
 
@@ -475,22 +475,22 @@ class _Strategy:
             else:
                 self._global_stop = stop
 
-    # ── Procesamiento bar-a-bar (llamado por PineEngine) ──
+    # ── Bar-by-bar processing (called by PineEngine) ──
 
     def _process_bar(self, bar_idx: int, time_: Any,
                      o: float, h: float, l: float, c: float) -> None:
-        """Ejecuta órdenes pendientes y verifica stops. Llamar ANTES de pine_main."""
+        """Executes pending orders and checks stops. Call BEFORE pine_main."""
         self._bar_idx = bar_idx
         self._bar_time = time_
 
-        # 1. Llenar entradas pendientes de la barra anterior
+        # 1. Fill pending entries from previous bar
         still_pending: dict[str, dict[str, Any]] = {}
         for eid, pe in self._pending_entries.items():
             if pe["limit"] is None:
-                # Orden a mercado → fill al open de esta barra
+                # Market order → fill at this bar's open
                 self._fill_entry(pe, o)
             else:
-                # Orden límite → verificar si el precio tocó el nivel
+                # Limit order → check if price touched the level
                 if pe["direction"] == self.long and l <= pe["limit"]:
                     self._fill_entry(pe, pe["limit"])
                 elif pe["direction"] == self.short and h >= pe["limit"]:
@@ -499,7 +499,7 @@ class _Strategy:
                     still_pending[eid] = pe
         self._pending_entries = still_pending
 
-        # 2. Actualizar MAE/MFE y verificar stops en posiciones abiertas
+        # 2. Update MAE/MFE and check stops on open positions
         to_close: list[tuple[str, float]] = []
         for pos_id, pos in self._positions.items():
             entry = pos["entry_price"]
@@ -531,8 +531,8 @@ class _Strategy:
         self._equity_curve.append(self._equity)
 
     def _fill_entry(self, pe: dict[str, Any], fill_price: float) -> None:
-        """Abre una posición nueva."""
-        # Si hay posición opuesta con mismo ID, cerrarla primero
+        """Opens a new position."""
+        # If there's an opposite position with the same ID, close it first
         if pe["id"] in self._positions:
             old = self._positions[pe["id"]]
             if old["direction"] != pe["direction"]:
@@ -550,7 +550,7 @@ class _Strategy:
         }
 
     def _close_position(self, pos_id: str, exit_price: float, reason: str) -> None:
-        """Cierra una posición y registra el trade."""
+        """Closes a position and records the trade."""
         pos = self._positions.pop(pos_id, None)
         if pos is None:
             return
@@ -577,7 +577,7 @@ class _Strategy:
         self._stops.pop(pos_id, None)
 
     def _close_remaining(self, close_price: float, time_: Any) -> None:
-        """Cierra todas las posiciones abiertas al final del backtest."""
+        """Closes all open positions at the end of backtest."""
         for pos_id in list(self._positions.keys()):
             self._bar_time = time_
             self._close_position(pos_id, close_price, "End of data")
@@ -588,7 +588,7 @@ strategy = _Strategy()
 
 # ─── timeframe module ───────────────────────────────────────────────────────
 class _Timeframe:
-    """Emula timeframe.* de Pine."""
+    """Emulates timeframe.* from Pine."""
     period: str = ""
 
 
@@ -634,7 +634,7 @@ class LabelArtifact:
 
 # ─── PineRuntime ─────────────────────────────────────────────────────────────
 class PineRuntime:
-    """Runtime principal — alimentado con datos OHLCV barra a barra."""
+    """Main runtime — fed with OHLCV data bar by bar."""
 
     def __init__(self, inputs: dict[str, Any] | None = None) -> None:
         # OHLCV history
@@ -649,13 +649,13 @@ class PineRuntime:
         # Current bar index
         self._bar_index: int = -1
 
-        # State persistente (para variables `var`)
+        # Persistent state (for `var` variables)
         self.state: dict[str, Any] = {}
 
         # Inputs
         self._inputs = inputs or {}
 
-        # Artefactos de dibujo
+        # Drawing artifacts
         self.boxes: list[BoxArtifact] = []
         self.lines: list[LineArtifact] = []
         self.labels: list[LabelArtifact] = []
@@ -671,7 +671,7 @@ class PineRuntime:
         # Timeframe stub
         self.timeframe = _Timeframe()
 
-        # Contadores para funciones stateful (ta.change, etc.)
+        # Counters for stateful functions (ta.change, etc.)
         self._ta_change_counter: int = 0
 
         # Size/shape/location stubs
@@ -738,20 +738,20 @@ class PineRuntime:
 
     # ─── series_get — emula series[n] ────────────────────────────────────
     def series_get(self, series: Any, n: int) -> Any:
-        """Emula series[n] — accede a n barras atrás."""
+        """Emulates series[n] — accesses n bars back."""
         if isinstance(series, list):
             idx = len(series) - 1 - n
             if 0 <= idx < len(series):
                 return series[idx]
             return None
         if isinstance(series, (int, float)):
-            # Scalar — lo retorna tal cual si n == 0
+            # Scalar — returns it as-is if n == 0
             return series if n == 0 else None
         return None
 
     # ─── Input functions ─────────────────────────────────────────────────
     def _input_key(self, title: str, group: str = "") -> str:
-        """Clave única para inputs: group::title evita colisiones entre engines."""
+        """Unique key for inputs: group::title avoids collisions between engines."""
         return f"{group}::{title}" if group else title
 
     def input_bool(self, default: bool, title: str = "", **kwargs: Any) -> bool:
@@ -790,7 +790,7 @@ class PineRuntime:
         c = self.close
         if len(h) < 2:
             return None
-        # Calcular TR series
+        # Calculate TR series
         key = "_ta_atr_series"
         tr_series: list[float] = self.state.get(key, [])
         cur_h = _unwrap(h[-1])
@@ -804,7 +804,7 @@ class PineRuntime:
         self.state[key] = tr_series
         if len(tr_series) < length:
             return None
-        # Wilder's RMA: primera vez SMA, luego exponential
+        # Wilder's RMA: first time SMA, then exponential
         atr_key = "_ta_atr_val"
         prev_atr = self.state.get(atr_key)
         if prev_atr is None:
@@ -815,10 +815,10 @@ class PineRuntime:
         return atr_val
 
     def ta_change(self, value: Any) -> Any:
-        """ta.change(source) — retorna source - source[1].
+        """ta.change(source) — returns source - source[1].
 
-        Para valores numéricos devuelve la diferencia.
-        Para valores no numéricos (e.g. timestamps) devuelve 1 si cambió, 0 si no.
+        For numeric values returns the difference.
+        For non-numeric values (e.g. timestamps) returns 1 if changed, 0 if not.
         """
         value = _unwrap(value)
         key = f"_ta_change_{self._ta_change_counter}"
@@ -829,14 +829,14 @@ class PineRuntime:
             return None
         if isinstance(value, (int, float)) and isinstance(prev, (int, float)):
             return value - prev
-        # Para strings/otros tipos: retorna 1 si cambió, 0 si no
+        # For strings/other types: returns 1 if changed, 0 if not
         return 0 if value == prev else 1
 
-    # ─── time() como función (session check) ─────────────────────────────
+    # ─── time() as function (session check) ─────────────────────────────
     def time_func(self, timeframe: str = "", session: str = "", timezone: str = "") -> Any:
-        """Pine time(tf, session, tz) — retorna el bar time (stub: siempre 'en sesión')."""
-        # Stub: retorna el timestamp de la barra actual.
-        # 0 args → equivale a rt.time (ya no debería llegar aquí, pero por seguridad)
+        """Pine time(tf, session, tz) — returns the bar time (stub: always 'in session')."""
+        # Stub: returns the current bar's timestamp.
+        # 0 args → equivalent to rt.time (shouldn't reach here, but just in case)
         if self.time_data:
             return self.time_data[-1]
         return 0
@@ -1038,7 +1038,7 @@ class PineRuntime:
         self.plots[title].append(value)
 
     def plotshape(self, series: Any, title: str = "plotshape", **kwargs: Any) -> None:
-        pass  # plotshape no genera series de línea
+        pass  # plotshape does not generate line series
 
     def hline(self, price: float, **kwargs: Any) -> None:
         pass  # No-op en runtime

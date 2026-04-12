@@ -1,4 +1,4 @@
-"""Permite ejecutar: python -m pine2mq5 convert <archivo.pine>"""
+"""Allows running: python -m pine2mq5 convert <file.pine>"""
 
 from .cli import main
 

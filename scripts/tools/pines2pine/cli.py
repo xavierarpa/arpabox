@@ -1,6 +1,6 @@
-"""CLI — punto de entrada para fusionar SubIndicadores Pine Script.
+"""CLI — entry point for merging Pine Script SubIndicators.
 
-Uso:
+Usage:
     python -m pines2pine merge <manifest.json> [--dry-run]
     python -m pines2pine scan  <manifest.json>
 """
@@ -13,13 +13,13 @@ from pathlib import Path
 
 from .merger import load_manifest, merge_engines, extract_symbols
 
-# Forzar UTF-8 en stdout (Windows cp1252 no soporta caracteres decorativos)
+# Force UTF-8 on stdout (Windows cp1252 doesn't support decorative characters)
 if sys.stdout.encoding != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
 
 
 def merge(manifest_path: str, dry_run: bool = False) -> str:
-    """Lee el manifiesto, fusiona los SubIndicadores y genera el archivo de salida."""
+    """Read the manifest, merge the SubIndicators, and generate the output file."""
     base_dir = Path.cwd()
     manifest = load_manifest(manifest_path, base_dir)
 
@@ -36,7 +36,7 @@ def merge(manifest_path: str, dry_run: bool = False) -> str:
 
 
 def scan(manifest_path: str) -> None:
-    """Escanea los SubIndicadores y muestra símbolos + posibles conflictos."""
+    """Scan the SubIndicators and display symbols + potential conflicts."""
     base_dir = Path.cwd()
     manifest = load_manifest(manifest_path, base_dir)
 
@@ -47,7 +47,7 @@ def scan(manifest_path: str) -> None:
         symbols = extract_symbols(source)
         all_symbols[engine.name] = symbols
 
-    # Mostrar símbolos por motor
+    # Display symbols per engine
     for engine_name, symbols in all_symbols.items():
         print(f"\n{'═' * 60}")
         print(f"  {engine_name}")
@@ -56,7 +56,7 @@ def scan(manifest_path: str) -> None:
             if names:
                 print(f"  {category}: {', '.join(names)}")
 
-    # Detectar conflictos (mismo nombre en múltiples motores)
+    # Detect conflicts (same name in multiple engines)
     name_to_engines: dict[str, list[str]] = {}
     for engine_name, symbols in all_symbols.items():
         for category, names in symbols.items():
@@ -69,7 +69,7 @@ def scan(manifest_path: str) -> None:
         if len(engines) > 1
     }
 
-    # Separar compartidos (en shared_constants/shared_functions) de conflictos reales
+    # Separate shared (in shared_constants/shared_functions) from real conflicts
     shared_names = set(manifest.shared_constants + manifest.shared_functions)
     real_conflicts = {
         name: engines
@@ -79,56 +79,56 @@ def scan(manifest_path: str) -> None:
 
     if real_conflicts:
         print(f"\n{'─' * 60}")
-        print("  ⚠ CONFLICTOS (mismo nombre en múltiples motores):")
+        print("  ⚠ CONFLICTS (same name in multiple engines):")
         print(f"{'─' * 60}")
         for name, engines in sorted(real_conflicts.items()):
-            # Verificar si ya tiene rename en el manifest
+            # Check if rename is already defined in the manifest
             has_rename = any(
                 name in e.renames
                 for e in manifest.engines
                 if e.name in engines
             )
-            status = "✓ rename definido" if has_rename else "✗ SIN RENAME"
+            status = "✓ rename defined" if has_rename else "✗ NO RENAME"
             print(f"  {name:30s} → {', '.join(engines)}  [{status}]")
 
     shared_hits = {n for n in conflicts if n in shared_names}
     if shared_hits:
-        print(f"\n  ℹ Compartidos (deduplicados): {', '.join(sorted(shared_hits))}")
+        print(f"\n  ℹ Shared (deduplicated): {', '.join(sorted(shared_hits))}")
 
     if not real_conflicts:
-        print(f"\n  ✓ Sin conflictos de nombres.")
+        print(f"\n  ✓ No name conflicts.")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="pines2pine",
-        description="Fusiona SubIndicadores Pine Script en un indicador unificado",
+        description="Merge Pine Script SubIndicators into a unified indicator",
     )
     sub = parser.add_subparsers(dest="cmd")
 
     # merge
-    merge_p = sub.add_parser("merge", help="Fusionar SubIndicadores")
+    merge_p = sub.add_parser("merge", help="Merge SubIndicators")
     merge_p.add_argument(
         "manifest",
-        help="Ruta al manifiesto JSON",
+        help="Path to the JSON manifest",
     )
     merge_p.add_argument(
         "--dry-run", action="store_true",
-        help="Imprimir resultado en stdout sin escribir archivo",
+        help="Print result to stdout without writing file",
     )
 
     # scan
-    scan_p = sub.add_parser("scan", help="Escanear símbolos y detectar conflictos")
+    scan_p = sub.add_parser("scan", help="Scan symbols and detect conflicts")
     scan_p.add_argument(
         "manifest",
-        help="Ruta al manifiesto JSON",
+        help="Path to the JSON manifest",
     )
 
     args = parser.parse_args()
     if args.cmd == "merge":
         out = merge(args.manifest, args.dry_run)
         if out:
-            print(f"✓ Generado: {out}")
+            print(f"✓ Generated: {out}")
     elif args.cmd == "scan":
         scan(args.manifest)
     else:

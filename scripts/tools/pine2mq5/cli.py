@@ -1,7 +1,7 @@
-"""CLI — punto de entrada para convertir Pine Script a MQL5.
+"""CLI — entry point for converting Pine Script to MQL5.
 
-Uso:
-    python -m pine2mq5 convert <archivo.pine> [-o salida.mq5]
+Usage:
+    python -m pine2mq5 convert <file.pine> [-o output.mq5]
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from .codegen_mq5 import generate
 
 
 def convert(input_path: str, output_path: str | None = None) -> str:
-    """Convierte un archivo .pine a MQL5 y lo guarda."""
+    """Converts a .pine file to MQL5 and saves it."""
     source = Path(input_path).read_text(encoding="utf-8")
 
     # Pipeline: Lexer → Parser → AST → Codegen MQ5
@@ -27,7 +27,7 @@ def convert(input_path: str, output_path: str | None = None) -> str:
     settings = extract_settings(program)
     mq5_code = generate(program, settings)
 
-    # Guardar — por defecto junto al .pine con extensión .mq5
+    # Save — by default next to the .pine with .mq5 extension
     if output_path is None:
         src = Path(input_path).resolve()
         out_dir = src.parent
@@ -44,20 +44,20 @@ def convert(input_path: str, output_path: str | None = None) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="pine2mq5",
-        description="Convierte Pine Script v5 a MQL5 (indicador .mq5)",
+        description="Converts Pine Script v5 to MQL5 (.mq5 indicator)",
     )
     sub = parser.add_subparsers(dest="command")
 
     # convert
-    conv = sub.add_parser("convert", help="Convierte un archivo .pine a .mq5")
-    conv.add_argument("input", help="Archivo .pine de entrada")
-    conv.add_argument("-o", "--output", help="Archivo .mq5 de salida (default: mismo nombre)")
+    conv = sub.add_parser("convert", help="Converts a .pine file to .mq5")
+    conv.add_argument("input", help="Input .pine file")
+    conv.add_argument("-o", "--output", help="Output .mq5 file (default: same name)")
 
     args = parser.parse_args()
 
     if args.command == "convert":
         out = convert(args.input, args.output)
-        print(f"✓ Convertido → {out}")
+        print(f"✓ Converted → {out}")
     else:
         parser.print_help()
         sys.exit(1)

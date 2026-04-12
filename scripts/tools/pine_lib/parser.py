@@ -1,12 +1,12 @@
-"""Parser — convierte tokens Pine Script v5 en un AST.
+"""Parser — converts Pine Script v5 tokens into an AST.
 
-Recursive-descent parser con soporte para:
-- Declaraciones var/varip/type con type hints
-- Funciones (name(params) => body)
+Recursive-descent parser with support for:
+- var/varip/type declarations with type hints
+- Functions (name(params) => body)
 - if/else if/else, for, while, switch
-- Expresiones con operadores, ternario, indexación
+- Expressions with operators, ternary, indexing
 - Tuple unpacking [a, b] = expr
-- Calls con args posicionales y kwargs
+- Calls with positional args and kwargs
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ class Parser:
             self._advance()
 
     def _at_block_end(self) -> bool:
-        """Estamos al final de un bloque indentado?"""
+        """Are we at the end of an indented block?"""
         cur = self._cur()
         return cur.type in (TT.DEDENT, TT.EOF)
 
@@ -139,7 +139,7 @@ class Parser:
             self._skip_newlines()
             return ast.ContinueStmt(line=cur.line, col=cur.col)
 
-        # indicator() / strategy() — solo la declaración (seguida de paréntesis)
+        # indicator() / strategy() — declaration only (followed by parenthesis)
         if cur.type == TT.IDENT and cur.value in ("indicator", "strategy"):
             peek = self._peek(1)
             if peek.type == TT.LPAREN:
@@ -149,9 +149,9 @@ class Parser:
         if cur.type == TT.IDENT and cur.value in ("plot", "plotshape", "plotchar"):
             return self._parse_plot()
 
-        # Tuple unpack: [a, b] = expr — solo si hay = después del ]
+        # Tuple unpack: [a, b] = expr — only if = follows ]
         if cur.type == TT.LBRACKET:
-            # Lookahead: buscar ] seguido de =
+            # Lookahead: find ] followed by =
             save = self.pos
             depth = 0
             is_unpack = False
@@ -162,7 +162,7 @@ class Parser:
                 elif t.type == TT.RBRACKET:
                     depth -= 1
                     if depth == 0:
-                        # Chequear si sigue =
+                        # Check if = follows
                         if i + 1 < len(self.tokens) and self.tokens[i + 1].type == TT.ASSIGN:
                             is_unpack = True
                         break
@@ -176,9 +176,9 @@ class Parser:
         # Variable declaration or assignment or expression
         return self._parse_decl_or_assign_or_expr()
 
-    # ─── Detección de func def ───────────────────────────────────────────
+    # ─── Function def detection ─────────────────────────────────────────
     def _is_func_def(self) -> bool:
-        """Mira adelante si es name(params) =>"""
+        """Look ahead to check if it's name(params) =>"""
         save = self.pos
         try:
             if self._cur().type != TT.IDENT:
@@ -195,13 +195,13 @@ class Parser:
                 elif self._cur().type == TT.RPAREN:
                     depth -= 1
                 self.pos += 1
-            # Después del ) debería venir =>
+            # After ) should come =>
             self._skip_newlines()
             return self._cur().type == TT.ARROW
         finally:
             self.pos = save
 
-    # ─── Funciones ───────────────────────────────────────────────────────
+    # ─── Functions ───────────────────────────────────────────────────────
     def _parse_func_def(self) -> ast.FuncDef:
         tok = self._cur()
         name = self._expect(TT.IDENT).value
@@ -211,7 +211,7 @@ class Parser:
             if params:
                 self._expect(TT.COMMA)
             type_hint = None
-            # Posible tipo antes del nombre: built-in keyword OR user-defined type (IDENT)
+            # Possible type before name: built-in keyword OR user-defined type (IDENT)
             if self._cur().type == TT.KW and self._cur().value in (
                 "int", "float", "bool", "string", "color", "line", "box", "label", "array"
             ):
@@ -219,7 +219,7 @@ class Parser:
             elif (self._cur().type == TT.IDENT
                   and self.pos + 1 < len(self.tokens)
                   and self.tokens[self.pos + 1].type == TT.IDENT):
-                # UDT type hint — IDENT seguido de otro IDENT (el param name)
+                # UDT type hint — IDENT followed by another IDENT (the param name)
                 type_hint = self._advance().value
             param_name = self._expect(TT.IDENT).value
             params.append((param_name, type_hint))
@@ -263,7 +263,7 @@ class Parser:
             is_varip = self._match(TT.KW, "varip") is not None
 
         type_hint = None
-        # Tipo opcional — built-in types (keywords)
+        # Optional type — built-in types (keywords)
         if self._cur().type == TT.KW and self._cur().value in (
             "int", "float", "bool", "string", "color", "line", "box", "label", "array"
         ):
@@ -272,7 +272,7 @@ class Parser:
             if self._match(TT.LBRACKET):
                 self._expect(TT.RBRACKET)
                 type_hint += "[]"
-        # UDT type hint: IDENT seguido de otro IDENT → el primero es el tipo
+        # UDT type hint: IDENT followed by another IDENT → first one is the type
         elif self._cur().type == TT.IDENT and self._peek(1).type == TT.IDENT:
             type_hint = self._advance().value
 
@@ -348,7 +348,7 @@ class Parser:
     def _parse_switch(self) -> ast.SwitchStmt:
         tok = self._expect(TT.KW, "switch")
         expr = None
-        # switch puede tener una expresión opcional
+        # switch can have an optional expression
         if self._cur().type not in (TT.NEWLINE, TT.INDENT):
             expr = self._parse_expr()
         self._skip_newlines()
@@ -363,7 +363,7 @@ class Parser:
                     case_cond = self._parse_expr()
                 self._expect(TT.ARROW)
                 self._skip_newlines()
-                # El cuerpo puede ser una expresión inline o un bloque
+                # Body can be an inline expression or a block
                 if self._cur().type == TT.INDENT:
                     case_body = self._parse_block()
                 else:
@@ -409,11 +409,11 @@ class Parser:
         self._skip_newlines()
         return ast.TupleUnpack(names=names, value=value, line=tok.line, col=tok.col)
 
-    # ─── Declaración, asignación o expresión ─────────────────────────────
+    # ─── Declaration, assignment or expression ─────────────────────────────
     def _parse_decl_or_assign_or_expr(self) -> ast.Node:
         cur = self._cur()
 
-        # Tipo seguido de nombre: float x = ... (sin var)
+        # Type followed by name: float x = ... (without var)
         if cur.type == TT.KW and cur.value in (
             "int", "float", "bool", "string", "color", "line", "box", "label", "array"
         ):
@@ -430,10 +430,10 @@ class Parser:
                 self._skip_newlines()
                 return ast.VarDecl(name=name, type_hint=type_hint, value=value, line=cur.line, col=cur.col)
 
-        # Puede ser asignación simple: name = expr o name := expr
+        # Could be simple assignment: name = expr or name := expr
         expr = self._parse_expr()
 
-        # Check si es asignación
+        # Check if it's an assignment
         op_tok = self._cur()
         if op_tok.type in (TT.ASSIGN, TT.REASSIGN, TT.PLUS_EQ, TT.MINUS_EQ, TT.STAR_EQ, TT.SLASH_EQ):
             op = self._advance().value
@@ -454,7 +454,7 @@ class Parser:
     def _parse_block(self) -> list[ast.Node]:
         stmts: list[ast.Node] = []
         if not self._match(TT.INDENT):
-            # Bloque inline (una sola expresión en la misma línea)
+            # Inline block (single expression on the same line)
             stmt = self._parse_statement()
             if stmt:
                 stmts.append(stmt)
@@ -474,7 +474,7 @@ class Parser:
         return stmts
 
     # ═══════════════════════════════════════════════════════════════════════
-    #  EXPRESIONES — Precedencia de operadores
+    #  EXPRESSIONS — Operator precedence
     # ═══════════════════════════════════════════════════════════════════════
 
     def _parse_expr(self) -> ast.Node:
@@ -550,14 +550,14 @@ class Parser:
             # Dot access: expr.member
             if self._cur().type == TT.DOT:
                 self._advance()
-                # Miembro puede ser IDENT o KW (e.g., input.bool, str.format, label.new)
+                # Member can be IDENT or KW (e.g., input.bool, str.format, label.new)
                 cur = self._cur()
                 if cur.type in (TT.IDENT, TT.KW, TT.BOOL):
                     member = cur.value
                     self._advance()
                 else:
                     raise ParseError(f"Expected member name after '.', got {cur.type.name}({cur.value!r})", cur)
-                # Puede ser method call: expr.method(args)
+                # Could be method call: expr.method(args)
                 if self._cur().type == TT.LPAREN:
                     self._advance()
                     args, kwargs = self._parse_call_args()
@@ -584,7 +584,7 @@ class Parser:
         return expr
 
     def _parse_call_args(self) -> tuple[list[ast.Node], dict[str, ast.Node]]:
-        """Parsea argumentos de una call hasta cierre de paréntesis."""
+        """Parse call arguments until closing parenthesis."""
         args: list[ast.Node] = []
         kwargs: dict[str, ast.Node] = {}
         first = True
@@ -598,7 +598,7 @@ class Parser:
             if self._cur().type == TT.RPAREN:
                 continue
 
-            # Check si es kwarg: name=value (name puede ser IDENT o KW para color, style, etc.)
+            # Check if it's a kwarg: name=value (name can be IDENT or KW for color, style, etc.)
             if self._cur().type in (TT.IDENT, TT.KW) and self._peek(1).type == TT.ASSIGN:
                 key = self._advance().value
                 self._advance()  # skip =
@@ -616,7 +616,7 @@ class Parser:
     def _parse_primary(self) -> ast.Node:
         tok = self._cur()
 
-        # Número
+        # Number
         if tok.type == TT.INT:
             self._advance()
             return ast.NumberLit(value=int(tok.value), is_int=True, line=tok.line, col=tok.col)
@@ -627,7 +627,7 @@ class Parser:
         # String
         if tok.type == TT.STRING:
             self._advance()
-            # Quitar comillas
+            # Strip quotes
             inner = tok.value[1:-1]
             return ast.StringLit(value=inner, line=tok.line, col=tok.col)
 
@@ -636,10 +636,10 @@ class Parser:
             self._advance()
             return ast.BoolLit(value=tok.value == "true", line=tok.line, col=tok.col)
 
-        # na — puede ser NaLit o función na(expr)
+        # na — can be NaLit or function na(expr)
         if tok.type == TT.KW and tok.value == "na":
             self._advance()
-            # na(expr) = función call que chequea si expr es na
+            # na(expr) = function call that checks if expr is na
             if self._cur().type == TT.LPAREN:
                 self._advance()
                 args, kwargs = self._parse_call_args()
@@ -654,14 +654,14 @@ class Parser:
             self._advance()
             return ast.Identifier(name=tok.value, line=tok.line, col=tok.col)
 
-        # Keywords que actúan como identificadores en contexto de expresión
+        # Keywords that act as identifiers in expression context
         if tok.type == TT.KW and tok.value in (
             "int", "float", "bool", "string", "color", "line", "box", "label", "array",
         ):
             self._advance()
             return ast.Identifier(name=tok.value, line=tok.line, col=tok.col)
 
-        # Paréntesis
+        # Parentheses
         if tok.type == TT.LPAREN:
             self._advance()
             expr = self._parse_expr()
@@ -679,11 +679,11 @@ class Parser:
             self._expect(TT.RBRACKET)
             return ast.ArrayLit(elements=elements, line=tok.line, col=tok.col)
 
-        # switch como expresión (e.g., float _v = switch _mode ...)
+        # switch as expression (e.g., float _v = switch _mode ...)
         if tok.type == TT.KW and tok.value == "switch":
             return self._parse_switch()
 
-        # if como expresión ternaria de Pine (if cond ... else ...)
+        # if as Pine ternary expression (if cond ... else ...)
         if tok.type == TT.KW and tok.value == "if":
             return self._parse_if()
 

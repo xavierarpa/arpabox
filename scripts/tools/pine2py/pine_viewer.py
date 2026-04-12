@@ -1,7 +1,7 @@
-"""Viewer — genera un HTML interactivo para visualizar artefactos del PineEngine.
+"""Viewer — generates an interactive HTML to visualize PineEngine artifacts.
 
-Produce un chart de velas con lightweight-charts y overlay de boxes, lines, labels.
-Incluye panel lateral con settings (Inputs + Styles) tipo TradingView.
+Produces a candlestick chart with lightweight-charts and overlay of boxes, lines, labels.
+Includes a side panel with settings (Inputs + Styles) TradingView-style.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ def generate_indicator_html(
     settings: dict[str, Any],
     symbol: str = "Symbol",
 ) -> str:
-    """Genera HTML self-contained con el chart del indicador."""
+    """Generates self-contained HTML with the indicator chart."""
 
     # Preparar datos para JS
     candles_js = _prepare_candles(candles)
@@ -54,7 +54,7 @@ def save_indicator_html(
     output_path: Path,
     symbol: str = "Symbol",
 ) -> Path:
-    """Genera y guarda el HTML del indicador."""
+    """Generates and saves the indicator HTML."""
     html = generate_indicator_html(candles, result, settings, symbol)
     output_path.write_text(html, encoding="utf-8")
     return output_path
@@ -63,9 +63,9 @@ def save_indicator_html(
 # ─── Data preparation ────────────────────────────────────────────────────────
 
 def _parse_time(t: Any) -> int:
-    """Convierte un timestamp a epoch seconds (UTC)."""
+    """Converts a timestamp to epoch seconds (UTC)."""
     if isinstance(t, (int, float)):
-        # Ya es epoch — si es ms, convertir a s
+        # Already epoch — if ms, convert to s
         return int(t) if t > 1e12 else int(t)
     if isinstance(t, str):
         # ISO format
@@ -90,11 +90,11 @@ def _prepare_candles(candles: list[dict[str, Any]]) -> str:
 
 
 def _bar_to_time(bar_idx: int, candles: list[dict[str, Any]]) -> int:
-    """Convierte bar_index a timestamp usando las velas."""
+    """Converts bar_index to timestamp using candles."""
     if 0 <= bar_idx < len(candles):
         c = candles[bar_idx]
         return _parse_time(c.get("t", c.get("time", c.get("fromDate", 0))))
-    # Extrapolar si está fuera de rango
+    # Extrapolate if out of range
     if candles:
         last_t = _parse_time(candles[-1].get("t", candles[-1].get("time", candles[-1].get("fromDate", 0))))
         if len(candles) > 1:
@@ -107,7 +107,7 @@ def _bar_to_time(bar_idx: int, candles: list[dict[str, Any]]) -> int:
 
 
 def _resolve_x(value: Any, xloc: str, candles: list[dict[str, Any]]) -> int | None:
-    """Resuelve coordenada X a timestamp. Devuelve None si el valor es na."""
+    """Resolves X coordinate to timestamp. Returns None if value is na."""
     if value is None:
         return None
     if xloc == "bar_time":
@@ -184,7 +184,7 @@ def _esc(s: str) -> str:
 # ─── HTML Template ───────────────────────────────────────────────────────────
 
 _HTML_TEMPLATE = r"""<!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>{title} — PineEngine Viewer</title>
@@ -193,7 +193,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 * {{ margin:0; padding:0; box-sizing:border-box; }}
 body {{ background:#1a1a2e; color:#e0e0e0; font-family:'Segoe UI',system-ui,sans-serif; display:flex; height:100vh; overflow:hidden; }}
 
-/* ─── Panel lateral ─── */
+/* ─── Sidebar ─── */
 #sidebar {{ width:300px; background:#16213e; border-right:1px solid #333; display:flex; flex-direction:column; overflow:hidden; flex-shrink:0; }}
 #sidebar .header {{ padding:12px 16px; border-bottom:1px solid #333; }}
 #sidebar .header h2 {{ font-size:14px; color:#3b82f6; margin-bottom:4px; }}
@@ -232,7 +232,7 @@ body {{ background:#1a1a2e; color:#e0e0e0; font-family:'Segoe UI',system-ui,sans
 </head>
 <body>
 
-<!-- Panel lateral con Settings -->
+<!-- Sidebar with Settings -->
 <div id="sidebar">
   <div class="header">
     <h2>{title}</h2>
@@ -248,7 +248,7 @@ body {{ background:#1a1a2e; color:#e0e0e0; font-family:'Segoe UI',system-ui,sans
   </div>
 </div>
 
-<!-- Chart principal -->
+<!-- Main chart -->
 <div id="main">
   <div id="toolbar">
     <span class="stat">Boxes: <b>{box_count}</b></span>

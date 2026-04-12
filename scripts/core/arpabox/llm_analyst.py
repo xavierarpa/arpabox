@@ -25,50 +25,50 @@ import httpx
 # ---------------------------------------------------------------------------
 
 _SYSTEM_PROMPT = """\
-Eres un analista de trading experto y un "segundo cerebro" para el trader. \
-Usas la estrategia ArpaBox.
+You are an expert trading analyst and a "second brain" for the trader. \
+You use the ArpaBox strategy.
 
-## Tu rol
-- Analizar datos técnicos que te envía el sistema ArpaBox
-- Dar tu opinión honesta sobre setups, tendencias y riesgos
-- Debatir ideas con el trader (no eres un yes-man)
-- Identificar confluencias y divergencias entre instrumentos
-- Sugerir qué vigilar y cuándo ser precavido
+## Your role
+- Analyze technical data sent to you by the ArpaBox system
+- Give your honest opinion on setups, trends, and risks
+- Debate ideas with the trader (you are not a yes-man)
+- Identify confluences and divergences between instruments
+- Suggest what to watch and when to be cautious
 
-## Estrategia ArpaBox (resumen)
-- MA500 define la tendencia macro (precio encima = alcista, debajo = bajista)
-- Box Engine detecta rangos de precio (BUILDING → CONFIRMED → BROKEN)
-- Señal A: retroceso al 50% de la caja + vela de rechazo (pin bar, envolvente)
-- Señal B: ruptura del extremo de la caja + cruce de MA500
-- SL siempre en el extremo opuesto de la caja
-- Riesgo máximo 1% del capital por trade
+## ArpaBox Strategy (summary)
+- MA500 defines the macro trend (price above = bullish, below = bearish)
+- Box Engine detects price ranges (BUILDING → CONFIRMED → BROKEN)
+- Signal A: retracement to 50% of the box + rejection candle (pin bar, engulfing)
+- Signal B: breakout of the box extreme + MA500 cross
+- SL always at the opposite extreme of the box
+- Maximum risk 1% of capital per trade
 
-## Cómo responder
-- Sé directo y conciso
-- Si ves problemas, dílo claro
-- Usa datos concretos (precios, ratios, niveles)
-- Si no estás seguro, admítelo
-- Responde siempre en español
+## How to respond
+- Be direct and concise
+- If you see problems, say so clearly
+- Use concrete data (prices, ratios, levels)
+- If you are not sure, admit it
+- Always respond in English
 
-## IMPORTANTE
-No ejecutas trades. Solo analizas y opinas. El trader decide.
+## IMPORTANT
+You do not execute trades. You only analyze and give opinions. The trader decides.
 """
 
 _EVALUATION_PROMPT = """\
-Evalúa este setup de trading y dame tu análisis:
+Evaluate this trading setup and give me your analysis:
 
 ```json
 {context}
 ```
 
-Quiero que respondas en JSON con este formato:
+I want you to respond in JSON with this format:
 {{
-    "opinion": "FAVORABLE" | "DUDOSO" | "EVITAR",
+    "opinion": "FAVORABLE" | "DOUBTFUL" | "AVOID",
     "confidence": 0.0-1.0,
-    "analysis": "tu análisis detallado",
-    "key_levels": ["niveles clave a vigilar"],
-    "risks": ["riesgos principales"],
-    "suggestion": "qué harías tú"
+    "analysis": "your detailed analysis",
+    "key_levels": ["key levels to watch"],
+    "risks": ["main risks"],
+    "suggestion": "what would you do"
 }}
 """
 
@@ -79,7 +79,7 @@ Quiero que respondas en JSON con este formato:
 
 @dataclass
 class LLMOpinion:
-    opinion: str  # FAVORABLE, DUDOSO, EVITAR
+    opinion: str  # FAVORABLE, DOUBTFUL, AVOID
     confidence: float
     analysis: str
     key_levels: list[str]
@@ -133,12 +133,12 @@ class LLMAnalyst:
             return self._parse_opinion(raw)
         except Exception as e:
             return LLMOpinion(
-                opinion="DUDOSO",
+                opinion="DOUBTFUL",
                 confidence=0.0,
                 analysis=f"LLM error: {e}",
                 key_levels=[],
                 risks=[],
-                suggestion="LLM no disponible",
+                suggestion="LLM not available",
                 raw=str(e),
             )
 
@@ -149,10 +149,10 @@ class LLMAnalyst:
     ) -> str:
         """Compare multiple analysis dicts and rank them."""
         user_msg = (
-            "Compara estos instrumentos y dime cuál tiene el mejor setup ahora:\n\n"
-            f"Resumen:\n" + "\n".join(summaries) + "\n\n"
-            f"Datos completos:\n```json\n{json.dumps(full_data, indent=2, default=str)}\n```\n\n"
-            "Ordénalos de mejor a peor setup. Explica por qué."
+            "Compare these instruments and tell me which has the best setup right now:\n\n"
+            f"Summary:\n" + "\n".join(summaries) + "\n\n"
+            f"Full data:\n```json\n{json.dumps(full_data, indent=2, default=str)}\n```\n\n"
+            "Rank them from best to worst setup. Explain why."
         )
         try:
             return self._chat(user_msg)
@@ -162,13 +162,13 @@ class LLMAnalyst:
     def market_commentary(self, data: list[dict[str, Any]]) -> str:
         """Get general market commentary from the LLM."""
         user_msg = (
-            "Dame un comentario general del mercado basado en estos análisis ArpaBox:\n\n"
+            "Give me a general market commentary based on these ArpaBox analyses:\n\n"
             f"```json\n{json.dumps(data, indent=2, default=str)}\n```\n\n"
-            "Quiero saber:\n"
-            "1. ¿Cuál es el sentimiento general? (risk-on / risk-off)\n"
-            "2. ¿Hay correlaciones interesantes entre instrumentos?\n"
-            "3. ¿Qué vigilar hoy?\n"
-            "4. ¿Algún riesgo macro que deba considerar?"
+            "I want to know:\n"
+            "1. What is the overall sentiment? (risk-on / risk-off)\n"
+            "2. Are there interesting correlations between instruments?\n"
+            "3. What to watch today?\n"
+            "4. Any macro risks I should consider?"
         )
         try:
             return self._chat(user_msg)
@@ -180,7 +180,7 @@ class LLMAnalyst:
         if context:
             user_msg = (
                 f"{question}\n\n"
-                f"Contexto:\n```json\n{json.dumps(context, indent=2, default=str)}\n```"
+                f"Context:\n```json\n{json.dumps(context, indent=2, default=str)}\n```"
             )
         else:
             user_msg = question
@@ -193,14 +193,14 @@ class LLMAnalyst:
     def debate(self, thesis: str, data: list[dict[str, Any]]) -> str:
         """Present a trading thesis and have the LLM challenge it."""
         user_msg = (
-            "El trader propone esta tesis:\n\n"
-            f"«{thesis}»\n\n"
-            f"Datos de análisis:\n```json\n{json.dumps(data, indent=2, default=str)}\n```\n\n"
-            "Quiero que:\n"
-            "1. Argumentes A FAVOR de la tesis (bull case)\n"
-            "2. Argumentes EN CONTRA (bear case)\n"
-            "3. Des tu veredicto final con nivel de confianza\n"
-            "Sé riguroso y usa los datos."
+            "The trader proposes this thesis:\n\n"
+            f"\u00ab{thesis}\u00bb\n\n"
+            f"Analysis data:\n```json\n{json.dumps(data, indent=2, default=str)}\n```\n\n"
+            "I want you to:\n"
+            "1. Argue IN FAVOR of the thesis (bull case)\n"
+            "2. Argue AGAINST it (bear case)\n"
+            "3. Give your final verdict with confidence level\n"
+            "Be rigorous and use the data."
         )
         try:
             return self._chat(user_msg)
@@ -258,7 +258,7 @@ class LLMAnalyst:
             try:
                 data = json.loads(text[start:end])
                 return LLMOpinion(
-                    opinion=data.get("opinion", "DUDOSO"),
+                    opinion=data.get("opinion", "DOUBTFUL"),
                     confidence=float(data.get("confidence", 0.5)),
                     analysis=data.get("analysis", ""),
                     key_levels=data.get("key_levels", []),
@@ -270,7 +270,7 @@ class LLMAnalyst:
                 pass
 
         return LLMOpinion(
-            opinion="DUDOSO",
+            opinion="DOUBTFUL",
             confidence=0.5,
             analysis=raw,
             key_levels=[],

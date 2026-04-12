@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 
-# Período → tiempo máximo de validez del cache
+# Period → maximum cache validity time
 _TTL: dict[str, timedelta] = {
     "OneMinute": timedelta(minutes=1),
     "FiveMinutes": timedelta(minutes=5),
@@ -57,7 +57,7 @@ class CandleCache:
         if datetime.now(timezone.utc) - ts > ttl:
             return None
 
-        # Devolver las últimas `count` velas
+        # Return the last `count` candles
         return cached_candles[-count:]
 
     def put(self, symbol: str, period: str, candles_raw: list[dict[str, Any]]) -> None:

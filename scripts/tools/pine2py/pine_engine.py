@@ -1,9 +1,9 @@
-"""PineEngine — ejecuta un indicador Pine→Python sobre datos OHLCV.
+"""PineEngine — runs a Pine→Python indicator on OHLCV data.
 
-Carga dinámicamente el .py generado, lee settings, alimenta velas
-barra-a-barra y recolecta artefactos (boxes, lines, labels).
+Dynamically loads the generated .py, reads settings, feeds candles
+bar-by-bar and collects artifacts (boxes, lines, labels).
 
-Uso:
+Usage:
     engine = PineEngine("Scripts/pines/py/ArpaBox_Indicator.py")
     result = engine.run(candles)
     # result.boxes, result.lines, result.labels, result.plots
@@ -22,7 +22,7 @@ from .runtime import PineRuntime, BoxArtifact, LineArtifact, LabelArtifact, Stra
 
 @dataclass
 class PineResult:
-    """Resultado de ejecutar el indicador/estrategia sobre un set de velas."""
+    """Result of running the indicator/strategy on a set of candles."""
     boxes: list[BoxArtifact] = field(default_factory=list)
     lines: list[LineArtifact] = field(default_factory=list)
     labels: list[LabelArtifact] = field(default_factory=list)
@@ -32,7 +32,7 @@ class PineResult:
     indicator_name: str = ""
     trades: list[StrategyTrade] = field(default_factory=list)
     equity_curve: list[float] = field(default_factory=list)
-    # Estado de la estrategia tras la última barra (para agente live)
+    # Strategy state after the last bar (for live agent)
     strategy_state: dict[str, Any] = field(default_factory=dict)
     pending_entries: dict[str, dict[str, Any]] = field(default_factory=dict)
     open_positions: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -41,7 +41,7 @@ class PineResult:
 
 
 class PineEngine:
-    """Motor standalone de indicador — carga un .py generado y lo ejecuta."""
+    """Standalone indicator engine — loads a generated .py and runs it."""
 
     def __init__(
         self,
@@ -54,34 +54,34 @@ class PineEngine:
     ) -> None:
         self.py_path = Path(py_path).resolve()
         if not self.py_path.exists():
-            raise FileNotFoundError(f"Indicador no encontrado: {self.py_path}")
+            raise FileNotFoundError(f"Indicator not found: {self.py_path}")
 
         self._strategy_mode = strategy_mode
         self._initial_capital = initial_capital
         self._point_value = point_value
 
-        # Cargar módulo Python dinámicamente
+        # Load Python module dynamically
         self._pine_main, self.settings = self._load_module()
 
-        # Construir dict de inputs desde settings (group::title → value)
+        # Build dict of inputs from settings (group::title → value)
         self._inputs: dict[str, Any] = {}
         for inp in self.settings.get("inputs", []):
             self._inputs[inp["key"]] = inp["value"]
 
-        # Aplicar overrides del usuario
+        # Apply user overrides
         if overrides:
             self._inputs.update(overrides)
 
     def _load_module(self) -> tuple[Any, dict[str, Any]]:
-        """Carga el .py generado y retorna (pine_main, settings)."""
-        # Evitar que Python genere __pycache__ para indicadores generados
+        """Loads the generated .py and returns (pine_main, settings)."""
+        # Prevent Python from generating __pycache__ for generated indicators
         prev = sys.dont_write_bytecode
         sys.dont_write_bytecode = True
 
         module_name = f"_pine_indicator_{self.py_path.stem}"
         spec = importlib.util.spec_from_file_location(module_name, self.py_path)
         if spec is None or spec.loader is None:
-            raise ImportError(f"No se pudo cargar: {self.py_path}")
+            raise ImportError(f"Could not load: {self.py_path}")
 
         module = importlib.util.module_from_spec(spec)
         sys.modules[module_name] = module
@@ -90,24 +90,24 @@ class PineEngine:
         sys.dont_write_bytecode = prev
 
         if not hasattr(module, "pine_main"):
-            raise AttributeError(f"El módulo no tiene 'pine_main': {self.py_path}")
+            raise AttributeError(f"Module does not have 'pine_main': {self.py_path}")
 
         settings = getattr(module, "PINE_SETTINGS", {})
         return module.pine_main, settings
 
     def run(self, candles: list[dict[str, Any]]) -> PineResult:
-        """Ejecuta el indicador/estrategia barra-a-barra sobre las velas.
+        """Runs the indicator/strategy bar-by-bar on the candles.
 
-        Cada vela debe tener: {o, h, l, c, v?, t?} o {open, high, low, close, volume?, time?}
+        Each candle must have: {o, h, l, c, v?, t?} or {open, high, low, close, volume?, time?}
 
-        Si ``strategy_mode=True``, el runtime trackea posiciones reales y genera trades.
+        If ``strategy_mode=True``, the runtime tracks real positions and generates trades.
         """
         from .runtime import _Strategy
 
-        # Construir inputs con overrides de estilos inyectados en state
+        # Build inputs with style overrides injected into state
         rt = PineRuntime(inputs=self._inputs)
 
-        # Si strategy_mode, reemplazar el strategy stub por uno activo
+        # If strategy_mode, replace the strategy stub with an active one
         if self._strategy_mode:
             rt.strategy = _Strategy(
                 initial_capital=self._initial_capital,
@@ -115,13 +115,13 @@ class PineEngine:
                 point_value=self._point_value,
             )
 
-        # Pre-inyectar valores de estilo en rt.state si el user los modificó
+        # Pre-inject style values into rt.state if user modified them
         for style in self.settings.get("styles", []):
             key = style["key"]
             if key in (self._inputs or {}):
                 rt.state[key] = self._inputs[key]
 
-        # Alimentar velas barra-a-barra
+        # Feed candles bar-by-bar
         for idx, candle in enumerate(candles):
             o = candle.get("o", candle.get("open", 0.0))
             h = candle.get("h", candle.get("high", 0.0))
@@ -130,14 +130,14 @@ class PineEngine:
             v = candle.get("v", candle.get("volume", 0.0))
             t = candle.get("t", candle.get("time", 0))
 
-            # En strategy_mode, procesar órdenes pendientes ANTES de la lógica
+            # In strategy_mode, process pending orders BEFORE the logic
             if self._strategy_mode:
                 rt.strategy._process_bar(idx, t, o, h, l, c)
 
             rt.feed_bar(o, h, l, c, v, t)
             self._pine_main(rt)
 
-        # Capturar estado de la estrategia ANTES de cerrar posiciones (para agente live)
+        # Capture strategy state BEFORE closing positions (for live agent)
         if self._strategy_mode:
             strat_state = dict(rt.state)
             strat_pending = dict(rt.strategy._pending_entries)
@@ -151,7 +151,7 @@ class PineEngine:
             strat_stops = {}
             strat_pos_size = 0.0
 
-        # Cerrar posiciones abiertas al final
+        # Close open positions at the end
         if self._strategy_mode and candles:
             last = candles[-1]
             last_c = last.get("c", last.get("close", 0.0))

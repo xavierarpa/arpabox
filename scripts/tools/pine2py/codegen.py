@@ -1,7 +1,7 @@
-"""Codegen — genera código Python a partir del AST de Pine Script.
+"""Codegen — generates Python code from a Pine Script AST.
 
-Produce código Python que usa el runtime de pine2py para emular
-la ejecución barra-a-barra de Pine Script.
+Produces Python code that uses the pine2py runtime to emulate
+bar-by-bar Pine Script execution.
 """
 
 from __future__ import annotations
@@ -16,15 +16,15 @@ class CodegenError(Exception):
 
 
 class PythonGenerator:
-    """Genera código Python desde un AST de Pine Script."""
+    """Generates Python code from a Pine Script AST."""
 
     def __init__(self) -> None:
         self.lines: list[str] = []
         self._indent = 0
-        self._var_names: set[str] = set()        # Variables var (persistent)
-        self._toplevel_names: set[str] = set()   # Todas las vars top-level (incl. inputs)
+        self._var_names: set[str] = set()        # Persistent var variables
+        self._toplevel_names: set[str] = set()   # All top-level vars (incl. inputs)
         self._type_names: set[str] = set()        # UDTs
-        self._func_names: set[str] = set()        # Funciones definidas
+        self._func_names: set[str] = set()        # Defined functions
         self._imports: set[str] = set()
 
     # ─── Helpers ─────────────────────────────────────────────────────────
@@ -58,7 +58,7 @@ class PythonGenerator:
             "",
         ]
 
-        # Primera pasada: recoger type, var, func y nombres top-level
+        # First pass: collect type, var, func and top-level names
         for stmt in prog.statements:
             if isinstance(stmt, ast.TypeDecl):
                 self._type_names.add(stmt.name)
@@ -75,22 +75,22 @@ class PythonGenerator:
                     if isinstance(tgt, ast.Identifier):
                         self._toplevel_names.add(tgt.name)
 
-        # Generar types primero
+        # Generate types first
         for stmt in prog.statements:
             if isinstance(stmt, ast.TypeDecl):
                 self._gen_type_decl(stmt)
 
-        # Generar funciones
+        # Generate functions
         for stmt in prog.statements:
             if isinstance(stmt, ast.FuncDef):
                 self._gen_func_def(stmt)
 
-        # Generar main — todo lo demás
+        # Generate main — everything else
         self._emit("def pine_main(rt: PineRuntime) -> None:")
         self._indent += 1
-        self._emit('"""Ejecuta una barra del indicador."""')
+        self._emit('"""Executes one bar of the indicator."""')
 
-        # Aliases para built-ins de barra
+        # Aliases for bar built-ins
         self._emit("open = rt.open")
         self._emit("high = rt.high")
         self._emit("low = rt.low")
@@ -102,24 +102,24 @@ class PythonGenerator:
         self._emit("timeframe = rt.timeframe")
         self._emit_blank()
 
-        # Variables persistentes — leer del state
+        # Persistent variables — read from state
         for stmt in prog.statements:
             if isinstance(stmt, ast.VarDecl) and stmt.is_var:
-                # No tratar nombres de tipo (type) como vars
+                # Don't treat type names as vars
                 if stmt.name in self._type_names:
                     continue
                 self._gen_var_init(stmt)
 
         self._emit_blank()
 
-        # Resto del código (no type, no funcdef)
+        # Rest of code (not type, not funcdef)
         for stmt in prog.statements:
             if isinstance(stmt, (ast.TypeDecl, ast.FuncDef, ast.IndicatorDecl)):
                 continue
             if isinstance(stmt, ast.VarDecl) and stmt.is_var:
-                continue  # Ya inicializadas arriba
+                continue  # Already initialized above
             self._gen_stmt(stmt)
-            # Sync non-var top-level names a rt.state para acceso desde funciones
+            # Sync non-var top-level names to rt.state for access from functions
             if isinstance(stmt, ast.VarDecl) and not stmt.is_var:
                 name = self._py_name(stmt.name)
                 self._emit(f"rt.state['{stmt.name}'] = {name}")
@@ -134,7 +134,7 @@ class PythonGenerator:
 
         self._emit_blank()
 
-        # Guardar variables persistentes de vuelta al state
+        # Save persistent variables back to state
         for stmt in prog.statements:
             if isinstance(stmt, ast.VarDecl) and stmt.is_var:
                 if stmt.name in self._type_names:
@@ -144,7 +144,7 @@ class PythonGenerator:
         self._indent -= 1
         self._emit_blank()
 
-        # Embeber settings como constante del módulo
+        # Embed settings as module constant
         if settings:
             self._emit(f"PINE_SETTINGS = {repr(settings)}")
             self._emit_blank()
@@ -168,9 +168,9 @@ class PythonGenerator:
         self._emit_blank()
         self._emit_blank()
 
-    # ─── Helpers: recolectar Identifiers referenciados en un sub-árbol ───
+    # ─── Helpers: collect Identifiers referenced in a sub-tree ───
     def _collect_idents(self, node: ast.Node) -> set[str]:
-        """Devuelve los nombres de Identifier referenciados en el sub-árbol."""
+        """Returns the Identifier names referenced in the sub-tree."""
         names: set[str] = set()
         if isinstance(node, ast.Identifier):
             names.add(node.name)
@@ -206,10 +206,10 @@ class PythonGenerator:
             param_names.add(pname)
         self._emit(f"def {node.name}({', '.join(params)}):")
         self._indent += 1
-        # Aliases dentro de funciones
+        # Aliases inside functions
         self._emit("open = rt.open; high = rt.high; low = rt.low; close = rt.close")
         self._emit("time = rt.time; bar_index = rt.bar_index")
-        # Inyectar vars del scope global usadas en esta función
+        # Inject global-scope vars used in this function
         body_idents = set()
         for stmt in node.body:
             body_idents |= self._collect_idents(stmt)
@@ -217,10 +217,10 @@ class PythonGenerator:
         for vname in sorted(used_vars):
             py = self._py_name(vname)
             self._emit(f"{py} = rt.state.get('{vname}')")
-        # Emitir todo menos el último stmt
+        # Emit all but the last stmt
         for stmt in node.body[:-1]:
             self._gen_stmt(stmt)
-        # Último stmt: asegurar que devuelve valor
+        # Last stmt: ensure it returns a value
         if node.body:
             self._gen_stmt_with_return(node.body[-1])
         self._indent -= 1
@@ -228,7 +228,7 @@ class PythonGenerator:
         self._emit_blank()
 
     def _gen_stmt_with_return(self, node: ast.Node) -> None:
-        """Emite un statement asegurando que la última expresión sea return."""
+        """Emits a statement ensuring the last expression is a return."""
         if isinstance(node, ast.ExprStmt):
             self._emit(f"return {self._gen_expr(node.expr)}")
         elif isinstance(node, ast.IfStmt):
@@ -239,7 +239,7 @@ class PythonGenerator:
             self._gen_stmt(node)
 
     def _gen_if_return(self, node: ast.IfStmt) -> None:
-        """Emite un if/else donde la última expresión de cada rama es return."""
+        """Emits an if/else where the last expression of each branch is a return."""
         cond = self._gen_expr(node.cond)
         self._emit(f"if {cond}:")
         self._indent += 1
@@ -259,7 +259,7 @@ class PythonGenerator:
             self._indent -= 1
 
     def _gen_switch_return(self, node: ast.SwitchStmt) -> None:
-        """Emite un switch donde la última expresión de cada rama es return."""
+        """Emits a switch where the last expression of each branch is a return."""
         if node.expr:
             switch_var = self._gen_expr(node.expr)
             tmp = "_sw_val"
@@ -293,7 +293,7 @@ class PythonGenerator:
                 self._indent -= 1
 
     def _gen_branch_with_return(self, body: list[ast.Node] | None) -> None:
-        """Emite los stmts de una rama, haciendo return del último si es expr."""
+        """Emits the statements of a branch, returning the last one if it's an expr."""
         if not body:
             self._emit("pass")
             return
@@ -447,7 +447,7 @@ class PythonGenerator:
                 if cond is not None:
                     first = False
         else:
-            # Switch sin expresión = if/elif chain
+            # Switch without expression = if/elif chain
             first = True
             for cond, body in node.cases:
                 if cond is None:
@@ -479,7 +479,7 @@ class PythonGenerator:
         all_args = ", ".join(filter(None, [args, kwargs]))
         self._emit(f"rt.plotshape({all_args})")
 
-    # ─── Expresiones ─────────────────────────────────────────────────────
+    # ─── Expressions ─────────────────────────────────────────────────────
     def _gen_expr(self, node: ast.Node) -> str:
         if isinstance(node, ast.NumberLit):
             return str(int(node.value)) if node.is_int else str(node.value)
@@ -507,7 +507,7 @@ class PythonGenerator:
         if isinstance(node, ast.IndexAccess):
             obj = self._gen_expr(node.obj)
             idx = self._gen_expr(node.index)
-            # En Pine, series[n] accede a n barras atrás
+            # In Pine, series[n] accesses n bars back
             return f"rt.series_get({obj}, {idx})"
 
         if isinstance(node, ast.FuncCall):
@@ -528,10 +528,10 @@ class PythonGenerator:
             left = self._gen_expr(node.left)
             right = self._gen_expr(node.right)
             op = node.op
-            # Comparaciones numéricas: usar _cmp para manejar None/na
+            # Numeric comparisons: use _cmp to handle None/na
             if op in (">", "<", ">=", "<="):
                 return f"_cmp({left}, {right}, '{op}')"
-            # Aritmética: usar helpers na-safe
+            # Arithmetic: use na-safe helpers
             _arith = {"+": "_add", "-": "_sub", "*": "_mul", "/": "_div", "%": "_mod"}
             if op in _arith:
                 return f"{_arith[op]}({left}, {right})"
@@ -543,7 +543,7 @@ class PythonGenerator:
             else_v = self._gen_expr(node.else_val)
             return f"({then_v} if {cond} else {else_v})"
 
-        # SwitchStmt/IfStmt como expresión — generar como inline
+        # SwitchStmt/IfStmt as expression — generate as inline
         if isinstance(node, ast.SwitchStmt):
             return self._gen_switch_expr(node)
 
@@ -552,9 +552,9 @@ class PythonGenerator:
 
         return f"# UNKNOWN: {type(node).__name__}"
 
-    # ─── Traducción de accesos con punto ─────────────────────────────────
+    # ─── Dot access translation ──────────────────────────────────────────
     def _translate_dot_access(self, obj: str, member: str) -> str:
-        # Mapeo de namespaces Pine → Python
+        # Pine → Python namespace mapping
         mapping = {
             "color": "color",
             "line": "line_mod",
@@ -623,14 +623,14 @@ class PythonGenerator:
         translated = self._translate_func(ns_mapped)
         if translated != ns_mapped:
             return f"{translated}({all_args})"
-        # Si no hay traducción específica, usar el namespace mapeado
+        # If no specific translation, use the mapped namespace
         if ns_mapped != f"{obj}.{node.method}":
             return f"{ns_mapped}({all_args})"
 
         return f"{obj}.{node.method}({all_args})"
 
     def _translate_func(self, func: str) -> str:
-        """Traduce nombres de funciones Pine → Python."""
+        """Translates Pine function names to Python."""
         translations = {
             # ta namespace
             "ta.pivothigh": "ta.pivothigh",
@@ -641,7 +641,7 @@ class PythonGenerator:
             # nz/na como funciones
             "nz": "nz",
             "na": "na",
-            # time() como función (session check)
+            # time() as function (session check)
             "time": "rt.time_func",
             # Box/Line/Label
             "box_mod.new": "rt.box_new",
@@ -692,9 +692,9 @@ class PythonGenerator:
         }
         return translations.get(func, func)
 
-    # ─── Switch/If como expresión ────────────────────────────────────────
+    # ─── Switch/If as expression ──────────────────────────────────────────
     def _gen_switch_expr(self, node: ast.SwitchStmt) -> str:
-        """Genera switch como expresión encadenada de ternarios."""
+        """Generates switch as a chained ternary expression."""
         if not node.cases:
             return "None"
 
@@ -702,7 +702,7 @@ class PythonGenerator:
             if idx >= len(node.cases):
                 return "None"
             cond, body = node.cases[idx]
-            # Valor del caso: última expresión del body
+            # Case value: last expression of the body
             val = "None"
             if body:
                 last = body[-1]
@@ -722,7 +722,7 @@ class PythonGenerator:
         return case_expr(0)
 
     def _gen_if_expr(self, node: ast.IfStmt) -> str:
-        """Genera if como expresión ternaria."""
+        """Generates if as a ternary expression."""
         cond = self._gen_expr(node.cond)
         then_val = "None"
         if node.body:
@@ -734,11 +734,11 @@ class PythonGenerator:
             else_val = self._gen_expr(last.expr) if isinstance(last, ast.ExprStmt) else "None"
         return f"({then_val} if {cond} else {else_val})"
 
-    # ─── Utilidades ──────────────────────────────────────────────────────
+    # ─── Utilities ───────────────────────────────────────────────────────
     def _py_name(self, name: str) -> str:
-        """Convierte un nombre Pine a uno válido en Python."""
-        # Evitar colisiones con keywords Python
-        # NOT line/box/label — esos se manejan vía _translate_dot_access
+        """Converts a Pine name to a valid Python name."""
+        # Avoid collisions with Python keywords
+        # NOT line/box/label — those are handled via _translate_dot_access
         py_reserved = {"type", "input", "format"}
         if name in py_reserved:
             return f"_{name}"

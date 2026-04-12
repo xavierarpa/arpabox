@@ -239,7 +239,7 @@ def pv_drawLink(rt: PineRuntime, _x1: int | None, _y1: float | None, _x2: int | 
 
 
 def pine_main(rt: PineRuntime) -> None:
-    """Ejecuta una barra del indicador."""
+    """Executes one bar of the indicator."""
     open = rt.open
     high = rt.high
     low = rt.low

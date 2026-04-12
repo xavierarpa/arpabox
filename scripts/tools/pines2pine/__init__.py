@@ -1,8 +1,8 @@
-"""pines2pine — Fusionador de SubIndicadores Pine Script.
+"""pines2pine — Pine Script SubIndicator Merger.
 
-Toma múltiples archivos .pine (SubIndicadores aislados) y los fusiona
-en un único indicador unificado, aplicando prefijos para evitar conflictos
-de nombres y deduplicando símbolos compartidos (constantes, funciones).
+Takes multiple .pine files (isolated SubIndicators) and merges them
+into a single unified indicator, applying prefixes to avoid name
+conflicts and deduplicating shared symbols (constants, functions).
 """
 
 from .cli import merge, main

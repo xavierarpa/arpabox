@@ -1,4 +1,4 @@
-"""Menú de herramientas: Pine Tools, Deploy, Clean."""
+"""Tools menu: Pine Tools, Deploy, Clean."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from arpabox.wizard.config import WizardConfig
 
 
 def _pine_env(cfg: WizardConfig) -> dict[str, str]:
-    """Entorno con PYTHONPATH apuntando a scripts/tools para pine-tools."""
+    """Environment with PYTHONPATH pointing to scripts/tools for pine-tools."""
     tools_dir = str(cfg.resolve("scripts/tools"))
     env = os.environ.copy()
     env["PYTHONPATH"] = tools_dir + os.pathsep + env.get("PYTHONPATH", "")
@@ -23,15 +23,15 @@ def _pine_env(cfg: WizardConfig) -> dict[str, str]:
 
 
 def run(cfg: WizardConfig) -> None:
-    """Menú principal de herramientas."""
+    """Main tools menu."""
     choice = questionary.select(
-        "Herramienta",
+        "Tool",
         choices=[
             questionary.Choice("🌲 Pine Tools",     value="pine"),
             questionary.Choice("📦 Deploy to MT5",   value="deploy"),
-            questionary.Choice("🧹 Limpiar logs",    value="clean_logs"),
-            questionary.Choice("🧹 Limpiar cachés",  value="clean_caches"),
-            questionary.Choice("← Volver",           value="back"),
+            questionary.Choice("🧹 Clean logs",    value="clean_logs"),
+            questionary.Choice("🧹 Clean caches",  value="clean_caches"),
+            questionary.Choice("← Back",           value="back"),
         ],
     ).ask()
 
@@ -51,14 +51,14 @@ def run(cfg: WizardConfig) -> None:
 # ── Pine Tools ───────────────────────────────────────────────────────────────
 
 def _pine_tools(cfg: WizardConfig) -> None:
-    """Submenú de Pine Tools."""
+    """Pine Tools submenu."""
     tool = questionary.select(
-        "¿Qué hacer?",
+        "What to do?",
         choices=[
-            questionary.Choice("pines2pine — Fusionar Pines", value="pines2pine"),
+            questionary.Choice("pines2pine — Merge Pines", value="pines2pine"),
             questionary.Choice("pine2py    — Pine → Python",  value="pine2py"),
             questionary.Choice("pine2mq5   — Pine → MQL5",    value="pine2mq5"),
-            questionary.Choice("← Volver",                    value="back"),
+            questionary.Choice("← Back",                    value="back"),
         ],
     ).ask()
 
@@ -72,30 +72,30 @@ def _pine_tools(cfg: WizardConfig) -> None:
 
 
 def _pines2pine(cfg: WizardConfig) -> None:
-    """Ejecuta pines2pine merge o scan."""
+    """Run pines2pine merge or scan."""
     action = questionary.select(
-        "Acción",
+        "Action",
         choices=[
-            questionary.Choice("merge — Fusionar",          value="merge"),
-            questionary.Choice("scan  — Escanear símbolos", value="scan"),
+            questionary.Choice("merge — Merge",          value="merge"),
+            questionary.Choice("scan  — Scan symbols", value="scan"),
         ],
     ).ask()
     if action is None:
         return
 
-    # Buscar manifiestos JSON en la carpeta de pines
+    # Search for JSON manifests in the pines folder
     pines_dir = cfg.resolve(cfg.pines_dir)
     manifests = sorted(pines_dir.rglob("manifest.json")) if pines_dir.exists() else []
 
     if not manifests:
-        ui.error(f"No se encontraron manifest.json en {pines_dir}")
+        ui.error(f"No manifest.json found in {pines_dir}")
         return
 
     choices = [
         questionary.Choice(str(f.relative_to(cfg.root)), value=str(f))
         for f in manifests
     ]
-    manifest = questionary.select("Manifiesto JSON", choices=choices).ask()
+    manifest = questionary.select("JSON Manifest", choices=choices).ask()
     if manifest is None:
         return
 
@@ -107,24 +107,24 @@ def _pines2pine(cfg: WizardConfig) -> None:
 
 
 def _pine_convert(tool: str, cfg: WizardConfig) -> None:
-    """Ejecuta pine2py o pine2mq5 convert sobre un archivo .pine."""
+    """Run pine2py or pine2mq5 convert on a .pine file."""
     pines_dir = cfg.resolve(cfg.pines_dir)
     pine_files = sorted(pines_dir.rglob("*.pine")) if pines_dir.exists() else []
 
     if not pine_files:
-        ui.error(f"No se encontraron archivos .pine en {pines_dir}")
+        ui.error(f"No .pine files found in {pines_dir}")
         return
 
-    # Paths relativos a la raíz del workspace para mejor lectura
+    # Paths relative to workspace root for readability
     choices = [
         questionary.Choice(str(f.relative_to(cfg.root)), value=str(f))
         for f in pine_files
     ]
-    selected = questionary.select("Archivo .pine de entrada", choices=choices).ask()
+    selected = questionary.select("Input .pine file", choices=choices).ask()
     if selected is None:
         return
 
-    # Calcular carpeta de salida correcta: scripts/pines/py/ o scripts/pines/mq5/indicators/
+    # Calculate correct output folder: scripts/pines/py/ or scripts/pines/mq5/indicators/
     src_path = Path(selected)
     pines_base = pines_dir.parent  # scripts/pines/
     if tool == "pine2py":
@@ -132,7 +132,7 @@ def _pine_convert(tool: str, cfg: WizardConfig) -> None:
         out_file = out_dir / src_path.with_suffix(".py").name
     else:  # pine2mq5
         mq5_target = questionary.select(
-            "Carpeta destino en MQL5",
+            "MQL5 destination folder",
             choices=["indicators", "experts"],
         ).ask()
         if mq5_target is None:
@@ -152,9 +152,9 @@ def _pine_convert(tool: str, cfg: WizardConfig) -> None:
 # ── Deploy to MT5 ───────────────────────────────────────────────────────────
 
 def _deploy_mt5(cfg: WizardConfig) -> None:
-    """Copia indicadores y EAs a la carpeta de MetaTrader 5."""
+    """Copy indicators and EAs to the MetaTrader 5 folder."""
     if not cfg.mt5_terminal_path:
-        ui.error("mt5.terminal_path no configurado en arpabox.toml")
+        ui.error("mt5.terminal_path not configured in arpabox.toml")
         return
 
     mt5 = Path(cfg.mt5_terminal_path)
@@ -168,7 +168,7 @@ def _deploy_mt5(cfg: WizardConfig) -> None:
     count = 0
     for src_file, dest_dir in copies:
         if not src_file.exists():
-            ui.error(f"No encontrado: {src_file}")
+            ui.error(f"Not found: {src_file}")
             continue
         dest_dir.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src_file, dest_dir / src_file.name)
@@ -176,25 +176,25 @@ def _deploy_mt5(cfg: WizardConfig) -> None:
         count += 1
 
     if count:
-        ui.success(f"{count} archivo(s) desplegados a MT5.")
+        ui.success(f"{count} file(s) deployed to MT5.")
     else:
-        ui.error("No se desplegó ningún archivo.")
+        ui.error("No files were deployed.")
 
 
 # ── Clean ────────────────────────────────────────────────────────────────────
 
 def _clean(what: str, cfg: WizardConfig) -> None:
-    """Limpia logs o cachés invocando los scripts existentes."""
+    """Clean logs or caches by invoking existing scripts."""
     if what == "logs":
         targets = ["etoro", "metatrader5", "tradingview", "All"]
     else:
         targets = ["etoro", "metatrader5", "All"]
 
-    target = questionary.select(f"¿Qué {what} limpiar?", choices=targets).ask()
+    target = questionary.select(f"Which {what} to clean?", choices=targets).ask()
     if target is None:
         return
 
-    if not questionary.confirm(f"¿Seguro que quieres limpiar {what} de {target}?", default=False).ask():
+    if not questionary.confirm(f"Are you sure you want to clean {what} from {target}?", default=False).ask():
         return
 
     script = "clean_logs.py" if what == "logs" else "clean_caches.py"

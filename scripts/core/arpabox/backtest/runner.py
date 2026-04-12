@@ -74,7 +74,7 @@ def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path, indicator_file
         print(f"  [PINE] Error: {e}")
         return
 
-    # Mapa bar_index → timestamp ISO para resolver xloc=bar_index
+    # Map bar_index → ISO timestamp to resolve xloc=bar_index
     times = [c.timestamp for c in candles]
 
     def _resolve(value: Any, xloc: str) -> str | None:
@@ -95,9 +95,9 @@ def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path, indicator_file
         t2 = _resolve(b.right, b.xloc)
         if t1 is None or t2 is None:
             continue
-        # Descartar cajas "activas" que nunca se cerraron: su borde derecho
-        # es la última vela y abarcan más del 50 % del dataset (típicamente
-        # la caja de estructura confirmada que se extiende en cada barra).
+        # Discard "active" boxes that were never closed: their right edge
+        # is the last candle and they span more than 50% of the dataset (typically
+        # the confirmed structure box that extends on every bar).
         if t2 == last_time and total_bars > 1:
             try:
                 t1_idx = times.index(t1) if b.xloc == "bar_time" else int(b.left)
@@ -142,13 +142,13 @@ def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path, indicator_file
 
     artifacts = {"boxes": boxes, "lines": lines, "labels": labels}
 
-    # Serializar plot series (MA500, etc.)
+    # Serialize plot series (MA500, etc.)
     plots = {}
     for title, values in result.plots.items():
         meta = result.plot_meta.get(title, {})
         data = []
         for i, v in enumerate(values):
-            if i < len(times) and v is not None and v == v:  # descartar NaN
+            if i < len(times) and v is not None and v == v:  # discard NaN
                 data.append({"time": times[i], "value": v})
         if data:
             plots[title] = {
@@ -162,7 +162,7 @@ def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path, indicator_file
     with open(symbol_dir / "pine_artifacts.json", "w") as f:
         json.dump(artifacts, f)
 
-    # Guardar settings para el panel de configuración en el TradeViewer
+    # Save settings for the configuration panel in TradeViewer
     if engine.settings:
         with open(symbol_dir / "pine_settings.json", "w") as f:
             json.dump(engine.settings, f)
@@ -171,25 +171,25 @@ def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path, indicator_file
 
 
 def _ensure_pine_imports() -> bool:
-    """Configura sys.path para importar tools.pine2py / tools.lib. Retorna True si OK."""
+    """Configure sys.path to import tools.pine2py / tools.lib. Returns True if OK."""
     import sys
     import types
     ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
     tools_dir = str(ws_root / "scripts" / "tools")
 
     if "tools" in sys.modules:
-        # La plataforma ya cargó su propio 'tools' → extender __path__
+        # The platform already loaded its own 'tools' → extend __path__
         tools_mod = sys.modules["tools"]
         if hasattr(tools_mod, "__path__") and tools_dir not in tools_mod.__path__:
             tools_mod.__path__.insert(0, tools_dir)
     else:
-        # Registrar un namespace package que apunte al workspace tools/
+        # Register a namespace package pointing to workspace tools/
         tools_ns = types.ModuleType("tools")
         tools_ns.__path__ = [tools_dir]
         tools_ns.__package__ = "tools"
         sys.modules["tools"] = tools_ns
 
-    # Permitir imports directos (from pine2py.runtime import …)
+    # Allow direct imports (from pine2py.runtime import …)
     if tools_dir not in sys.path:
         sys.path.insert(0, tools_dir)
 
@@ -208,24 +208,24 @@ def _run_pine_strategy(
     overrides: dict[str, Any] | None = None,
     strategy_file: str = "ArpaBox_Strategy.py",
 ) -> BacktestResult:
-    """Ejecuta ArpaBox_Strategy.py con el simulador de posiciones del PineEngine.
+    """Run ArpaBox_Strategy.py with the PineEngine position simulator.
 
-    Retorna un BacktestResult compatible con el sistema de reportes existente.
+    Returns a BacktestResult compatible with the existing report system.
     """
     from ..strategy.signals import Signal, SignalType
     from ..strategy.trend import Trend
 
     if not _ensure_pine_imports():
-        raise ImportError("pine2py no disponible")
+        raise ImportError("pine2py not available")
 
     from tools.pine2py.pine_engine import PineEngine
 
     ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
     strategy_path = ws_root / "scripts" / "pines" / "py" / strategy_file
     if not strategy_path.exists():
-        raise FileNotFoundError(f"{strategy_file} no encontrado en {strategy_path}")
+        raise FileNotFoundError(f"{strategy_file} not found in {strategy_path}")
 
-    # Preparar overrides con risk_pct desde config
+    # Prepare overrides with risk_pct from config
     pine_overrides = dict(overrides) if overrides else {}
     pine_overrides.setdefault("▸ Risk Management::Riesgo % por trade", risk_pct * 100)
 
@@ -318,7 +318,7 @@ async def run_backtest_pipeline(
         instr_cfg = instruments_config.get(symbol, {})
         pv = instr_cfg.get("point_value", 1.0)
 
-        # Guardar velas para visualización en charts.html
+        # Save candles for visualization in charts.html
         _save_candles_for_viz(candles, run_dir / symbol)
 
         print(f"[BACKTEST] {symbol} ...")
@@ -344,7 +344,7 @@ async def run_backtest_pipeline(
     # LLM post-analysis
     if llm:
         print(f"\n{'=' * 60}")
-        print("🤖 [LLM] Analizando resultados del backtest...")
+        print("🤖 [LLM] Analyzing backtest results...")
         summary: dict[str, Any] = {}
         for sym, res in all_results.items():
             wins = [t for t in res.trades if t.pnl > 0]
@@ -369,7 +369,7 @@ async def run_backtest_pipeline(
         llm_path = run_dir / "llm_analysis.txt"
         with open(llm_path, "w", encoding="utf-8") as f:
             f.write(analysis)
-        print(f"\n📄 Análisis LLM guardado: {llm_path}")
+        print(f"\n📄 LLM analysis saved: {llm_path}")
         print(f"{'=' * 60}")
         await llm.close()
 

@@ -242,7 +242,7 @@ def f_stDeleteBox(rt: PineRuntime, _bx: int | None, _mid: int | None):
 
 
 def pine_main(rt: PineRuntime) -> None:
-    """Ejecuta una barra del indicador."""
+    """Executes one bar of the indicator."""
     open = rt.open
     high = rt.high
     low = rt.low

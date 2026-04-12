@@ -48,10 +48,10 @@ def run(cfg: WizardConfig) -> None:
     ]
     engines = questionary.checkbox("Engine(s)", choices=engine_choices).ask()
     if not engines:
-        ui.error("Selecciona al menos un engine.")
+        ui.error("Select at least one engine.")
         return
 
-    # 4. Sesión horaria
+    # 4. Session schedule
     session_choices = [
         questionary.Choice(s["label"], value=s["value"]) for s in SESSIONS
     ]

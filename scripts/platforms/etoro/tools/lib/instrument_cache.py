@@ -56,13 +56,13 @@ class InstrumentCache:
     async def resolve_all(self, client, symbols: list[str] | None = None) -> None:
         """Populate instrument_id fields using EtoroClient.search_instrument.
 
-        Si se pasa *symbols*, solo resuelve esos símbolos.
+        If *symbols* is passed, only resolves those symbols.
         """
         entries = self._data if symbols is None else [d for d in self._data if d["symbol"] in set(symbols)]
         for entry in entries:
             if entry.get("instrument_id") is not None:
                 continue
-            # Intentar con el símbolo y luego con el alias
+            # Try with the symbol first, then with the alias
             search_terms = [entry["symbol"]]
             if entry.get("alias") and entry["alias"] != entry["symbol"]:
                 search_terms.append(entry["alias"])
@@ -77,5 +77,5 @@ class InstrumentCache:
                     resolved = True
                     break
             if not resolved:
-                print(f"[RESOLVE] {entry['symbol']} — no encontrado en eToro")
+                print(f"[RESOLVE] {entry['symbol']} — not found on eToro")
         self._save()

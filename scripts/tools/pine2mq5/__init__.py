@@ -1,7 +1,7 @@
-"""pine2mq5 — Conversor de Pine Script v5 a MQL5.
+"""pine2mq5 — Pine Script v5 to MQL5 converter.
 
-Usa lexer, parser y ast_nodes de pine_lib (infraestructura compartida).
-Solo aporta un nuevo backend de generación de código MQL5.
+Uses lexer, parser and ast_nodes from pine_lib (shared infrastructure).
+Only provides a new MQL5 code generation backend.
 """
 
 from .cli import convert, main

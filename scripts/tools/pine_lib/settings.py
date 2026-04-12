@@ -1,13 +1,13 @@
-"""Settings — extrae metadatos de inputs y estilos del AST de Pine Script.
+"""Settings — extracts input and style metadata from the Pine Script AST.
 
-Genera un JSON companion (_settings.json) con la estructura:
+Generates a JSON companion (_settings.json) with the structure:
 {
-  "indicator": "nombre",
+  "indicator": "name",
   "inputs": [...],
   "styles": [...]
 }
 
-Las claves de input usan el formato "group::title" para evitar colisiones.
+Input keys use the format "group::title" to avoid collisions.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from . import ast_nodes as ast
 
 
 def extract_settings(prog: ast.Program) -> dict[str, Any]:
-    """Recorre el AST y extrae inputs + estilos como metadata."""
+    """Traverses the AST and extracts inputs + styles as metadata."""
     indicator_name = _extract_indicator_name(prog)
     constants = _collect_constants(prog)
     inputs = _extract_inputs(prog, constants)
@@ -34,7 +34,7 @@ def extract_settings(prog: ast.Program) -> dict[str, Any]:
 
 
 def save_settings(settings: dict[str, Any], path: Path) -> None:
-    """Guarda el settings JSON."""
+    """Saves the settings JSON."""
     path.write_text(json.dumps(settings, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
@@ -53,7 +53,7 @@ def _extract_indicator_name(prog: ast.Program) -> str:
 
 
 def _collect_constants(prog: ast.Program) -> dict[str, str]:
-    """Recolecta asignaciones simples de constantes string (ej: GRP_BOX = '...')."""
+    """Collects simple string constant assignments (e.g. GRP_BOX = '...')."""
     consts: dict[str, str] = {}
     for stmt in prog.statements:
         if isinstance(stmt, ast.VarDecl) and not stmt.is_var:
@@ -63,7 +63,7 @@ def _collect_constants(prog: ast.Program) -> dict[str, str]:
 
 
 def _resolve_string(node: ast.Node | None, constants: dict[str, str]) -> str:
-    """Resuelve un nodo a string: literal, referencia a constante, o DotAccess."""
+    """Resolves a node to string: literal, constant reference, or DotAccess."""
     if node is None:
         return ""
     if isinstance(node, ast.StringLit):
@@ -80,7 +80,7 @@ def _resolve_string(node: ast.Node | None, constants: dict[str, str]) -> str:
 
 
 def _resolve_value(node: ast.Node | None) -> Any:
-    """Resuelve un nodo a un valor Python simple."""
+    """Resolves a node to a simple Python value."""
     if node is None:
         return None
     if isinstance(node, ast.NumberLit):
@@ -97,10 +97,10 @@ def _resolve_value(node: ast.Node | None) -> Any:
 
 
 def _is_input_call(node: ast.Node) -> tuple[str, bool]:
-    """Detecta si un nodo es input.bool/int/float/string/source.
+    """Detects if a node is input.bool/int/float/string/source.
 
-    Retorna (tipo, True) si es input call, ("", False) si no.
-    El parser genera MethodCall para input.X(), no FuncCall.
+    Returns (type, True) if it's an input call, ("", False) otherwise.
+    The parser generates MethodCall for input.X(), not FuncCall.
     """
     # MethodCall: input.bool(...)
     if isinstance(node, ast.MethodCall):
@@ -119,7 +119,7 @@ def _extract_inputs(
     prog: ast.Program,
     constants: dict[str, str],
 ) -> list[dict[str, Any]]:
-    """Extrae metadata de todas las llamadas input.*() del AST."""
+    """Extracts metadata from all input.*() calls in the AST."""
     inputs: list[dict[str, Any]] = []
 
     for stmt in prog.statements:
@@ -133,7 +133,7 @@ def _extract_inputs(
             continue
 
         call = stmt.value
-        # MethodCall y FuncCall tienen los mismos atributos args/kwargs
+        # MethodCall and FuncCall have the same args/kwargs attributes
         assert isinstance(call, (ast.FuncCall, ast.MethodCall))
 
         # args[0] = default, args[1] = title (puede estar en kwargs)
@@ -161,7 +161,7 @@ def _extract_inputs(
             "default": default,
         }
 
-        # Constraints opcionales
+        # Optional constraints
         if "minval" in call.kwargs:
             entry["min"] = _resolve_value(call.kwargs["minval"])
         if "maxval" in call.kwargs:
@@ -179,7 +179,7 @@ def _extract_inputs(
 
 
 def _resolve_color_new_args(args: list[ast.Node]) -> str | None:
-    """Extrae hex de los argumentos de color.new(base, transp)."""
+    """Extracts hex from color.new(base, transp) arguments."""
     if not args:
         return None
     base = args[0]
@@ -189,19 +189,19 @@ def _resolve_color_new_args(args: list[ast.Node]) -> str | None:
     # color.new(color.purple, 75)
     if isinstance(base, ast.DotAccess) and isinstance(base.obj, ast.Identifier) and base.obj.name == "color":
         return _color_to_hex(base.member, transp)
-    # color.new(#ffa600, 0) — el lexer convierte #hex en StringLit
+    # color.new(#ffa600, 0) — the lexer converts #hex to StringLit
     if isinstance(base, ast.StringLit) and base.value.startswith("#"):
         return _hex_with_alpha(base.value, transp)
     return None
 
 
 def _resolve_color(node: ast.Node) -> str | None:
-    """Intenta resolver color.new(color.X, transp) o color.new(#hex, transp) a string hex."""
+    """Attempts to resolve color.new(color.X, transp) or color.new(#hex, transp) to a hex string."""
     # MethodCall: color.new(...)
     if isinstance(node, ast.MethodCall):
         if isinstance(node.obj, ast.Identifier) and node.obj.name == "color" and node.method == "new":
             return _resolve_color_new_args(node.args)
-    # FuncCall fallback: color.new(...) — por si el parser lo genera así
+    # FuncCall fallback: color.new(...) — in case the parser generates it this way
     if isinstance(node, ast.FuncCall):
         func = node.func
         if isinstance(func, ast.DotAccess):
@@ -233,7 +233,7 @@ def _color_to_hex(name: str, transparency: int) -> str:
 
 
 def _hex_with_alpha(hex_str: str, transparency: int) -> str:
-    """Añade canal alpha a un literal hex como #ffa600."""
+    """Adds alpha channel to a hex literal like #ffa600."""
     base = hex_str.upper()
     if len(base) == 4:  # #RGB → #RRGGBB
         base = f"#{base[1]*2}{base[2]*2}{base[3]*2}"
@@ -251,7 +251,7 @@ def _humanize_name(name: str) -> str:
 
 
 def _extract_styles(prog: ast.Program) -> list[dict[str, Any]]:
-    """Extrae var color y var string como estilos overrideables."""
+    """Extracts var color and var string as overrideable styles."""
     styles: list[dict[str, Any]] = []
 
     for stmt in prog.statements:

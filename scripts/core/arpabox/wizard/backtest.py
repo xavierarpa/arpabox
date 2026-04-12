@@ -1,4 +1,4 @@
-"""Flujo de backtest interactivo."""
+"""Interactive backtest flow."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from arpabox.wizard.config import (
 
 
 def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | None = None) -> None:
-    """Ejecuta el flujo de backtest completo o quick."""
+    """Run the full or quick backtest flow."""
     if quick:
         params = _defaults_from_config(cfg)
         if overrides:
@@ -31,7 +31,7 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
         _execute(cfg, params)
         return
 
-    # 1. Fuente de datos
+    # 1. Data source
     source_choices: list[questionary.Choice] = []
     for key, meta in DATA_SOURCES.items():
         label = f"{meta['label']}    — {meta['desc']}"
@@ -39,20 +39,20 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
             source_choices.append(questionary.Choice(label, value=key))
         else:
             source_choices.append(
-                questionary.Choice(f"{label}  [próximamente]", value=key, disabled="próximamente")
+                questionary.Choice(f"{label}  [coming soon]", value=key, disabled="coming soon")
             )
 
     default_source = cfg.backtest.source if cfg.backtest.source in DATA_SOURCES else "etoro"
     source = questionary.select(
-        "Fuente de datos", choices=source_choices, default=default_source,
+        "Data source", choices=source_choices, default=default_source,
     ).ask()
     if source is None:
         return
 
-    # 2. Símbolo(s)
+    # 2. Symbol(s)
     symbols_data = load_source_symbols(cfg.root, source)
 
-    # Agrupar símbolos para atajos de selección
+    # Group symbols for selection shortcuts
     groups: dict[str, list[str]] = {}
     for s in symbols_data:
         g = s.get("group", "")
@@ -61,8 +61,8 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
     all_symbols = [s["symbol"] for s in symbols_data]
 
     symbol_choices: list[Any] = [
-        questionary.Choice("★  Todos", value="__all__"),
-        questionary.Choice("✏  Custom — escribir manualmente", value="__custom__"),
+        questionary.Choice("★  All", value="__all__"),
+        questionary.Choice("✏  Custom — type manually", value="__custom__"),
     ]
 
     current_group = ""
@@ -77,7 +77,7 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
         symbol_choices.append(questionary.Choice(s["label"], value=s["symbol"], checked=checked))
 
     raw_selected: list[str] | None = questionary.checkbox(
-        "Símbolo(s) a testear (SPACE para toggle, ENTER para confirmar)",
+        "Symbol(s) to test (SPACE to toggle, ENTER to confirm)",
         choices=symbol_choices,
     ).ask()
     if raw_selected is None:
@@ -98,27 +98,27 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
         selected = list(dict.fromkeys(expanded))  # dedup preservando orden
 
     if has_custom:
-        custom_input = questionary.text("Símbolo(s) (separados por coma)").ask()
+        custom_input = questionary.text("Symbol(s) (comma-separated)").ask()
         if custom_input is None:
             return
         custom_symbols = [s.strip() for s in custom_input.split(",") if s.strip()]
         selected = selected + custom_symbols
 
     if not selected:
-        ui.error("Debes seleccionar al menos un símbolo.")
+        ui.error("You must select at least one symbol.")
         return
 
     symbols: list[str] = selected
 
-    # 3. Indicador y estrategia (.py transpilados desde Pine)
+    # 3. Indicator and strategy (.py transpiled from Pine)
     python_dir = cfg.resolve(cfg.python_output_dir)
     py_files = sorted(f.name for f in python_dir.glob("*.py") if not f.name.startswith("__"))
     if not py_files:
-        ui.error(f"No se encontraron archivos .py en {python_dir}")
+        ui.error(f"No .py files found in {python_dir}")
         return
 
     indicator = questionary.select(
-        "Indicador (.py)",
+        "Indicator (.py)",
         choices=py_files,
         default=cfg.backtest.indicator if cfg.backtest.indicator in py_files else py_files[0],
     ).ask()
@@ -126,14 +126,14 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
         return
 
     strategy_file = questionary.select(
-        "Estrategia (.py)",
+        "Strategy (.py)",
         choices=py_files,
         default=cfg.backtest.strategy if cfg.backtest.strategy in py_files else py_files[0],
     ).ask()
     if strategy_file is None:
         return
 
-    # 4. Timeframe (notación TV: 1m, 5m, 15m, 30m, 1H, 4H, 1D, 1W)
+    # 4. Timeframe (TV notation: 1m, 5m, 15m, 30m, 1H, 4H, 1D, 1W)
     default_tf = cfg.backtest.period if cfg.backtest.period in TIMEFRAME_LABELS else "1m"
     period = questionary.select(
         "Timeframe", choices=TIMEFRAME_LABELS, default=default_tf,
@@ -141,7 +141,7 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
     if period is None:
         return
 
-    # 5. Rango de datos (filtrado por capacidad de la fuente)
+    # 5. Data range (filtered by source capability)
     capabilities = RANGE_CAPABILITIES.get(source, ["count"])
 
     range_mode = "count"
@@ -157,27 +157,27 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
         range_choices: list[questionary.Choice] = []
         if "count" in capabilities:
             range_choices.append(
-                questionary.Choice("Por número de velas    — Últimas N velas", value="count")
+                questionary.Choice("By candle count          — Last N candles", value="count")
             )
         if "period" in capabilities:
             range_choices.append(
-                questionary.Choice("Por periodo             — 1d, 1mo, 3mo, 6mo, 1y, 2y, 5y, max", value="period")
+                questionary.Choice("By period               — 1d, 1mo, 3mo, 6mo, 1y, 2y, 5y, max", value="period")
             )
         if "dates" in capabilities:
             range_choices.append(
-                questionary.Choice("Por fechas              — Desde/hasta fecha específica", value="dates")
+                questionary.Choice("By dates                — From/to specific date", value="dates")
             )
 
         default_rm = cfg.backtest.range_mode if cfg.backtest.range_mode in capabilities else capabilities[0]
         range_mode = questionary.select(
-            "¿Cómo definir el rango de datos?", choices=range_choices, default=default_rm,
+            "How to define the data range?", choices=range_choices, default=default_rm,
         ).ask()
         if range_mode is None:
             return
 
     if range_mode == "count":
         count_str = questionary.text(
-            "Número de velas",
+            "Number of candles",
             default=str(cfg.backtest.count),
             validate=_validate_positive_int,
         ).ask()
@@ -195,22 +195,22 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
 
     elif range_mode == "dates":
         range_start = questionary.text(
-            "Fecha inicio (YYYY-MM-DD)",
+            "Start date (YYYY-MM-DD)",
             default=cfg.backtest.range_start,
             validate=_validate_date,
         ).ask()
         if range_start is None:
             return
         range_end = questionary.text(
-            "Fecha fin (YYYY-MM-DD)  [vacío = hoy]",
+            "End date (YYYY-MM-DD)  [empty = today]",
             default=cfg.backtest.range_end,
         ).ask()
         if range_end is None:
             return
 
-    # 6. Capital & Riesgo
+    # 6. Capital & Risk
     capital = questionary.text(
-        "Capital inicial ($)",
+        "Initial capital ($)",
         default=str(int(cfg.backtest.capital)),
         validate=_validate_number,
     ).ask()
@@ -218,26 +218,26 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
         return
 
     risk = questionary.text(
-        "Riesgo por trade (decimal, ej: 0.01 = 1%)",
+        "Risk per trade (decimal, e.g.: 0.01 = 1%)",
         default=str(cfg.backtest.risk_pct),
         validate=_validate_number,
     ).ask()
     if risk is None:
         return
 
-    # 7. Sesión horaria
+    # 7. Trading session
     session_choices = [
         questionary.Choice(s["label"], value=s["value"]) for s in SESSIONS
     ]
     session = questionary.select(
-        "Sesión horaria", choices=session_choices, default=cfg.backtest.session,
+        "Trading session", choices=session_choices, default=cfg.backtest.session,
     ).ask()
     if session is None:
         return
 
-    # 8. Max trades por día
+    # 8. Max trades per day
     max_trades = questionary.text(
-        "Máximo de trades simultáneos",
+        "Max simultaneous trades",
         default=str(cfg.backtest.max_trades),
         validate=_validate_positive_int,
     ).ask()
@@ -246,7 +246,7 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
 
     # 9. Cache
     use_cache = questionary.confirm(
-        "¿Usar caché de datos?", default=cfg.backtest.use_cache,
+        "Use data cache?", default=cfg.backtest.use_cache,
     ).ask()
     if use_cache is None:
         return
@@ -269,33 +269,33 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
         "use_cache": use_cache,
     }
 
-    # Resumen del rango
+    # Range summary
     if range_mode == "count":
-        range_display = f"{count} velas"
+        range_display = f"{count} candles"
     elif range_mode == "period":
-        range_display = f"Periodo: {range_period}"
+        range_display = f"Period: {range_period}"
     else:
-        range_display = f"{range_start} → {range_end or 'hoy'}"
+        range_display = f"{range_start} → {range_end or 'today'}"
 
     source_label = DATA_SOURCES[source]["label"]
     ui.summary_table(
         {
-            "Fuente de datos": source_label,
-            "Símbolo(s)": ", ".join(symbols),
-            "Indicador": indicator,
-            "Estrategia": strategy_file,
+            "Data source": source_label,
+            "Symbol(s)": ", ".join(symbols),
+            "Indicator": indicator,
+            "Strategy": strategy_file,
             "Timeframe": period,
-            "Rango": range_display,
+            "Range": range_display,
             "Capital": f"${params['capital']:,.0f}",
-            "Riesgo": f"{params['risk_pct'] * 100:.1f}%",
-            "Max trades/día": str(params["max_trades"]),
-            "Sesión": session,
-            "Cache": "Sí" if use_cache else "No",
+            "Risk": f"{params['risk_pct'] * 100:.1f}%",
+            "Max trades/day": str(params["max_trades"]),
+            "Session": session,
+            "Cache": "Yes" if use_cache else "No",
         },
-        title="Parámetros del Backtest",
+        title="Backtest Parameters",
     )
 
-    if not questionary.confirm("¿Ejecutar?", default=True).ask():
+    if not questionary.confirm("Execute?", default=True).ask():
         return
 
     _execute(cfg, params)
@@ -304,7 +304,7 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
 # ── Helpers internos ─────────────────────────────────────────────────────────
 
 def _defaults_from_config(cfg: WizardConfig) -> dict[str, Any]:
-    """Construye params dict desde los defaults del toml (para --quick)."""
+    """Build params dict from toml defaults (for --quick)."""
     return {
         "source": cfg.backtest.source,
         "symbols": list(cfg.backtest.symbols),
@@ -325,12 +325,12 @@ def _defaults_from_config(cfg: WizardConfig) -> dict[str, Any]:
 
 
 def _execute(cfg: WizardConfig, params: dict[str, Any]) -> None:
-    """Construye y ejecuta el comando de backtest via subprocess."""
+    """Build and execute the backtest command via subprocess."""
     source = params.get("source", cfg.backtest.source)
     meta = DATA_SOURCES.get(source)
 
     if not meta or not meta["enabled"]:
-        ui.error(f"Fuente de datos no disponible: {source}")
+        ui.error(f"Data source not available: {source}")
         return
 
     cwd = cfg.resolve(meta["cwd"])
@@ -348,7 +348,7 @@ def _execute(cfg: WizardConfig, params: dict[str, Any]) -> None:
         "--session", params["session"],
     ]
 
-    # Rango
+    # Range
     range_mode = params.get("range_mode", "count")
     if range_mode == "count":
         cmd.extend(["--count", str(params["count"])])
@@ -377,27 +377,27 @@ def _execute(cfg: WizardConfig, params: dict[str, Any]) -> None:
     result = subprocess.run(cmd, cwd=str(cwd))
 
     if result.returncode == 0:
-        ui.success("Backtest completado.")
+        ui.success("Backtest completed.")
     else:
-        ui.error(f"Backtest terminó con código {result.returncode}.")
+        ui.error(f"Backtest finished with code {result.returncode}.")
 
 
 def _validate_positive_int(v: str) -> bool | str:
-    """Validator para questionary: entero positivo."""
-    return True if v.isdigit() and int(v) > 0 else "Número positivo requerido"
+    """Validator for questionary: positive integer."""
+    return True if v.isdigit() and int(v) > 0 else "Positive number required"
 
 
 def _validate_number(v: str) -> bool | str:
-    """Validator para questionary: número válido."""
+    """Validator for questionary: valid number."""
     try:
         float(v)
         return True
     except ValueError:
-        return "Número inválido"
+        return "Invalid number"
 
 
 def _validate_date(v: str) -> bool | str:
-    """Validator para questionary: fecha YYYY-MM-DD."""
+    """Validator for questionary: date YYYY-MM-DD."""
     if re.match(r"^\d{4}-\d{2}-\d{2}$", v):
         return True
-    return "Formato requerido: YYYY-MM-DD"
+    return "Required format: YYYY-MM-DD"

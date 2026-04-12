@@ -9,7 +9,7 @@ Usage:
     python -m tools.main backtest GOLD BTC --period 5y
     python -m tools.main compare GOLD BTC EURUSD SPX500
     python -m tools.main price GOLD BTC
-    python -m tools.main ask "¿Cómo ves el oro hoy?"
+    python -m tools.main ask "How do you see gold today?"
     python -m tools.main debate "El oro va a 3000" --symbols GOLD SPX500
     python -m tools.main commentary
 """
@@ -82,15 +82,15 @@ def cmd_analyze(args: argparse.Namespace) -> None:
                 print(f"{'='*70}")
                 for r in valid:
                     opinion = analyst.evaluate_setup(r)
-                    print(f"\n  {r.symbol}: {opinion.opinion} (confianza: {opinion.confidence:.0%})")
+                    print(f"\n  {r.symbol}: {opinion.opinion} (confidence: {opinion.confidence:.0%})")
                     print(f"  {opinion.analysis}")
                     if opinion.risks:
-                        print(f"  Riesgos: {', '.join(opinion.risks)}")
+                        print(f"  Risks: {', '.join(opinion.risks)}")
                     if opinion.suggestion:
-                        print(f"  Sugerencia: {opinion.suggestion}")
+                        print(f"  Suggestion: {opinion.suggestion}")
             analyst.close()
         else:
-            print("\n⚠ LLM no disponible (Ollama no está corriendo)")
+            print("\n⚠ LLM not available (Ollama is not running)")
 
 
 def cmd_scan(args: argparse.Namespace) -> None:
@@ -155,7 +155,7 @@ def cmd_ask(args: argparse.Namespace) -> None:
     analyst = LLMAnalyst(cfg)
 
     if not analyst.is_available():
-        print("❌ LLM no disponible. Arranca Ollama: ollama serve")
+        print("❌ LLM not available. Start Ollama: ollama serve")
         return
 
     # Optionally load context
@@ -176,7 +176,7 @@ def cmd_debate(args: argparse.Namespace) -> None:
     analyst = LLMAnalyst(cfg)
 
     if not analyst.is_available():
-        print("❌ LLM no disponible. Arranca Ollama: ollama serve")
+        print("❌ LLM not available. Start Ollama: ollama serve")
         return
 
     symbols = args.symbols or DEFAULT_WATCHLIST
@@ -195,7 +195,7 @@ def cmd_commentary(args: argparse.Namespace) -> None:
     analyst = LLMAnalyst(cfg)
 
     if not analyst.is_available():
-        print("❌ LLM no disponible. Arranca Ollama: ollama serve")
+        print("❌ LLM not available. Start Ollama: ollama serve")
         return
 
     symbols = args.symbols or DEFAULT_WATCHLIST

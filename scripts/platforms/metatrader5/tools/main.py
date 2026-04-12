@@ -1,16 +1,16 @@
 """ArpaBox MetaTrader 5 Trading Agent — main entry point.
 
 Usage:
-    # Bot (determinístico, sin LLM):
-    python -m tools bot backtest                   # backtest offline
-    python -m tools bot demo                       # opera en demo
-    python -m tools bot real                       # opera en real
+    # Bot (deterministic, no LLM):
+    python -m tools bot backtest                   # offline backtest
+    python -m tools bot demo                       # trade on demo
+    python -m tools bot real                       # trade on real
 
-    # Agent (con LLM):
-    python -m tools agent analyze                  # solo analiza, no opera
-    python -m tools agent backtest                 # backtest con LLM commentary
-    python -m tools agent demo                     # opera en demo si LLM aprueba
-    python -m tools agent real                     # opera en real si LLM aprueba
+    # Agent (with LLM):
+    python -m tools agent analyze                  # analyze only, no trading
+    python -m tools agent backtest                 # backtest with LLM commentary
+    python -m tools agent demo                     # trade on demo if LLM approves
+    python -m tools agent real                     # trade on real if LLM approves
 """
 
 from __future__ import annotations
@@ -203,42 +203,42 @@ def main() -> None:
     sub = parser.add_subparsers(dest="mode", required=True)
 
     # --- Bot subcommand ---
-    bot_p = sub.add_parser("bot", help="Bot determinístico (sin LLM)")
+    bot_p = sub.add_parser("bot", help="Deterministic bot (no LLM)")
     bot_p.add_argument("env", choices=["backtest", "demo", "real"],
-                       help="Entorno de ejecución")
+                       help="Execution environment")
     bot_p.add_argument("--period", default="OneHour",
                        choices=["OneMinute", "FiveMinutes", "FifteenMinutes",
                                 "ThirtyMinutes", "OneHour", "FourHours", "OneDay", "OneWeek"],
-                       help="Intervalo de velas para backtest (default: OneHour)")
+                       help="Candle interval for backtest (default: OneHour)")
     bot_p.add_argument("--count", type=int, default=1000,
-                       help="Número de velas a descargar")
+                       help="Number of candles to download")
     bot_p.add_argument("--risk-pct", type=float, default=0.01,
-                       help="Risk %% por trade (default: 0.01)")
+                       help="Risk %% per trade (default: 0.01)")
     bot_p.add_argument("--capital", type=float, default=10_000,
-                       help="Capital inicial backtest (default: 10000)")
+                       help="Initial backtest capital (default: 10000)")
     bot_p.add_argument("--max-trades", type=int, default=3,
-                       help="Max trades por día (default: 3)")
+                       help="Max trades per day (default: 3)")
     bot_p.add_argument("--session", default="always",
                        choices=["strict", "extended", "always"],
-                       help="Filtro horario: strict, extended, always (default)")
-    agent_p = sub.add_parser("agent", help="Agent con LLM (Ollama)")
+                       help="Session filter: strict, extended, always (default)")
+    agent_p = sub.add_parser("agent", help="Agent with LLM (Ollama)")
     agent_p.add_argument("env", choices=["analyze", "backtest", "demo", "real"],
-                         help="Entorno de ejecución (analyze = solo observa)")
+                         help="Execution environment (analyze = observe only)")
     agent_p.add_argument("--period", default="OneHour",
                          choices=["OneMinute", "FiveMinutes", "FifteenMinutes",
                                   "ThirtyMinutes", "OneHour", "FourHours", "OneDay", "OneWeek"],
-                         help="Intervalo de velas para backtest (default: OneHour)")
+                         help="Candle interval for backtest (default: OneHour)")
     agent_p.add_argument("--count", type=int, default=1000,
-                         help="Número de velas a descargar")
+                         help="Number of candles to download")
     agent_p.add_argument("--risk-pct", type=float, default=0.01,
-                       help="Risk %% por trade (default: 0.01)")
+                       help="Risk %% per trade (default: 0.01)")
     agent_p.add_argument("--capital", type=float, default=10_000,
-                       help="Capital inicial backtest (default: 10000)")
+                       help="Initial backtest capital (default: 10000)")
     agent_p.add_argument("--max-trades", type=int, default=3,
-                       help="Max trades por día (default: 3)")
+                       help="Max trades per day (default: 3)")
     agent_p.add_argument("--session", default="always",
                        choices=["strict", "extended", "always"],
-                       help="Filtro horario: strict, extended, always (default)")
+                       help="Session filter: strict, extended, always (default)")
     raw = sys.argv[1:]
     expanded = []
     for a in raw:

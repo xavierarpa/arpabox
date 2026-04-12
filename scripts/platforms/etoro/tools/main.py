@@ -1,16 +1,16 @@
 """ArpaBox Trading Agent — Etoro platform entry point.
 
 Usage:
-    # Bot (determinístico, sin LLM):
-    python -m tools bot backtest                   # backtest offline
-    python -m tools bot demo                       # opera en demo
-    python -m tools bot real                       # opera en real
+    # Bot (deterministic, no LLM):
+    python -m tools bot backtest                   # offline backtest
+    python -m tools bot demo                       # trade in demo
+    python -m tools bot real                       # trade in real
 
-    # Agent (con LLM):
-    python -m tools agent analyze                  # solo analiza, no opera
-    python -m tools agent backtest                 # backtest con LLM commentary
-    python -m tools agent demo                     # opera en demo si LLM aprueba
-    python -m tools agent real                     # opera en real si LLM aprueba
+    # Agent (with LLM):
+    python -m tools agent analyze                  # analyze only, no trading
+    python -m tools agent backtest                 # backtest with LLM commentary
+    python -m tools agent demo                     # trade in demo if LLM approves
+    python -m tools agent real                     # trade in real if LLM approves
 """
 
 from __future__ import annotations
@@ -169,7 +169,7 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
     else:
         print(f"[ArpaBox] Backtest mode: bot")
 
-    # Download candles for each instrument (con cache)
+    # Download candles for each instrument (with cache)
     instruments_candles: dict[str, list] = {}
     instruments_config: dict[str, dict] = {}
     for instr in cfg.instruments:
@@ -184,12 +184,12 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
         else:
             raw = await download_candles(client, iid, period=period, count=count)
             if not raw:
-                print(f"[SKIP] {symbol} — API devolvió 0 velas")
+                print(f"[SKIP] {symbol} — API returned 0 candles")
                 continue
             candle_cache.put(symbol, period, raw)
             print(f"[DOWNLOAD] {symbol} ({period} ×{count}) — cached")
-        # eToro API devuelve velas en orden descendente (más reciente primero).
-        # El engine requiere orden ascendente (más antiguo primero).
+        # eToro API returns candles in descending order (most recent first).
+        # The engine requires ascending order (oldest first).
         instruments_candles[symbol] = list(reversed(parse_candles(raw)))
         instruments_config[symbol] = instr
 
@@ -222,57 +222,57 @@ def main() -> None:
     sub = parser.add_subparsers(dest="mode", required=True)
 
     # --- Bot subcommand ---
-    bot_p = sub.add_parser("bot", help="Bot determinístico (sin LLM)")
+    bot_p = sub.add_parser("bot", help="Deterministic bot (no LLM)")
     bot_p.add_argument("env", choices=["backtest", "demo", "real"],
-                       help="Entorno de ejecución")
+                       help="Execution environment")
     bot_p.add_argument("--period", default="OneHour",
                        choices=["OneMinute", "FiveMinutes", "FifteenMinutes",
                                 "ThirtyMinutes", "OneHour", "FourHours", "OneDay", "OneWeek"],
-                       help="Intervalo de velas para backtest (default: OneHour)")
+                       help="Candle interval for backtest (default: OneHour)")
     bot_p.add_argument("--count", type=int, default=1000,
-                       help="Número de velas a descargar (max 1000)")
+                       help="Number of candles to download (max 1000)")
     bot_p.add_argument("--risk-pct", type=float, default=0.01,
-                       help="Risk %% por trade (default: 0.01)")
+                       help="Risk %% per trade (default: 0.01)")
     bot_p.add_argument("--capital", type=float, default=10_000,
-                       help="Capital inicial backtest (default: 10000)")
+                       help="Initial backtest capital (default: 10000)")
     bot_p.add_argument("--max-trades", type=int, default=3,
-                       help="Max trades por día (default: 3)")
+                       help="Max trades per day (default: 3)")
     bot_p.add_argument("--session", default="always",
                        choices=["strict", "extended", "always"],
-                       help="Filtro horario: strict, extended, always (default)")
+                       help="Session filter: strict, extended, always (default)")
     bot_p.add_argument("--no-cache", action="store_true",
-                       help="Ignorar cache de velas y descargar siempre")
+                       help="Ignore candle cache and always download")
     bot_p.add_argument("--indicator", default="ArpaBox_Indicator.py",
-                       help="Archivo .py del indicador en Scripts/pines/py/ (default: ArpaBox_Indicator.py)")
+                       help="Indicator .py file in Scripts/pines/py/ (default: ArpaBox_Indicator.py)")
     bot_p.add_argument("--strategy", default="ArpaBox_Strategy.py",
-                       help="Archivo .py de la estrategia en Scripts/pines/py/ (default: ArpaBox_Strategy.py)")
+                       help="Strategy .py file in Scripts/pines/py/ (default: ArpaBox_Strategy.py)")
     bot_p.add_argument("--engine", nargs="+",
                        default=["box", "bubble", "structure", "pivot"],
-                       help="Engines a ejecutar (default: todos)")
+                       help="Engines to run (default: all)")
     bot_p.add_argument("--symbol", nargs="+", default=None,
-                       help="Filtrar por símbolo(s) (default: todos los configurados)")
+                       help="Filter by symbol(s) (default: all configured)")
 
     # --- Agent subcommand ---
-    agent_p = sub.add_parser("agent", help="Agent con LLM (Ollama)")
+    agent_p = sub.add_parser("agent", help="Agent with LLM (Ollama)")
     agent_p.add_argument("env", choices=["analyze", "backtest", "demo", "real"],
-                         help="Entorno de ejecución (analyze = solo observa)")
+                         help="Execution environment (analyze = observe only)")
     agent_p.add_argument("--period", default="OneHour",
                          choices=["OneMinute", "FiveMinutes", "FifteenMinutes",
                                   "ThirtyMinutes", "OneHour", "FourHours", "OneDay", "OneWeek"],
-                         help="Intervalo de velas para backtest (default: OneHour)")
+                         help="Candle interval for backtest (default: OneHour)")
     agent_p.add_argument("--count", type=int, default=1000,
-                         help="Número de velas a descargar (max 1000)")
+                         help="Number of candles to download (max 1000)")
     agent_p.add_argument("--risk-pct", type=float, default=0.01,
-                       help="Risk %% por trade (default: 0.01)")
+                       help="Risk %% per trade (default: 0.01)")
     agent_p.add_argument("--capital", type=float, default=10_000,
-                       help="Capital inicial backtest (default: 10000)")
+                       help="Initial backtest capital (default: 10000)")
     agent_p.add_argument("--max-trades", type=int, default=3,
-                       help="Max trades por día (default: 3)")
+                       help="Max trades per day (default: 3)")
     agent_p.add_argument("--session", default="always",
                        choices=["strict", "extended", "always"],
-                       help="Filtro horario: strict, extended, always (default)")
+                       help="Session filter: strict, extended, always (default)")
     agent_p.add_argument("--no-cache", action="store_true",
-                       help="Ignorar cache de velas y descargar siempre")
+                       help="Ignore candle cache and always download")
 
     # Expand space-separated args (VS Code promptString packs them as one string)
     raw = sys.argv[1:]
@@ -294,7 +294,7 @@ def main() -> None:
     if env in ("demo", "real"):
         cfg.agent.environment = env
 
-    # Filtrar instrumentos por --symbol si se especifica
+    # Filter instruments by --symbol if specified
     if hasattr(args, "symbol") and args.symbol:
         requested = set(args.symbol)
         cfg.instruments = [
@@ -302,9 +302,9 @@ def main() -> None:
         ]
         missing = requested - {i["symbol"] for i in cfg.instruments}
         if missing:
-            print(f"[WARN] Símbolos no encontrados: {', '.join(missing)}")
+            print(f"[WARN] Symbols not found: {', '.join(missing)}")
         if not cfg.instruments:
-            print("[ERROR] Ningún símbolo válido.")
+            print("[ERROR] No valid symbols.")
             sys.exit(1)
 
     if env == "backtest":

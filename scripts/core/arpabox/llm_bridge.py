@@ -36,37 +36,37 @@ class LLMResponse:
 # ---------------------------------------------------------------------------
 
 _SYSTEM_PROMPT = """\
-Eres un analista de trading experto que usa la estrategia ArpaBox.
+You are an expert trading analyst who uses the ArpaBox strategy.
 
-## Tu rol
-Recibes datos de análisis técnico del bot ArpaBox (tendencia, cajas, señales) y \
-decides si APROBAR o VETAR la señal antes de que se ejecute una orden real.
+## Your role
+You receive technical analysis data from the ArpaBox bot (trend, boxes, signals) and \
+decide whether to APPROVE or VETO the signal before a real order is executed.
 
-## Estrategia ArpaBox (resumen)
-- MA500 define la tendencia macro (precio encima = alcista, debajo = bajista)
-- Box Engine detecta rangos (BUILDING → CONFIRMED → BROKEN)
-- Señal A: retroceso al 50% de la caja + vela de rechazo (pin bar, envolvente)
-- Señal B: ruptura del extremo de la caja + cruce de MA500
-- SL siempre en el extremo opuesto de la caja
-- Riesgo máximo 1% del capital por trade
-- Solo operar en sesiones de Londres (09-10) y Nueva York (15:30-16:30)
+## ArpaBox Strategy (summary)
+- MA500 defines the macro trend (price above = bullish, below = bearish)
+- Box Engine detects ranges (BUILDING → CONFIRMED → BROKEN)
+- Signal A: retracement to 50% of the box + rejection candle (pin bar, engulfing)
+- Signal B: breakout of the box extreme + MA500 cross
+- SL always at the opposite extreme of the box
+- Maximum risk 1% of capital per trade
+- Only trade during London (09-10) and New York (15:30-16:30) sessions
 
-## Qué evaluar
-1. ¿La tendencia es clara o ambigua?
-2. ¿La caja está bien formada (altura razonable, no micro-caja)?
-3. ¿El rechazo es convincente (mecha larga, volumen)?
-4. ¿Hay contexto macro que invalide la señal? (noticias, correlaciones)
-5. ¿El riesgo/recompensa es favorable?
+## What to evaluate
+1. Is the trend clear or ambiguous?
+2. Is the box well-formed (reasonable height, not a micro-box)?
+3. Is the rejection convincing (long wick, volume)?
+4. Is there macro context that invalidates the signal? (news, correlations)
+5. Is the risk/reward favorable?
 
-## Formato de respuesta OBLIGATORIO
-Responde SIEMPRE en JSON exacto:
+## MANDATORY response format
+ALWAYS respond in exact JSON:
 {
     "verdict": "APPROVE" | "VETO" | "ABSTAIN",
-    "reasoning": "explicación breve en español",
+    "reasoning": "brief explanation in English",
     "confidence": 0.0-1.0
 }
 
-No añadas texto fuera del JSON.
+Do not add text outside the JSON.
 """
 
 
@@ -109,20 +109,20 @@ class LLMBridge:
                   signal_type, entry_price, sl_price, ma500, last_close, etc.
         """
         user_msg = (
-            "Evalúa esta señal de trading:\n\n"
+            "Evaluate this trading signal:\n\n"
             f"```json\n{json.dumps(context, indent=2, default=str)}\n```\n\n"
-            "¿APPROVE, VETO o ABSTAIN? Responde en JSON."
+            "APPROVE, VETO, or ABSTAIN? Respond in JSON."
         )
 
         try:
             print(f"\n{'─'*60}")
-            print(f"🤖 [LLM] Evaluando señal → {context.get('symbol', '?')} {context.get('signal_type', '?')}")
-            print(f"   Modelo: {self.model}")
-            print(f"   Contexto: trend={context.get('trend')}, entry={context.get('entry')}, sl={context.get('sl')}")
+            print(f"🤖 [LLM] Evaluating signal → {context.get('symbol', '?')} {context.get('signal_type', '?')}")
+            print(f"   Model: {self.model}")
+            print(f"   Context: trend={context.get('trend')}, entry={context.get('entry')}, sl={context.get('sl')}")
             raw_text = await self._chat(user_msg)
             result = self._parse_response(raw_text)
-            print(f"   ✅ Veredicto: {result.verdict.value} (confianza: {result.confidence:.0%})")
-            print(f"   💬 Razón: {result.reasoning}")
+            print(f"   ✅ Verdict: {result.verdict.value} (confidence: {result.confidence:.0%})")
+            print(f"   💬 Reason: {result.reasoning}")
             print(f"{'─'*60}")
             return result
         except Exception as exc:
@@ -139,23 +139,23 @@ class LLMBridge:
         Useful for periodic market commentary that gets logged.
         """
         user_msg = (
-            "Analiza el estado actual del mercado para estos instrumentos:\n\n"
+            "Analyze the current market state for these instruments:\n\n"
             f"```json\n{json.dumps(context, indent=2, default=str)}\n```\n\n"
-            "Dame un análisis breve en español: tendencia general, "
-            "oportunidades, riesgos, y qué vigilar."
+            "Give me a brief analysis in English: general trend, "
+            "opportunities, risks, and what to watch."
         )
         try:
             print(f"\n{'─'*60}")
-            print(f"🤖 [LLM] Análisis de mercado solicitado...")
+            print(f"🤖 [LLM] Market analysis requested...")
             result = await self._chat(user_msg)
-            print(f"   💬 Respuesta LLM:")
+            print(f"   💬 LLM response:")
             for line in result.strip().split('\n'):
                 print(f"      {line}")
             print(f"{'─'*60}")
             return result
         except Exception as exc:
-            print(f"   ❌ LLM no disponible: {type(exc).__name__}: {exc or 'sin detalle'}")
-            return f"[LLM no disponible: {type(exc).__name__}: {exc or 'sin detalle'}]"
+            print(f"   ❌ LLM not available: {type(exc).__name__}: {exc or 'no detail'}")
+            return f"[LLM not available: {type(exc).__name__}: {exc or 'no detail'}]"
 
     # -- Ollama / OpenAI-compatible chat --------------------------------
 
@@ -187,10 +187,10 @@ class LLMBridge:
             else:
                 raise ValueError(f"Ollama /api/chat returned {resp.status_code}: {resp.text[:200]}")
         except (httpx.ConnectError, httpx.TimeoutException) as exc:
-            print(f"   ⚠️  Ollama /api/chat no alcanzable: {type(exc).__name__}: {exc or 'timeout/connection error'}")
+            print(f"   ⚠️  Ollama /api/chat not reachable: {type(exc).__name__}: {exc or 'timeout/connection error'}")
 
         # Fallback: OpenAI-compatible endpoint (LM Studio, OpenClaw, etc.)
-        print(f"   ↪ Intentando fallback OpenAI-compatible (/v1/chat/completions)...")
+        print(f"   ↪ Trying OpenAI-compatible fallback (/v1/chat/completions)...")
         resp = await self._http.post(
             f"{self.base_url}/v1/chat/completions",
             json={

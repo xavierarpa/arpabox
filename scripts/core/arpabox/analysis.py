@@ -1,7 +1,7 @@
 """Full ArpaBox analysis pipeline — platform-agnostic.
 
-Runs PineEngine (ArpaBox_Strategy.py transpilado) como fuente de verdad.
-Acepta candles pre-descargadas para que cualquier plataforma pueda llamarlo.
+Runs PineEngine (ArpaBox_Strategy.py transpiled) as the source of truth.
+Accepts pre-downloaded candles so any platform can call it.
 """
 
 from __future__ import annotations
@@ -71,21 +71,21 @@ _pine_engine_cache: Any = None
 
 
 def _get_pine_engine(overrides: dict[str, Any] | None = None) -> Any:
-    """Obtener PineEngine singleton (lazy init)."""
+    """Get PineEngine singleton (lazy init)."""
     global _pine_engine_cache
     if _pine_engine_cache is not None:
         return _pine_engine_cache
 
     from .backtest.runner import _ensure_pine_imports
     if not _ensure_pine_imports():
-        raise ImportError("pine2py no disponible — verifica tools/pine2py/")
+        raise ImportError("pine2py not available — check tools/pine2py/")
 
     from tools.pine2py.pine_engine import PineEngine
 
     ws_root = Path(__file__).resolve().parent.parent.parent.parent
     strategy_path = ws_root / "scripts" / "pines" / "py" / "ArpaBox_Strategy.py"
     if not strategy_path.exists():
-        raise FileNotFoundError(f"ArpaBox_Strategy.py no encontrado en {strategy_path}")
+        raise FileNotFoundError(f"ArpaBox_Strategy.py not found at {strategy_path}")
 
     _pine_engine_cache = PineEngine(
         str(strategy_path),
@@ -98,7 +98,7 @@ def _get_pine_engine(overrides: dict[str, Any] | None = None) -> Any:
 
 
 def _unwrap(val: Any) -> Any:
-    """Extraer valor escalar de un estado Pine que puede ser lista (series)."""
+    """Extract scalar value from a Pine state that may be a list (series)."""
     if isinstance(val, list):
         return val[-1] if val else None
     if hasattr(val, "current"):
@@ -134,7 +134,7 @@ def analyze_candles(
     result.num_candles = len(candles)
     result.last_price = candles[-1].close
 
-    # -- PineEngine (fuente de verdad) -----------------------------------
+    # -- PineEngine (source of truth) -----------------------------------
     try:
         engine = _get_pine_engine()
     except (ImportError, FileNotFoundError) as exc:
@@ -162,7 +162,7 @@ def analyze_candles(
     else:
         result.trend = "UNDEFINED"
 
-    # Box activa
+    # Active box
     bx_phase = st.get("bx_phase", 0)
     bx_top = _unwrap(st.get("bx_top"))
     bx_bottom = _unwrap(st.get("bx_bottom"))
@@ -180,7 +180,7 @@ def analyze_candles(
             midpoint=(float(bx_top) + float(bx_bottom)) / 2,
         )
 
-    # Señales pendientes del PineEngine → SignalSnapshot
+    # Pending signals from PineEngine → SignalSnapshot
     pending = pine_result.pending_entries
     if pending and bx_phase == 2:
         sig_dir = st.get("sig_dir", 0)
@@ -206,10 +206,10 @@ def analyze_candles(
                 risk_reward=round(rr, 2),
             )
 
-    # Invalidación: implícita en Pine — si hay caja confirmada sin señal,
-    # el setup no cumple condiciones internas
+    # Invalidation: implicit in Pine — if there's a confirmed box without a signal,
+    # the setup doesn't meet internal conditions
     if result.active_box and result.active_box.phase == "CONFIRMED" and not pending:
-        # Pine no generó señales a pesar de caja confirmada → condiciones no cumplidas
+        # Pine didn't generate signals despite confirmed box → conditions not met
         result.invalidation = "Pine strategy: conditions not met for signal"
 
     return result

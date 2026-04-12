@@ -1,4 +1,4 @@
-"""Carga arpabox.toml y define constantes del wizard."""
+"""Loads arpabox.toml and defines wizard constants."""
 
 from __future__ import annotations
 
@@ -14,10 +14,10 @@ else:
     try:
         import tomli as tomllib  # type: ignore[no-redef]
     except ImportError as exc:
-        raise SystemExit("Python 3.11+ requerido (o instala 'tomli')") from exc
+        raise SystemExit("Python 3.11+ required (or install 'tomli')") from exc
 
 
-# ── Timeframe: notación TV → strings internos del core ──────────────────────
+# ── Timeframe: TV notation → core internal strings ──────────────────────────
 
 TIMEFRAME_MAP: dict[str, str] = {
     "1m":  "OneMinute",
@@ -65,7 +65,7 @@ DATA_SOURCES: dict[str, dict[str, Any]] = {
     },
     "csv": {
         "label": "CSV Local",
-        "desc": "Carga tu propio dataset OHLCV",
+        "desc": "Load your own OHLCV dataset",
         "enabled": False,
         "cwd": "",
     },
@@ -99,7 +99,7 @@ SESSIONS: list[dict[str, str]] = [
 ENGINES: list[str] = ["box", "bubble", "structure", "pivot"]
 
 
-# ── Símbolos por fuente (Yahoo inline, eToro/MT5 desde JSON) ────────────────
+# ── Symbols by source (Yahoo inline, eToro/MT5 from JSON) ────────────────
 
 _YAHOO_SYMBOLS: list[dict[str, str]] = [
     {"symbol": "GOLD",    "label": "GOLD          (GC=F)",      "group": "Commodities"},
@@ -124,9 +124,9 @@ _YAHOO_SYMBOLS: list[dict[str, str]] = [
 
 
 def load_source_symbols(root: Path, source: str) -> list[dict[str, str]]:
-    """Carga la lista de símbolos para una fuente de datos.
+    """Loads the symbol list for a data source.
 
-    Retorna lista de dicts con keys: symbol, label, group.
+    Returns a list of dicts with keys: symbol, label, group.
     """
     if source == "etoro":
         path = root / "scripts" / "platforms" / "etoro" / "config" / "instruments.json"
@@ -204,21 +204,21 @@ class WizardConfig:
     raw: dict[str, Any] = field(default_factory=lambda: {})
 
     def resolve(self, relative: str) -> Path:
-        """Resuelve un path relativo desde la raíz del workspace."""
+        """Resolves a relative path from the workspace root."""
         return self.root / relative
 
 
 # ── Carga ────────────────────────────────────────────────────────────────────
 
 def _find_workspace_root() -> Path:
-    """Busca arpabox.toml subiendo desde cwd, luego desde la ubicación del paquete."""
-    # 1. Subir desde cwd
+    """Searches for arpabox.toml going up from cwd, then from the package location."""
+    # 1. Walk up from cwd
     current = Path.cwd()
     for parent in [current, *current.parents]:
         if (parent / "arpabox.toml").exists():
             return parent
 
-    # 2. Subir desde la ubicación del paquete (editable install)
+    # 2. Walk up from package location (editable install)
     pkg_dir = Path(__file__).resolve().parent  # .../Scripts/core/arpabox/wizard
     for parent in pkg_dir.parents:
         if (parent / "arpabox.toml").exists():
@@ -228,7 +228,7 @@ def _find_workspace_root() -> Path:
 
 
 def load_config(root: Path | None = None) -> WizardConfig:
-    """Lee arpabox.toml desde la raíz del workspace."""
+    """Reads arpabox.toml from the workspace root."""
     if root is None:
         root = _find_workspace_root()
 
@@ -282,10 +282,10 @@ def load_config(root: Path | None = None) -> WizardConfig:
 
 
 def resolve_period(tv_label: str) -> str:
-    """Convierte notación TV a string interno: '1m' → 'OneMinute', '4H' → 'FourHours'."""
+    """Converts TV notation to internal string: '1m' → 'OneMinute', '4H' → 'FourHours'."""
     internal = TIMEFRAME_MAP.get(tv_label)
     if internal is None:
         raise ValueError(
-            f"Timeframe desconocido: {tv_label!r}. Válidos: {TIMEFRAME_LABELS}"
+            f"Unknown timeframe: {tv_label!r}. Valid: {TIMEFRAME_LABELS}"
         )
     return internal

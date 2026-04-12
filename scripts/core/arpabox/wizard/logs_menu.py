@@ -1,4 +1,4 @@
-"""Submenú para explorar y abrir reportes de backtest."""
+"""Submenu to explore and open backtest reports."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from arpabox.wizard.config import PLATFORMS, WizardConfig
 
 
 def run(cfg: WizardConfig) -> None:
-    """Menú principal de logs: elige plataforma → log → acción."""
+    """Main logs menu: choose platform → log → action."""
     platform = _pick_platform(cfg)
     if platform is None:
         return
@@ -29,7 +29,7 @@ def run(cfg: WizardConfig) -> None:
 
 
 def _pick_platform(cfg: WizardConfig) -> str | None:
-    """Selecciona plataforma que tenga logs."""
+    """Select a platform that has logs."""
     choices: list[questionary.Choice] = []
     for name in PLATFORMS:
         backtest_dir = cfg.resolve(f"logs/{name}/backtest")
@@ -38,25 +38,25 @@ def _pick_platform(cfg: WizardConfig) -> str | None:
             choices.append(questionary.Choice(f"{name}  ({count} logs)", value=name))
 
     if not choices:
-        ui.error("No hay logs de backtest en ninguna plataforma.")
+        ui.error("No backtest logs found on any platform.")
         return None
 
-    choices.append(questionary.Choice("← Volver", value="__back__"))
-    result = questionary.select("¿De qué plataforma?", choices=choices).ask()
+    choices.append(questionary.Choice("← Back", value="__back__"))
+    result = questionary.select("Which platform?", choices=choices).ask()
     if result is None or result == "__back__":
         return None
     return result
 
 
 def _count_logs(backtest_dir: Path) -> int:
-    """Cuenta subdirectorios de log en una carpeta de backtest."""
+    """Count log subdirectories in a backtest folder."""
     if not backtest_dir.is_dir():
         return 0
     return sum(1 for d in backtest_dir.iterdir() if d.is_dir())
 
 
 def _pick_log(cfg: WizardConfig, platform: str) -> Path | None:
-    """Lista los logs disponibles (más recientes primero) y deja elegir."""
+    """List available logs (most recent first) and let user choose."""
     backtest_dir = cfg.resolve(f"logs/{platform}/backtest")
     dirs = sorted(
         (d for d in backtest_dir.iterdir() if d.is_dir()),
@@ -69,15 +69,15 @@ def _pick_log(cfg: WizardConfig, platform: str) -> Path | None:
         label = _log_label(d)
         choices.append(questionary.Choice(label, value=str(d)))
 
-    choices.append(questionary.Choice("← Volver", value="__back__"))
-    result = questionary.select("Elige un log:", choices=choices).ask()
+    choices.append(questionary.Choice("← Back", value="__back__"))
+    result = questionary.select("Choose a log:", choices=choices).ask()
     if result is None or result == "__back__":
         return None
     return Path(result)
 
 
 def _log_label(log_dir: Path) -> str:
-    """Genera una etiqueta descriptiva para un log leyendo summary.json."""
+    """Generate a descriptive label for a log by reading summary.json."""
     name = log_dir.name  # ej: 2026-04-10_1650_OneMinute
     summary_path = log_dir / "summary.json"
 
@@ -107,17 +107,17 @@ def _log_label(log_dir: Path) -> str:
 
 
 def _log_actions(log_dir: Path) -> None:
-    """Acciones sobre un log seleccionado."""
+    """Actions on a selected log."""
     charts = log_dir / "charts.html"
     report = log_dir / "REPORT.md"
 
     choices: list[questionary.Choice] = []
     if charts.exists():
-        choices.append(questionary.Choice("📈 Abrir charts.html", value="charts"))
+        choices.append(questionary.Choice("📈 Open charts.html", value="charts"))
     if report.exists():
-        choices.append(questionary.Choice("📄 Abrir REPORT.md", value="report"))
-    choices.append(questionary.Choice("📂 Abrir carpeta", value="folder"))
-    choices.append(questionary.Choice("← Volver", value=None))
+        choices.append(questionary.Choice("📄 Open REPORT.md", value="report"))
+    choices.append(questionary.Choice("📂 Open folder", value="folder"))
+    choices.append(questionary.Choice("← Back", value=None))
 
     action = questionary.select(
         f"Log: {log_dir.name}",
@@ -128,12 +128,12 @@ def _log_actions(log_dir: Path) -> None:
         return
 
     if action == "charts":
-        ui.info(f"Abriendo {charts.name}…")
+        ui.info(f"Opening {charts.name}…")
         webbrowser.open(charts.as_uri())
     elif action == "report":
-        ui.info(f"Abriendo {report.name}…")
+        ui.info(f"Opening {report.name}…")
         webbrowser.open(report.as_uri())
     elif action == "folder":
         import subprocess
-        ui.info(f"Abriendo {log_dir.name}…")
+        ui.info(f"Opening {log_dir.name}…")
         subprocess.Popen(["explorer", str(log_dir)])

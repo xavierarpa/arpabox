@@ -1,4 +1,4 @@
-"""Entry point del wizard ArpaBox."""
+"""Entry point for the ArpaBox wizard."""
 
 from __future__ import annotations
 
@@ -15,24 +15,24 @@ from arpabox.wizard.config import WizardConfig, load_config
 
 
 def main() -> None:
-    """Punto de entrada: ``arpabox`` o ``python -m wizard``."""
+    """Entry point: ``arpabox`` or ``python -m wizard``."""
     parser = argparse.ArgumentParser(
         prog="arpabox",
-        description="ArpaBox CLI — wizard interactivo de trading",
+        description="ArpaBox CLI — interactive trading wizard",
     )
     sub = parser.add_subparsers(dest="command")
 
     # Subcomando: arpabox backtest [--quick] [--source ...] [--symbols ...]
-    bt = sub.add_parser("backtest", help="Lanzar backtest")
+    bt = sub.add_parser("backtest", help="Launch backtest")
     bt.add_argument(
         "--quick", action="store_true",
-        help="Usa defaults de arpabox.toml sin preguntas",
+        help="Use arpabox.toml defaults without prompting",
     )
-    bt.add_argument("--source", type=str, help="Fuente de datos: etoro, yahoo, mt5")
-    bt.add_argument("--symbols", type=str, help="Símbolo(s) separados por coma")
-    bt.add_argument("--range-period", type=str, dest="range_period", help="Rango por periodo: 1d, 1mo, 1y, etc.")
-    bt.add_argument("--from-date", type=str, dest="from_date", help="Fecha inicio YYYY-MM-DD")
-    bt.add_argument("--to-date", type=str, dest="to_date", help="Fecha fin YYYY-MM-DD")
+    bt.add_argument("--source", type=str, help="Data source: etoro, yahoo, mt5")
+    bt.add_argument("--symbols", type=str, help="Symbol(s) separated by comma")
+    bt.add_argument("--range-period", type=str, dest="range_period", help="Range by period: 1d, 1mo, 1y, etc.")
+    bt.add_argument("--from-date", type=str, dest="from_date", help="Start date YYYY-MM-DD")
+    bt.add_argument("--to-date", type=str, dest="to_date", help="End date YYYY-MM-DD")
 
     args = parser.parse_args()
     cfg = load_config()
@@ -59,26 +59,26 @@ def main() -> None:
         )
         return
 
-    # Wizard interactivo (loop hasta Salir / Ctrl+C)
+    # Interactive wizard (loop until Exit / Ctrl+C)
     os.system("cls" if os.name == "nt" else "clear")
     ui.banner()
 
     while True:
         try:
             choice = questionary.select(
-                "¿Qué quieres hacer?",
+                "What do you want to do?",
                 choices=[
                     questionary.Choice("📊 Backtest",      value="backtest"),
-                    questionary.Choice("🤖 Operar",        value="operate"),
-                    questionary.Choice("� Reportes",      value="logs"),
-                    questionary.Choice("�🔧 Herramientas",  value="tools"),
-                    questionary.Choice("⚙  Configuración", value="config"),
-                    questionary.Choice("✕  Salir",         value="exit"),
+                    questionary.Choice("🤖 Operate",       value="operate"),
+                    questionary.Choice("📄 Reports",       value="logs"),
+                    questionary.Choice("🔧 Tools",         value="tools"),
+                    questionary.Choice("⚙  Settings",      value="config"),
+                    questionary.Choice("✕  Exit",          value="exit"),
                 ],
             ).ask()
 
             if choice is None or choice == "exit":
-                ui.info("¡Hasta luego!")
+                ui.info("Goodbye!")
                 break
 
             if choice == "backtest":
@@ -94,21 +94,21 @@ def main() -> None:
 
         except KeyboardInterrupt:
             ui.console.print()
-            ui.info("¡Hasta luego!")
+            ui.info("Goodbye!")
             break
 
 
-# ── Configuración ────────────────────────────────────────────────────────────
+# ── Configuration ────────────────────────────────────────────────────────────────────
 
 def _config_menu(cfg: WizardConfig) -> None:
-    """Submenú de configuración."""
+    """Configuration submenu."""
     choice = questionary.select(
-        "¿Qué configurar?",
+        "What to configure?",
         choices=[
-            questionary.Choice("📝 Editar arpabox.toml",    value="edit"),
-            questionary.Choice("📂 Ver rutas actuales",      value="paths"),
-            questionary.Choice("🔍 Verificar dependencias",  value="check"),
-            questionary.Choice("← Volver",                   value="back"),
+            questionary.Choice("📝 Edit arpabox.toml",       value="edit"),
+            questionary.Choice("📂 View current paths",     value="paths"),
+            questionary.Choice("🔍 Verify dependencies",    value="check"),
+            questionary.Choice("← Back",                    value="back"),
         ],
     ).ask()
 
@@ -118,15 +118,15 @@ def _config_menu(cfg: WizardConfig) -> None:
     if choice == "edit":
         toml_path = cfg.root / "arpabox.toml"
         if not toml_path.exists():
-            ui.error("No existe arpabox.toml — créalo en la raíz del workspace")
+            ui.error("arpabox.toml not found — create it at the workspace root")
             return
         subprocess.run(["code", str(toml_path)], shell=True)
     elif choice == "paths":
         ui.summary_table(
             {
-                "Raíz workspace": str(cfg.root),
-                "Plataforma default": cfg.default_platform,
-                "MT5 terminal": cfg.mt5_terminal_path or "(no configurado)",
+                "Workspace root": str(cfg.root),
+                "Default platform": cfg.default_platform,
+                "MT5 terminal": cfg.mt5_terminal_path or "(not configured)",
                 "Pines dir": cfg.pines_dir,
                 "SubIndicators dir": cfg.sub_indicators_dir,
                 "Python output": cfg.python_output_dir,
@@ -136,14 +136,14 @@ def _config_menu(cfg: WizardConfig) -> None:
                 "Deploy indicators": cfg.deploy_mt5_indicators,
                 "Deploy experts": cfg.deploy_mt5_experts,
             },
-            title="Rutas configuradas",
+            title="Configured paths",
         )
     elif choice == "check":
         _check_deps()
 
 
 def _check_deps() -> None:
-    """Verifica dependencias básicas del entorno."""
+    """Verifies basic environment dependencies."""
     checks: list[tuple[str, str]] = [
         ("Python", f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"),
         ("questionary", _version("questionary")),
@@ -155,13 +155,13 @@ def _check_deps() -> None:
         if ver:
             ui.success(f"{name} {ver}")
         else:
-            ui.error(f"{name}: no encontrado")
+            ui.error(f"{name}: not found")
 
 
 def _version(module: str) -> str:
-    """Intenta importar un módulo y devuelve su versión."""
+    """Attempts to import a module and returns its version."""
     try:
         mod = __import__(module)
-        return getattr(mod, "__version__", "instalado")
+        return getattr(mod, "__version__", "installed")
     except ImportError:
         return ""

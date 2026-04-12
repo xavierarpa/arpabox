@@ -103,7 +103,7 @@ def calcQty(rt: PineRuntime, entryPrice: float | None, slPrice: float | None):
 
 
 def pine_main(rt: PineRuntime) -> None:
-    """Ejecuta una barra del indicador."""
+    """Executes one bar of the indicator."""
     open = rt.open
     high = rt.high
     low = rt.low
@@ -231,41 +231,41 @@ def pine_main(rt: PineRuntime) -> None:
     rt.state['i_bxConfirmRatio'] = i_bxConfirmRatio
     GRP_SIG = '▸ Signals'
     rt.state['GRP_SIG'] = GRP_SIG
-    i_sigA = rt.input_bool(True, 'Signal A — Retroceso 50%', group=GRP_SIG, tooltip='Entrada cuando el precio retrocede al 50% de caja confirmada con rechazo')
+    i_sigA = rt.input_bool(True, 'Signal A — 50% Retracement', group=GRP_SIG, tooltip='Entry when price retraces to 50% of confirmed box with rejection')
     rt.state['i_sigA'] = i_sigA
-    i_sigB = rt.input_bool(True, 'Signal B — Ruptura + MA500', group=GRP_SIG, tooltip='Entrada en ruptura del extremo de caja + cruce MA500')
+    i_sigB = rt.input_bool(True, 'Signal B — Breakout + MA500', group=GRP_SIG, tooltip='Entry on box extreme breakout + MA500 cross')
     rt.state['i_sigB'] = i_sigB
-    i_fragmented = rt.input_bool(False, 'Entradas fragmentadas (Fib)', group=GRP_SIG, tooltip='Divide la entrada en 3 órdenes: 0.5, 0.618, 0.764')
+    i_fragmented = rt.input_bool(False, 'Fragmented Entries (Fib)', group=GRP_SIG, tooltip='Splits entry into 3 orders: 0.5, 0.618, 0.764')
     rt.state['i_fragmented'] = i_fragmented
     GRP_FIL = '▸ Filters'
     rt.state['GRP_FIL'] = GRP_FIL
-    i_useMaFilter = rt.input_bool(True, 'Filtro MA500', group=GRP_FIL)
+    i_useMaFilter = rt.input_bool(True, 'MA500 Filter', group=GRP_FIL)
     rt.state['i_useMaFilter'] = i_useMaFilter
     i_maLength = rt.input_int(500, 'MA Length', group=GRP_FIL, minval=50)
     rt.state['i_maLength'] = i_maLength
-    i_useSession = rt.input_bool(False, 'Filtro sesiones', group=GRP_FIL, tooltip='Solo operar en Londres (09-10 UTC) y NY (15:30-16:30 UTC)')
+    i_useSession = rt.input_bool(False, 'Session Filter', group=GRP_FIL, tooltip='Only trade during London (09-10 UTC) and NY (15:30-16:30 UTC)')
     rt.state['i_useSession'] = i_useSession
-    i_sessionLon = rt.input_session('0900-1000', 'Sesión Londres', group=GRP_FIL)
+    i_sessionLon = rt.input_session('0900-1000', 'London Session', group=GRP_FIL)
     rt.state['i_sessionLon'] = i_sessionLon
-    i_sessionNY = rt.input_session('1530-1630', 'Sesión New York', group=GRP_FIL)
+    i_sessionNY = rt.input_session('1530-1630', 'New York Session', group=GRP_FIL)
     rt.state['i_sessionNY'] = i_sessionNY
     GRP_RISK = '▸ Risk Management'
     rt.state['GRP_RISK'] = GRP_RISK
-    i_riskPct = rt.input_float(1.0, 'Riesgo % por trade', group=GRP_RISK, minval=0.1, maxval=5.0, step=0.1)
+    i_riskPct = rt.input_float(1.0, 'Risk % per trade', group=GRP_RISK, minval=0.1, maxval=5.0, step=0.1)
     rt.state['i_riskPct'] = i_riskPct
-    i_useBE = rt.input_bool(True, 'Mover SL a Breakeven', group=GRP_RISK, tooltip='Mover SL a entrada cuando P&L > 0')
+    i_useBE = rt.input_bool(True, 'Move SL to Breakeven', group=GRP_RISK, tooltip='Move SL to entry when P&L > 0')
     rt.state['i_useBE'] = i_useBE
-    i_useTrail = rt.input_bool(True, 'Trailing por cajas', group=GRP_RISK, tooltip='Trail SL al extremo de nueva caja confirmada')
+    i_useTrail = rt.input_bool(True, 'Box Trailing', group=GRP_RISK, tooltip='Trail SL to extreme of new confirmed box')
     rt.state['i_useTrail'] = i_useTrail
-    i_maxTrades = rt.input_int(3, 'Max trades/día', group=GRP_RISK, minval=1, maxval=10)
+    i_maxTrades = rt.input_int(3, 'Max trades/day', group=GRP_RISK, minval=1, maxval=10)
     rt.state['i_maxTrades'] = i_maxTrades
     GRP_VIS = '▸ Visual'
     rt.state['GRP_VIS'] = GRP_VIS
-    i_showBoxes = rt.input_bool(True, 'Mostrar cajas', group=GRP_VIS)
+    i_showBoxes = rt.input_bool(True, 'Show Boxes', group=GRP_VIS)
     rt.state['i_showBoxes'] = i_showBoxes
-    i_showMA = rt.input_bool(True, 'Mostrar MA500', group=GRP_VIS)
+    i_showMA = rt.input_bool(True, 'Show MA500', group=GRP_VIS)
     rt.state['i_showMA'] = i_showMA
-    i_showFib = rt.input_bool(True, 'Mostrar niveles Fib', group=GRP_VIS)
+    i_showFib = rt.input_bool(True, 'Show Fib Levels', group=GRP_VIS)
     rt.state['i_showFib'] = i_showFib
     ma500 = ta.sma(close, i_maLength)
     rt.state['ma500'] = ma500
@@ -650,4 +650,4 @@ def pine_main(rt: PineRuntime) -> None:
     rt.state['trade_entry'] = trade_entry
     rt.state['trade_sl'] = trade_sl
 
-PINE_SETTINGS = {'indicator': 'Arpa Box Strategy v1', 'inputs': [{'key': '▸ Box Engine::Swing Lookback', 'var': 'i_bxLookback', 'group': '▸ Box Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'max': 20}, {'key': '▸ Box Engine::Confirm Ratio', 'var': 'i_bxConfirmRatio', 'group': '▸ Box Engine', 'title': 'Confirm Ratio', 'type': 'float', 'value': 0.5, 'default': 0.5, 'min': 0.1, 'max': 0.9, 'step': 0.05}, {'key': '▸ Signals::Signal A — Retroceso 50%', 'var': 'i_sigA', 'group': '▸ Signals', 'title': 'Signal A — Retroceso 50%', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Entrada cuando el precio retrocede al 50% de caja confirmada con rechazo'}, {'key': '▸ Signals::Signal B — Ruptura + MA500', 'var': 'i_sigB', 'group': '▸ Signals', 'title': 'Signal B — Ruptura + MA500', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Entrada en ruptura del extremo de caja + cruce MA500'}, {'key': '▸ Signals::Entradas fragmentadas (Fib)', 'var': 'i_fragmented', 'group': '▸ Signals', 'title': 'Entradas fragmentadas (Fib)', 'type': 'bool', 'value': False, 'default': False, 'tooltip': 'Divide la entrada en 3 órdenes: 0.5, 0.618, 0.764'}, {'key': '▸ Filters::Filtro MA500', 'var': 'i_useMaFilter', 'group': '▸ Filters', 'title': 'Filtro MA500', 'type': 'bool', 'value': True, 'default': True}, {'key': '▸ Filters::MA Length', 'var': 'i_maLength', 'group': '▸ Filters', 'title': 'MA Length', 'type': 'int', 'value': 500, 'default': 500, 'min': 50}, {'key': '▸ Filters::Filtro sesiones', 'var': 'i_useSession', 'group': '▸ Filters', 'title': 'Filtro sesiones', 'type': 'bool', 'value': False, 'default': False, 'tooltip': 'Solo operar en Londres (09-10 UTC) y NY (15:30-16:30 UTC)'}, {'key': '▸ Filters::Sesión Londres', 'var': 'i_sessionLon', 'group': '▸ Filters', 'title': 'Sesión Londres', 'type': 'session', 'value': '0900-1000', 'default': '0900-1000'}, {'key': '▸ Filters::Sesión New York', 'var': 'i_sessionNY', 'group': '▸ Filters', 'title': 'Sesión New York', 'type': 'session', 'value': '1530-1630', 'default': '1530-1630'}, {'key': '▸ Risk Management::Riesgo % por trade', 'var': 'i_riskPct', 'group': '▸ Risk Management', 'title': 'Riesgo % por trade', 'type': 'float', 'value': 1.0, 'default': 1.0, 'min': 0.1, 'max': 5.0, 'step': 0.1}, {'key': '▸ Risk Management::Mover SL a Breakeven', 'var': 'i_useBE', 'group': '▸ Risk Management', 'title': 'Mover SL a Breakeven', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Mover SL a entrada cuando P&L > 0'}, {'key': '▸ Risk Management::Trailing por cajas', 'var': 'i_useTrail', 'group': '▸ Risk Management', 'title': 'Trailing por cajas', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Trail SL al extremo de nueva caja confirmada'}, {'key': '▸ Risk Management::Max trades/día', 'var': 'i_maxTrades', 'group': '▸ Risk Management', 'title': 'Max trades/día', 'type': 'int', 'value': 3, 'default': 3, 'min': 1, 'max': 10}, {'key': '▸ Visual::Mostrar cajas', 'var': 'i_showBoxes', 'group': '▸ Visual', 'title': 'Mostrar cajas', 'type': 'bool', 'value': True, 'default': True}, {'key': '▸ Visual::Mostrar MA500', 'var': 'i_showMA', 'group': '▸ Visual', 'title': 'Mostrar MA500', 'type': 'bool', 'value': True, 'default': True}, {'key': '▸ Visual::Mostrar niveles Fib', 'var': 'i_showFib', 'group': '▸ Visual', 'title': 'Mostrar niveles Fib', 'type': 'bool', 'value': True, 'default': True}], 'styles': []}
+PINE_SETTINGS = {'indicator': 'Arpa Box Strategy v1', 'inputs': [{'key': '▸ Box Engine::Swing Lookback', 'var': 'i_bxLookback', 'group': '▸ Box Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'max': 20}, {'key': '▸ Box Engine::Confirm Ratio', 'var': 'i_bxConfirmRatio', 'group': '▸ Box Engine', 'title': 'Confirm Ratio', 'type': 'float', 'value': 0.5, 'default': 0.5, 'min': 0.1, 'max': 0.9, 'step': 0.05}, {'key': '▸ Signals::Signal A — 50% Retracement', 'var': 'i_sigA', 'group': '▸ Signals', 'title': 'Signal A — 50% Retracement', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Entry when price retraces to 50% of confirmed box with rejection'}, {'key': '▸ Signals::Signal B — Breakout + MA500', 'var': 'i_sigB', 'group': '▸ Signals', 'title': 'Signal B — Breakout + MA500', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Entry on box extreme breakout + MA500 cross'}, {'key': '▸ Signals::Fragmented Entries (Fib)', 'var': 'i_fragmented', 'group': '▸ Signals', 'title': 'Fragmented Entries (Fib)', 'type': 'bool', 'value': False, 'default': False, 'tooltip': 'Splits entry into 3 orders: 0.5, 0.618, 0.764'}, {'key': '▸ Filters::MA500 Filter', 'var': 'i_useMaFilter', 'group': '▸ Filters', 'title': 'MA500 Filter', 'type': 'bool', 'value': True, 'default': True}, {'key': '▸ Filters::MA Length', 'var': 'i_maLength', 'group': '▸ Filters', 'title': 'MA Length', 'type': 'int', 'value': 500, 'default': 500, 'min': 50}, {'key': '▸ Filters::Session Filter', 'var': 'i_useSession', 'group': '▸ Filters', 'title': 'Session Filter', 'type': 'bool', 'value': False, 'default': False, 'tooltip': 'Only trade during London (09-10 UTC) and NY (15:30-16:30 UTC)'}, {'key': '▸ Filters::London Session', 'var': 'i_sessionLon', 'group': '▸ Filters', 'title': 'London Session', 'type': 'session', 'value': '0900-1000', 'default': '0900-1000'}, {'key': '▸ Filters::New York Session', 'var': 'i_sessionNY', 'group': '▸ Filters', 'title': 'New York Session', 'type': 'session', 'value': '1530-1630', 'default': '1530-1630'}, {'key': '▸ Risk Management::Risk % per trade', 'var': 'i_riskPct', 'group': '▸ Risk Management', 'title': 'Risk % per trade', 'type': 'float', 'value': 1.0, 'default': 1.0, 'min': 0.1, 'max': 5.0, 'step': 0.1}, {'key': '▸ Risk Management::Move SL to Breakeven', 'var': 'i_useBE', 'group': '▸ Risk Management', 'title': 'Move SL to Breakeven', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Move SL to entry when P&L > 0'}, {'key': '▸ Risk Management::Box Trailing', 'var': 'i_useTrail', 'group': '▸ Risk Management', 'title': 'Box Trailing', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Trail SL to extreme of new confirmed box'}, {'key': '▸ Risk Management::Max trades/day', 'var': 'i_maxTrades', 'group': '▸ Risk Management', 'title': 'Max trades/day', 'type': 'int', 'value': 3, 'default': 3, 'min': 1, 'max': 10}, {'key': '▸ Visual::Show Boxes', 'var': 'i_showBoxes', 'group': '▸ Visual', 'title': 'Show Boxes', 'type': 'bool', 'value': True, 'default': True}, {'key': '▸ Visual::Show MA500', 'var': 'i_showMA', 'group': '▸ Visual', 'title': 'Show MA500', 'type': 'bool', 'value': True, 'default': True}, {'key': '▸ Visual::Show Fib Levels', 'var': 'i_showFib', 'group': '▸ Visual', 'title': 'Show Fib Levels', 'type': 'bool', 'value': True, 'default': True}], 'styles': []}

@@ -1,4 +1,4 @@
-"""AST node definitions para Pine Script v5."""
+"""AST node definitions for Pine Script v5."""
 
 from __future__ import annotations
 
@@ -13,14 +13,14 @@ class Node:
     col: int = 0
 
 
-# ─── Programa ────────────────────────────────────────────────────────────────
+# ─── Program ─────────────────────────────────────────────────────────────────
 @dataclass
 class Program(Node):
     version: int = 5
     statements: list[Node] = field(default_factory=list)
 
 
-# ─── Expresiones ─────────────────────────────────────────────────────────────
+# ─── Expressions ─────────────────────────────────────────────────────────────
 @dataclass
 class NumberLit(Node):
     value: float = 0.0
@@ -105,7 +105,7 @@ class MethodCall(Node):
     kwargs: dict[str, Node] = field(default_factory=dict)
 
 
-# ─── Declaraciones ───────────────────────────────────────────────────────────
+# ─── Declarations ────────────────────────────────────────────────────────────
 @dataclass
 class VarDecl(Node):
     """var type name = value  o  name = value"""
@@ -131,7 +131,7 @@ class TypeDecl(Node):
     fields: list[VarDecl] = field(default_factory=list)
 
 
-# ─── Control de flujo ────────────────────────────────────────────────────────
+# ─── Control flow ────────────────────────────────────────────────────────────
 @dataclass
 class IfStmt(Node):
     cond: Node = field(default_factory=Node)
@@ -171,7 +171,7 @@ class SwitchStmt(Node):
     cases: list[tuple[Node | None, list[Node]]] = field(default_factory=list)  # (cond, body), None=default
 
 
-# ─── Funciones ───────────────────────────────────────────────────────────────
+# ─── Functions ───────────────────────────────────────────────────────────────
 @dataclass
 class FuncDef(Node):
     """name(params...) =>\n    body"""
@@ -207,7 +207,7 @@ class PlotShapeCall(Node):
     kwargs: dict[str, Node] = field(default_factory=dict)
 
 
-# ─── Expresión como statement ────────────────────────────────────────────────
+# ─── Expression as statement ─────────────────────────────────────────────────
 @dataclass
 class ExprStmt(Node):
     expr: Node = field(default_factory=Node)

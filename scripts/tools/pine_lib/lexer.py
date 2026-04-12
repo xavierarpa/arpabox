@@ -1,7 +1,7 @@
-"""Lexer — tokeniza código Pine Script v5.
+"""Lexer — tokenizes Pine Script v5 code.
 
-Produce una secuencia de Token(type, value, line, col) que el parser consume.
-Soporta el subconjunto de Pine v5 usado por ArpaBox_Indicator.pine.
+Produces a sequence of Token(type, value, line, col) consumed by the parser.
+Supports the Pine v5 subset used by ArpaBox_Indicator.pine.
 """
 
 from __future__ import annotations
@@ -117,32 +117,32 @@ class Token:
         return f"Token({self.type.name}, {self.value!r}, L{self.line}:{self.col})"
 
 
-# ─── Patrón para números ────────────────────────────────────────────────────
+# ─── Number pattern ──────────────────────────────────────────────────────────
 _NUM_RE = re.compile(r"(\d+\.\d*|\.\d+|\d+)")
 _IDENT_RE = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*")
 _STRING_RE = re.compile(r"""(["'])(?:\\.|(?!\1).)*\1""")
 
 
 def tokenize(source: str) -> list[Token]:
-    """Tokeniza código Pine Script v5. Produce tokens incluyendo INDENT/DEDENT."""
+    """Tokenizes Pine Script v5 code. Produces tokens including INDENT/DEDENT."""
     tokens: list[Token] = []
     lines = source.split("\n")
     indent_stack = [0]
-    paren_depth = 0  # Track open ( [ para suprimir INDENT/DEDENT
+    paren_depth = 0  # Track open ( [ to suppress INDENT/DEDENT
 
     for lineno, raw_line in enumerate(lines, start=1):
         # Quitar CR si existe
         raw_line = raw_line.rstrip("\r")
 
-        # ── Líneas vacías y comentarios puros → saltar ──
+        # ── Empty lines and pure comments → skip ──
         stripped = raw_line.lstrip()
         if not stripped or stripped.startswith("//"):
-            # Pero capturar anotación //@version
+            # But capture //@version annotation
             if stripped.startswith("//@"):
                 tokens.append(Token(TT.ANNOTATION, stripped, lineno, 0))
             continue
 
-        # ── Calcular indentación (solo si no estamos dentro de parens) ──
+        # ── Calculate indentation (only when not inside parens) ──
         indent = 0
         for ch in raw_line:
             if ch == " ":
@@ -152,7 +152,7 @@ def tokenize(source: str) -> list[Token]:
             else:
                 break
 
-        # Emitir INDENT/DEDENT solo fuera de paréntesis/brackets
+        # Emit INDENT/DEDENT only outside parentheses/brackets
         if paren_depth == 0:
             if indent > indent_stack[-1]:
                 indent_stack.append(indent)
@@ -162,7 +162,7 @@ def tokenize(source: str) -> list[Token]:
                     indent_stack.pop()
                     tokens.append(Token(TT.DEDENT, "", lineno, 0))
 
-        # ── Tokenizar la línea ──
+        # ── Tokenize the line ──
         pos = indent
         line_len = len(raw_line)
 
@@ -174,7 +174,7 @@ def tokenize(source: str) -> list[Token]:
                 pos += 1
                 continue
 
-            # Comentario inline → fin de línea
+            # Inline comment → end of line
             if ch == "/" and pos + 1 < line_len and raw_line[pos + 1] == "/":
                 break
 
@@ -185,11 +185,11 @@ def tokenize(source: str) -> list[Token]:
                     tokens.append(Token(TT.STRING, m.group(), lineno, pos))
                     pos = m.end()
                     continue
-                # String no cerrado — tomar hasta fin de línea
+                # Unclosed string — take until end of line
                 tokens.append(Token(TT.STRING, raw_line[pos:], lineno, pos))
                 break
 
-            # Número
+            # Number
             if ch.isdigit() or (ch == "." and pos + 1 < line_len and raw_line[pos + 1].isdigit()):
                 m = _NUM_RE.match(raw_line, pos)
                 if m:
@@ -242,14 +242,14 @@ def tokenize(source: str) -> list[Token]:
                 pos = end
                 continue
 
-            # Carácter desconocido — saltar
+            # Unknown character — skip
             pos += 1
 
-        # Newline al final de cada línea con contenido (solo si no estamos dentro de parens)
+        # Newline at the end of each line with content (only if not inside parens)
         if paren_depth == 0:
             tokens.append(Token(TT.NEWLINE, "\\n", lineno, len(raw_line)))
 
-    # Cerrar indentación pendiente
+    # Close pending indentation
     while len(indent_stack) > 1:
         indent_stack.pop()
         tokens.append(Token(TT.DEDENT, "", len(lines), 0))
