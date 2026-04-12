@@ -85,7 +85,7 @@ i_showIDs  = input.bool(false, "Show Pivot IDs", group=PV_GRP,
      tooltip="Sequential labels H1,H2… / L1,L2…")
 
 // ── AB Lines ──
-i_showAB   = input.bool(true, "Show AB Lines", group=PV_GRP,
+i_showAB   = input.bool(false, "Show AB Lines", group=PV_GRP,
      tooltip="Horizontal lines from each pivot until price breaks them")
 COL_AB_ACTIVE = input.color(color.new(color.yellow, 50), "Active",  group=PV_GRP)
 COL_AB_BROKEN = input.color(color.new(#ffffff, 80), "Broken",    group=PV_GRP)
@@ -125,7 +125,7 @@ COL_INIT   = input.color(color.new(color.gray, 40),    "Initial (no ref)",      
 i_showLabels = input.bool(false, "Show Labels", group=ST_GRP)
 
 // ── Boxes ──
-st_i_showBoxes  = input.bool(true, "Show Boxes", group=ST_GRP)
+st_i_showBoxes  = input.bool(false, "Show Boxes", group=ST_GRP)
 i_bxRetrace  = input.string("Latest", "Box retrace mode", group=ST_GRP,
      options=["Latest", "Deepest"],
      tooltip="'Latest' uses the last LL/HH. 'Deepest' uses the most extreme LL/HH of the leg.")

@@ -47,7 +47,7 @@ COL_INIT   = input.color(color.new(color.gray, 40),    "Initial (no ref)",      
 i_showLabels = input.bool(false, "Show Labels", group=GRP)
 
 // ── Boxes ──
-i_showBoxes  = input.bool(true, "Show Boxes", group=GRP)
+i_showBoxes  = input.bool(false, "Show Boxes", group=GRP)
 i_bxRetrace  = input.string("Latest", "Box retrace mode", group=GRP,
      options=["Latest", "Deepest"],
      tooltip="'Latest' uses the last LL/HH. 'Deepest' uses the most extreme LL/HH of the leg.")
