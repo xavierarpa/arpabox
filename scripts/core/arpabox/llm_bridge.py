@@ -237,3 +237,29 @@ class LLMBridge:
             if "APPROVE" in upper:
                 return LLMResponse(LLMVerdict.APPROVE, raw, 0.5, raw)
             return LLMResponse(LLMVerdict.ABSTAIN, f"Could not parse: {raw[:200]}", 0.0, raw)
+
+
+# ---------------------------------------------------------------------------
+# Shared backtest LLM setup helper
+# ---------------------------------------------------------------------------
+
+
+async def setup_backtest_llm(
+    use_llm: bool,
+    base_url: str,
+    model: str,
+) -> tuple[LLMBridge | None, bool]:
+    """Create and validate an LLM bridge for backtest mode.
+
+    Returns (llm, ok).  If ``ok`` is False, the caller should abort.
+    """
+    if not use_llm:
+        print("[ArpaBox] Backtest mode: bot")
+        return None, True
+
+    llm = LLMBridge(base_url=base_url, model=model)
+    ok = await llm.is_available()
+    print(f"[ArpaBox] Backtest mode: agent | LLM: {'connected' if ok else 'NOT available'}")
+    if not ok:
+        print("[ArpaBox] LLM not reachable. Agent backtest requires a running LLM. Exiting.")
+    return llm, ok

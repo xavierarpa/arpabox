@@ -36,13 +36,12 @@ from arpabox.cli import (
     parse_args,
     run_agent_main,
 )
-from arpabox.execution.base import OpenPosition
 from arpabox.execution.portfolio_tracker import PortfolioTracker
 from arpabox.logging_arpa.logger import StructuredLogger
 from arpabox.safeguards import Safeguards
 from arpabox.strategy.types import Candle
 from arpabox.strategy.signals import Signal
-from arpabox.llm_bridge import LLMBridge
+from arpabox.llm_bridge import LLMBridge, setup_backtest_llm
 
 
 # ---------------------------------------------------------------------------
@@ -103,8 +102,9 @@ class ArpaBoxAgent(ArpaBoxAgentBase):
         await self.client.close()
 
     async def _get_candles(self, symbol: str, interval: str, count: int) -> list[Candle]:
+        from arpabox.backtest.candle_parser import parse_candles
         raw = await self.client.get_candles(symbol, interval, count)
-        return _parse_candles(raw)
+        return parse_candles(raw)
 
     def _resolve_symbol(self, instr: dict) -> str:
         return instr["symbol"]
@@ -114,25 +114,6 @@ class ArpaBoxAgent(ArpaBoxAgentBase):
 
     async def _place_limits(self, orders: list, symbol: str, instr: dict) -> list[Any]:
         return await self.orders.place_limit_orders(orders, symbol)
-
-
-# ---------------------------------------------------------------------------
-# Candle parsing helper (MT5 flat list format)
-# ---------------------------------------------------------------------------
-
-
-def _parse_candles(raw: list[dict]) -> list[Candle]:
-    candles: list[Candle] = []
-    for r in raw:
-        candles.append(Candle(
-            timestamp=str(r.get("timestamp", "")),
-            open=float(r.get("open", 0)),
-            high=float(r.get("high", 0)),
-            low=float(r.get("low", 0)),
-            close=float(r.get("close", 0)),
-            volume=float(r.get("volume", 0) or 0),
-        ))
-    return candles
 
 
 # ---------------------------------------------------------------------------
@@ -155,17 +136,10 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
     await client.initialize()
     await client.login()
 
-    llm: LLMBridge | None = None
-    if use_llm:
-        llm = LLMBridge(base_url=cfg.agent.llm_base_url, model=cfg.agent.llm_model)
-        ok = await llm.is_available()
-        print(f"[ArpaBox] Backtest mode: {'agent' if use_llm else 'bot'} | LLM: {'connected' if ok else 'NOT available'}")
-        if not ok:
-            print("[ArpaBox] LLM not reachable. Agent backtest requires a running LLM. Exiting.")
-            await client.close()
-            return
-    else:
-        print(f"[ArpaBox] Backtest mode: bot")
+    llm, ok = await setup_backtest_llm(use_llm, cfg.agent.llm_base_url, cfg.agent.llm_model)
+    if not ok:
+        await client.close()
+        return
 
     # Download candles for each instrument
     instruments_candles: dict[str, list] = {}

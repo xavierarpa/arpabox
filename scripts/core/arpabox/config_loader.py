@@ -43,10 +43,11 @@ class AppConfigBase:
 def load_platform_config(
     root: Path,
     env_file: Path | None = None,
-) -> tuple[StrategyParams, SessionParams, AgentParams, BacktestParams, list[dict]]:
+) -> tuple[StrategyParams, SessionParams, AgentParams, BacktestParams, list[dict], dict]:
     """Load .env + parameters.json + instruments.json from a platform root.
 
-    Returns the five common config components.  The caller is responsible for
+    Returns the five common config components plus a dict of extra keys
+    from parameters.json (e.g. ``mt5``).  The caller is responsible for
     building the platform-specific *Keys* from ``os.getenv()`` after this call.
     """
     env_path = env_file or root / "config" / ".env"

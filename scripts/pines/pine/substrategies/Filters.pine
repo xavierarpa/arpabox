@@ -1,0 +1,41 @@
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  ARPABOX STRATEGY — FILTERS                                              ║
+// ║                                                                          ║
+// ║  Trade filters: MA500 trend, session windows, daily trade counter.       ║
+// ║  Outputs: maBullish, maBearish, inSession, canTrade, ma500              ║
+// ║  Consumed by: Signals, Visual                                            ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+//@version=5
+strategy("ArpaBox Strategy — Filters", overlay=true, shorttitle="Filters Strat")
+
+// ── INPUTS ──────────────────────────────────────────────────────────────────
+GRP_FIL = "▸ Filters"
+i_useMaFilter  = input.bool(true,  "MA500 Filter",           group=GRP_FIL)
+i_maLength     = input.int(500,    "MA Length",              group=GRP_FIL, minval=50)
+i_useSession   = input.bool(false, "Session Filter",         group=GRP_FIL, tooltip="Only trade during London (09-10 UTC) and NY (15:30-16:30 UTC)")
+i_sessionLon   = input.session("0900-1000", "London Session",   group=GRP_FIL)
+i_sessionNY    = input.session("1530-1630", "New York Session", group=GRP_FIL)
+
+GRP_RISK = "▸ Risk Management"
+i_maxTrades   = input.int(3, "Max trades/day", group=GRP_RISK, minval=1, maxval=10)
+
+// ── STATE ───────────────────────────────────────────────────────────────────
+var int dailyTrades = 0
+
+// ── LOGIC ───────────────────────────────────────────────────────────────────
+
+// ── MA500 ──
+ma500 = ta.sma(close, i_maLength)
+maBullish = not i_useMaFilter or close > ma500
+maBearish = not i_useMaFilter or close < ma500
+
+// ── Session filter ──
+inLondon = time(timeframe.period, i_sessionLon, "UTC")
+inNY     = time(timeframe.period, i_sessionNY, "UTC")
+inSession = not i_useSession or (inLondon > 0 or inNY > 0)
+
+// ── Daily trade counter ──
+isNewDay = ta.change(time("D")) != 0
+if isNewDay
+    dailyTrades := 0
+canTrade = dailyTrades < i_maxTrades

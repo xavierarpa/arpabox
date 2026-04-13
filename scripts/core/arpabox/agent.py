@@ -172,8 +172,8 @@ class ArpaBoxAgentBase(ABC):
         if self._pine_engine is not None:
             return self._pine_engine
 
-        from .backtest.runner import _ensure_pine_imports
-        if not _ensure_pine_imports():
+        from .backtest.runner import ensure_pine_imports
+        if not ensure_pine_imports():
             raise ImportError("pine2py not available — check tools/pine2py/")
 
         from tools.pine2py.pine_engine import PineEngine

@@ -10,17 +10,17 @@ from arpabox.logging_arpa.logger import StructuredLogger
 class PositionManager(PositionManagerBase):
     """Manages open positions: SL trailing + close via Etoro API."""
 
-    def __init__(self, client: EtoroClient, logger: StructuredLogger):
+    def __init__(self, client: EtoroClient, logger: StructuredLogger, env: str):
         super().__init__(logger)
         self.client = client
+        self.env = env
 
     async def _modify_sl(self, pos: OpenPosition, new_sl: float) -> None:
         # Etoro API updates SL atomically — no extra call needed in current mock
         pass
 
     async def _close(self, pos: OpenPosition) -> None:
-        instrument_id = pos.extras.get("instrument_id", 0)
-        await self.client.close_position(instrument_id, int(pos.position_id))
+        await self.client.close_position(self.env, int(pos.position_id))
 
     async def _get_exit_price(self, pos: OpenPosition) -> float:
         return pos.current_sl

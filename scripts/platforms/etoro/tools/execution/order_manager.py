@@ -15,14 +15,16 @@ from arpabox.strategy.trend import Trend
 class OrderManager(OrderManagerBase):
     """Bridges strategy signals → eToro order API."""
 
-    def __init__(self, client: EtoroClient, logger: StructuredLogger):
+    def __init__(self, client: EtoroClient, logger: StructuredLogger, env: str):
         super().__init__(logger)
         self.client = client
+        self.env = env
 
     async def _send_market_order(self, signal: Signal, symbol: str, lot: float, **kw: Any) -> str | None:
         instrument_id = kw["instrument_id"]
         is_buy = signal.direction == Trend.BULLISH
         resp = await self.client.open_order_by_units(
+            self.env,
             instrument_id=instrument_id,
             is_buy=is_buy,
             units=lot,
@@ -34,14 +36,14 @@ class OrderManager(OrderManagerBase):
         instrument_id = kw["instrument_id"]
         is_buy = fo.order_type == "BUY_LIMIT"
         resp = await self.client.place_limit_order(
+            self.env,
             instrument_id=instrument_id,
             is_buy=is_buy,
             rate=fo.level,
-            units=fo.lot,
+            amount=fo.lot,
             stop_loss_rate=fo.sl,
         )
         return str(resp.get("orderId", ""))
 
     async def _cancel_order(self, order_id: Any, symbol: str, **kw: Any) -> None:
-        instrument_id = kw.get("instrument_id") or self.pending[order_id].extras.get("instrument_id")
-        await self.client.cancel_open_order(instrument_id, int(order_id))
+        await self.client.cancel_open_order(self.env, int(order_id))

@@ -15,7 +15,7 @@ from arpabox.backtest.types import BacktestResult
 from arpabox.backtest.metrics import Metrics, compute_metrics
 from arpabox.backtest.monte_carlo import MonteCarloResult, monte_carlo_equity
 from arpabox.backtest.report import generate_report, generate_consolidated_report
-from arpabox.backtest.runner import _run_pine_strategy, _ensure_pine_imports
+from arpabox.backtest.runner import run_pine_strategy, ensure_pine_imports
 
 from .config import ToolsConfig, load_config, resolve_ticker, get_point_value
 from .data import fetch_candles, fetch_candles_range
@@ -57,8 +57,8 @@ def run_backtest(
     if not candles:
         raise ValueError(f"No data for {symbol} ({ticker})")
 
-    # Run PineEngine (fuente de verdad)
-    result = _run_pine_strategy(
+    # Run PineEngine (source of truth)
+    result = run_pine_strategy(
         candles,
         capital=cfg.backtest.initial_capital,
         point_value=point_value,

@@ -128,10 +128,11 @@
     },
     {
       "symbol": "NSDQ100",
-      "instrument_id": 28,
+      "instrument_id": null,
       "type": "Index",
       "point_value": 1.0,
-      "alias": "NAS100"
+      "alias": "NAS100",
+      "_todo": "ID was 28 (collision with OIL) — verify via eToro API"
     },
     {
       "symbol": "DJ30",
@@ -183,5 +184,5 @@
       "point_value": 1.0
     }
   ],
-  "_note": "S\u00c3\u00admbolos e IDs seg\u00c3\u00ban API p\u00c3\u00bablica eToro (abril 2026). IDs de stocks/commodities aproximados \u00e2\u20ac\u201d verificar con la API."
+  "_note": "Symbols and IDs from eToro public API (April 2026). Null IDs need resolution via /market-data/search endpoint."
 }

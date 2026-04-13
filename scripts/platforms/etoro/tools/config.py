@@ -36,7 +36,7 @@ class AppConfig:
 
 def load_config(env_file: Path | None = None) -> AppConfig:
     """Load .env secrets + config/parameters.json + config/instruments.json."""
-    strat, sess, ag, bt, instruments = load_platform_config(_ROOT, env_file)
+    strat, sess, ag, bt, instruments, _ = load_platform_config(_ROOT, env_file)
 
     keys = EtoroKeys(
         api_key=os.getenv("ETORO_API_KEY", ""),

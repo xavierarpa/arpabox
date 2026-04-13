@@ -7,6 +7,40 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Split `ArpaBox_Strategy.pine` into 6 substrategy modules in `substrategies/`: `BoxEngine`, `Filters`, `Signals`, `Execution`, `RiskManagement`, `Visual`
+- Added `manifest_strategy.json` for pines2pine merger — strategy counterpart of the indicator manifest
+- Shared strategy defaults in `core/arpabox/defaults/parameters.json` — single source of truth for strategy, sessions, agent, backtest config
+- `setup_backtest_llm()` helper in `arpabox.llm_bridge` — eliminates duplicated LLM setup block across platforms
+- `point_value` documentation note in `etoro/config/instruments.json`
+
+### Fixed
+- Fixed eToro `OrderManager` and `PositionManager` missing `env` parameter — all client trade calls now pass environment correctly (C1)
+- Fixed `_send_limit_order` passing `units` kwarg where client expects `amount` (C1)
+- Fixed `_cancel_order` passing `instrument_id` where `env` expected (C1)
+- Fixed `_close` passing `instrument_id` where `env` expected (C1)
+- Fixed `instruments.json` NSDQ100/OIL ID collision — both had `instrument_id: 28`, NSDQ100 set to null pending API verification (C2)
+- Translated Spanish comments/strings to English in `runner.py`, `backtester.py`, `instruments.json`
+
+### Changed
+- `load_params_and_instruments()` now loads core defaults first, then merges platform overrides — returns 6-tuple with extras dict (M1, M7)
+- `load_platform_config()` forwards the 6-tuple including raw extras for platform-specific keys like `mt5` (M2)
+- TradingView `config.py` now loads from own platform root via core defaults — removed hard-coded eToro dependency (M1)
+- MT5 `config.py` reads `mt5` block from loader extras instead of re-reading `parameters.json` (M2)
+- Renamed `_run_pine_strategy` → `run_pine_strategy` and `_ensure_pine_imports` → `ensure_pine_imports` in `backtest/runner.py` (M3)
+- eToro `_parse_candles` now delegates to core `parse_candles()` after unwrapping nested format (M5)
+- MT5 `_parse_candles` replaced with core `parse_candles()` (M5)
+- Both `run_backtest()` functions now use `setup_backtest_llm()` from core (M6)
+- Simplified `etoro/config/parameters.json` and `metatrader5/config/parameters.json` to platform-specific overrides only (M7)
+- Moved `import asyncio, math` from retry loop body to top-level in `etoro_client.py` (L3)
+
+### Removed
+- Removed dead imports (`Candle`, `parse_candles`, `save_candles`, `load_candles`) from both `data_downloader.py` files (L1)
+- Removed dead `OpenPosition` import from both `main.py` files (L2)
+- Removed duplicated strategy/sessions/agent/backtest params from platform `parameters.json` files (M7)
+
+### Added
+- Added `english-only.instructions.md` — enforces English in all output and auto-translates Spanish content
+- Added `scripts/platforms/TODO.md` — post-refactoring audit with 3 critical bugs, 7 medium issues, 4 low-priority cleanups
 - Added `PLATFORM.md` documentation for eToro, MetaTrader 5, and TradingView platforms — explains what's platform-specific vs shared core, CLI commands, config, architecture, and dependencies
 - Added `scripts/platforms/TODO.md` — refactoring plan for platform deduplication and restructuring
 - Extracted shared candle parser to `core/arpabox/backtest/candle_parser.py` — `parse_candles`, `save_candles`, `load_candles` now shared by eToro and MT5

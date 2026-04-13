@@ -1,0 +1,100 @@
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  ARPABOX STRATEGY — VISUAL                                               ║
+// ║                                                                          ║
+// ║  All drawing code: box rectangles, midline, fib levels, MA500 plot,      ║
+// ║  signal markers.  Handles cleanup on breakout.                           ║
+// ║                                                                          ║
+// ║  Reads: bx_phase, bx_dir, bx_top, bx_bottom, bx_startIdx, bxBreak     ║
+// ║         bx_fib50, bx_fib618, bx_fib764 (Signals)                       ║
+// ║         sig_pendingA, sig_pendingB, sig_dir (Signals)                   ║
+// ║         ma500 (Filters)                                                  ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+//@version=5
+strategy("ArpaBox Strategy — Visual", overlay=true, shorttitle="Visual Strat",
+         max_boxes_count=500, max_labels_count=500, max_lines_count=500)
+
+// ── INPUTS ──────────────────────────────────────────────────────────────────
+GRP_VIS = "▸ Visual"
+i_showBoxes = input.bool(true, "Show Boxes",      group=GRP_VIS)
+i_showMA    = input.bool(true, "Show MA500",      group=GRP_VIS)
+i_showFib   = input.bool(true, "Show Fib Levels", group=GRP_VIS)
+
+// ── STATE ───────────────────────────────────────────────────────────────────
+var box   bx_boxDraw    = na
+var line  bx_midLine    = na
+var line  bx_fibLine50  = na
+var line  bx_fibLine618 = na
+var line  bx_fibLine764 = na
+
+// ── LOGIC ───────────────────────────────────────────────────────────────────
+
+// ── Cleanup on breakout ──
+if bxBreak != 0
+    if not na(bx_boxDraw)
+        box.set_bgcolor(bx_boxDraw, color.new(color.gray, 80))
+        box.set_border_color(bx_boxDraw, color.new(color.gray, 40))
+    bx_boxDraw := na
+    bx_midLine := na
+    line.delete(bx_fibLine50)
+    line.delete(bx_fibLine618)
+    line.delete(bx_fibLine764)
+    bx_fibLine50  := na
+    bx_fibLine618 := na
+    bx_fibLine764 := na
+
+// ── Active box drawing ──
+if i_showBoxes and bx_phase != PHASE_NONE
+    bxCol = bx_phase == PHASE_BUILDING ? color.new(color.purple, 75) : color.new(color.blue, 70)
+    bxBrd = bx_phase == PHASE_BUILDING ? color.new(color.purple, 30) : color.new(color.blue, 20)
+    if not na(bx_boxDraw)
+        box.set_right(bx_boxDraw, time)
+        box.set_top(bx_boxDraw, bx_top)
+        box.set_bottom(bx_boxDraw, bx_bottom)
+        box.set_bgcolor(bx_boxDraw, bxCol)
+        box.set_border_color(bx_boxDraw, bxBrd)
+    else
+        bx_boxDraw := box.new(bx_startIdx, bx_top, time, bx_bottom, border_color=bxBrd, bgcolor=bxCol, border_width=1, xloc=xloc.bar_time)
+    bxMid = bx_bottom + (bx_top - bx_bottom) * 0.5
+    if not na(bx_midLine)
+        line.set_xy1(bx_midLine, bx_startIdx, bxMid)
+        line.set_xy2(bx_midLine, time, bxMid)
+    else
+        bx_midLine := line.new(bx_startIdx, bxMid, time, bxMid, color=color.new(color.yellow, 30), style=line.style_dashed, width=1, xloc=xloc.bar_time)
+
+// ── Fibonacci level drawing (confirmed box only) ──
+if i_showFib and bx_phase == PHASE_CONFIRMED
+    [f50, f618, f764] = updateFibLevels(bx_top, bx_bottom, bx_dir)
+    fibCol = color.new(color.orange, 40)
+    if not na(bx_fibLine50)
+        line.set_xy1(bx_fibLine50,  bx_startIdx, f50)
+        line.set_xy2(bx_fibLine50,  time, f50)
+        line.set_xy1(bx_fibLine618, bx_startIdx, f618)
+        line.set_xy2(bx_fibLine618, time, f618)
+        line.set_xy1(bx_fibLine764, bx_startIdx, f764)
+        line.set_xy2(bx_fibLine764, time, f764)
+    else
+        bx_fibLine50  := line.new(bx_startIdx, f50,  time, f50,  color=fibCol, style=line.style_dotted, width=1, xloc=xloc.bar_time)
+        bx_fibLine618 := line.new(bx_startIdx, f618, time, f618, color=fibCol, style=line.style_dotted, width=1, xloc=xloc.bar_time)
+        bx_fibLine764 := line.new(bx_startIdx, f764, time, f764, color=fibCol, style=line.style_dotted, width=1, xloc=xloc.bar_time)
+
+// ── LIVE_UPDATE ─────────────────────────────────────────────────────────────
+// Live box update (every bar/tick)
+if bx_phase != PHASE_NONE and not na(bx_boxDraw)
+    bxLiveTop    = bx_dir == DIR_UP   ? math.max(bx_top, high) : bx_top
+    bxLiveBottom = bx_dir == DIR_DOWN ? math.min(bx_bottom, low) : bx_bottom
+    box.set_right(bx_boxDraw, time)
+    box.set_top(bx_boxDraw, bxLiveTop)
+    box.set_bottom(bx_boxDraw, bxLiveBottom)
+    if not na(bx_midLine)
+        bxLiveMid = bxLiveBottom + (bxLiveTop - bxLiveBottom) * 0.5
+        line.set_xy1(bx_midLine, bx_startIdx, bxLiveMid)
+        line.set_xy2(bx_midLine, time, bxLiveMid)
+
+// ── PLOT ────────────────────────────────────────────────────────────────────
+plot(i_showMA ? ma500 : na, "MA500", color=color.new(#ffffff, 0), linewidth=4)
+
+// ── Signal markers ──
+plotshape(sig_pendingA and sig_dir == DIR_UP,   "Sig A Long",  location=location.belowbar, style=shape.labelup,   color=color.new(color.teal, 20), text="A", textcolor=color.white, size=size.small)
+plotshape(sig_pendingA and sig_dir == DIR_DOWN, "Sig A Short", location=location.abovebar, style=shape.labeldown, color=color.new(color.red, 20),  text="A", textcolor=color.white, size=size.small)
+plotshape(sig_pendingB and sig_dir == DIR_UP,   "Sig B Long",  location=location.belowbar, style=shape.labelup,   color=color.new(color.teal, 40), text="B", textcolor=color.white, size=size.small)
+plotshape(sig_pendingB and sig_dir == DIR_DOWN, "Sig B Short", location=location.abovebar, style=shape.labeldown, color=color.new(color.red, 40),  text="B", textcolor=color.white, size=size.small)

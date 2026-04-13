@@ -52,7 +52,7 @@ def _save_candles_for_viz(candles: list[Candle], symbol_dir: Path) -> None:
 
 def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path, indicator_file: str = "ArpaBox_Indicator.py") -> None:
     """Run PineEngine on candles and save Pine indicator artifacts for chart overlay."""
-    if not _ensure_pine_imports():
+    if not ensure_pine_imports():
         return
 
     from tools.pine2py.pine_engine import PineEngine
@@ -170,7 +170,7 @@ def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path, indicator_file
     print(f"  [PINE] {len(boxes)} boxes, {len(lines)} lines, {len(labels)} labels")
 
 
-def _ensure_pine_imports() -> bool:
+def ensure_pine_imports() -> bool:
     """Configure sys.path to import tools.pine2py / tools.lib. Returns True if OK."""
     import sys
     import types
@@ -200,7 +200,7 @@ def _ensure_pine_imports() -> bool:
         return False
 
 
-def _run_pine_strategy(
+def run_pine_strategy(
     candles: list[Candle],
     capital: float,
     point_value: float,
@@ -215,7 +215,7 @@ def _run_pine_strategy(
     from ..strategy.signals import Signal, SignalType
     from ..strategy.trend import Trend
 
-    if not _ensure_pine_imports():
+    if not ensure_pine_imports():
         raise ImportError("pine2py not available")
 
     from tools.pine2py.pine_engine import PineEngine
@@ -244,7 +244,7 @@ def _run_pine_strategy(
 
     pine_result = engine.run(candle_dicts)
 
-    # Convertir StrategyTrade → Trade
+    # Convert StrategyTrade → Trade
     trades: list[Trade] = []
     for st in pine_result.trades:
         sig_type = SignalType.SIGNAL_A if "SigA" in st.id else SignalType.SIGNAL_B
@@ -323,7 +323,7 @@ async def run_backtest_pipeline(
 
         print(f"[BACKTEST] {symbol} ...")
 
-        result = _run_pine_strategy(
+        result = run_pine_strategy(
             candles,
             capital=capital_per_instrument,
             point_value=pv,
@@ -339,7 +339,7 @@ async def run_backtest_pipeline(
 
     # Consolidated
     consolidated = generate_consolidated_report(run_dir, period, count)
-    print(f"\n[DONE] Resultados en: {run_dir}")
+    print(f"\n[DONE] Results in: {run_dir}")
 
     # LLM post-analysis
     if llm:
@@ -373,7 +373,7 @@ async def run_backtest_pipeline(
         print(f"{'=' * 60}")
         await llm.close()
 
-    print(f"[REPORT] Reporte general: {consolidated}")
+    print(f"[REPORT] Consolidated report: {consolidated}")
 
     # Open consolidated in VS Code
     import subprocess

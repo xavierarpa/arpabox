@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import math
 import uuid
 from typing import Any, Literal
 
@@ -53,7 +55,6 @@ class EtoroClient:
                     method, path, headers=self._headers(), params=params, json=json,
                 )
                 if resp.status_code == 429:
-                    import asyncio, math
                     wait = _BACKOFF_BASE * math.pow(2, attempt)
                     await asyncio.sleep(wait)
                     continue
@@ -62,13 +63,11 @@ class EtoroClient:
             except httpx.HTTPStatusError as exc:
                 last_exc = exc
                 if exc.response.status_code >= 500:
-                    import asyncio, math
                     await asyncio.sleep(_BACKOFF_BASE * math.pow(2, attempt))
                     continue
                 raise
             except httpx.TransportError as exc:
                 last_exc = exc
-                import asyncio, math
                 await asyncio.sleep(_BACKOFF_BASE * math.pow(2, attempt))
                 continue
         raise RuntimeError(f"Request failed after {_MAX_RETRIES} retries") from last_exc

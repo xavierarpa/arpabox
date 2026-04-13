@@ -26,7 +26,7 @@ from arpabox.data.yahoo import (  # noqa: F401
 )
 
 _HERE = Path(__file__).resolve().parent
-_ETORO = _HERE.parent.parent / "etoro"
+_ROOT = _HERE.parent  # tradingview/ platform root
 
 
 @dataclass
@@ -42,9 +42,9 @@ class ToolsConfig:
 
 
 def load_config() -> ToolsConfig:
-    """Load config from Etoro parameters.json via core loader, else defaults."""
+    """Load config from core defaults + optional TV overrides."""
     try:
-        strategy, _session, agent, backtest, _instruments = load_params_and_instruments(_ETORO)
+        strategy, _session, agent, backtest, _instruments, _ = load_params_and_instruments(_ROOT)
     except Exception:
         return ToolsConfig()
 

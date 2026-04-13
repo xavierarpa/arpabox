@@ -76,8 +76,8 @@ def _get_pine_engine(overrides: dict[str, Any] | None = None) -> Any:
     if _pine_engine_cache is not None:
         return _pine_engine_cache
 
-    from .backtest.runner import _ensure_pine_imports
-    if not _ensure_pine_imports():
+    from .backtest.runner import ensure_pine_imports
+    if not ensure_pine_imports():
         raise ImportError("pine2py not available — check tools/pine2py/")
 
     from tools.pine2py.pine_engine import PineEngine

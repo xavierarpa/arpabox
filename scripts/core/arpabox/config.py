@@ -46,18 +46,38 @@ class BacktestParams:
     walk_forward_train_pct: float = 0.70
 
 
+_DEFAULTS_PATH = Path(__file__).resolve().parent / "defaults" / "parameters.json"
+
+_KNOWN_PARAM_KEYS = {"strategy", "sessions", "agent", "backtest"}
+
+
 def load_params_and_instruments(
     root: Path,
-) -> tuple[StrategyParams, SessionParams, AgentParams, BacktestParams, list[dict]]:
+) -> tuple[StrategyParams, SessionParams, AgentParams, BacktestParams, list[dict], dict]:
     """Load parameters.json + instruments.json from ``root / config /``.
 
-    Returns (strategy, sessions, agent, backtest, instruments).
+    Core defaults from ``arpabox/defaults/parameters.json`` are loaded first,
+    then platform-specific ``root/config/parameters.json`` overlays on top.
+
+    Returns (strategy, sessions, agent, backtest, instruments, extras).
+    ``extras`` contains any top-level keys not consumed (e.g. ``mt5``).
     """
-    params_path = root / "config" / "parameters.json"
+    # 1. Core defaults
     raw: dict = {}
+    if _DEFAULTS_PATH.exists():
+        with open(_DEFAULTS_PATH) as f:
+            raw = json.load(f)
+
+    # 2. Platform overrides
+    params_path = root / "config" / "parameters.json"
     if params_path.exists():
         with open(params_path) as f:
-            raw = json.load(f)
+            platform = json.load(f)
+        for key, val in platform.items():
+            if key in raw and isinstance(raw[key], dict) and isinstance(val, dict):
+                raw[key].update(val)
+            else:
+                raw[key] = val
 
     strat = StrategyParams(**{k: v for k, v in raw.get("strategy", {}).items()
                               if k in StrategyParams.__dataclass_fields__})
@@ -68,6 +88,8 @@ def load_params_and_instruments(
     bt = BacktestParams(**{k: v for k, v in raw.get("backtest", {}).items()
                            if k in BacktestParams.__dataclass_fields__})
 
+    extras = {k: v for k, v in raw.items() if k not in _KNOWN_PARAM_KEYS}
+
     instr_path = root / "config" / "instruments.json"
     instruments: list[dict] = []
     if instr_path.exists():
@@ -75,4 +97,4 @@ def load_params_and_instruments(
             data = json.load(f)
         instruments = data.get("instruments", data) if isinstance(data, dict) else data
 
-    return strat, sess, ag, bt, instruments
+    return strat, sess, ag, bt, instruments, extras

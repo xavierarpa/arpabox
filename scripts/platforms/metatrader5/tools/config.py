@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -38,7 +37,7 @@ class AppConfig:
 
 def load_config(env_file: Path | None = None) -> AppConfig:
     """Load .env secrets + config/parameters.json + config/instruments.json."""
-    strat, sess, ag, bt, instruments = load_platform_config(_ROOT, env_file)
+    strat, sess, ag, bt, instruments, extras = load_platform_config(_ROOT, env_file)
 
     # MT5 credentials from .env
     raw_account = os.getenv("MT5_ACCOUNT", "")
@@ -49,20 +48,16 @@ def load_config(env_file: Path | None = None) -> AppConfig:
         path=os.getenv("MT5_PATH", ""),
     )
 
-    # MT5 settings from parameters.json (fallback)
-    params_path = _ROOT / "config" / "parameters.json"
-    if params_path.exists():
-        with open(params_path) as f:
-            raw = json.load(f)
-        mt5_cfg = raw.get("mt5", {})
-        if not keys.account and mt5_cfg.get("account"):
-            keys.account = mt5_cfg["account"]
-        if not keys.password and mt5_cfg.get("password"):
-            keys.password = mt5_cfg["password"]
-        if not keys.server and mt5_cfg.get("server"):
-            keys.server = mt5_cfg["server"]
-        if not keys.path and mt5_cfg.get("path"):
-            keys.path = mt5_cfg["path"]
+    # MT5 settings from parameters.json extras (fallback for credentials)
+    mt5_cfg = extras.get("mt5", {})
+    if not keys.account and mt5_cfg.get("account"):
+        keys.account = mt5_cfg["account"]
+    if not keys.password and mt5_cfg.get("password"):
+        keys.password = mt5_cfg["password"]
+    if not keys.server and mt5_cfg.get("server"):
+        keys.server = mt5_cfg["server"]
+    if not keys.path and mt5_cfg.get("path"):
+        keys.path = mt5_cfg["path"]
 
     return AppConfig(
         keys=keys,

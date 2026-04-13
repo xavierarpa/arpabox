@@ -145,7 +145,6 @@ i_bxLookback     = input.int(1,        "Swing Lookback",  group=GRP_BOX, minval=
      tooltip="Candles on each side for swing high/low detection. 1 = most sensitive")
 i_bxConfirmRatio = input.float(0.50,   "Confirm Ratio",   group=GRP_BOX, minval=0, maxval=1, step=0.05,
      tooltip="Proportion of the range that price must retrace to confirm (0.50 = 50%)")
-
 // ── Colors ──
 // Each phase has its own color for instant visual identification.
 // The confirm lines (yellow solid) show the exact level

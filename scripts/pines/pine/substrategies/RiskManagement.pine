@@ -1,0 +1,42 @@
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  ARPABOX STRATEGY — RISK MANAGEMENT                                      ║
+// ║                                                                          ║
+// ║  Breakeven: moves SL to entry when trade is in profit.                   ║
+// ║  Trailing:  advances SL to edge of new confirmed box.                    ║
+// ║                                                                          ║
+// ║  Reads: trade_entry, trade_sl (Execution)                               ║
+// ║         bx_phase, bx_top, bx_bottom (BoxEngine)                         ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+//@version=5
+strategy("ArpaBox Strategy — Risk Management", overlay=true, shorttitle="Risk Strat")
+
+// ── INPUTS ──────────────────────────────────────────────────────────────────
+GRP_RISK = "▸ Risk Management"
+i_useBE    = input.bool(true, "Move SL to Breakeven", group=GRP_RISK, tooltip="Move SL to entry when P&L > 0")
+i_useTrail = input.bool(true, "Box Trailing",         group=GRP_RISK, tooltip="Trail SL to extreme of new confirmed box")
+
+// ── LOGIC ───────────────────────────────────────────────────────────────────
+if strategy.position_size != 0
+
+    // ── Breakeven ──
+    if i_useBE and not na(trade_entry)
+        if strategy.position_size > 0 and close > trade_entry and trade_sl < trade_entry
+            trade_sl := trade_entry
+            strategy.exit("SL_BE", stop=trade_entry)
+        else if strategy.position_size < 0 and close < trade_entry and trade_sl > trade_entry
+            trade_sl := trade_entry
+            strategy.exit("SL_BE", stop=trade_entry)
+
+    // ── Trailing by new confirmed box ──
+    if i_useTrail and bx_phase == PHASE_CONFIRMED
+        if strategy.position_size > 0 and bx_bottom > trade_sl
+            trade_sl := bx_bottom
+            strategy.exit("SL_Trail", stop=bx_bottom)
+        else if strategy.position_size < 0 and bx_top < trade_sl
+            trade_sl := bx_top
+            strategy.exit("SL_Trail", stop=bx_top)
+
+// Clear state when no position
+if strategy.position_size == 0
+    trade_entry := na
+    trade_sl    := na

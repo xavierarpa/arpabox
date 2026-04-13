@@ -38,13 +38,12 @@ from arpabox.cli import (
     parse_args,
     run_agent_main,
 )
-from arpabox.execution.base import OpenPosition
 from arpabox.execution.portfolio_tracker import PortfolioTracker
 from arpabox.logging_arpa.logger import StructuredLogger
 from arpabox.safeguards import Safeguards
 from arpabox.strategy.types import Candle
 from arpabox.strategy.signals import Signal
-from arpabox.llm_bridge import LLMBridge
+from arpabox.llm_bridge import LLMBridge, setup_backtest_llm
 
 
 # ---------------------------------------------------------------------------
@@ -69,8 +68,8 @@ class ArpaBoxAgent(ArpaBoxAgentBase):
             max_trades_per_day=cfg.strategy.max_trades_per_day,
             daily_loss_limit_pct=cfg.agent.daily_loss_limit_pct,
         )
-        self.orders = OrderManager(self.client, self.logger)
-        self.positions = PositionManager(self.client, self.logger)
+        self.orders = OrderManager(self.client, self.logger, env)
+        self.positions = PositionManager(self.client, self.logger, env)
         self.safeguards = Safeguards(self.tracker, self.logger, cfg.agent.pause_hours_on_limit)
 
         super().__init__(
@@ -121,22 +120,14 @@ class ArpaBoxAgent(ArpaBoxAgentBase):
 
 
 def _parse_candles(raw) -> list[Candle]:
+    """Unwrap eToro nested candle format, then use core parser."""
+    from arpabox.backtest.candle_parser import parse_candles
     outer = raw.get("candles", []) if isinstance(raw, dict) else raw
     if outer and isinstance(outer[0], dict) and "candles" in outer[0]:
         data = outer[0]["candles"]
     else:
         data = outer
-    candles: list[Candle] = []
-    for r in data:
-        candles.append(Candle(
-            timestamp=str(r.get("timestamp", r.get("fromDate", ""))),
-            open=float(r.get("open", r.get("Open", 0))),
-            high=float(r.get("high", r.get("High", 0))),
-            low=float(r.get("low", r.get("Low", 0))),
-            close=float(r.get("close", r.get("Close", 0))),
-            volume=float(r.get("volume", 0) or 0),
-        ))
-    return candles
+    return parse_candles(data)
 
 
 # ---------------------------------------------------------------------------
@@ -162,17 +153,10 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
     if not cache.resolved(symbols):
         await cache.resolve_all(client, symbols)
 
-    llm: LLMBridge | None = None
-    if use_llm:
-        llm = LLMBridge(base_url=cfg.agent.llm_base_url, model=cfg.agent.llm_model)
-        ok = await llm.is_available()
-        print(f"[ArpaBox] Backtest mode: {'agent' if use_llm else 'bot'} | LLM: {'connected' if ok else 'NOT available'}")
-        if not ok:
-            print("[ArpaBox] LLM not reachable. Agent backtest requires a running LLM. Exiting.")
-            await client.close()
-            return
-    else:
-        print(f"[ArpaBox] Backtest mode: bot")
+    llm, ok = await setup_backtest_llm(use_llm, cfg.agent.llm_base_url, cfg.agent.llm_model)
+    if not ok:
+        await client.close()
+        return
 
     # Download candles for each instrument (with cache)
     instruments_candles: dict[str, list] = {}

@@ -4,9 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from arpabox.strategy.types import Candle
-from arpabox.backtest.candle_parser import parse_candles, save_candles, load_candles
-
 
 async def download_candles(
     client,
