@@ -15,8 +15,6 @@ Usage:
 
 from __future__ import annotations
 
-import argparse
-import asyncio
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -34,6 +32,12 @@ from .lib.etoro_client import EtoroClient
 from .lib.instrument_cache import InstrumentCache
 
 from arpabox.agent import ArpaBoxAgentBase
+from arpabox.cli import (
+    apply_config_overrides,
+    build_platform_parser,
+    parse_args,
+    run_agent_main,
+)
 from arpabox.execution.base import OpenPosition
 from arpabox.execution.portfolio_tracker import PortfolioTracker
 from arpabox.logging_arpa.logger import StructuredLogger
@@ -145,7 +149,8 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
                        no_cache: bool = False,
                        indicator: str = "ArpaBox_Indicator.py",
                        strategy: str = "ArpaBox_Strategy.py") -> None:
-    from .backtest.data_downloader import download_candles, parse_candles
+    from .backtest.data_downloader import download_candles
+    from arpabox.backtest.candle_parser import parse_candles
     from arpabox.backtest.runner import run_backtest_pipeline
     from arpabox.backtest.candle_cache import CandleCache
 
@@ -213,86 +218,44 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
 
 
 # ---------------------------------------------------------------------------
+# Etoro-specific CLI args
+# ---------------------------------------------------------------------------
+
+
+def _add_etoro_bot_args(p) -> None:
+    p.add_argument("--no-cache", action="store_true",
+                   help="Ignore candle cache and always download")
+    p.add_argument("--indicator", default="ArpaBox_Indicator.py",
+                   help="Indicator .py file in Scripts/pines/py/ (default: ArpaBox_Indicator.py)")
+    p.add_argument("--strategy", default="ArpaBox_Strategy.py",
+                   help="Strategy .py file in Scripts/pines/py/ (default: ArpaBox_Strategy.py)")
+    p.add_argument("--engine", nargs="+",
+                   default=["box", "bubble", "structure", "pivot"],
+                   help="Engines to run (default: all)")
+    p.add_argument("--symbol", nargs="+", default=None,
+                   help="Filter by symbol(s) (default: all configured)")
+
+
+def _add_etoro_agent_args(p) -> None:
+    p.add_argument("--no-cache", action="store_true",
+                   help="Ignore candle cache and always download")
+
+
+# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="ArpaBox eToro Trading Agent")
-    sub = parser.add_subparsers(dest="mode", required=True)
-
-    # --- Bot subcommand ---
-    bot_p = sub.add_parser("bot", help="Deterministic bot (no LLM)")
-    bot_p.add_argument("env", choices=["backtest", "demo", "real"],
-                       help="Execution environment")
-    bot_p.add_argument("--period", default="OneHour",
-                       choices=["OneMinute", "FiveMinutes", "FifteenMinutes",
-                                "ThirtyMinutes", "OneHour", "FourHours", "OneDay", "OneWeek"],
-                       help="Candle interval for backtest (default: OneHour)")
-    bot_p.add_argument("--count", type=int, default=1000,
-                       help="Number of candles to download (max 1000)")
-    bot_p.add_argument("--risk-pct", type=float, default=0.01,
-                       help="Risk %% per trade (default: 0.01)")
-    bot_p.add_argument("--capital", type=float, default=10_000,
-                       help="Initial backtest capital (default: 10000)")
-    bot_p.add_argument("--max-trades", type=int, default=3,
-                       help="Max trades per day (default: 3)")
-    bot_p.add_argument("--session", default="always",
-                       choices=["strict", "extended", "always"],
-                       help="Session filter: strict, extended, always (default)")
-    bot_p.add_argument("--no-cache", action="store_true",
-                       help="Ignore candle cache and always download")
-    bot_p.add_argument("--indicator", default="ArpaBox_Indicator.py",
-                       help="Indicator .py file in Scripts/pines/py/ (default: ArpaBox_Indicator.py)")
-    bot_p.add_argument("--strategy", default="ArpaBox_Strategy.py",
-                       help="Strategy .py file in Scripts/pines/py/ (default: ArpaBox_Strategy.py)")
-    bot_p.add_argument("--engine", nargs="+",
-                       default=["box", "bubble", "structure", "pivot"],
-                       help="Engines to run (default: all)")
-    bot_p.add_argument("--symbol", nargs="+", default=None,
-                       help="Filter by symbol(s) (default: all configured)")
-
-    # --- Agent subcommand ---
-    agent_p = sub.add_parser("agent", help="Agent with LLM (Ollama)")
-    agent_p.add_argument("env", choices=["analyze", "backtest", "demo", "real"],
-                         help="Execution environment (analyze = observe only)")
-    agent_p.add_argument("--period", default="OneHour",
-                         choices=["OneMinute", "FiveMinutes", "FifteenMinutes",
-                                  "ThirtyMinutes", "OneHour", "FourHours", "OneDay", "OneWeek"],
-                         help="Candle interval for backtest (default: OneHour)")
-    agent_p.add_argument("--count", type=int, default=1000,
-                         help="Number of candles to download (max 1000)")
-    agent_p.add_argument("--risk-pct", type=float, default=0.01,
-                       help="Risk %% per trade (default: 0.01)")
-    agent_p.add_argument("--capital", type=float, default=10_000,
-                       help="Initial backtest capital (default: 10000)")
-    agent_p.add_argument("--max-trades", type=int, default=3,
-                       help="Max trades per day (default: 3)")
-    agent_p.add_argument("--session", default="always",
-                       choices=["strict", "extended", "always"],
-                       help="Session filter: strict, extended, always (default)")
-    agent_p.add_argument("--no-cache", action="store_true",
-                       help="Ignore candle cache and always download")
-
-    # Expand space-separated args (VS Code promptString packs them as one string)
-    raw = sys.argv[1:]
-    expanded = []
-    for a in raw:
-        parts = a.split()
-        expanded.extend(parts if parts else [])
-    args = parser.parse_args(expanded)
+    parser = build_platform_parser(
+        "eToro",
+        extra_bot_args=_add_etoro_bot_args,
+        extra_agent_args=_add_etoro_agent_args,
+    )
+    args = parse_args(parser)
     cfg = load_config()
 
-    use_llm = args.mode == "agent"
-    env = args.env
-
-    # CLI overrides
-    cfg.strategy.risk_pct = args.risk_pct
-    cfg.strategy.max_trades_per_day = args.max_trades
-    cfg.backtest.initial_capital = args.capital
-    cfg.sessions.session_mode = args.session
-    if env in ("demo", "real"):
-        cfg.agent.environment = env
+    apply_config_overrides(cfg, args)
 
     # Filter instruments by --symbol if specified
     if hasattr(args, "symbol") and args.symbol:
@@ -307,24 +270,22 @@ def main() -> None:
             print("[ERROR] No valid symbols.")
             sys.exit(1)
 
-    if env == "backtest":
-        asyncio.run(run_backtest(cfg, period=args.period,
-                                 count=min(args.count, 1000), use_llm=use_llm,
-                                 no_cache=args.no_cache,
-                                 indicator=args.indicator,
-                                 strategy=args.strategy))
-    elif env == "analyze":
-        agent = ArpaBoxAgent(cfg, use_llm=True, llm_can_execute=False)
-        try:
-            asyncio.run(agent.start())
-        except KeyboardInterrupt:
-            asyncio.run(agent.stop())
-    else:
-        agent = ArpaBoxAgent(cfg, use_llm=use_llm, llm_can_execute=use_llm)
-        try:
-            asyncio.run(agent.start())
-        except KeyboardInterrupt:
-            asyncio.run(agent.stop())
+    # Build backtest kwargs from eToro-specific args
+    backtest_kwargs: dict[str, Any] = {}
+    if hasattr(args, "no_cache"):
+        backtest_kwargs["no_cache"] = args.no_cache
+    if hasattr(args, "indicator"):
+        backtest_kwargs["indicator"] = args.indicator
+    if hasattr(args, "strategy"):
+        backtest_kwargs["strategy"] = args.strategy
+
+    run_agent_main(
+        AgentClass=ArpaBoxAgent,
+        run_backtest_fn=run_backtest,
+        cfg=cfg,
+        args=args,
+        backtest_kwargs=backtest_kwargs,
+    )
 
 
 if __name__ == "__main__":

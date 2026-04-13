@@ -40,8 +40,8 @@ class Manifest:
     engines: list[EngineConfig]
     shared_constants: list[str]
     shared_functions: list[str]
-    indicator_name: str = "Arpa Box Indicator v4"
-    shorttitle: str = "ArpaBox v4"
+    indicator_name: str = "Merged Indicator"
+    shorttitle: str = "Merged"
     max_boxes_count: int = 500
     max_labels_count: int = 500
     max_lines_count: int = 500
@@ -67,8 +67,8 @@ def load_manifest(path: str, base_dir: Path | None = None) -> Manifest:
         engines=engines,
         shared_constants=data.get("shared_constants", []),
         shared_functions=data.get("shared_functions", []),
-        indicator_name=data.get("indicator_name", "Arpa Box Indicator v4"),
-        shorttitle=data.get("shorttitle", "ArpaBox v4"),
+        indicator_name=data.get("indicator_name", "Merged Indicator"),
+        shorttitle=data.get("shorttitle", "Merged"),
         max_boxes_count=data.get("max_boxes_count", 500),
         max_labels_count=data.get("max_labels_count", 500),
         max_lines_count=data.get("max_lines_count", 500),
@@ -315,7 +315,7 @@ def build_manifest_from_files(
     out_path = base / output
     existing_meta = extract_output_metadata(out_path)
 
-    # Derive fallback name from output filename: ArpaBox_Indicator.pine → "ArpaBox Indicator"
+    # Derive fallback name from output filename: My_Indicator.pine → "My Indicator"
     stem = out_path.stem.replace("_", " ")
 
     # Resolve indicator_name / shorttitle: explicit > existing output > filename

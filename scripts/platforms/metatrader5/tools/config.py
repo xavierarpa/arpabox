@@ -7,15 +7,13 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from dotenv import load_dotenv
-
 from arpabox.config import (
     AgentParams,
     BacktestParams,
     SessionParams,
     StrategyParams,
-    load_params_and_instruments,
 )
+from arpabox.config_loader import load_platform_config
 
 _ROOT = Path(__file__).resolve().parent.parent
 
@@ -40,11 +38,9 @@ class AppConfig:
 
 def load_config(env_file: Path | None = None) -> AppConfig:
     """Load .env secrets + config/parameters.json + config/instruments.json."""
-    env_path = env_file or _ROOT / "config" / ".env"
-    if env_path.exists():
-        load_dotenv(env_path)
+    strat, sess, ag, bt, instruments = load_platform_config(_ROOT, env_file)
 
-    # MT5 credentials from .env or parameters.json
+    # MT5 credentials from .env
     raw_account = os.getenv("MT5_ACCOUNT", "")
     keys = MT5Keys(
         account=int(raw_account) if raw_account.strip() else None,
@@ -52,8 +48,6 @@ def load_config(env_file: Path | None = None) -> AppConfig:
         server=os.getenv("MT5_SERVER", ""),
         path=os.getenv("MT5_PATH", ""),
     )
-
-    strat, sess, ag, bt, instruments = load_params_and_instruments(_ROOT)
 
     # MT5 settings from parameters.json (fallback)
     params_path = _ROOT / "config" / "parameters.json"

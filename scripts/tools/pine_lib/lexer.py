@@ -1,7 +1,7 @@
 """Lexer — tokenizes Pine Script v5 code.
 
 Produces a sequence of Token(type, value, line, col) consumed by the parser.
-Supports the Pine v5 subset used by ArpaBox_Indicator.pine.
+Supports a broad Pine v5 subset.
 """
 
 from __future__ import annotations

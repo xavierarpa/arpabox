@@ -2,7 +2,7 @@
 
 The 3 tools (`pine2mq5`, `pine2py`, `pines2pine`) must be **100% independent** from the ArpaBox workspace. They can only depend on `pine_lib` as a shared parsing library. None should assume project-relative paths, ArpaBox file names, or workspace business logic.
 
-> **Status (2026-04-12): ✅ Phases 1–4 COMPLETE. Phase 5 pending (optional).**
+> **Status (2026-04-12): ✅ ALL PHASES COMPLETE.**
 
 ---
 
@@ -58,7 +58,7 @@ The 3 tools (`pine2mq5`, `pine2py`, `pines2pine`) must be **100% independent** f
 - [x] All `__main__.py` use `python -m pine2mq5` / `pine2py` / `pines2pine`
 - [x] CLI docstrings updated (no `python -m tools.*`)
 
-### Phase 5 — ArpaBox wrappers (optional) ⬚
-- [ ] Create wrapper scripts in ArpaBox that invoke the tools with project paths
-- [ ] E.g.: a script that calls `pines2pine merge --manifest scripts/pines/pine/manifest.json`
-- [ ] Document usage from ArpaBox vs standalone usage
+### Phase 5 — ArpaBox wrappers (optional) ✅
+- [x] Create wrapper scripts in ArpaBox that invoke the tools with project paths
+- [x] E.g.: a script that calls `pines2pine merge --manifest scripts/pines/pine/manifest.json`
+- [x] Document usage from ArpaBox vs standalone usage

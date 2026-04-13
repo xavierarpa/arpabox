@@ -6,15 +6,13 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from dotenv import load_dotenv
-
 from arpabox.config import (
     AgentParams,
     BacktestParams,
     SessionParams,
     StrategyParams,
-    load_params_and_instruments,
 )
+from arpabox.config_loader import load_platform_config
 
 _ROOT = Path(__file__).resolve().parent.parent
 
@@ -38,17 +36,13 @@ class AppConfig:
 
 def load_config(env_file: Path | None = None) -> AppConfig:
     """Load .env secrets + config/parameters.json + config/instruments.json."""
-    env_path = env_file or _ROOT / "config" / ".env"
-    if env_path.exists():
-        load_dotenv(env_path)
+    strat, sess, ag, bt, instruments = load_platform_config(_ROOT, env_file)
 
     keys = EtoroKeys(
         api_key=os.getenv("ETORO_API_KEY", ""),
         user_key_demo=os.getenv("ETORO_USER_KEY_DEMO", ""),
         user_key_real=os.getenv("ETORO_USER_KEY_REAL", ""),
     )
-
-    strat, sess, ag, bt, instruments = load_params_and_instruments(_ROOT)
 
     return AppConfig(
         keys=keys,

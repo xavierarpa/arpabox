@@ -4,7 +4,7 @@ Dynamically loads the generated .py, reads settings, feeds candles
 bar-by-bar and collects artifacts (boxes, lines, labels).
 
 Usage:
-    engine = PineEngine("Scripts/pines/py/ArpaBox_Indicator.py")
+    engine = PineEngine("path/to/indicator.py")
     result = engine.run(candles)
     # result.boxes, result.lines, result.labels, result.plots
 """

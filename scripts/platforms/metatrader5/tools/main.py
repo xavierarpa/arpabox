@@ -15,9 +15,6 @@ Usage:
 
 from __future__ import annotations
 
-import argparse
-import asyncio
-import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -33,6 +30,12 @@ from .execution.position_manager import PositionManager
 from .lib.mt5_client import MT5Client
 
 from arpabox.agent import ArpaBoxAgentBase
+from arpabox.cli import (
+    apply_config_overrides,
+    build_platform_parser,
+    parse_args,
+    run_agent_main,
+)
 from arpabox.execution.base import OpenPosition
 from arpabox.execution.portfolio_tracker import PortfolioTracker
 from arpabox.logging_arpa.logger import StructuredLogger
@@ -139,7 +142,8 @@ def _parse_candles(raw: list[dict]) -> list[Candle]:
 
 async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 1000,
                        use_llm: bool = False) -> None:
-    from .backtest.data_downloader import download_candles, parse_candles
+    from .backtest.data_downloader import download_candles
+    from arpabox.backtest.candle_parser import parse_candles
     from arpabox.backtest.runner import run_backtest_pipeline
 
     client = MT5Client(
@@ -199,80 +203,18 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="ArpaBox MetaTrader 5 Trading Agent")
-    sub = parser.add_subparsers(dest="mode", required=True)
-
-    # --- Bot subcommand ---
-    bot_p = sub.add_parser("bot", help="Deterministic bot (no LLM)")
-    bot_p.add_argument("env", choices=["backtest", "demo", "real"],
-                       help="Execution environment")
-    bot_p.add_argument("--period", default="OneHour",
-                       choices=["OneMinute", "FiveMinutes", "FifteenMinutes",
-                                "ThirtyMinutes", "OneHour", "FourHours", "OneDay", "OneWeek"],
-                       help="Candle interval for backtest (default: OneHour)")
-    bot_p.add_argument("--count", type=int, default=1000,
-                       help="Number of candles to download")
-    bot_p.add_argument("--risk-pct", type=float, default=0.01,
-                       help="Risk %% per trade (default: 0.01)")
-    bot_p.add_argument("--capital", type=float, default=10_000,
-                       help="Initial backtest capital (default: 10000)")
-    bot_p.add_argument("--max-trades", type=int, default=3,
-                       help="Max trades per day (default: 3)")
-    bot_p.add_argument("--session", default="always",
-                       choices=["strict", "extended", "always"],
-                       help="Session filter: strict, extended, always (default)")
-    agent_p = sub.add_parser("agent", help="Agent with LLM (Ollama)")
-    agent_p.add_argument("env", choices=["analyze", "backtest", "demo", "real"],
-                         help="Execution environment (analyze = observe only)")
-    agent_p.add_argument("--period", default="OneHour",
-                         choices=["OneMinute", "FiveMinutes", "FifteenMinutes",
-                                  "ThirtyMinutes", "OneHour", "FourHours", "OneDay", "OneWeek"],
-                         help="Candle interval for backtest (default: OneHour)")
-    agent_p.add_argument("--count", type=int, default=1000,
-                         help="Number of candles to download")
-    agent_p.add_argument("--risk-pct", type=float, default=0.01,
-                       help="Risk %% per trade (default: 0.01)")
-    agent_p.add_argument("--capital", type=float, default=10_000,
-                       help="Initial backtest capital (default: 10000)")
-    agent_p.add_argument("--max-trades", type=int, default=3,
-                       help="Max trades per day (default: 3)")
-    agent_p.add_argument("--session", default="always",
-                       choices=["strict", "extended", "always"],
-                       help="Session filter: strict, extended, always (default)")
-    raw = sys.argv[1:]
-    expanded = []
-    for a in raw:
-        parts = a.split()
-        expanded.extend(parts if parts else [])
-    args = parser.parse_args(expanded)
+    parser = build_platform_parser("MetaTrader 5")
+    args = parse_args(parser)
     cfg = load_config()
 
-    use_llm = args.mode == "agent"
-    env = args.env
+    apply_config_overrides(cfg, args)
 
-    # CLI overrides
-    cfg.strategy.risk_pct = args.risk_pct
-    cfg.strategy.max_trades_per_day = args.max_trades
-    cfg.backtest.initial_capital = args.capital
-    cfg.sessions.session_mode = args.session
-    if env in ("demo", "real"):
-        cfg.agent.environment = env
-
-    if env == "backtest":
-        asyncio.run(run_backtest(cfg, period=args.period,
-                                 count=args.count, use_llm=use_llm))
-    elif env == "analyze":
-        agent = ArpaBoxAgent(cfg, use_llm=True, llm_can_execute=False)
-        try:
-            asyncio.run(agent.start())
-        except KeyboardInterrupt:
-            asyncio.run(agent.stop())
-    else:
-        agent = ArpaBoxAgent(cfg, use_llm=use_llm, llm_can_execute=use_llm)
-        try:
-            asyncio.run(agent.start())
-        except KeyboardInterrupt:
-            asyncio.run(agent.stop())
+    run_agent_main(
+        AgentClass=ArpaBoxAgent,
+        run_backtest_fn=run_backtest,
+        cfg=cfg,
+        args=args,
+    )
 
 
 if __name__ == "__main__":

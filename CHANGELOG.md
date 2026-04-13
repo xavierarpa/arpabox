@@ -6,6 +6,33 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Added `PLATFORM.md` documentation for eToro, MetaTrader 5, and TradingView platforms — explains what's platform-specific vs shared core, CLI commands, config, architecture, and dependencies
+- Added `scripts/platforms/TODO.md` — refactoring plan for platform deduplication and restructuring
+- Extracted shared candle parser to `core/arpabox/backtest/candle_parser.py` — `parse_candles`, `save_candles`, `load_candles` now shared by eToro and MT5
+- Extracted shared CLI builder to `core/arpabox/cli.py` — `build_platform_parser`, `parse_args`, `apply_config_overrides`, `run_agent_main`
+- Extracted shared config loader to `core/arpabox/config_loader.py` — `load_platform_config`, `AppConfigBase`
+- Moved Yahoo Finance data layer to `core/arpabox/data/yahoo.py` — `fetch_candles`, `resolve_ticker`, `SYMBOL_MAP`, `POINT_VALUES` now reusable by any platform
+- Added `scripts/platforms/yahoo/README.md` — documents Yahoo data source location in core
+
+### Changed
+- Refactored eToro and MT5 `tools/main.py` to use shared CLI builder from core — reduced ~100 duplicated lines per platform
+- Refactored eToro and MT5 `tools/config.py` to use shared `load_platform_config()` from core
+- Refactored eToro and MT5 `backtest/data_downloader.py` to import candle parsing from core instead of local duplicates
+- Replaced `tradingview/tools/data.py` with re-exports from `arpabox.data.yahoo`
+- Replaced `tradingview/tools/config.py` inline Yahoo mappings with imports from `arpabox.data.yahoo`
+- Replaced `tradingview/tools/llm_analyst.py` wrapper with direct `arpabox.llm_analyst.LLMAnalyst` usage in `main.py`
+
+### Removed
+- Deleted `tradingview/tools/llm_analyst.py` — redundant thin wrapper over `arpabox.llm_analyst`
+
+### Changed
+- Removed all ArpaBox-specific defaults from tools: generic indicator names in `pines2pine/merger.py`, generic header/copyright in `pine2mq5/codegen_mq5.py`, generic docstrings in `pine2py/pine_engine.py` and `pine_lib/lexer.py`
+
+### Added
+- New `tools-standalone.instructions.md` — enforces tool independence from ArpaBox
+- New `scripts/tools/README.md` — documents standalone and ArpaBox usage for all 3 tools
+
 ### Fixed
 - Fixed BoxEngine border colors hardcoded (purple/blue/gray) ignoring user color inputs — now derived from fill color via `color.new(fillColor, 20)` in both `BoxEngine.pine` and `ArpaBox_Indicator.pine`
 

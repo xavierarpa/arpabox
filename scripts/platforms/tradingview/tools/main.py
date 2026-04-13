@@ -71,8 +71,8 @@ def cmd_analyze(args: argparse.Namespace) -> None:
 
     # LLM opinion if available and requested
     if args.llm:
-        from .llm_analyst import LLMAnalyst
-        analyst = LLMAnalyst(cfg)
+        from arpabox.llm_analyst import LLMAnalyst
+        analyst = LLMAnalyst(base_url=cfg.llm_base_url, model=cfg.llm_model)
         if analyst.is_available():
             results = analyze_multi(symbols, period=args.period, cfg=cfg)
             valid = [r for r in results if not r.error]
@@ -81,7 +81,7 @@ def cmd_analyze(args: argparse.Namespace) -> None:
                 print("  🤖 LLM Analyst Opinion")
                 print(f"{'='*70}")
                 for r in valid:
-                    opinion = analyst.evaluate_setup(r)
+                    opinion = analyst.evaluate_setup(r.to_dict())
                     print(f"\n  {r.symbol}: {opinion.opinion} (confidence: {opinion.confidence:.0%})")
                     print(f"  {opinion.analysis}")
                     if opinion.risks:
@@ -150,9 +150,9 @@ def cmd_price(args: argparse.Namespace) -> None:
 
 def cmd_ask(args: argparse.Namespace) -> None:
     """Ask the LLM analyst a free-form question."""
-    from .llm_analyst import LLMAnalyst
+    from arpabox.llm_analyst import LLMAnalyst
     cfg = load_config()
-    analyst = LLMAnalyst(cfg)
+    analyst = LLMAnalyst(base_url=cfg.llm_base_url, model=cfg.llm_model)
 
     if not analyst.is_available():
         print("❌ LLM not available. Start Ollama: ollama serve")
@@ -171,9 +171,9 @@ def cmd_ask(args: argparse.Namespace) -> None:
 
 def cmd_debate(args: argparse.Namespace) -> None:
     """Debate a trading thesis with the LLM."""
-    from .llm_analyst import LLMAnalyst
+    from arpabox.llm_analyst import LLMAnalyst
     cfg = load_config()
-    analyst = LLMAnalyst(cfg)
+    analyst = LLMAnalyst(base_url=cfg.llm_base_url, model=cfg.llm_model)
 
     if not analyst.is_available():
         print("❌ LLM not available. Start Ollama: ollama serve")
@@ -183,16 +183,16 @@ def cmd_debate(args: argparse.Namespace) -> None:
     results = analyze_multi(symbols, cfg=cfg)
     valid = [r for r in results if not r.error]
 
-    response = analyst.debate(args.thesis, valid)
+    response = analyst.debate(args.thesis, [r.to_dict() for r in valid])
     print(f"\n🤖 Debate:\n{response}")
     analyst.close()
 
 
 def cmd_commentary(args: argparse.Namespace) -> None:
     """Get market commentary from the LLM."""
-    from .llm_analyst import LLMAnalyst
+    from arpabox.llm_analyst import LLMAnalyst
     cfg = load_config()
-    analyst = LLMAnalyst(cfg)
+    analyst = LLMAnalyst(base_url=cfg.llm_base_url, model=cfg.llm_model)
 
     if not analyst.is_available():
         print("❌ LLM not available. Start Ollama: ollama serve")
@@ -202,7 +202,7 @@ def cmd_commentary(args: argparse.Namespace) -> None:
     results = analyze_multi(symbols, cfg=cfg)
     valid = [r for r in results if not r.error]
 
-    response = analyst.market_commentary(valid)
+    response = analyst.market_commentary([r.to_dict() for r in valid])
     print(f"\n🤖 Market Commentary:\n{response}")
     analyst.close()
 
