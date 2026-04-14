@@ -1,16 +1,16 @@
 /**
  * DrawingManager — handles drawing tools, canvas overlay, undo/redo,
- * hit testing, dragging, and magnet snap.
+ * hit testing, dragging, magnet snap, and cursor feedback.
  *
  * Operates on a transparent canvas overlaid on the chart container.
  * Drawings are stored per-trade in an in-memory map.
+ * Redraws on pan/zoom via subscribeVisibleLogicalRangeChange (matching charts.html).
  */
-import { signal, Signal, WritableSignal } from '@angular/core';
-import { IChartApi, ISeriesApi, SeriesType, Time } from 'lightweight-charts';
+import { signal, WritableSignal } from '@angular/core';
+import { IChartApi, ISeriesApi, Logical, SeriesType, Time } from 'lightweight-charts';
 import {
   DrawingObject,
   DrawingToolType,
-  DrawingPoints,
   DrawingSnapshot,
   MagnetSnap,
   ChartCandle,
@@ -18,7 +18,11 @@ import {
 } from '../models/trade-viewer.models';
 
 const UNDO_MAX = 50;
-const HANDLE_RADIUS = 6;
+const HANDLE_RADIUS = 5;
+const HANDLE_HIT = 12;
+
+/** 8 handle types matching charts.html */
+type HandleType = 'body' | 'price' | 'p1' | 'p2' | 'c3' | 'c4' | 'mt1' | 'mt2' | 'mp1' | 'mp2';
 
 export class DrawingManager {
   private chart: IChartApi | null = null;
@@ -26,6 +30,7 @@ export class DrawingManager {
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
   private candles: ChartCandle[] = [];
+  private barInterval = 60; // seconds between bars
 
   /** All drawings keyed by trade index */
   private drawingsByTrade = new Map<number, DrawingObject[]>();
@@ -35,12 +40,16 @@ export class DrawingManager {
   private currentTradeIdx = -1;
   private nextObjId = 1;
 
+  // Chart subscription cleanup
+  private rangeUnsub: (() => void) | null = null;
+
   // Reactive signals for UI binding
   readonly activeTool: WritableSignal<DrawingToolType | null> = signal(null);
   readonly selectedId: WritableSignal<string | null> = signal(null);
   readonly drawings: WritableSignal<DrawingObject[]> = signal([]);
   readonly magnetActive: WritableSignal<boolean> = signal(false);
   readonly magnetSnap: WritableSignal<MagnetSnap | null> = signal(null);
+  readonly cursorStyle: WritableSignal<string> = signal('default');
 
   // Drawing in progress
   private drawStart: { time: Time; price: number } | null = null;
@@ -48,8 +57,11 @@ export class DrawingManager {
 
   // Dragging state
   private dragging = false;
-  private dragHandle: string | null = null;
+  private dragHandle: HandleType = 'body';
   private dragOrigin: Record<string, number | Time> = {};
+  private dragJustEnded = false;
+  private interacting = false;
+  private interactingRafId = 0;
 
   // Redraw scheduling
   private redrawScheduled = false;
@@ -65,10 +77,19 @@ export class DrawingManager {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.candles = candles;
+    this.computeBarInterval();
     this.resizeCanvas();
+
+    // Redraw on pan/zoom (matching charts.html subscribeVisibleLogicalRangeChange)
+    const redrawCb = () => this.scheduleRedraw();
+    chart.timeScale().subscribeVisibleLogicalRangeChange(redrawCb);
+    this.rangeUnsub = () => chart.timeScale().unsubscribeVisibleLogicalRangeChange(redrawCb);
   }
 
   detach(): void {
+    this.rangeUnsub?.();
+    this.rangeUnsub = null;
+    this.stopInteracting();
     this.chart = null;
     this.series = null;
     this.canvas = null;
@@ -86,16 +107,31 @@ export class DrawingManager {
 
   setCandles(candles: ChartCandle[]): void {
     this.candles = candles;
+    this.computeBarInterval();
+  }
+
+  private computeBarInterval(): void {
+    if (this.candles.length < 2) return;
+    const count = Math.min(10, this.candles.length - 1);
+    const first = this.candles[0].time as number;
+    const last = this.candles[count].time as number;
+    this.barInterval = Math.max(1, (last - first) / count);
   }
 
   // ── Tool selection ─────────────────────────────────────────────
 
   setTool(tool: DrawingToolType | null): void {
     this.activeTool.set(tool);
+    if (this.drawStart) {
+      this.chart?.applyOptions({ handleScroll: true, handleScale: true });
+    }
     this.drawStart = null;
     this.drawPreview = null;
     if (tool) {
       this.selectedId.set(null);
+      this.cursorStyle.set('crosshair');
+    } else {
+      this.cursorStyle.set('default');
     }
     this.scheduleRedraw();
   }
@@ -186,14 +222,12 @@ export class DrawingManager {
   undo(): void {
     const stack = this.undoStacks.get(this.currentTradeIdx);
     if (!stack?.length) {
-      // Fallback: remove last drawing
       const list = this.getCurrentDrawings();
       if (list.length) list.pop();
       this.syncDrawingsSignal();
       this.scheduleRedraw();
       return;
     }
-    // Save current to redo
     if (!this.redoStacks.has(this.currentTradeIdx)) {
       this.redoStacks.set(this.currentTradeIdx, []);
     }
@@ -218,7 +252,6 @@ export class DrawingManager {
     const stack = this.redoStacks.get(this.currentTradeIdx);
     if (!stack?.length) return;
 
-    // Save current to undo
     if (!this.undoStacks.has(this.currentTradeIdx)) {
       this.undoStacks.set(this.currentTradeIdx, []);
     }
@@ -265,12 +298,37 @@ export class DrawingManager {
     return { time, price: best.price, label: best.label };
   }
 
+  // ── Continuous redraw during pointer interaction ───────────────
+
+  startInteracting(): void {
+    if (this.interacting) return;
+    this.interacting = true;
+    const loop = (): void => {
+      if (!this.interacting) return;
+      this.render();
+      this.interactingRafId = requestAnimationFrame(loop);
+    };
+    this.interactingRafId = requestAnimationFrame(loop);
+  }
+
+  stopInteracting(): void {
+    this.interacting = false;
+    if (this.interactingRafId) {
+      cancelAnimationFrame(this.interactingRafId);
+      this.interactingRafId = 0;
+    }
+  }
+
   // ── Mouse event handlers ───────────────────────────────────────
 
   handleClick(time: Time, price: number): void {
+    if (this.dragJustEnded) {
+      this.dragJustEnded = false;
+      return;
+    }
+
     const tool = this.activeTool();
     if (!tool) {
-      // Try selecting a drawing via hit test
       const hitId = this.hitTest(time, price);
       this.selectDrawing(hitId);
       return;
@@ -292,16 +350,19 @@ export class DrawingManager {
     // Two-point tools
     if (!this.drawStart) {
       this.drawStart = { time, price };
+      this.chart?.applyOptions({ handleScroll: false, handleScale: false });
       return;
     }
 
     this.createTwoPointDrawing(tool, this.drawStart.time, this.drawStart.price, time, price);
     this.drawStart = null;
     this.drawPreview = null;
+    this.chart?.applyOptions({ handleScroll: true, handleScale: true });
     this.activeTool.set(null);
+    this.cursorStyle.set('default');
   }
 
-  handleMove(time: Time, price: number): void {
+  handleMove(time: Time, price: number, rawX?: number, rawY?: number): void {
     if (this.magnetActive() && (this.activeTool() || this.dragging)) {
       const snap = this.snapToCandle(time, price);
       if (snap) {
@@ -329,9 +390,16 @@ export class DrawingManager {
       this.handleDrag(time, price);
       return;
     }
+
+    // Cursor feedback on hover using raw pixel coords (matching charts.html pointermove)
+    if (!this.activeTool() && rawX != null && rawY != null) {
+      this.updateHoverCursorRaw(rawX, rawY);
+    }
   }
 
   handleMouseDown(time: Time, price: number): void {
+    this.startInteracting();
+
     if (this.activeTool()) return;
 
     const hitId = this.hitTest(time, price);
@@ -342,6 +410,7 @@ export class DrawingManager {
         this.saveUndoSnapshot();
         this.dragging = true;
         this.dragHandle = this.detectHandle(d, time, price);
+        this.cursorStyle.set(this.getCursorForHandle(this.dragHandle));
         this.dragOrigin = {
           cursorTime: time as number,
           cursorPrice: price,
@@ -351,14 +420,64 @@ export class DrawingManager {
           ...(d.points.time2 != null && { time2: d.points.time2 as number }),
           ...(d.points.price2 != null && { price2: d.points.price2 }),
         };
+        this.chart?.applyOptions({ handleScroll: false, handleScale: false });
       }
     }
   }
 
   handleMouseUp(): void {
+    this.stopInteracting();
+    if (this.dragging) {
+      this.dragJustEnded = true;
+      this.chart?.applyOptions({ handleScroll: true, handleScale: true });
+    }
     this.dragging = false;
-    this.dragHandle = null;
+    this.dragHandle = 'body';
     this.dragOrigin = {};
+    if (!this.activeTool()) {
+      this.cursorStyle.set('default');
+    }
+  }
+
+  // ── Cursor feedback (raw pixel coords, matching charts.html) ────
+
+  private updateHoverCursorRaw(mx: number, my: number): void {
+    const drawings = this.getCurrentDrawings();
+    const selId = this.selectedId();
+
+    // 1) If a drawing is selected, test its handles first
+    if (selId) {
+      const sel = drawings.find(d => d.id === selId);
+      if (sel?.visible) {
+        const handle = this.detectHandleByCoord(sel, mx, my);
+        if (handle !== 'body' || this.isHit(sel, mx, my)) {
+          this.cursorStyle.set(this.getCursorForHandle(handle));
+          return;
+        }
+      }
+    }
+
+    // 2) Test any drawing under cursor → show 'pointer'
+    for (let i = drawings.length - 1; i >= 0; i--) {
+      const d = drawings[i];
+      if (!d.visible) continue;
+      if (this.isHit(d, mx, my)) {
+        this.cursorStyle.set('pointer');
+        return;
+      }
+    }
+    this.cursorStyle.set('default');
+  }
+
+  private getCursorForHandle(handle: HandleType): string {
+    switch (handle) {
+      case 'p1': case 'p2': case 'c3': case 'c4': return 'crosshair';
+      case 'mt1': case 'mt2': return 'ew-resize';
+      case 'mp1': case 'mp2': return 'ns-resize';
+      case 'price': return 'ns-resize';
+      case 'body': return 'grab';
+      default: return 'default';
+    }
   }
 
   // ── Creation helpers ───────────────────────────────────────────
@@ -377,8 +496,10 @@ export class DrawingManager {
       style: { color: DRAWING_TOOL_COLORS.hline, lineWidth: 1, lineStyle: 'dashed' },
     };
     this.getCurrentDrawings().push(obj);
+    this.selectDrawing(obj.id);
     this.syncDrawingsSignal();
     this.activeTool.set(null);
+    this.cursorStyle.set('default');
     this.scheduleRedraw();
   }
 
@@ -405,6 +526,7 @@ export class DrawingManager {
       style,
     };
     this.getCurrentDrawings().push(obj);
+    this.selectDrawing(obj.id);
     this.syncDrawingsSignal();
     this.scheduleRedraw();
   }
@@ -416,7 +538,6 @@ export class DrawingManager {
     const y = this.priceToCoord(price);
     if (x == null || y == null) return null;
 
-    // Iterate in reverse (top-most first)
     const drawings = this.getCurrentDrawings();
     for (let i = drawings.length - 1; i >= 0; i--) {
       const d = drawings[i];
@@ -465,28 +586,53 @@ export class DrawingManager {
     return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
   }
 
-  private detectHandle(d: DrawingObject, time: Time, price: number): string {
-    const threshold = 12;
+  // ── Handle detection (8 types matching charts.html) ────────────
 
-    if (d.type === 'hline') {
-      return 'price';
-    }
+  private detectHandle(d: DrawingObject, time: Time, price: number): HandleType {
+    if (d.type === 'hline') return 'price';
 
     const x = this.timeToCoord(time);
     const y = this.priceToCoord(price);
+    if (x == null || y == null) return 'body';
+    return this.detectHandleByCoord(d, x, y);
+  }
+
+  private detectHandleByCoord(d: DrawingObject, x: number, y: number): HandleType {
+    if (d.type === 'hline') return 'price';
+
     const x1 = this.timeToCoord(d.points.time1!);
     const y1 = this.priceToCoord(d.points.price1!);
     const x2 = this.timeToCoord(d.points.time2!);
     const y2 = this.priceToCoord(d.points.price2!);
+    if (x1 == null || y1 == null || x2 == null || y2 == null) return 'body';
 
-    if (x != null && y != null && x1 != null && y1 != null && x2 != null && y2 != null) {
-      if (Math.hypot(x - x1, y - y1) < threshold) return 'p1';
-      if (Math.hypot(x - x2, y - y2) < threshold) return 'p2';
+    // Trendline: only p1, p2
+    if (d.type === 'trendline') {
+      if (Math.hypot(x - x1, y - y1) < HANDLE_HIT) return 'p1';
+      if (Math.hypot(x - x2, y - y2) < HANDLE_HIT) return 'p2';
+      return 'body';
     }
+
+    // Box-like: 4 corners + 4 midpoints
+    const mx = (x1 + x2) / 2;
+    const my = (y1 + y2) / 2;
+
+    // Corners first (higher priority)
+    if (Math.hypot(x - x1, y - y1) < HANDLE_HIT) return 'p1';
+    if (Math.hypot(x - x2, y - y2) < HANDLE_HIT) return 'p2';
+    if (Math.hypot(x - x1, y - y2) < HANDLE_HIT) return 'c3';
+    if (Math.hypot(x - x2, y - y1) < HANDLE_HIT) return 'c4';
+
+    // Edge midpoints
+    if (Math.hypot(x - x1, y - my) < HANDLE_HIT) return 'mt1';
+    if (Math.hypot(x - x2, y - my) < HANDLE_HIT) return 'mt2';
+    if (Math.hypot(x - mx, y - y1) < HANDLE_HIT) return 'mp1';
+    if (Math.hypot(x - mx, y - y2) < HANDLE_HIT) return 'mp2';
+
     return 'body';
   }
 
-  // ── Dragging ───────────────────────────────────────────────────
+  // ── Dragging (all 8 handle types) ──────────────────────────────
 
   private handleDrag(time: Time, price: number): void {
     const d = this.getCurrentDrawings().find(x => x.id === this.selectedId());
@@ -500,16 +646,38 @@ export class DrawingManager {
       }
     }
 
+    const handle = this.dragHandle;
+
     if (d.type === 'hline') {
       d.points.price = price;
-    } else if (this.dragHandle === 'p1') {
+    } else if (handle === 'p1') {
       d.points.time1 = time;
       d.points.price1 = price;
-    } else if (this.dragHandle === 'p2') {
+    } else if (handle === 'p2') {
       d.points.time2 = time;
       d.points.price2 = price;
+    } else if (handle === 'c3') {
+      // Corner (x1, y2) → move time1, price2
+      d.points.time1 = time;
+      d.points.price2 = price;
+    } else if (handle === 'c4') {
+      // Corner (x2, y1) → move time2, price1
+      d.points.time2 = time;
+      d.points.price1 = price;
+    } else if (handle === 'mt1') {
+      // Left edge midpoint → move only time1
+      d.points.time1 = time;
+    } else if (handle === 'mt2') {
+      // Right edge midpoint → move only time2
+      d.points.time2 = time;
+    } else if (handle === 'mp1') {
+      // Top edge midpoint → move only price1
+      d.points.price1 = price;
+    } else if (handle === 'mp2') {
+      // Bottom edge midpoint → move only price2
+      d.points.price2 = price;
     } else {
-      // Body drag — translate all points
+      // Body drag — translate all points using origin delta
       const dt = (time as number) - (this.dragOrigin['cursorTime'] as number);
       const dp = price - (this.dragOrigin['cursorPrice'] as number);
       if (d.points.time1 != null) d.points.time1 = ((this.dragOrigin['time1'] as number) + dt) as Time;
@@ -528,8 +696,15 @@ export class DrawingManager {
     if (!this.canvas) return;
     const parent = this.canvas.parentElement;
     if (!parent) return;
-    this.canvas.width = parent.clientWidth;
-    this.canvas.height = parent.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    const rect = parent.getBoundingClientRect();
+    this.canvas.width = rect.width * dpr;
+    this.canvas.height = rect.height * dpr;
+    this.canvas.style.width = `${rect.width}px`;
+    this.canvas.style.height = `${rect.height}px`;
+    if (this.ctx) {
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
     this.scheduleRedraw();
   }
 
@@ -544,7 +719,9 @@ export class DrawingManager {
 
   private render(): void {
     if (!this.ctx || !this.canvas) return;
-    const { width: w, height: h } = this.canvas;
+    const dpr = window.devicePixelRatio || 1;
+    const w = this.canvas.width / dpr;
+    const h = this.canvas.height / dpr;
     this.ctx.clearRect(0, 0, w, h);
 
     for (const d of this.getCurrentDrawings()) {
@@ -553,12 +730,10 @@ export class DrawingManager {
       this.renderDrawing(d, sel);
     }
 
-    // Drawing preview
     if (this.drawStart && this.drawPreview && this.activeTool()) {
       this.renderPreview();
     }
 
-    // Magnet indicator
     if (this.magnetActive() && this.magnetSnap()) {
       this.renderMagnet();
     }
@@ -568,18 +743,19 @@ export class DrawingManager {
     const ctx = this.ctx!;
 
     if (d.type === 'hline') {
-      // Render as price line on canvas
       const y = this.priceToCoord(d.points.price!);
       if (y == null) return;
-      ctx.strokeStyle = d.style.color;
-      ctx.lineWidth = d.style.lineWidth;
+      ctx.save();
+      ctx.strokeStyle = selected ? '#ffffff' : d.style.color;
+      ctx.lineWidth = selected ? 2 : d.style.lineWidth;
       this.applyLineDash(ctx, d.style.lineStyle);
       ctx.beginPath();
       ctx.moveTo(0, y);
-      ctx.lineTo(this.canvas!.width, y);
+      const canvasW = this.canvas!.width / (window.devicePixelRatio || 1);
+      ctx.lineTo(canvasW, y);
       ctx.stroke();
       ctx.setLineDash([]);
-
+      ctx.restore();
       if (selected) this.drawHandle(ctx, 40, y);
       return;
     }
@@ -595,9 +771,9 @@ export class DrawingManager {
     } else if (d.type === 'box') {
       this.drawBox(ctx, x1, y1, x2, y2, d.style, selected);
     } else if (d.type === 'metric') {
-      this.drawMetric(ctx, x1, y1, x2, y2, d);
+      this.drawMetric(ctx, x1, y1, x2, y2, d, selected);
     } else if (d.type === 'long_op' || d.type === 'short_op') {
-      this.drawManualOp(ctx, x1, y1, x2, y2, d);
+      this.drawManualOp(ctx, x1, y1, x2, y2, d, selected);
     }
   }
 
@@ -605,14 +781,21 @@ export class DrawingManager {
     ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number,
     style: DrawingObject['style'], selected: boolean,
   ): void {
-    ctx.strokeStyle = style.color;
-    ctx.lineWidth = style.lineWidth;
+    ctx.save();
+    ctx.strokeStyle = selected ? '#ffffff' : style.color;
+    ctx.lineWidth = selected ? 2.5 : style.lineWidth;
     this.applyLineDash(ctx, style.lineStyle);
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.stroke();
     ctx.setLineDash([]);
+
+    // Endpoint dots (matching charts.html)
+    ctx.fillStyle = selected ? '#ffffff' : style.color;
+    ctx.beginPath(); ctx.arc(x1, y1, selected ? 5 : 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x2, y2, selected ? 5 : 3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
 
     if (selected) {
       this.drawHandle(ctx, x1, y1);
@@ -629,110 +812,222 @@ export class DrawingManager {
     const w = Math.abs(x2 - x1);
     const h = Math.abs(y2 - y1);
 
-    ctx.fillStyle = style.color + '33'; // 20% alpha
+    ctx.save();
+    ctx.fillStyle = 'rgba(59,130,246,0.15)';
     ctx.fillRect(left, top, w, h);
-    ctx.strokeStyle = style.color;
-    ctx.lineWidth = style.lineWidth;
+    ctx.strokeStyle = selected ? '#ffffff' : '#3b82f6';
+    ctx.lineWidth = selected ? 2 : 1.5;
     this.applyLineDash(ctx, style.lineStyle);
     ctx.strokeRect(left, top, w, h);
     ctx.setLineDash([]);
+    ctx.restore();
 
     if (selected) {
-      this.drawHandle(ctx, x1, y1);
-      this.drawHandle(ctx, x2, y2);
-      this.drawHandle(ctx, x1, y2);
-      this.drawHandle(ctx, x2, y1);
+      this.drawBoxHandles(ctx, x1, y1, x2, y2);
     }
   }
 
   private drawMetric(
     ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number,
-    d: DrawingObject,
+    d: DrawingObject, selected: boolean,
   ): void {
     const p1 = d.points.price1!;
     const p2 = d.points.price2!;
     const priceDiff = p2 - p1;
     const pctChange = p1 !== 0 ? ((p2 - p1) / p1 * 100) : 0;
     const isUp = priceDiff >= 0;
+    const color = isUp ? '#3b82f6' : '#ef4444';
 
     // Count bars
     let bars = 0;
-    const t1 = d.points.time1 as number;
-    const t2 = d.points.time2 as number;
+    const t1Num = d.points.time1 as number;
+    const t2Num = d.points.time2 as number;
+    const tMin = Math.min(t1Num, t2Num);
+    const tMax = Math.max(t1Num, t2Num);
     for (const c of this.candles) {
       const ct = c.time as number;
-      if (ct >= Math.min(t1, t2) && ct <= Math.max(t1, t2)) bars++;
+      if (ct >= tMin && ct <= tMax) bars++;
     }
 
-    // Shaded rectangle
+    // Duration string
+    const durationStr = this.formatDuration(Math.abs(t2Num - t1Num));
+
     const left = Math.min(x1, x2);
     const top = Math.min(y1, y2);
     const w = Math.abs(x2 - x1);
     const h = Math.abs(y2 - y1);
-    ctx.fillStyle = isUp ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)';
+
+    ctx.save();
+
+    // Shaded rectangle
+    ctx.fillStyle = isUp ? 'rgba(59,130,246,0.18)' : 'rgba(239,68,68,0.18)';
     ctx.fillRect(left, top, w, h);
 
-    // Diagonal line
-    ctx.strokeStyle = isUp ? '#22c55e' : '#ef4444';
+    // Stroke border (matching charts.html)
+    ctx.strokeStyle = selected ? '#ffffff' : color;
+    ctx.lineWidth = selected ? 2 : 1.5;
+    ctx.strokeRect(left, top, w, h);
+
+    // Horizontal midline at visual center (matching charts.html)
+    const midY = (y1 + y2) / 2;
+    ctx.strokeStyle = color;
     ctx.lineWidth = 1.5;
-    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(left, midY);
+    ctx.lineTo(left + w, midY);
+    ctx.stroke();
+
+    // Diagonal line with arrow
+    ctx.strokeStyle = selected ? '#ffffff' : color;
+    ctx.lineWidth = selected ? 2 : 1.5;
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.stroke();
 
-    // Label box
-    const sign = priceDiff >= 0 ? '+' : '';
-    const line1 = `${sign}${priceDiff.toFixed(5)} (${sign}${pctChange.toFixed(2)}%)`;
-    const line2 = `${bars} bars`;
+    // Arrowhead at (x2, y2)
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    ctx.fillStyle = selected ? '#ffffff' : color;
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - 10 * Math.cos(angle - 0.4), y2 - 10 * Math.sin(angle - 0.4));
+    ctx.lineTo(x2 - 10 * Math.cos(angle + 0.4), y2 - 10 * Math.sin(angle + 0.4));
+    ctx.closePath();
+    ctx.fill();
+
+    // Label box with statistics (matching charts.html — positioned OUTSIDE rect)
+    const precDecimals = priceDiff >= 1 ? 2 : 5;
+    const absDiff = Math.abs(priceDiff);
+    const absPct = Math.abs(pctChange);
+    const sign = priceDiff >= 0 ? '+' : '-';
+    const line1 = `${priceDiff >= 0 ? '+' : ''}${absDiff.toFixed(precDecimals)} (${sign}${absPct.toFixed(2)}%)`;
+    const line2 = `${bars} bars, ${durationStr}`;
     const labelX = (x1 + x2) / 2;
-    const labelY = Math.min(y1, y2) - 10;
+    const lineH = 14;
+    const labelPad = 6;
 
     ctx.font = 'bold 11px sans-serif';
-    ctx.fillStyle = isUp ? '#22c55e' : '#ef4444';
-    ctx.textAlign = 'center';
-    ctx.fillText(line1, labelX, labelY - 12);
+    const tw1 = ctx.measureText(line1).width;
     ctx.font = '10px sans-serif';
-    ctx.fillStyle = '#888';
-    ctx.fillText(line2, labelX, labelY);
+    const tw2 = ctx.measureText(line2).width;
+    const boxW = Math.max(tw1, tw2) + 14;
+    const boxH = 36;
+
+    // Position outside rectangle: above if fits, below otherwise
+    const topEdge = Math.min(y1, y2);
+    const bottomEdge = Math.max(y1, y2);
+    const boxY = (topEdge - boxH - labelPad > 0)
+      ? topEdge - boxH - labelPad
+      : bottomEdge + labelPad;
+    const boxX = labelX - boxW / 2;
+
+    // Rounded background
+    this.roundedRect(ctx, boxX, boxY, boxW, boxH, 4);
+    ctx.fillStyle = 'rgba(0,0,0,0.8)';
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Text
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillStyle = color;
+    ctx.fillText(line1, labelX, boxY + 5);
+    ctx.font = '10px sans-serif';
+    ctx.fillStyle = '#aaaaaa';
+    ctx.fillText(line2, labelX, boxY + 20);
+    ctx.textBaseline = 'alphabetic';
+
+    ctx.restore();
+
+    if (selected) {
+      this.drawBoxHandles(ctx, x1, y1, x2, y2);
+    }
   }
 
   private drawManualOp(
     ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number,
-    d: DrawingObject,
+    d: DrawingObject, selected: boolean,
   ): void {
     const isLong = d.type === 'long_op';
+    const color = isLong ? '#22c55e' : '#ef4444';
     const left = Math.min(x1, x2);
     const top = Math.min(y1, y2);
     const w = Math.abs(x2 - x1);
     const h = Math.abs(y2 - y1);
 
-    ctx.fillStyle = isLong ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)';
+    ctx.save();
+
+    // Shaded zone
+    const alpha = '0.1';
+    ctx.fillStyle = isLong ? `rgba(34,197,94,${alpha})` : `rgba(239,68,68,${alpha})`;
     ctx.fillRect(left, top, w, h);
-    ctx.strokeStyle = isLong ? '#22c55e' : '#ef4444';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(left, top, w, h);
 
-    // Arrow
-    const mx = (x1 + x2) / 2;
+    // Dashed diagonal entry→exit
+    ctx.strokeStyle = selected ? '#ffffff' : color;
+    ctx.lineWidth = selected ? 2.5 : 2;
+    ctx.setLineDash([6, 4]);
     ctx.beginPath();
-    ctx.moveTo(mx, y1);
-    ctx.lineTo(mx, y2);
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
     ctx.stroke();
+    ctx.setLineDash([]);
 
-    // Arrow head
-    const dir = y2 < y1 ? -1 : 1;
+    // Arrowhead at exit (x2, y2)
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    ctx.fillStyle = selected ? '#ffffff' : color;
     ctx.beginPath();
-    ctx.moveTo(mx - 5, y2 - dir * 8);
-    ctx.lineTo(mx, y2);
-    ctx.lineTo(mx + 5, y2 - dir * 8);
-    ctx.stroke();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - 10 * Math.cos(angle - 0.4), y2 - 10 * Math.sin(angle - 0.4));
+    ctx.lineTo(x2 - 10 * Math.cos(angle + 0.4), y2 - 10 * Math.sin(angle + 0.4));
+    ctx.closePath();
+    ctx.fill();
 
-    // Labels
-    ctx.font = 'bold 10px sans-serif';
-    ctx.fillStyle = isLong ? '#22c55e' : '#ef4444';
+    // Entry dot with "E"
+    ctx.fillStyle = selected ? '#ffffff' : color;
+    ctx.beginPath();
+    ctx.arc(x1, y1, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#000000';
+    ctx.font = 'bold 8px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(isLong ? 'LONG' : 'SHORT', mx, Math.min(y1, y2) - 6);
+    ctx.textBaseline = 'middle';
+    ctx.fillText('E', x1, y1);
+    ctx.textBaseline = 'alphabetic';
+
+    // Direction label
+    ctx.fillStyle = selected ? '#ffffff' : color;
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(
+      isLong ? '▲ LONG' : '▼ SHORT',
+      left + 4,
+      top - 4,
+    );
+
+    ctx.restore();
+
+    if (selected) {
+      this.drawBoxHandles(ctx, x1, y1, x2, y2);
+    }
+  }
+
+  /** Draw 8 handles for box-like drawings (4 corners + 4 midpoints) */
+  private drawBoxHandles(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number): void {
+    const mx = (x1 + x2) / 2;
+    const my = (y1 + y2) / 2;
+    // 4 corners
+    this.drawHandle(ctx, x1, y1);
+    this.drawHandle(ctx, x2, y2);
+    this.drawHandle(ctx, x1, y2);
+    this.drawHandle(ctx, x2, y1);
+    // 4 edge midpoints
+    this.drawHandle(ctx, x1, my);
+    this.drawHandle(ctx, x2, my);
+    this.drawHandle(ctx, mx, y1);
+    this.drawHandle(ctx, mx, y2);
   }
 
   private renderPreview(): void {
@@ -766,14 +1061,14 @@ export class DrawingManager {
         tradeIndex: 0, points: { time1: t1, price1: p1, time2: t2, price2: p2 },
         style: previewStyle,
       };
-      this.drawMetric(ctx, x1, y1, x2, y2, previewDrawing);
+      this.drawMetric(ctx, x1, y1, x2, y2, previewDrawing, false);
     } else if (tool === 'long_op' || tool === 'short_op') {
       const previewDrawing: DrawingObject = {
         id: '', type: tool, name: '', visible: true, locked: false, selected: false,
         tradeIndex: 0, points: { time1: t1, price1: p1, time2: t2, price2: p2 },
         style: { ...previewStyle, direction: tool === 'long_op' ? 'long' : 'short' },
       };
-      this.drawManualOp(ctx, x1, y1, x2, y2, previewDrawing);
+      this.drawManualOp(ctx, x1, y1, x2, y2, previewDrawing, false);
     }
     ctx.globalAlpha = 1;
   }
@@ -782,7 +1077,9 @@ export class DrawingManager {
     const snap = this.magnetSnap();
     if (!snap?.x || !snap.y) return;
     const ctx = this.ctx!;
-    const { width: w, height: h } = this.canvas!;
+    const dpr = window.devicePixelRatio || 1;
+    const w = this.canvas!.width / dpr;
+    const h = this.canvas!.height / dpr;
 
     ctx.strokeStyle = 'rgba(34,197,94,0.5)';
     ctx.setLineDash([4, 4]);
@@ -795,7 +1092,6 @@ export class DrawingManager {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Green dot + label
     ctx.fillStyle = '#22c55e';
     ctx.beginPath();
     ctx.arc(snap.x, snap.y, 5, 0, Math.PI * 2);
@@ -804,11 +1100,38 @@ export class DrawingManager {
     ctx.fillText(`${snap.label} ${snap.price.toFixed(5)}`, snap.x + 10, snap.y - 8);
   }
 
-  // ── Coordinate helpers ─────────────────────────────────────────
+  // ── Coordinate helpers (with extrapolation) ────────────────────
 
   private timeToCoord(time: Time): number | null {
     if (!this.chart) return null;
-    return this.chart.timeScale().timeToCoordinate(time);
+    const coord = this.chart.timeScale().timeToCoordinate(time);
+    if (coord != null) return coord;
+
+    // Extrapolation beyond data range (matching charts.html)
+    if (!this.candles.length) return null;
+    const ts = this.chart.timeScale();
+    const t = time as number;
+    const first = this.candles[0].time as number;
+    const last = this.candles[this.candles.length - 1].time as number;
+    const bi = this.barInterval;
+
+    if (t < first) {
+      const barsOffset = (first - t) / bi;
+      const firstCoord = ts.timeToCoordinate(this.candles[0].time);
+      if (firstCoord == null) return null;
+      const logFirst = ts.coordinateToLogical(firstCoord);
+      if (logFirst == null) return null;
+      return ts.logicalToCoordinate((logFirst - barsOffset) as unknown as Logical);
+    }
+    if (t > last) {
+      const barsOffset = (t - last) / bi;
+      const lastCoord = ts.timeToCoordinate(this.candles[this.candles.length - 1].time);
+      if (lastCoord == null) return null;
+      const logLast = ts.coordinateToLogical(lastCoord);
+      if (logLast == null) return null;
+      return ts.logicalToCoordinate((logLast + barsOffset) as unknown as Logical);
+    }
+    return null;
   }
 
   private priceToCoord(price: number): number | null {
@@ -822,10 +1145,18 @@ export class DrawingManager {
     const logical = ts.coordinateToLogical(x);
     if (logical == null) return null;
     const idx = Math.round(logical);
+
     if (idx >= 0 && idx < this.candles.length) {
       return this.candles[idx].time;
     }
-    return null;
+
+    // Extrapolation beyond data range (matching charts.html)
+    if (!this.candles.length) return null;
+    const bi = this.barInterval;
+    if (idx < 0) {
+      return ((this.candles[0].time as number) + idx * bi) as Time;
+    }
+    return ((this.candles[this.candles.length - 1].time as number) + (idx - this.candles.length + 1) * bi) as Time;
   }
 
   coordToPrice(y: number): number | null {
@@ -836,6 +1167,7 @@ export class DrawingManager {
   // ── Util ───────────────────────────────────────────────────────
 
   private drawHandle(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    ctx.save();
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#3b82f6';
     ctx.lineWidth = 2;
@@ -843,6 +1175,36 @@ export class DrawingManager {
     ctx.arc(x, y, HANDLE_RADIUS, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
+  }
+
+  private roundedRect(
+    ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number,
+  ): void {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  private formatDuration(seconds: number): string {
+    if (seconds < 60) return `${Math.round(seconds)}s`;
+    if (seconds < 3600) return `${Math.round(seconds / 60)}m`;
+    if (seconds < 86400) {
+      const h = Math.floor(seconds / 3600);
+      const m = Math.round((seconds % 3600) / 60);
+      return m > 0 ? `${h}h ${m}m` : `${h}h`;
+    }
+    const d = Math.floor(seconds / 86400);
+    const h = Math.round((seconds % 86400) / 3600);
+    return h > 0 ? `${d}d ${h}h` : `${d}d`;
   }
 
   private applyLineDash(ctx: CanvasRenderingContext2D, style: string): void {

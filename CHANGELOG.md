@@ -7,7 +7,59 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- Made caveman mode always active by default in `caveman.instructions.md` — no longer requires user activation phrases
+
+### Added
+- Export button (`file_download` Material Icon) in Trade Viewer objects panel header — downloads trade + drawings as JSON (matching `charts.html` `tvExportData()`)
+- TODO entry for future symbol selector redesign (action-based grouping with trade count and P&L)
+
+### Changed
+- Metric tool rendering: shaded fill opacity increased to 0.18, added `strokeRect` border, horizontal midline now at visual center `(y1+y2)/2` with solid color (was dashed at y1 level), label positioned OUTSIDE rectangle (above if fits, below otherwise) matching `charts.html`
+- Metric tool label now shows absolute diff with sign prefix and comma-separated bars/duration (matching `charts.html` format)
+
+### Fixed
+- Fixed cursor hover feedback for ALL drawing types — now uses raw pixel coordinates from `pointermove` event directly instead of time/price round-trip (which lost sub-candle precision and missed trendlines)
+- Fixed non-selected drawing hover: shows `pointer` cursor when hovering any visible drawing, `grab`/`crosshair`/`resize` only for selected drawing's handles (matching `charts.html` behavior)
+
+### Changed
+- Rewritten `drawing-manager.ts` with 8-handle system (p1/p2/c3/c4/mt1/mt2/mp1/mp2) matching `charts.html` for box-like drawings
+- Metric tool rendering now shows shaded rect, horizontal midline (dashed), diagonal arrow with arrowhead, rounded label box with dark background, price/% statistics, bar count + adaptive duration string
+- ManualOp rendering now shows shaded zone, dashed diagonal entry→exit, arrowhead at exit, entry dot with "E" label, direction label (▲ LONG / ▼ SHORT)
+- Box rendering now shows 8 handles (4 corners + 4 edge midpoints) when selected
+- Trendline rendering now shows endpoint dots and white highlight when selected
+- Replaced all emoji icons with Material Icons in toolbar (`undo`, `redo`, `grid_on`, `photo_camera`, `delete`) and objects panel (`visibility`, `visibility_off`, `close`)
+- Updated `DRAWING_TOOL_ICONS` from emoji characters to Material Icon names (`horizontal_rule`, `check_box_outline_blank`, `show_chart`, `straighten`, `arrow_upward`, `arrow_downward`)
 - Changed Equity Curve line color from blue (`#3b82f6`) to white (`#ffffff`) to match `charts.html`
+
+### Fixed
+- Fixed drawing redraw on chart pan/zoom via `subscribeVisibleLogicalRangeChange` subscription in `drawing-manager.ts`
+- Fixed continuous redraw during pointer interaction via `startInteracting()`/`stopInteracting()` RAF loop
+- Fixed time coordinate extrapolation beyond data range using computed bar interval
+- Fixed cursor feedback when hovering drawings — shows `grab`/`crosshair`/`ew-resize`/`ns-resize` per handle type
+- Fixed body drag using logical coordinate delta from origin for precise translation
+- Fixed drag for all 8 handle types: corners move both axes, edge midpoints move single axis
+- Fixed Trade Viewer drawing tools: moved interaction events from canvas (which had broken `pointer-events: none`) to chart-wrapper container, matching `charts.html` approach
+- Fixed Trade Viewer keyboard controls: added `target.tagName` guard for INPUT/SELECT/TEXTAREA, fixed Ctrl+Shift+Z redo key case (uppercase Z), fixed Escape key order (deselect before cancel tool)
+- Fixed Trade Viewer magnet activation: now uses keydown/keyup for Control key matching `charts.html`, instead of broken onCanvasMouseMove
+- Fixed Trade Viewer drawing canvas DPR: added `devicePixelRatio` scaling to `resizeCanvas()` and all rendering — fixes blurry drawings on HiDPI displays
+- Fixed Trade Viewer volume series: now conditionally created only if data has non-zero volume — removes phantom 0-value line on Etoro data
+- Fixed Trade Viewer drawing drag: now disables chart scroll/scale during drag and re-enables on release, matching `charts.html`
+- Fixed Trade Viewer click-after-drag: added `dragJustEnded` guard to suppress accidental click after drag end
+- Fixed Trade Viewer two-point drawing: disables chart scroll/scale while placing second point, re-enables on completion
+- Fixed Trade Viewer crosshair cursor: added `.tool-active` class on chart-wrapper for crosshair cursor when drawing tool is active
+- Fixed Trade Viewer candlestick colors: changed from green/red to B&W style (`upColor: #ffffff`, `downColor: #000000`, white borders/wicks) matching `charts.html`
+- Fixed Trade Viewer chart background from `#000000` to `#0a0a0a`, grid from `rgba(255,255,255,0.04)` to `#1a1a1a`, text from `#cccccc` to `#999999`
+- Fixed Trade Viewer border colors from `rgba(255,255,255,0.1)` to `#333333` on time scale and right price scale
+- Fixed Trade Viewer crosshair: removed extra line colors, matching `charts.html` minimal crosshair config
+- Fixed Trade Viewer markers: now shows only current trade (blue entry, P&L-colored exit arrow) instead of all trades for the symbol
+- Fixed Trade Viewer exit marker shape: uses opposite-direction arrow instead of `circle`, matching `charts.html`
+- Fixed Trade Viewer price lines: removed extra entry price line, kept only SL (red dashed) and SL final (orange `#ff8800` dashed)
+- Fixed Trade Viewer zoom: uses margin 40 bars before, tailMargin max(15, margin/3) after, with `requestAnimationFrame` + `setTimeout` retry
+- Fixed Trade Viewer OHLC legend: dynamic precision (2 decimals for prices >100, 5 otherwise), removed change/changePct display, added time display
+- Fixed Trade Viewer trade info: dynamic precision, labels with colons matching `charts.html` format
+- Fixed Trade Viewer intraday detection: `timeVisible` now conditional on whether candles are intraday (multiple candles per day)
+- Fixed Trade Viewer `autoSize: true` enabled, `minBarSpacing: 1` added, removed unnecessary `scaleMargins` on right price scale
+- Fixed Trade Viewer volume bar opacity from `0.3` to `0.35` matching `charts.html`
 
 ### Added
 - Added full Dashboard page with KPI cards (runs, trades, win rate, P&L, wins, losses), platform overview, best/worst run highlights, P&L sparkline chart, and recent backtests table

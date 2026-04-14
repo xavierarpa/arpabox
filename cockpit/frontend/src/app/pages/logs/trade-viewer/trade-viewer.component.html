@@ -55,18 +55,22 @@
 
   <!-- Main area: chart + objects panel -->
   <div class="main-area">
-    <div class="chart-wrapper">
+    <div class="chart-wrapper"
+         [class.tool-active]="activeTool()"
+         [style.cursor]="drawingCursor()"
+         (pointerdown)="onCanvasMouseDown($event)"
+         (click)="onCanvasClick($event)"
+         (pointermove)="onCanvasMouseMove($event)"
+         (pointerup)="onCanvasMouseUp()"
+    >
       <!-- OHLC legend overlay -->
       @if (ohlcLegend(); as ohlc) {
         <div class="ohlc-legend">
-          <span class="ohlc-item">O <span [class]="ohlc.close >= ohlc.open ? 'up' : 'down'">{{ ohlc.open.toFixed(5) }}</span></span>
-          <span class="ohlc-item">H <span [class]="ohlc.close >= ohlc.open ? 'up' : 'down'">{{ ohlc.high.toFixed(5) }}</span></span>
-          <span class="ohlc-item">L <span [class]="ohlc.close >= ohlc.open ? 'up' : 'down'">{{ ohlc.low.toFixed(5) }}</span></span>
-          <span class="ohlc-item">C <span [class]="ohlc.close >= ohlc.open ? 'up' : 'down'">{{ ohlc.close.toFixed(5) }}</span></span>
-          <span class="ohlc-change" [class]="ohlc.change >= 0 ? 'up' : 'down'">
-            {{ ohlc.change >= 0 ? '+' : '' }}{{ ohlc.change.toFixed(5) }}
-            ({{ ohlc.changePct >= 0 ? '+' : '' }}{{ ohlc.changePct.toFixed(2) }}%)
-          </span>
+          <span class="ohlc-time">{{ ohlc.time }}</span>
+          <span class="ohlc-item">O <span [class]="ohlc.close >= ohlc.open ? 'up' : 'down'">{{ ohlc.open.toFixed(ohlc.open > 100 ? 2 : 5) }}</span></span>
+          <span class="ohlc-item">H <span [class]="ohlc.close >= ohlc.open ? 'up' : 'down'">{{ ohlc.high.toFixed(ohlc.open > 100 ? 2 : 5) }}</span></span>
+          <span class="ohlc-item">L <span [class]="ohlc.close >= ohlc.open ? 'up' : 'down'">{{ ohlc.low.toFixed(ohlc.open > 100 ? 2 : 5) }}</span></span>
+          <span class="ohlc-item">C <span [class]="ohlc.close >= ohlc.open ? 'up' : 'down'">{{ ohlc.close.toFixed(ohlc.open > 100 ? 2 : 5) }}</span></span>
         </div>
       }
 
@@ -74,16 +78,16 @@
       @if (currentTrade(); as trade) {
         <div class="trade-info">
           <span class="trade-dir" [class]="trade.direction === 'BULLISH' ? 'up' : 'down'">
-            {{ trade.direction === 'BULLISH' ? '▲ LONG' : '▼ SHORT' }}
+            {{ trade.direction === 'BULLISH' ? 'LONG' : 'SHORT' }}
           </span>
-          <span>Entry {{ trade.entry.toFixed(2) }}</span>
-          <span>SL {{ trade.sl.toFixed(2) }}</span>
-          <span>Exit {{ trade.exit.toFixed(2) }}</span>
+          <span>Entry: {{ trade.entry.toFixed(trade.entry > 100 ? 2 : 5) }}</span>
+          <span>SL: {{ trade.sl.toFixed(trade.entry > 100 ? 2 : 5) }}</span>
+          <span>Exit: {{ trade.exit.toFixed(trade.entry > 100 ? 2 : 5) }}</span>
           <span [class]="trade.pnl >= 0 ? 'up' : 'down'">
-            PnL {{ trade.pnl >= 0 ? '+' : '' }}{{ trade.pnl.toFixed(2) }}
+            P&amp;L: {{ trade.pnl >= 0 ? '+' : '' }}{{ trade.pnl.toFixed(2) }}
           </span>
-          <span>R {{ trade.r_multiple.toFixed(2) }}</span>
-          <span>{{ trade.bars_held }} bars</span>
+          <span>R: {{ trade.r_multiple.toFixed(2) }}</span>
+          <span>Bars: {{ trade.bars_held }}</span>
         </div>
       }
 
@@ -100,10 +104,6 @@
       <canvas
         class="drawing-canvas"
         #drawingCanvas
-        (mousedown)="onCanvasMouseDown($event)"
-        (click)="onCanvasClick($event)"
-        (mousemove)="onCanvasMouseMove($event)"
-        (mouseup)="onCanvasMouseUp()"
       ></canvas>
     </div>
 
@@ -114,6 +114,7 @@
       (selectClick)="onDrawingSelect($event)"
       (toggleClick)="onDrawingToggle($event)"
       (deleteClick)="onDrawingDelete($event)"
+      (exportClick)="onExport()"
     />
   </div>
 

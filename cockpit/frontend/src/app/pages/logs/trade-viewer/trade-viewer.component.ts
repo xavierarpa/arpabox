@@ -59,6 +59,7 @@ export class TradeViewerComponent implements OnDestroy {
   readonly selectedDrawingId = this.drawingManager.selectedId;
   readonly drawings = this.drawingManager.drawings;
   readonly magnetActive = this.drawingManager.magnetActive;
+  readonly drawingCursor = this.drawingManager.cursorStyle;
 
   // OHLC legend (from ChartManager)
   readonly ohlcLegend = this.chartManager.ohlcLegend;
@@ -83,12 +84,14 @@ export class TradeViewerComponent implements OnDestroy {
 
   private resizeObserver: ResizeObserver | null = null;
   private keyHandler = this.onKeyDown.bind(this);
+  private keyUpHandler = this.onKeyUp.bind(this);
   private destroyed = false;
 
   constructor() {
     afterNextRender(() => {
       this.initFromRoute();
       document.addEventListener('keydown', this.keyHandler);
+      document.addEventListener('keyup', this.keyUpHandler);
     });
   }
 
@@ -98,6 +101,7 @@ export class TradeViewerComponent implements OnDestroy {
     this.drawingManager.detach();
     this.resizeObserver?.disconnect();
     document.removeEventListener('keydown', this.keyHandler);
+    document.removeEventListener('keyup', this.keyUpHandler);
   }
 
   // ── Initialization ─────────────────────────────────────────────
@@ -194,7 +198,7 @@ export class TradeViewerComponent implements OnDestroy {
     const symIdx = symTrades.findIndex(
       (_, i) => this.trades().indexOf(symTrades[i]) === this.currentTradeIdx()
     );
-    this.chartManager.setTradeMarkers(symTrades, symIdx >= 0 ? symIdx : 0);
+    this.chartManager.setTradeMarkers(symTrades, symIdx >= 0 ? symIdx : -1);
   }
 
   // ── Trade navigation ───────────────────────────────────────────
@@ -264,6 +268,27 @@ export class TradeViewerComponent implements OnDestroy {
     link.click();
   }
 
+  onExport(): void {
+    const trade = this.currentTrade();
+    const drawings = this.drawingManager.exportDrawings();
+    const data = {
+      exported_at: new Date().toISOString(),
+      trade,
+      drawings,
+    };
+    const json = JSON.stringify(data, null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const tradeName = trade
+      ? `${trade.symbol}_${trade.direction[0]}_${(trade.pnl >= 0 ? '+' : '')}${trade.pnl.toFixed(2)}`
+      : `trade_${this.currentTradeIdx() + 1}`;
+    a.download = `ArpaBox_${tradeName.replace(/[^a-zA-Z0-9_+-]/g, '_')}.json`;
+    a.href = url;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   // ── Canvas mouse events ────────────────────────────────────────
 
   onCanvasMouseDown(event: MouseEvent): void {
@@ -279,12 +304,15 @@ export class TradeViewerComponent implements OnDestroy {
   }
 
   onCanvasMouseMove(event: MouseEvent): void {
-    // Magnet with Ctrl
-    this.drawingManager.magnetActive.set(event.ctrlKey);
-
-    const coords = this.mouseToChartCoords(event);
-    if (!coords) return;
-    this.drawingManager.handleMove(coords.time, coords.price);
+    const container = this.chartContainer()?.nativeElement;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    const rawX = event.clientX - rect.left;
+    const rawY = event.clientY - rect.top;
+    const time = this.drawingManager.coordToTime(rawX);
+    const price = this.drawingManager.coordToPrice(rawY);
+    if (time == null || price == null) return;
+    this.drawingManager.handleMove(time, price, rawX, rawY);
   }
 
   onCanvasMouseUp(): void {
@@ -292,9 +320,9 @@ export class TradeViewerComponent implements OnDestroy {
   }
 
   private mouseToChartCoords(event: MouseEvent): { time: any; price: number } | null {
-    const canvas = this.drawingCanvas()?.nativeElement;
-    if (!canvas) return null;
-    const rect = canvas.getBoundingClientRect();
+    const container = this.chartContainer()?.nativeElement;
+    if (!container) return null;
+    const rect = container.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
     const time = this.drawingManager.coordToTime(x);
@@ -308,42 +336,58 @@ export class TradeViewerComponent implements OnDestroy {
   private onKeyDown(event: KeyboardEvent): void {
     if (this.destroyed) return;
 
-    // Undo/Redo
-    if (event.ctrlKey && !event.shiftKey && event.key === 'z') {
-      event.preventDefault();
-      this.onUndo();
+    // Magnet activation on Control key (always, even in form elements — matching charts.html)
+    if (event.key === 'Control') {
+      this.drawingManager.magnetActive.set(true);
+      this.drawingManager.scheduleRedraw();
+      return;
     }
-    if (event.ctrlKey && event.shiftKey && event.key === 'z') {
+
+    // Skip if focused on form elements (matching charts.html)
+    const tag = (event.target as HTMLElement).tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+    // Redo (Ctrl+Shift+Z — key is uppercase when Shift held)
+    if (event.ctrlKey && event.shiftKey && event.key === 'Z') {
       event.preventDefault();
       this.onRedo();
+      return;
+    }
+
+    // Undo (Ctrl+Z)
+    if (event.ctrlKey && event.key === 'z') {
+      event.preventDefault();
+      this.onUndo();
+      return;
     }
 
     // Delete selected
-    if (event.key === 'Delete' || event.key === 'Backspace') {
-      const sel = this.selectedDrawingId();
-      if (sel) {
-        event.preventDefault();
-        this.onDrawingDelete(sel);
-      }
-    }
-
-    // Escape → cancel tool / deselect
-    if (event.key === 'Escape') {
-      if (this.activeTool()) {
-        this.drawingManager.setTool(null);
-      } else {
-        this.drawingManager.selectDrawing(null);
-      }
+    if (event.key === 'Delete' && this.selectedDrawingId()) {
+      event.preventDefault();
+      this.onDrawingDelete(this.selectedDrawingId()!);
+      return;
     }
 
     // Arrow keys for trade navigation
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
       this.prevTrade();
+      return;
     }
     if (event.key === 'ArrowRight') {
       event.preventDefault();
       this.nextTrade();
+      return;
+    }
+
+    // Escape: deselect first, then cancel tool (matching charts.html order)
+    if (event.key === 'Escape') {
+      if (this.selectedDrawingId()) {
+        this.drawingManager.selectDrawing(null);
+      } else if (this.activeTool()) {
+        this.drawingManager.setTool(null);
+      }
+      return;
     }
 
     // Tool shortcuts 1-6
@@ -353,6 +397,15 @@ export class TradeViewerComponent implements OnDestroy {
     };
     if (toolKeys[event.key] && !event.ctrlKey && !event.altKey) {
       this.onToolSelect(toolKeys[event.key]);
+    }
+  }
+
+  private onKeyUp(event: KeyboardEvent): void {
+    if (this.destroyed) return;
+    if (event.key === 'Control') {
+      this.drawingManager.magnetActive.set(false);
+      this.drawingManager.magnetSnap.set(null);
+      this.drawingManager.scheduleRedraw();
     }
   }
 }

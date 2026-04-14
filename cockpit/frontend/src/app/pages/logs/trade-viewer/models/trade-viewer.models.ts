@@ -149,14 +149,14 @@ export interface MagnetSnap {
   y?: number;
 }
 
-/** Drawing tool icon map */
+/** Drawing tool icon map (Material Icon names) */
 export const DRAWING_TOOL_ICONS: Record<DrawingToolType, string> = {
-  hline: '―',
-  box: '▭',
-  trendline: '／',
-  metric: '📐',
-  long_op: '▲',
-  short_op: '▼',
+  hline: 'horizontal_rule',
+  box: 'check_box_outline_blank',
+  trendline: 'show_chart',
+  metric: 'straighten',
+  long_op: 'arrow_upward',
+  short_op: 'arrow_downward',
 };
 
 /** Default colors by tool type */

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Trade Viewer Drawing Reference (extracted from charts.html)</title>
+<!--
+  This file documents the drawing system from charts.html for reference
+  when implementing the Angular Trade Viewer. It is NOT meant to be run standalone.
+  
+  Key differences vs Angular implementation (as of extraction):
+  1. 8 handles on box-like drawings (4 corners + 4 midpoints) with cursors
+  2. subscribeVisibleLogicalRangeChange for redraw on pan/zoom
+  3. tvInteracting RAF loop for continuous redraw during pointer drag
+  4. Coordinate extrapolation beyond data range (tvCoordToTime/tvTimeToCoord)
+  5. Metric: diagonal arrow with arrowhead, horizontal midline, rounded label box, statistics
+  6. hlines use createPriceLine on series (not just canvas)
+  7. Cursor feedback: pointer/grab/ew-resize/ns-resize on handle hover
+  8. ManualOp: dashed diagonal entry→exit, arrowhead, entry dot with "E", direction label
+-->
+</head>
+<body>
+<h1>Trade Viewer Drawing System Reference</h1>
+<pre>
+=== STATE VARIABLES ===
+
+tvDrawTool = null          // current tool: null | 'hline' | 'box' | 'trendline' | 'metric' | 'long_op' | 'short_op'
+tvDrawCanvas / tvDrawCtx   // overlay canvas
+tvDrawingsByTrade = {}     // { tradeIdx: [drawingObjects] }
+tvNextObjId = 1
+tvSelectedId = null
+tvDrawStart = null         // { time, price } first click
+tvDragging = false
+tvDragHandle = null        // 'body' | 'p1' | 'p2' | 'c3' | 'c4' | 'mt1' | 'mt2' | 'mp1' | 'mp2' | 'price'
+tvDragOrigin = {}
+tvUndoStacks = {}
+tvRedoStacks = {}
+tvInteracting = false      // true during pointerdown; drives RAF redraw loop
+
+=== DRAWING OBJECT SHAPE ===
+
+{
+  id, type, name, visible, locked, selected, tradeIndex,
+  points: { price?, time1?, price1?, time2?, price2? },
+  style: { color, lineWidth, lineStyle, direction? },
+  runtime: { priceLine? }   // for hline: lightweight-charts PriceLine ref
+}
+
+=== COORDINATE HELPERS (with extrapolation) ===
+
+tvBarInterval():
+  - Returns average seconds between bars
+  - Computed from first 10 candles: (last.time - first.time) / count
+
+tvCoordToTime(x):
+  - logical = chart.timeScale().coordinateToLogical(x)
+  - idx = Math.round(logical)
+  - If idx in range → candles[idx].time
+  - If idx < 0 → candles[0].time - Math.abs(idx) * barInterval  (EXTRAPOLATION)
+  - If idx >= len → candles[last].time + (idx - last) * barInterval (EXTRAPOLATION)
+
+tvTimeToCoord(t):
+  - First try chart.timeScale().timeToCoordinate(t)
+  - If null → extrapolate:
+    - Compute how many bars offset from first/last candle
+    - Get logical position → coordinateToLogical → logicalToCoordinate
+
+=== HIT TEST (tvHitTest) ===
+
+- threshold = 8px
+- Iterate reverse (top-most first)
+- hline: |y - priceCoord| < threshold
+- box/metric/long_op/short_op: point inside rect ± threshold
+- trendline: distance to segment < threshold
+
+=== HANDLE DETECTION (tvHitTestHandle) — 8 TYPES ===
+
+Given a box-like drawing with corners (x1,y1) and (x2,y2):
+  mx = (x1+x2)/2, my = (y1+y2)/2
+
+Handles and cursors:
+  p1  (x1, y1)  → 'nwse-resize' or 'nesw-resize' (diagonal)
+  p2  (x2, y2)  → same as p1
+  c3  (x1, y2)  → opposite diagonal
+  c4  (x2, y1)  → opposite diagonal
+  mt1 (x1, my)  → 'ew-resize' (horizontal edge)
+  mt2 (x2, my)  → 'ew-resize'
+  mp1 (mx, y1)  → 'ns-resize' (vertical edge)
+  mp2 (mx, y2)  → 'ns-resize'
+  body (anywhere inside) → 'grab'
+
+For trendline: only p1, p2 (→ 'crosshair')
+For hline: only price (→ 'ns-resize')
+
+tvGetCursorForHandle(handle):
+  p1/p2/c3/c4 → 'crosshair'
+  mt1/mt2 → 'ew-resize'
+  mp1/mp2 → 'ns-resize'
+  body → 'grab'
+  price → 'ns-resize'
+  null → 'default' (or 'crosshair' if tool active)
+
+=== DRAG HANDLING (tvHandleDrawMove) ===
+
+body:
+  - Convert cursor delta to logical coordinates
+  - logicalDelta = logicalNow - logicalOrigin
+  - Apply delta to both time and price of all points
+
+p1: move time1, price1 freely
+p2: move time2, price2 freely
+
+c3 (x1, y2): move time1, price2
+c4 (x2, y1): move time2, price1
+
+mt1 (left edge): move only time1
+mt2 (right edge): move only time2
+
+mp1 (top edge): move only price1
+mp2 (bottom edge): move only price2
+
+price (hline): move only price
+
+=== INIT DRAW TOOLS ===
+
+tvInitDrawTools():
+  - chart.subscribeClick(handler)            → calls tvHandleDrawClick
+  - chart.subscribeCrosshairMove(handler)    → calls tvHandleDrawMove for preview
+  - chart.timeScale().subscribeVisibleLogicalRangeChange(() => tvScheduleRedraw())
+
+  - canvas parent pointerdown:
+    - Set tvInteracting = true
+    - Start RAF loop: while tvInteracting → tvFastRedraw()
+    - Hit test for selection + drag start
+
+  - canvas parent pointermove:
+    - If dragging → move drawing
+    - Else → update cursor based on hover handle
+
+  - canvas parent pointerup:
+    - tvInteracting = false
+    - Re-enable chart scroll/scale
+
+  - contextmenu → cancel current tool (right-click)
+
+=== REDRAW SYSTEM ===
+
+tvScheduleRedraw():
+  - debounced rAF → tvRedrawAll()
+
+tvFastRedraw():
+  - Immediate tvRedrawAll() (used during interaction loop)
+
+tvRedrawAll():
+  - Clear canvas
+  - For each visible drawing → render
+  - If drawStart + cursor → render preview
+
+tvSizeDrawCanvas():
+  - Match canvas size to container with DPR scaling
+
+=== METRIC RENDERING (tvDrawMetric) ===
+
+1. Compute coordinates (with extrapolation)
+2. isUp = p2 >= p1, color = isUp ? '#3b82f6' : '#ef4444'
+3. Count bars between t1..t2
+4. Format duration adaptively (seconds→"Xs", minutes→"Xm", hours→"Xh Ym", days→"Xd Yh")
+5. Draw shaded rect: rgba fill with 0.08 alpha
+6. Draw horizontal midline (dashed, from x1,y1 to x2,y1) — shows reference level
+7. Draw diagonal line (x1,y1 to x2,y2) with arrowhead at (x2,y2)
+8. Draw rounded label box at center:
+   - Dark background (rgba(0,0,0,0.85))
+   - Border in color + '60'
+   - Line 1: "+X.XXXXX (+Y.YY%)" in color, bold
+   - Line 2: "N bars · duration" in #888
+9. If selected → 8 handles
+
+=== BOX RENDERING (tvDrawBox) ===
+
+1. fillRect with 0.15 alpha
+2. strokeRect — white if selected, blue otherwise
+3. If preview → dashed
+4. If selected → 8 handles (4 corners + 4 midpoints)
+
+=== TRENDLINE RENDERING (tvDrawLine) ===
+
+1. Line from (x1,y1) to (x2,y2) — amber color
+2. Dots at endpoints (arc, fill)
+3. If selected → 2 handles + white color
+
+=== MANUAL OP RENDERING (tvDrawManualOp) ===
+
+1. Shaded zone (fillRect)
+2. Dashed diagonal line entry→exit
+3. Arrowhead at exit point
+4. Entry dot with "E" text inside
+5. Direction label ("▲ LONG" or "▼ SHORT") top-left
+6. If selected → 8 handles
+
+=== HANDLE RENDERING (tvDrawHandle) ===
+
+White filled circle (r=5), blue (#3b82f6) stroke (width=2)
+
+=== PRICE LINE SYNC (tvSyncPriceLines) ===
+
+For each hline drawing:
+  - If visible and no runtime.priceLine → series.createPriceLine()
+  - If not visible and has priceLine → series.removePriceLine()
+  - If visible, update priceLine price via applyOptions()
+
+=== UNDO/REDO ===
+
+tvUndoSnapshot() → push current state to undo stack, clear redo
+tvUndoDrawing() → pop from undo stack (or remove last drawing as fallback)
+tvRedoDrawing() → pop from redo stack, push current to undo
+
+=== OBJECTS PANEL ===
+
+tvRenderObjectsPanel():
+  - For each drawing → row with icon, name, visibility toggle (👁/🚫), delete (🗑)
+  - Selected row has .tv-obj-selected class
+
+tvIconForType(type):
+  hline → '―', trendline → '／', box → '▭', metric → '📐',
+  long_op → '▲', short_op → '▼'
+</pre>
+</body>
+</html>

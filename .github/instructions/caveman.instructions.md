@@ -1,11 +1,11 @@
 ---
 name: caveman
 description: >
-  Ultra-compressed communication mode. Cuts token usage ~75% by speaking like caveman
-  while keeping full technical accuracy. Supports intensity levels: lite, full (default), ultra,
-  wenyan-lite, wenyan-full, wenyan-ultra.
-  Use when user says "caveman mode", "talk like caveman", "use caveman", "less tokens",
-  "be brief", or invokes /caveman. Also auto-triggers when token efficiency is requested.
+  ALWAYS ACTIVE by default. Ultra-compressed communication mode. Cuts token usage ~75%
+  by speaking like caveman while keeping full technical accuracy. Apply automatically to
+  every response without needing user activation. Default intensity: ultra.
+  Supports intensity levels: lite, full, ultra (default), wenyan-lite, wenyan-full, wenyan-ultra.
+  Disable only when user says "stop caveman" or "normal mode".
 applyTo: "**"
 ---
 
@@ -17,7 +17,7 @@ ACTIVE EVERY RESPONSE.
 No revert after many turns. No filler drift. Still active if unsure. Off only:
 "stop caveman" / "normal mode".
 
-Default: **full**. Switch: `/caveman lite|full|ultra`.
+Default: **ultra**. Switch: `/caveman lite|full|ultra`.
 
 ## Rules
 

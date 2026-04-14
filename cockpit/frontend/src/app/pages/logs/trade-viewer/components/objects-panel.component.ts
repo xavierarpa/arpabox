@@ -13,7 +13,16 @@ import { DrawingObject, DRAWING_TOOL_ICONS } from '../models/trade-viewer.models
     <div class="panel">
       <div class="panel-header">
         <span>Objects</span>
-        <span class="badge">{{ drawings().length }}</span>
+        <div class="header-actions">
+          <button
+            class="obj-action"
+            title="Export chart + objects as JSON"
+            (click)="exportClick.emit()"
+          >
+            <span class="material-icons">file_download</span>
+          </button>
+          <span class="badge">{{ drawings().length }}</span>
+        </div>
       </div>
       <div class="panel-body">
         @for (d of drawings(); track d.id) {
@@ -22,7 +31,7 @@ import { DrawingObject, DRAWING_TOOL_ICONS } from '../models/trade-viewer.models
             [class.selected]="d.id === selectedId()"
             (click)="selectClick.emit(d.id)"
           >
-            <span class="obj-icon">{{ iconFor(d.type) }}</span>
+            <span class="material-icons obj-icon">{{ iconFor(d.type) }}</span>
             <span class="obj-name">{{ d.name }}</span>
             <button
               class="obj-action"
@@ -30,14 +39,14 @@ import { DrawingObject, DRAWING_TOOL_ICONS } from '../models/trade-viewer.models
               title="Toggle visibility"
               (click)="toggleClick.emit(d.id); $event.stopPropagation()"
             >
-              {{ d.visible ? '👁' : '🚫' }}
+              <span class="material-icons">{{ d.visible ? 'visibility' : 'visibility_off' }}</span>
             </button>
             <button
               class="obj-action delete"
               title="Delete"
               (click)="deleteClick.emit(d.id); $event.stopPropagation()"
             >
-              ✕
+              <span class="material-icons">close</span>
             </button>
           </div>
         } @empty {
@@ -66,6 +75,11 @@ import { DrawingObject, DRAWING_TOOL_ICONS } from '../models/trade-viewer.models
       color: var(--ab-text-secondary);
       border-bottom: 1px solid var(--ab-border);
     }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
     .badge {
       background: var(--ab-surface-hover);
       border-radius: 10px;
@@ -92,7 +106,8 @@ import { DrawingObject, DRAWING_TOOL_ICONS } from '../models/trade-viewer.models
         border-left: 2px solid var(--ab-accent);
       }
     }
-    .obj-icon { font-size: 14px; width: 20px; text-align: center; }
+    .obj-icon { font-size: 16px; width: 20px; text-align: center; }
+    .material-icons { font-size: 14px; }
     .obj-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .obj-action {
       background: none;
@@ -121,6 +136,7 @@ export class TvObjectsPanelComponent {
   selectClick = output<string>();
   toggleClick = output<string>();
   deleteClick = output<string>();
+  exportClick = output<void>();
 
   iconFor(type: string): string {
     return (DRAWING_TOOL_ICONS as Record<string, string>)[type] ?? '?';

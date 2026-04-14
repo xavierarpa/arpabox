@@ -91,6 +91,8 @@
   position: relative;
   min-height: 0;
   overflow: hidden;
+
+  // Cursor now driven dynamically via [style.cursor] binding
 }
 
 .chart-container {
@@ -106,9 +108,6 @@
   height: 100%;
   pointer-events: none;
   z-index: 10;
-
-  // Enable pointer events only when a tool is active or for click-through
-  &:hover { pointer-events: auto; }
 }
 
 // ── Overlays ─────────────────────────────────────────
@@ -131,9 +130,8 @@
   .down { color: var(--ab-loss); }
 }
 
-.ohlc-change {
-  &.up { color: var(--ab-profit); }
-  &.down { color: var(--ab-loss); }
+.ohlc-time {
+  color: var(--ab-text-muted);
 }
 
 .trade-info {

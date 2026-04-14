@@ -60,54 +60,50 @@ export class ChartManager {
     return this.candleSeries as ISeriesApi<SeriesType> | null;
   }
 
+  /** Whether the current data is intraday (multiple candles per day) */
+  private intraday = false;
+
   /** Create the chart inside the given container */
   create(container: HTMLElement): void {
     this.chart = createChart(container, {
+      autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: '#000000' },
-        textColor: '#cccccc',
+        background: { type: ColorType.Solid, color: '#0a0a0a' },
+        textColor: '#999999',
         fontSize: 11,
       },
       grid: {
-        vertLines: { color: 'rgba(255,255,255,0.04)' },
-        horzLines: { color: 'rgba(255,255,255,0.04)' },
+        vertLines: { color: '#1a1a1a' },
+        horzLines: { color: '#1a1a1a' },
       },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: 'rgba(255,255,255,0.3)', labelBackgroundColor: '#333' },
-        horzLine: { color: 'rgba(255,255,255,0.3)', labelBackgroundColor: '#333' },
+        vertLine: { labelBackgroundColor: '#333333' },
+        horzLine: { labelBackgroundColor: '#333333' },
       },
       timeScale: {
-        borderColor: 'rgba(255,255,255,0.1)',
+        borderColor: '#333333',
         timeVisible: true,
         secondsVisible: false,
-        rightBarStaysOnScroll: true,
         rightOffset: 5,
+        minBarSpacing: 1,
       },
       rightPriceScale: {
-        borderColor: 'rgba(255,255,255,0.1)',
-        scaleMargins: { top: 0.1, bottom: 0.2 },
+        borderColor: '#333333',
       },
     });
 
-    // Candlestick series
+    // Candlestick series (B&W style matching charts.html)
     this.candleSeries = this.chart.addCandlestickSeries({
-      upColor: '#22c55e',
-      downColor: '#ef4444',
-      borderUpColor: '#22c55e',
-      borderDownColor: '#ef4444',
-      wickUpColor: '#22c55e',
-      wickDownColor: '#ef4444',
+      upColor: '#ffffff',
+      downColor: '#000000',
+      borderUpColor: '#ffffff',
+      borderDownColor: '#ffffff',
+      wickUpColor: '#ffffff',
+      wickDownColor: '#ffffff',
     });
 
-    // Volume histogram (on separate price scale)
-    this.volumeSeries = this.chart.addHistogramSeries({
-      priceFormat: { type: 'volume' },
-      priceScaleId: 'volume',
-    });
-    this.chart.priceScale('volume').applyOptions({
-      scaleMargins: { top: 0.85, bottom: 0 },
-    });
+    // Volume histogram — created lazily in setData() only if data has volume
 
     // OHLC crosshair legend
     this.chart.subscribeCrosshairMove(param => {
@@ -122,24 +118,38 @@ export class ChartManager {
         this.ohlcLegend.set(null);
         return;
       }
-      const change = data.close - data.open;
-      const changePct = data.open !== 0 ? (change / data.open) * 100 : 0;
-      const volData = param.seriesData.get(this.volumeSeries!) as { value: number } | undefined;
+      // Format time: intraday → "YYYY-MM-DD HH:MM", daily → date string
+      let timeStr: string;
+      if (this.intraday && typeof data.time === 'number') {
+        const d = new Date(data.time * 1000);
+        timeStr = d.toISOString().substring(0, 16).replace('T', ' ');
+      } else {
+        timeStr = String(data.time);
+      }
+      const volData = this.volumeSeries
+        ? param.seriesData.get(this.volumeSeries) as { value: number } | undefined
+        : undefined;
       this.ohlcLegend.set({
-        time: String(data.time),
+        time: timeStr,
         open: data.open,
         high: data.high,
         low: data.low,
         close: data.close,
         volume: volData?.value ?? 0,
-        change,
-        changePct,
+        change: data.close - data.open,
+        changePct: data.open !== 0 ? ((data.close - data.open) / data.open) * 100 : 0,
       });
     });
   }
 
   /** Set candle + volume data from raw JSON */
   setData(raw: RawCandle[]): void {
+    // Detect intraday: more than one candle shares the same date
+    this.intraday = this.detectIntraday(raw);
+    if (this.chart) {
+      this.chart.timeScale().applyOptions({ timeVisible: this.intraday });
+    }
+
     this.candles = raw.map(c => ({
       time: this.toChartTime(c.t),
       open: c.o,
@@ -147,14 +157,44 @@ export class ChartManager {
       low: c.l,
       close: c.c,
     }));
-    this.volumes = raw.map(c => ({
-      time: this.toChartTime(c.t),
-      value: c.v,
-      color: c.c >= c.o ? 'rgba(34,197,94,0.3)' : 'rgba(239,68,68,0.3)',
-    }));
-
     this.candleSeries?.setData(this.candles);
-    this.volumeSeries?.setData(this.volumes);
+
+    // Volume series — only create if data has non-zero volume (matches charts.html)
+    const hasVolume = raw.some(c => c.v > 0);
+    if (hasVolume && this.chart) {
+      if (!this.volumeSeries) {
+        this.volumeSeries = this.chart.addHistogramSeries({
+          priceFormat: { type: 'volume' },
+          priceScaleId: 'volume',
+        });
+        this.chart.priceScale('volume').applyOptions({
+          scaleMargins: { top: 0.85, bottom: 0 },
+        });
+      }
+      this.volumes = raw.map(c => ({
+        time: this.toChartTime(c.t),
+        value: c.v,
+        color: c.c >= c.o ? 'rgba(34,197,94,0.35)' : 'rgba(239,68,68,0.35)',
+      }));
+      this.volumeSeries.setData(this.volumes);
+    } else {
+      if (this.volumeSeries && this.chart) {
+        this.chart.removeSeries(this.volumeSeries);
+        this.volumeSeries = null;
+      }
+      this.volumes = [];
+    }
+  }
+
+  private detectIntraday(candles: RawCandle[]): boolean {
+    if (candles.length < 2) return false;
+    const days = new Set<string>();
+    for (let i = 0; i < Math.min(candles.length, 50); i++) {
+      const d = candles[i].t?.substring(0, 10) ?? '';
+      if (days.has(d)) return true;
+      days.add(d);
+    }
+    return false;
   }
 
   /** Attach Pine overlays (boxes, lines, labels, plot series) */
@@ -235,102 +275,102 @@ export class ChartManager {
     this.plotSeries.set(key, series);
   }
 
-  /** Set trade markers (entry ▲/▼, exit ✕) and SL price lines */
+  /** Set trade markers (entry ▲/▼, exit arrow) and SL price lines — matches charts.html */
   setTradeMarkers(trades: BacktestTrade[], currentIdx: number): void {
     if (!this.candleSeries) return;
 
-    // Clear all price lines first
-    const existing = (this.candleSeries as unknown as { priceLinesSet?: boolean }).priceLinesSet;
-    // Re-create
+    // Only show markers for the current trade (matching charts.html behavior)
     const markers: SeriesMarker<Time>[] = [];
 
-    for (let i = 0; i < trades.length; i++) {
-      const t = trades[i];
-      const isCurrent = i === currentIdx;
-      const isLong = t.direction === 'BULLISH';
-      const entryColor = isLong ? '#22c55e' : '#ef4444';
+    if (currentIdx >= 0 && currentIdx < trades.length) {
+      const trade = trades[currentIdx];
+      const isLong = trade.direction === 'BULLISH';
+      const prec = trade.entry > 100 ? 2 : 5;
+      const entryTime = this.toChartTime(trade.entry_time);
+      const exitTime = this.toChartTime(trade.exit_time);
 
-      // Entry marker
+      // Entry marker — always blue
       markers.push({
-        time: this.toChartTime(t.entry_time),
+        time: entryTime,
         position: isLong ? 'belowBar' : 'aboveBar',
         shape: isLong ? 'arrowUp' : 'arrowDown',
-        color: isCurrent ? entryColor : '#666666',
-        text: isCurrent ? `#${i + 1} ${t.direction[0]} Entry ${t.entry.toFixed(2)}` : '',
-        size: isCurrent ? 2 : 1,
+        color: '#3b82f6',
+        text: `Entry ${trade.entry.toFixed(prec)}`,
       });
 
-      // Exit marker
+      // Exit marker — color based on P&L
+      const exitColor = trade.pnl > 0 ? '#22c55e' : trade.pnl < 0 ? '#ef4444' : '#666666';
       markers.push({
-        time: this.toChartTime(t.exit_time),
-        position: 'aboveBar',
-        shape: 'circle',
-        color: isCurrent ? (t.pnl >= 0 ? '#22c55e' : '#ef4444') : '#666666',
-        text: isCurrent ? `Exit ${t.exit.toFixed(2)} (${t.pnl >= 0 ? '+' : ''}${t.pnl.toFixed(2)})` : '',
-        size: isCurrent ? 2 : 1,
+        time: exitTime,
+        position: isLong ? 'aboveBar' : 'belowBar',
+        shape: isLong ? 'arrowDown' : 'arrowUp',
+        color: exitColor,
+        text: `Exit ${trade.exit.toFixed(prec)}`,
       });
-    }
 
-    // Sort markers by time (required by lightweight-charts)
-    markers.sort((a, b) => {
-      const ta = a.time as number;
-      const tb = b.time as number;
-      return ta - tb;
-    });
+      // Sort markers by time (required by lightweight-charts)
+      markers.sort((a, b) => (a.time as number) - (b.time as number));
+    }
 
     this.candleSeries.setMarkers(markers);
 
-    // Price lines for current trade
+    // Price lines: SL and SL final only (no entry line — matching charts.html)
     if (currentIdx >= 0 && currentIdx < trades.length) {
-      const t = trades[currentIdx];
-      this.candleSeries.createPriceLine({
-        price: t.entry,
-        color: '#3b82f6',
-        lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
-        axisLabelVisible: true,
-        title: 'Entry',
-      });
-      this.candleSeries.createPriceLine({
-        price: t.sl,
-        color: '#ef4444',
-        lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
-        axisLabelVisible: true,
-        title: 'SL',
-      });
-      if (t.sl_final && t.sl_final !== t.sl) {
+      const trade = trades[currentIdx];
+      if (trade.sl > 0) {
         this.candleSeries.createPriceLine({
-          price: t.sl_final,
-          color: '#f59e0b',
+          price: trade.sl,
+          color: '#ef4444',
           lineWidth: 1,
-          lineStyle: LineStyle.Dotted,
+          lineStyle: LineStyle.Dashed,
           axisLabelVisible: true,
-          title: 'SL Final',
+          title: 'SL',
+        });
+      }
+      if (trade.sl_final > 0 && Math.abs(trade.sl_final - trade.sl) > 1e-6) {
+        this.candleSeries.createPriceLine({
+          price: trade.sl_final,
+          color: '#ff8800',
+          lineWidth: 1,
+          lineStyle: LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: 'SL final',
         });
       }
     }
   }
 
-  /** Focus chart time range on a specific trade */
-  focusTrade(trade: BacktestTrade, paddingBars: number = 20): void {
+  /** Focus chart time range on a specific trade — matching charts.html zoom margins */
+  focusTrade(trade: BacktestTrade): void {
     if (!this.chart || !this.candles.length) return;
 
     const entryTime = this.toChartTime(trade.entry_time) as number;
     const exitTime = this.toChartTime(trade.exit_time) as number;
 
     // Find candle indices
-    let startIdx = this.candles.findIndex(c => (c.time as number) >= entryTime);
-    let endIdx = this.candles.findIndex(c => (c.time as number) >= exitTime);
-    if (startIdx < 0) startIdx = 0;
-    if (endIdx < 0) endIdx = this.candles.length - 1;
+    let entryIdx = this.candles.findIndex(c => (c.time as number) >= entryTime);
+    let exitIdx = this.candles.findIndex(c => (c.time as number) >= exitTime);
+    if (entryIdx < 0) entryIdx = 0;
+    if (exitIdx < 0) exitIdx = this.candles.length - 1;
 
-    startIdx = Math.max(0, startIdx - paddingBars);
-    endIdx = Math.min(this.candles.length - 1, endIdx + paddingBars);
+    // Matching charts.html: margin = 40 bars before, tailMargin = max(15, margin/3) after
+    const margin = 40;
+    const tailMargin = Math.max(15, Math.round(margin / 3));
+    const tradeStart = Math.min(entryIdx, exitIdx);
+    const tradeEnd = Math.max(entryIdx, exitIdx);
+    const visStart = Math.max(0, tradeStart - margin);
+    const visEnd = Math.min(this.candles.length - 1, tradeEnd + tailMargin);
 
-    this.chart.timeScale().setVisibleLogicalRange({
-      from: startIdx,
-      to: endIdx,
+    const applyZoom = (): void => {
+      if (this.chart) {
+        this.chart.timeScale().setVisibleLogicalRange({ from: visStart, to: visEnd });
+      }
+    };
+
+    // charts.html uses requestAnimationFrame + setTimeout to handle autoSize reset
+    requestAnimationFrame(() => {
+      applyZoom();
+      setTimeout(applyZoom, 250);
     });
   }
 

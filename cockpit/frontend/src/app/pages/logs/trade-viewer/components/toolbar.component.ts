@@ -19,14 +19,14 @@ import { DrawingToolType, DRAWING_TOOL_ICONS } from '../models/trade-viewer.mode
             [title]="tool.label"
             (click)="toolSelect.emit(tool.type)"
           >
-            <span class="tool-icon">{{ tool.icon }}</span>
+            <span class="material-icons tool-icon">{{ tool.icon }}</span>
           </button>
         }
       </div>
       <div class="divider"></div>
       <div class="tool-group">
-        <button class="tool-btn" title="Undo (Ctrl+Z)" (click)="undoClick.emit()">↩</button>
-        <button class="tool-btn" title="Redo (Ctrl+Shift+Z)" (click)="redoClick.emit()">↪</button>
+        <button class="tool-btn" title="Undo (Ctrl+Z)" (click)="undoClick.emit()"><span class="material-icons">undo</span></button>
+        <button class="tool-btn" title="Redo (Ctrl+Shift+Z)" (click)="redoClick.emit()"><span class="material-icons">redo</span></button>
       </div>
       <div class="divider"></div>
       <div class="tool-group">
@@ -36,10 +36,10 @@ import { DrawingToolType, DRAWING_TOOL_ICONS } from '../models/trade-viewer.mode
           title="Magnet snap (hold Ctrl)"
           (click)="magnetToggle.emit()"
         >
-          🧲
+          <span class="material-icons">grid_on</span>
         </button>
-        <button class="tool-btn" title="Screenshot" (click)="screenshotClick.emit()">📷</button>
-        <button class="tool-btn" title="Clear all drawings" (click)="clearClick.emit()">🗑️</button>
+        <button class="tool-btn" title="Screenshot" (click)="screenshotClick.emit()"><span class="material-icons">photo_camera</span></button>
+        <button class="tool-btn" title="Clear all drawings" (click)="clearClick.emit()"><span class="material-icons">delete</span></button>
       </div>
     </div>
   `,
@@ -86,7 +86,8 @@ import { DrawingToolType, DRAWING_TOOL_ICONS } from '../models/trade-viewer.mode
         border-color: var(--ab-accent);
       }
     }
-    .tool-icon { font-size: 16px; }
+    .tool-icon { font-size: 18px; }
+    .material-icons { font-size: 18px; }
   `],
 })
 export class TvToolbarComponent {
