@@ -6,7 +6,26 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Changed Equity Curve line color from blue (`#3b82f6`) to white (`#ffffff`) to match `charts.html`
+
+### Added
+- Added full Dashboard page with KPI cards (runs, trades, win rate, P&L, wins, losses), platform overview, best/worst run highlights, P&L sparkline chart, and recent backtests table
+- Added `KpiCardsComponent` — 6 KPI stat cards with color-coded icons
+- Added `PnlSparklineComponent` — cumulative P&L line + per-run bar chart using Chart.js
+- Added `RecentRunsComponent` — tabular list of recent runs with report/trade viewer links
+- Added `PlatformOverviewComponent` — per-platform stats cards + best/worst run highlights
+- Added `DashboardSummary` models (`dashboard.models.ts`)
+- Added backend `GET /api/dashboard/summary` endpoint aggregating KPIs from all backtest runs
+- Added Trade Viewer navigation link to logs listing cards and report page header
+
 ### Fixed
+- Fixed Gantt timeline width overflow: added `:host { display: block; min-width: 0; overflow: hidden }`, `overflow: hidden` + `min-width: 0` on `.gantt-card`, `overflow-x: hidden` + `width: 100%` on `.gantt-scroll`, and `width: 100% !important` on canvas to prevent expansion beyond parent container
+- Rewrote `GanttTimelineComponent` — no longer uses `ChartCardComponent`; renders its own canvas with explicit height, scrollable container (`max-height: 500px`), and computed x-axis `min`/`max` bounds with 5% padding
+- Fixed Gantt chart invisible bars: canvas had no explicit height (defaulted to 150px for 72 trades → ~2px bars). Now uses `trades.length * 36 + 60`
+- Fixed Gantt unit toggle: added "Auto" (no unit lock) and "Weeks" options; "Auto" is now the default
+- Fixed zero-duration trades invisible in Gantt: bars with identical entry/exit now get 1-minute minimum width
+- Fixed `ChartCardComponent` reactivity: uses `afterRenderEffect` to react to config signal changes
 - Fixed tool error handler in `tools.component.ts` — now shows actual backend error detail instead of generic "Failed to reach backend" for all failures
 - Fixed hardcoded "Backend: Connected" footer in `app.ts` / `app.html` — now polls `/api/health` every 10s and reflects real connectivity status
 

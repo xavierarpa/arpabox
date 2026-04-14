@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from .api import health, config, logs, tools
+from .api import health, config, logs, tools, dashboard
 from .core.config import get_settings
 
 VERSION = "0.1.0"
@@ -32,6 +32,7 @@ def create_app() -> FastAPI:
 
     # --- Routers ---
     app.include_router(health.router, prefix="/api")
+    app.include_router(dashboard.router, prefix="/api")
     app.include_router(config.router, prefix="/api/config")
     app.include_router(logs.router, prefix="/api/logs")
     app.include_router(tools.router, prefix="/api")

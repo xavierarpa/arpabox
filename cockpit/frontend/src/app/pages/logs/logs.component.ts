@@ -57,7 +57,11 @@ import { ApiService, BacktestRun } from '../../core/api.service';
             <mat-card-actions>
               <a mat-button [routerLink]="['/logs', run.platform, run.id, 'report']">
                 <mat-icon>bar_chart</mat-icon>
-                View Report
+                Report
+              </a>
+              <a mat-button [routerLink]="['/logs', run.platform, run.id, 'tradeviewer']">
+                <mat-icon>candlestick_chart</mat-icon>
+                Trade Viewer
               </a>
             </mat-card-actions>
           </mat-card>

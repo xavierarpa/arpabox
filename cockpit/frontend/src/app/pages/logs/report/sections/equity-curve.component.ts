@@ -24,7 +24,7 @@ export class EquityCurveComponent {
         labels: d.labels,
         datasets: [{
           data: d.data,
-          borderColor: '#3b82f6',
+          borderColor: '#ffffff',
           backgroundColor: 'transparent',
           pointBackgroundColor: d.colors,
           pointRadius: 4,

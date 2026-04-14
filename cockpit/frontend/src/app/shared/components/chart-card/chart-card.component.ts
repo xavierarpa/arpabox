@@ -4,7 +4,7 @@ import {
   input,
   ElementRef,
   viewChild,
-  afterNextRender,
+  afterRenderEffect,
   OnDestroy,
 } from '@angular/core';
 import { Chart, ChartConfiguration, registerables } from 'chart.js';
@@ -18,7 +18,7 @@ Chart.register(...registerables);
   template: `
     <div class="card" [class.wide]="wide()">
       <h2>{{ title() }}</h2>
-      <div class="chart-wrap" [style.max-height.px]="maxHeight()">
+      <div class="chart-wrap" [style.max-height.px]="maxHeight()" [style.--chart-max-h]="maxHeight() + 'px'">
         <canvas #canvas></canvas>
       </div>
     </div>
@@ -41,7 +41,7 @@ Chart.register(...registerables);
       position: relative;
     }
     .chart-wrap canvas {
-      max-height: 320px;
+      max-height: var(--chart-max-h, 320px);
     }
   `,
 })
@@ -55,25 +55,15 @@ export class ChartCardComponent implements OnDestroy {
   private chart: Chart | null = null;
 
   constructor() {
-    afterNextRender(() => {
-      this.renderChart();
+    afterRenderEffect(() => {
+      const cfg = this.config();
+      const canvas = this.canvasRef().nativeElement;
+      this.chart?.destroy();
+      this.chart = new Chart(canvas, cfg);
     });
   }
 
   ngOnDestroy(): void {
     this.chart?.destroy();
-  }
-
-  private renderChart(): void {
-    const canvas = this.canvasRef().nativeElement;
-    this.chart?.destroy();
-    this.chart = new Chart(canvas, this.config());
-  }
-
-  /** Rebuild chart when data changes (call from parent via viewChild) */
-  refresh(newConfig: ChartConfiguration): void {
-    this.chart?.destroy();
-    const canvas = this.canvasRef().nativeElement;
-    this.chart = new Chart(canvas, newConfig);
   }
 }

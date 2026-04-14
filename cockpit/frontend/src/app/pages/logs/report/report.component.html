@@ -6,6 +6,11 @@
     <h1>Backtest Report</h1>
     <p class="subtitle">{{ subtitle() }}</p>
   </div>
+  <div class="header-spacer"></div>
+  <a mat-stroked-button [routerLink]="['/logs', platform(), runId(), 'tradeviewer']">
+    <mat-icon>candlestick_chart</mat-icon>
+    Trade Viewer
+  </a>
 </div>
 
 @if (loading()) {

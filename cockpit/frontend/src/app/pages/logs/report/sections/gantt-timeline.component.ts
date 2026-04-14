@@ -1,33 +1,65 @@
-import { Component, ChangeDetectionStrategy, input, computed, signal } from '@angular/core';
-import { ChartConfiguration } from 'chart.js';
-import { ChartCardComponent } from '../../../../shared/components/chart-card/chart-card.component';
+import {
+  Component,
+  ChangeDetectionStrategy,
+  input,
+  computed,
+  signal,
+  ElementRef,
+  viewChild,
+  afterRenderEffect,
+  OnDestroy,
+} from '@angular/core';
+import { Chart, ChartConfiguration } from 'chart.js';
 import { BacktestTrade } from '../../../../shared/models/backtest.models';
 import { buildGanttData } from '../../../../shared/utils/backtest-charts.util';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 
-type TimeUnit = 'minute' | 'hour' | 'day';
+type TimeUnit = 'auto' | 'minute' | 'hour' | 'day' | 'week';
 
 @Component({
   selector: 'app-gantt-timeline',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ChartCardComponent, MatButtonToggleModule],
+  imports: [MatButtonToggleModule],
   template: `
-    <div class="gantt-header">
-      <h2>Trade Timeline (Gantt)</h2>
-      <mat-button-toggle-group [value]="unit()" (change)="unit.set($event.value)" hideSingleSelectionIndicator>
-        <mat-button-toggle value="minute">Min</mat-button-toggle>
-        <mat-button-toggle value="hour">Hour</mat-button-toggle>
-        <mat-button-toggle value="day">Day</mat-button-toggle>
-      </mat-button-toggle-group>
+    <div class="gantt-card">
+      <div class="gantt-header">
+        <h2>Trade Timeline (Gantt)</h2>
+        <mat-button-toggle-group [value]="unit()" (change)="unit.set($event.value)" hideSingleSelectionIndicator>
+          <mat-button-toggle value="auto">Auto</mat-button-toggle>
+          <mat-button-toggle value="hour">Hours</mat-button-toggle>
+          <mat-button-toggle value="day">Days</mat-button-toggle>
+          <mat-button-toggle value="week">Weeks</mat-button-toggle>
+        </mat-button-toggle-group>
+        <div class="gantt-legend">
+          <span class="leg win">Win</span>
+          <span class="leg loss">Loss</span>
+          <span class="leg be">BE</span>
+        </div>
+      </div>
+      <div class="gantt-scroll">
+        <canvas #canvas [style.height.px]="canvasHeight()"></canvas>
+      </div>
     </div>
-    <app-chart-card title="" [config]="config()" [maxHeight]="ganttHeight()" />
   `,
   styles: `
+    :host {
+      display: block;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .gantt-card {
+      background: var(--ab-surface);
+      border-radius: var(--ab-radius);
+      padding: 20px;
+      border: 1px solid var(--ab-border);
+      overflow: hidden;
+      min-width: 0;
+    }
     .gantt-header {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      margin-bottom: 8px;
+      gap: 12px;
+      margin-bottom: 12px;
     }
     h2 {
       font-size: 1rem;
@@ -36,27 +68,79 @@ type TimeUnit = 'minute' | 'hour' | 'day';
       letter-spacing: 0.05em;
       margin: 0;
     }
+    .gantt-legend {
+      margin-left: auto;
+      display: flex;
+      gap: 12px;
+      font-size: 12px;
+    }
+    .leg {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      &::before {
+        content: '';
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+      }
+      &.win::before { background: #22c55e; }
+      &.loss::before { background: #ef4444; }
+      &.be::before { background: #666666; }
+    }
+    .gantt-scroll {
+      max-height: 500px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      width: 100%;
+    }
+    .gantt-scroll canvas {
+      max-height: none !important;
+      width: 100% !important;
+    }
   `,
 })
-export class GanttTimelineComponent {
+export class GanttTimelineComponent implements OnDestroy {
   trades = input.required<BacktestTrade[]>();
-  unit = signal<TimeUnit>('hour');
+  unit = signal<TimeUnit>('auto');
 
-  protected ganttHeight = computed(() => Math.max(200, this.trades().length * 28 + 60));
+  private canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  private chart: Chart | null = null;
 
-  config = computed<ChartConfiguration>(() => {
+  protected canvasHeight = computed(() => Math.max(200, this.trades().length * 36 + 60));
+
+  private chartConfig = computed<ChartConfiguration>(() => {
     const bars = buildGanttData(this.trades());
     const unit = this.unit();
+
+    const dataPoints = bars.map(b => {
+      const start = new Date(b.entry).getTime();
+      let end = new Date(b.exit).getTime();
+      if (end <= start) end = start + 60_000;
+      return [Math.min(start, end), Math.max(start, end)] as [number, number];
+    });
+
+    // Compute tight min/max with padding (matching charts.html)
+    const allTimes = dataPoints.flat();
+    const rawMin = Math.min(...allTimes);
+    const rawMax = Math.max(...allTimes);
+    const pad = Math.max((rawMax - rawMin) * 0.05, 3_600_000); // at least 1h padding
+
+    const timeOpts: Record<string, unknown> = { tooltipFormat: 'MMM dd HH:mm' };
+    if (unit !== 'auto') {
+      timeOpts['unit'] = unit;
+    }
 
     return {
       type: 'bar',
       data: {
         labels: bars.map(b => b.label),
         datasets: [{
-          data: bars.map(b => [new Date(b.entry).getTime(), new Date(b.exit).getTime()] as [number, number]),
+          data: dataPoints,
           backgroundColor: bars.map(b => b.pnl > 0 ? '#22c55e' : b.pnl < 0 ? '#ef4444' : '#666666'),
-          borderRadius: 4,
-          barPercentage: 0.7,
+          borderRadius: 6,
+          barPercentage: 0.55,
         }],
       },
       options: {
@@ -66,10 +150,21 @@ export class GanttTimelineComponent {
         plugins: {
           legend: { display: false },
           tooltip: {
+            backgroundColor: '#1a1a1a',
+            titleColor: '#fff',
+            bodyColor: '#ccc',
+            borderColor: '#333',
+            borderWidth: 1,
             callbacks: {
               label: ctx => {
                 const bar = bars[ctx.dataIndex];
-                return `${bar.duration} | P&L: ${bar.pnl.toFixed(2)}`;
+                const fmt = (ms: number) => {
+                  const dt = new Date(ms);
+                  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) +
+                    ' ' + dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+                };
+                const raw = ctx.raw as [number, number];
+                return `${bar.label} | ${fmt(raw[0])} → ${fmt(raw[1])} | P&L: ${bar.pnl.toFixed(2)} | ${bar.duration}`;
               },
             },
           },
@@ -77,7 +172,9 @@ export class GanttTimelineComponent {
         scales: {
           x: {
             type: 'time',
-            time: { unit },
+            min: rawMin - pad,
+            max: rawMax + pad,
+            time: timeOpts,
             ticks: { color: '#888' },
             grid: { color: 'rgba(255,255,255,0.05)' },
           },
@@ -89,4 +186,18 @@ export class GanttTimelineComponent {
       },
     };
   });
+
+  constructor() {
+    afterRenderEffect(() => {
+      const cfg = this.chartConfig();
+      const canvas = this.canvasRef().nativeElement;
+      this.chart?.destroy();
+      this.chart = new Chart(canvas, cfg);
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.chart?.destroy();
+  }
 }
+

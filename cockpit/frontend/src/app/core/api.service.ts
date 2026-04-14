@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { BacktestSummary, BacktestTrade } from '../shared/models/backtest.models';
 import { TradeViewerSymbolData } from '../pages/logs/trade-viewer/models/trade-viewer.models';
+import { DashboardSummary } from '../pages/dashboard/models/dashboard.models';
 
 export interface HealthResponse {
   status: string;
@@ -43,6 +44,10 @@ export class ApiService {
 
   health(): Observable<HealthResponse> {
     return this.http.get<HealthResponse>(`${this.base}/health`);
+  }
+
+  getDashboardSummary(): Observable<DashboardSummary> {
+    return this.http.get<DashboardSummary>(`${this.base}/dashboard/summary`);
   }
 
   getConfig(): Observable<Record<string, unknown>> {
