@@ -105,6 +105,32 @@
         class="drawing-canvas"
         #drawingCanvas
       ></canvas>
+
+      <!-- Selection floating toolbar -->
+      <app-tv-selection-toolbar
+        [drawing]="selectedDrawing()"
+        [anchorX]="selectionAnchorX()"
+        [anchorY]="selectionAnchorY()"
+        (colorChange)="onSelColorChange($event)"
+        (lineWidthChange)="onSelLineWidthChange($event)"
+        (lineStyleChange)="onSelLineStyleChange($event)"
+        (settingsClick)="onOpenSettings()"
+        (lockClick)="onSelLock()"
+        (visibilityClick)="onSelVisibility()"
+        (deleteClick)="onSelDelete()"
+      />
+
+      <!-- Drawing settings modal -->
+      @if (settingsOpen()) {
+        <app-tv-drawing-settings
+          [drawing]="selectedDrawing()"
+          (close)="onCloseSettings()"
+          (lockChange)="onSelLock()"
+          (visibilityChange)="onSelVisibility()"
+          (fieldChange)="onSettingsFieldChange($event)"
+          (nameChange)="onSettingsNameChange($event)"
+        />
+      }
     </div>
 
     <!-- Objects panel (right side) -->

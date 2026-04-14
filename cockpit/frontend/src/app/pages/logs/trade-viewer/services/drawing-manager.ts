@@ -201,6 +201,52 @@ export class DrawingManager {
     this.scheduleRedraw();
   }
 
+  // ── Public accessors for UI components ─────────────────────────
+
+  getSelectedDrawing(): DrawingObject | null {
+    const id = this.selectedId();
+    if (!id) return null;
+    return this.getCurrentDrawings().find(d => d.id === id) ?? null;
+  }
+
+  updateDrawing(id: string, patch: Partial<Pick<DrawingObject, 'name' | 'visible' | 'locked' | 'style' | 'points'>>): void {
+    const d = this.getCurrentDrawings().find(x => x.id === id);
+    if (!d) return;
+    this.saveUndoSnapshot();
+    if (patch.name != null) d.name = patch.name;
+    if (patch.visible != null) d.visible = patch.visible;
+    if (patch.locked != null) d.locked = patch.locked;
+    if (patch.style) Object.assign(d.style, patch.style);
+    if (patch.points) Object.assign(d.points, patch.points);
+    this.syncDrawingsSignal();
+    this.scheduleRedraw();
+  }
+
+  /** Get pixel bounds of a drawing for positioning UI overlays */
+  getDrawingScreenBounds(id: string): { x: number; y: number; x2: number; y2: number } | null {
+    const d = this.getCurrentDrawings().find(x => x.id === id);
+    if (!d) return null;
+
+    if (d.type === 'hline') {
+      const py = this.priceToCoord(d.points.price!);
+      if (py == null) return null;
+      const w = this.canvas ? this.canvas.width / (window.devicePixelRatio || 1) : 800;
+      return { x: 0, y: py, x2: w, y2: py };
+    }
+
+    const x1 = this.timeToCoord(d.points.time1!);
+    const y1 = this.priceToCoord(d.points.price1!);
+    const x2 = this.timeToCoord(d.points.time2!);
+    const y2 = this.priceToCoord(d.points.price2!);
+    if (x1 == null || y1 == null || x2 == null || y2 == null) return null;
+    return {
+      x: Math.min(x1, x2),
+      y: Math.min(y1, y2),
+      x2: Math.max(x1, x2),
+      y2: Math.max(y1, y2),
+    };
+  }
+
   // ── Undo / Redo ────────────────────────────────────────────────
 
   private saveUndoSnapshot(): void {

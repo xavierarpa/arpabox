@@ -6,12 +6,30 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- New `pine2ts` tool — Pine Script v5 to TypeScript converter for Angular/web frontends
+- TypeScript runtime (`pine2ts/runtime.ts`) with `PineRuntime`, `Series`, `ta`, `color`, `pineMath`, safe arithmetic, and drawing object support
+- CLI: `python -m pine2ts convert <file.pine>` and `python -m pine2ts runtime` to export the runtime file
+- Registered `pine2ts` in backend `TOOL_REGISTRY` (API endpoint `/api/tools/run`)
+- Added `Pine → TypeScript` card in cockpit frontend Tools page
+- Created `PINE2TS_UX.md` wizard UX documentation with pipeline, chain flows, and Angular integration guide
+- Added `pine2ts` to wizard tool chain flow (offered after pine2py conversion)
+- Added `pine2ts` to wizard Pine Tools submenu in `tools_menu.py`
+
 ### Changed
+- Fixed cockpit tool output paths to match wizard conventions (`pines/py/`, `pines/ts/`, `pines/mq5/indicators/`) instead of outputting next to source file
 - Made caveman mode always active by default in `caveman.instructions.md` — no longer requires user activation phrases
+
+### Fixed
+- Read version from package metadata in `cockpit/backend/api/health.py` instead of hardcoded string
 
 ### Added
 - Export button (`file_download` Material Icon) in Trade Viewer objects panel header — downloads trade + drawings as JSON (matching `charts.html` `tvExportData()`)
 - TODO entry for future symbol selector redesign (action-based grouping with trade count and P&L)
+
+### Fixed
+- Fixed Trade Viewer JSON export to include `candles` and `pine` artifacts matching `charts.html` `tvExportData()` output format
+- Fixed Trade Viewer export filename to use trade label (e.g. `ArpaBox__1_B_EURUSD_-1666_67.json`) matching legacy format
 
 ### Changed
 - Metric tool rendering: shaded fill opacity increased to 0.18, added `strokeRect` border, horizontal midline now at visual center `(y1+y2)/2` with solid color (was dashed at y1 level), label positioned OUTSIDE rectangle (above if fits, below otherwise) matching `charts.html`

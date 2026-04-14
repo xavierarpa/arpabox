@@ -22,13 +22,15 @@ import { ChartManager } from './services/chart-manager';
 import { DrawingManager } from './services/drawing-manager';
 import { TvToolbarComponent } from './components/toolbar.component';
 import { TvObjectsPanelComponent } from './components/objects-panel.component';
+import { TvSelectionToolbarComponent } from './components/selection-toolbar.component';
+import { TvDrawingSettingsComponent } from './components/drawing-settings.component';
 
 @Component({
   selector: 'app-trade-viewer',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './trade-viewer.component.html',
   styleUrl: './trade-viewer.component.scss',
-  imports: [RouterLink, TvToolbarComponent, TvObjectsPanelComponent],
+  imports: [RouterLink, TvToolbarComponent, TvObjectsPanelComponent, TvSelectionToolbarComponent, TvDrawingSettingsComponent],
 })
 export class TradeViewerComponent implements OnDestroy {
   private route = inject(ActivatedRoute);
@@ -60,6 +62,19 @@ export class TradeViewerComponent implements OnDestroy {
   readonly drawings = this.drawingManager.drawings;
   readonly magnetActive = this.drawingManager.magnetActive;
   readonly drawingCursor = this.drawingManager.cursorStyle;
+
+  // Selection toolbar + settings UI
+  readonly settingsOpen = signal(false);
+  readonly selectedDrawing = computed(() => {
+    const id = this.selectedDrawingId();
+    return id ? this.drawingManager.getSelectedDrawing() : null;
+  });
+  readonly selectionBounds = computed(() => {
+    const id = this.selectedDrawingId();
+    return id ? this.drawingManager.getDrawingScreenBounds(id) : null;
+  });
+  readonly selectionAnchorX = computed(() => this.selectionBounds()?.x ?? 0);
+  readonly selectionAnchorY = computed(() => this.selectionBounds()?.y ?? 0);
 
   // OHLC legend (from ChartManager)
   readonly ohlcLegend = this.chartManager.ohlcLegend;
@@ -250,6 +265,58 @@ export class TradeViewerComponent implements OnDestroy {
   onDrawingToggle(id: string): void { this.drawingManager.toggleVisibility(id); }
   onDrawingDelete(id: string): void { this.drawingManager.deleteDrawing(id); }
 
+  // ── Selection toolbar / settings actions ────────────────────────
+
+  onSelColorChange(color: string): void {
+    const id = this.selectedDrawingId();
+    if (id) this.drawingManager.updateDrawing(id, { style: { color } as any });
+  }
+
+  onSelLineWidthChange(w: number): void {
+    const id = this.selectedDrawingId();
+    if (id) this.drawingManager.updateDrawing(id, { style: { lineWidth: w } as any });
+  }
+
+  onSelLineStyleChange(s: 'solid' | 'dashed' | 'dotted'): void {
+    const id = this.selectedDrawingId();
+    if (id) this.drawingManager.updateDrawing(id, { style: { lineStyle: s } as any });
+  }
+
+  onSelLock(): void {
+    const d = this.selectedDrawing();
+    if (d) this.drawingManager.updateDrawing(d.id, { locked: !d.locked });
+  }
+
+  onSelVisibility(): void {
+    const d = this.selectedDrawing();
+    if (d) this.drawingManager.updateDrawing(d.id, { visible: !d.visible });
+  }
+
+  onSelDelete(): void {
+    const id = this.selectedDrawingId();
+    if (id) this.drawingManager.deleteDrawing(id);
+    this.settingsOpen.set(false);
+  }
+
+  onOpenSettings(): void { this.settingsOpen.set(true); }
+  onCloseSettings(): void { this.settingsOpen.set(false); }
+
+  onSettingsFieldChange(ev: { key: string; value: unknown }): void {
+    const id = this.selectedDrawingId();
+    if (!id) return;
+    const [group, prop] = ev.key.split('.');
+    if (group === 'style') {
+      this.drawingManager.updateDrawing(id, { style: { [prop]: ev.value } as any });
+    } else if (group === 'points') {
+      this.drawingManager.updateDrawing(id, { points: { [prop]: ev.value } as any });
+    }
+  }
+
+  onSettingsNameChange(name: string): void {
+    const id = this.selectedDrawingId();
+    if (id) this.drawingManager.updateDrawing(id, { name });
+  }
+
   togglePine(): void {
     this.pineVisible.update(v => !v);
     if (this.pineVisible()) {
@@ -271,19 +338,21 @@ export class TradeViewerComponent implements OnDestroy {
   onExport(): void {
     const trade = this.currentTrade();
     const drawings = this.drawingManager.exportDrawings();
+    const candles = this.chartManager.candles ?? [];
+    const pine = this.pineArtifacts() ?? null;
     const data = {
       exported_at: new Date().toISOString(),
       trade,
+      candles,
       drawings,
+      pine,
     };
     const json = JSON.stringify(data, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const tradeName = trade
-      ? `${trade.symbol}_${trade.direction[0]}_${(trade.pnl >= 0 ? '+' : '')}${trade.pnl.toFixed(2)}`
-      : `trade_${this.currentTradeIdx() + 1}`;
-    a.download = `ArpaBox_${tradeName.replace(/[^a-zA-Z0-9_+-]/g, '_')}.json`;
+    const tradeName = this.tradeLabel().replace(/[^a-zA-Z0-9_-]/g, '_');
+    a.download = `ArpaBox_${tradeName}.json`;
     a.href = url;
     a.click();
     URL.revokeObjectURL(url);
@@ -380,9 +449,11 @@ export class TradeViewerComponent implements OnDestroy {
       return;
     }
 
-    // Escape: deselect first, then cancel tool (matching charts.html order)
+    // Escape: close settings first, then deselect, then cancel tool
     if (event.key === 'Escape') {
-      if (this.selectedDrawingId()) {
+      if (this.settingsOpen()) {
+        this.settingsOpen.set(false);
+      } else if (this.selectedDrawingId()) {
         this.drawingManager.selectDrawing(null);
       } else if (this.activeTool()) {
         this.drawingManager.setTool(null);

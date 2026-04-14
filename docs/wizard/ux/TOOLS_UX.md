@@ -36,6 +36,7 @@ Overview of the **Tools** menu in the wizard. Each tool has its own detailed UX 
 | **pines2pine** | Merge SubIndicators into a single `.pine` | [PINES2PINE_UX.md](tools/PINES2PINE_UX.md) |
 | **pine2py** | Convert Pine Script → Python | [PINE2PY_UX.md](tools/PINE2PY_UX.md) |
 | **pine2mq5** | Convert Pine Script → MQL5 | [PINE2MQ5_UX.md](tools/PINE2MQ5_UX.md) |
+| **pine2ts** | Convert Pine Script → TypeScript (Angular) | [PINE2TS_UX.md](tools/PINE2TS_UX.md) |
 
 ### Other Tools
 
@@ -56,8 +57,10 @@ pines2pine merge
    └── pine2py convert
           │ "Convert to MQL5 too?" (y/N)
           └── pine2mq5 convert
-                 │ "Deploy to MT5 now?" (y/N)
-                 └── Deploy to MT5
+          │      │ "Deploy to MT5 now?" (y/N)
+          │      └── Deploy to MT5
+          │ "Convert to TypeScript too?" (y/N)
+          └── pine2ts convert
 ```
 
 ---
@@ -69,6 +72,7 @@ pines2pine merge
 | pines2pine | OK | OK | Manifest coupled to ArpaBox |
 | pine2py | OK (convert only) | OK (convert + run) | `run` not in wizard |
 | pine2mq5 | OK | OK | Prefix/branding hardcoded |
+| pine2ts | — | OK | New — frontend only |
 | Deploy to MT5 | OK | — | No auto-compile |
 | Clean logs | OK | OK | Spanish text in scripts |
 | Clean caches | OK | OK | No size reporting |

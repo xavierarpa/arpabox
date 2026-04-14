@@ -227,6 +227,7 @@ export class ToolsComponent {
   readonly tools: ToolDef[] = [
     { id: 'pine2py', name: 'Pine → Python', icon: 'transform', description: 'Transpile Pine Script to Python', category: 'pine', needsFile: true },
     { id: 'pine2mq5', name: 'Pine → MQL5', icon: 'swap_horiz', description: 'Transpile Pine Script to MQL5', category: 'pine', needsFile: true },
+    { id: 'pine2ts', name: 'Pine → TypeScript', icon: 'javascript', description: 'Transpile Pine Script to TypeScript for Angular', category: 'pine', needsFile: true },
     { id: 'pines2pine', name: 'Merge Pine Scripts', icon: 'merge', description: 'Merge sub-indicators into one .pine', category: 'pine', needsFile: true },
     { id: 'clean_logs', name: 'Clean Logs', icon: 'delete_sweep', description: 'Remove old backtest log directories', category: 'maintenance', needsTarget: true },
     { id: 'clean_caches', name: 'Clean Caches', icon: 'cached', description: 'Clear candle data caches', category: 'maintenance', needsTarget: true },

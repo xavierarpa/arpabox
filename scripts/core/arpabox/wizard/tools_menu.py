@@ -58,6 +58,7 @@ def _pine_tools(cfg: WizardConfig) -> None:
             questionary.Choice("pines2pine — Merge Pines", value="pines2pine"),
             questionary.Choice("pine2py    — Pine → Python",  value="pine2py"),
             questionary.Choice("pine2mq5   — Pine → MQL5",    value="pine2mq5"),
+            questionary.Choice("pine2ts    — Pine → TypeScript", value="pine2ts"),
             questionary.Choice("← Back",                    value="back"),
         ],
     ).ask()
@@ -67,7 +68,7 @@ def _pine_tools(cfg: WizardConfig) -> None:
 
     if tool == "pines2pine":
         _pines2pine(cfg)
-    elif tool in ("pine2py", "pine2mq5"):
+    elif tool in ("pine2py", "pine2mq5", "pine2ts"):
         _pine_convert(tool, cfg)
 
 
@@ -127,7 +128,7 @@ def _pines2pine(cfg: WizardConfig) -> None:
 
 
 def _pine_convert_file(tool: str, pine_path: str, cfg: WizardConfig) -> None:
-    """Run pine2py or pine2mq5 on a specific .pine file (no interactive selection)."""
+    """Run pine2py, pine2mq5, or pine2ts on a specific .pine file (no interactive selection)."""
     src_path = Path(pine_path)
     pines_dir = cfg.resolve(cfg.pines_dir)
     pines_base = pines_dir.parent  # scripts/pines/
@@ -135,6 +136,9 @@ def _pine_convert_file(tool: str, pine_path: str, cfg: WizardConfig) -> None:
     if tool == "pine2py":
         out_dir = pines_base / "py"
         out_file = out_dir / src_path.with_suffix(".py").name
+    elif tool == "pine2ts":
+        out_dir = pines_base / "ts"
+        out_file = out_dir / src_path.with_suffix(".ts").name
     else:  # pine2mq5
         mq5_target = questionary.select(
             "MQL5 destination folder",
@@ -177,6 +181,9 @@ def _pine_convert(tool: str, cfg: WizardConfig) -> None:
     if tool == "pine2py":
         out_dir = pines_base / "py"
         out_file = out_dir / src_path.with_suffix(".py").name
+    elif tool == "pine2ts":
+        out_dir = pines_base / "ts"
+        out_file = out_dir / src_path.with_suffix(".ts").name
     else:  # pine2mq5
         mq5_target = questionary.select(
             "MQL5 destination folder",

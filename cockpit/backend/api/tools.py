@@ -1,6 +1,7 @@
 """Tool execution API — whitelisted commands only."""
 
 import asyncio
+import os
 import re
 import subprocess
 from functools import partial
@@ -23,6 +24,8 @@ TOOL_REGISTRY: dict[str, dict] = {
         "command": ["-m", "pine2py", "convert"],
         "needs_file": True,
         "output_flag": "-o",
+        "output_dir": "scripts/pines/py",
+        "output_ext": ".py",
     },
     "pine2mq5": {
         "label": "Pine → MQL5",
@@ -30,6 +33,17 @@ TOOL_REGISTRY: dict[str, dict] = {
         "command": ["-m", "pine2mq5", "convert"],
         "needs_file": True,
         "output_flag": "-o",
+        "output_dir": "scripts/pines/mq5/indicators",
+        "output_ext": ".mq5",
+    },
+    "pine2ts": {
+        "label": "Pine → TypeScript",
+        "description": "Transpile Pine Script to TypeScript for Angular",
+        "command": ["-m", "pine2ts", "convert"],
+        "needs_file": True,
+        "output_flag": "-o",
+        "output_dir": "scripts/pines/ts",
+        "output_ext": ".ts",
     },
     "pines2pine": {
         "label": "Merge Pine Scripts",
@@ -138,6 +152,16 @@ async def run_tool(req: ToolRunRequest) -> ToolRunResponse:
 
             cmd.append(str(file_path))
 
+            # Calculate output path matching wizard convention (pines/py, pines/ts, etc.)
+            if spec.get("output_flag") and spec.get("output_dir"):
+                out_dir = cwd / spec["output_dir"]
+                out_dir.mkdir(parents=True, exist_ok=True)
+                out_file = out_dir / (file_path.stem + spec["output_ext"])
+                cmd.extend([spec["output_flag"], str(out_file)])
+
+    # Force UTF-8 output to avoid cp1252 encoding errors on Windows
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+
     try:
         loop = asyncio.get_running_loop()
         result = await asyncio.wait_for(
@@ -149,6 +173,7 @@ async def run_tool(req: ToolRunRequest) -> ToolRunResponse:
                     capture_output=True,
                     cwd=str(cwd),
                     timeout=120,
+                    env=env,
                 ),
             ),
             timeout=125,
