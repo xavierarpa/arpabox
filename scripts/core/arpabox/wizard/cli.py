@@ -10,7 +10,7 @@ from pathlib import Path
 
 import questionary
 
-from arpabox.wizard import backtest, logs_menu, operate, tools_menu, ui
+from arpabox.wizard import backtest, cockpit, logs_menu, operate, tools_menu, ui
 from arpabox.wizard.config import WizardConfig, load_config
 
 
@@ -71,7 +71,8 @@ def main() -> None:
                     questionary.Choice("📊 Backtest",      value="backtest"),
                     questionary.Choice("🤖 Operate",       value="operate"),
                     questionary.Choice("📄 Reports",       value="logs"),
-                    questionary.Choice("🔧 Tools",         value="tools"),
+                    questionary.Choice("�  Cockpit",       value="cockpit"),
+                    questionary.Choice("�🔧 Tools",         value="tools"),
                     questionary.Choice("⚙  Settings",      value="config"),
                     questionary.Choice("✕  Exit",          value="exit"),
                 ],
@@ -87,6 +88,8 @@ def main() -> None:
                 operate.run(cfg)
             elif choice == "logs":
                 logs_menu.run(cfg)
+            elif choice == "cockpit":
+                cockpit.run(cfg)
             elif choice == "tools":
                 tools_menu.run(cfg)
             elif choice == "config":

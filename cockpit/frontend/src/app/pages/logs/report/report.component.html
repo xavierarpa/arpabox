@@ -1,0 +1,61 @@
+<div class="report-header">
+  <a mat-icon-button routerLink="/logs">
+    <mat-icon>arrow_back</mat-icon>
+  </a>
+  <div class="header-text">
+    <h1>Backtest Report</h1>
+    <p class="subtitle">{{ subtitle() }}</p>
+  </div>
+</div>
+
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+
+@if (error(); as err) {
+  <div class="error-banner">
+    <mat-icon>error</mat-icon>
+    {{ err }}
+  </div>
+}
+
+@if (!loading() && summary()) {
+  <section class="report-sections">
+    <app-stats-overview [stats]="stats()" />
+
+    <div class="chart-grid wide">
+      <app-equity-curve [trades]="trades()" [initialCapital]="summary()!.total_initial_capital" />
+    </div>
+
+    <div class="chart-grid wide">
+      <app-pnl-per-trade [trades]="trades()" />
+    </div>
+
+    <div class="chart-grid two-col">
+      <app-symbol-pnl [trades]="trades()" />
+      <app-win-loss-doughnut [trades]="trades()" />
+    </div>
+
+    <div class="chart-grid two-col">
+      <app-symbol-win-loss [trades]="trades()" />
+      <app-duration-chart [trades]="trades()" />
+    </div>
+
+    <div class="chart-grid wide">
+      <app-r-multiple-chart [trades]="trades()" />
+    </div>
+
+    <div class="chart-grid two-col">
+      <app-mae-mfe-chart [trades]="trades()" />
+      <app-mae-mfe-scatter [trades]="trades()" />
+    </div>
+
+    <div class="chart-grid wide">
+      <app-gantt-timeline [trades]="trades()" />
+    </div>
+
+    <div class="chart-grid wide">
+      <app-trade-table [trades]="trades()" />
+    </div>
+  </section>
+}

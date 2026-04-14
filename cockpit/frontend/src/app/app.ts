@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, signal, computed } from '@angular/core';
+import { Component, ChangeDetectionStrategy, signal, computed, OnInit, OnDestroy, inject } from '@angular/core';
 import { RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbarModule } from '@angular/material/toolbar';
@@ -6,6 +6,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatListModule } from '@angular/material/list';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { ApiService } from './core/api.service';
+import { Subscription, interval, startWith, switchMap, catchError, of, map } from 'rxjs';
 
 interface NavItem {
   icon: string;
@@ -32,7 +34,10 @@ interface NavItem {
   styleUrl: './app.scss',
   templateUrl: './app.html',
 })
-export class App {
+export class App implements OnInit, OnDestroy {
+  private readonly api = inject(ApiService);
+  private healthSub?: Subscription;
+  protected backendConnected = signal(false);
   protected sidebarCollapsed = signal(false);
 
   protected readonly navItems: NavItem[] = [
@@ -48,6 +53,20 @@ export class App {
   protected sidebarWidth = computed(() =>
     this.sidebarCollapsed() ? 'var(--ab-sidebar-collapsed)' : 'var(--ab-sidebar-width)'
   );
+
+  ngOnInit(): void {
+    this.healthSub = interval(10_000).pipe(
+      startWith(0),
+      switchMap(() => this.api.health().pipe(
+        map(() => true),
+        catchError(() => of(false)),
+      )),
+    ).subscribe(ok => this.backendConnected.set(ok));
+  }
+
+  ngOnDestroy(): void {
+    this.healthSub?.unsubscribe();
+  }
 
   protected toggleSidebar(): void {
     this.sidebarCollapsed.update(v => !v);

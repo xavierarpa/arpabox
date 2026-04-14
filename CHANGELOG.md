@@ -6,7 +6,55 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Fixed tool error handler in `tools.component.ts` — now shows actual backend error detail instead of generic "Failed to reach backend" for all failures
+- Fixed hardcoded "Backend: Connected" footer in `app.ts` / `app.html` — now polls `/api/health` every 10s and reflects real connectivity status
+
 ### Added
+- Added Trade Viewer page at `/logs/:platform/:runId/tradeviewer` with lightweight-charts v4 candlestick chart
+- Added `ChartManager` service — manages lightweight-charts instance, candlestick + volume series, Pine overlay primitives, trade markers, price lines, OHLC crosshair legend
+- Added `DrawingManager` — 6 drawing tools (hline, box, trendline, metric, long_op, short_op) with undo/redo stacks, hit testing, drag editing, magnet snap to OHLC
+- Added Pine overlay primitives: `PineBoxPrimitive`, `PineLinePrimitive`, `PineLabelPrimitive` using ISeriesPrimitive API
+- Added `TvToolbarComponent` — drawing tool selector, undo/redo, magnet, screenshot, clear
+- Added `TvObjectsPanelComponent` — lists drawings with visibility toggle and delete
+- Added Trade Viewer models in `trade-viewer.models.ts` — ChartCandle, VolumeBar, PineArtifacts, DrawingObject, MagnetSnap, etc.
+- Added keyboard shortcuts: 1-6 for tools, Ctrl+Z/Ctrl+Shift+Z undo/redo, Delete, Escape, arrow keys for trade navigation
+- Added backend `GET /api/logs/backtests/{platform}/{run_id}/tradeviewer/{symbol}` endpoint returning candles + Pine artifacts/settings
+- Added backend `GET /api/logs/backtests/{platform}/{run_id}/symbols` endpoint listing symbol folders
+- Added `getTradeViewerData()` and `getBacktestSymbols()` methods to frontend `ApiService`
+- Installed `lightweight-charts@4` npm package
+- Added backtest report page at `/logs/:platform/:runId/report` with lazy-loaded route
+- Added 12 report section components: stats overview, equity curve, P&L per trade, symbol P&L, win/loss doughnut, symbol win/loss stacked bar, trade duration, R-multiple, MAE & MFE bars, MAE vs MFE scatter, Gantt timeline with time unit toggle, sortable trade log table
+- Added shared `ChartCardComponent` — generic Chart.js canvas wrapper with SSR-safe `afterNextRender()`
+- Added shared `StatCardComponent` — reusable stat card with tooltip and color class
+- Added `PnlColorPipe` — returns 'positive'|'negative'|'neutral' CSS class from numeric value
+- Added `backtest-charts.util.ts` — 12 builder functions that transform raw trade data into Chart.js configurations
+- Added `backtest.models.ts` — TypeScript interfaces for all backtest data structures (summary, metrics, trades, stat cards, Gantt bars)
+- Added backend `GET /api/logs/backtests/{platform}/{run_id}/trades` endpoint returning parsed `trades.jsonl`
+- Added `getBacktestTrades()` method to frontend `ApiService`
+- Installed `chart.js`, `chartjs-adapter-date-fns`, and `date-fns` npm packages
+
+### Changed
+- Updated `LogsComponent` — now fetches and displays backtest runs as cards with summary stats and "View Report" navigation links
+- Updated `BacktestRun` interface in `ApiService` to match actual backend response shape
+- Updated `getBacktestSummary()` return type from `Record<string,unknown>` to `Observable<BacktestSummary>`
+
+### Changed
+- Switched frontend theme to high-contrast dark mode matching `charts.html` — pure black (#000000) background, #0a0a0a surfaces, #ffffff text, #333333 borders
+- Updated CSS custom properties in `styles.scss` — added `--ab-surface-alt`, `--ab-border-strong`, `--ab-text-muted`, `--ab-profit-bg`, `--ab-loss-bg`, `--ab-radius`, `--ab-radius-sm`
+- Updated sidebar background to `#0f0f0f` and nav item colors for higher contrast in `app.scss`
+
+### Added
+- Added `cockpit` option in Wizard main menu — launch frontend, backend, or both from `arpabox` CLI
+- New `wizard/cockpit.py` module with submenu: Frontend + Backend, Frontend only, Backend only
+- Added shared utility styles in `styles.scss` — `.stats-grid`, `.stat-card`, `.ab-card`, `.ab-grid`, `.badge-long`/`.badge-short`, `.ab-table`, `.ab-console`, `.tip` tooltip matching charts.html patterns
+- Added Angular Material overrides in `styles.scss` — high-contrast colors for `mat-card`, `mat-form-field`, `mat-toolbar`, `mat-select-panel`, `mat-progress-bar`
+
+### Changed
+- Simplified `README.md` — rewritten as a workspace guide with structure, four interfaces table, setup, and usage sections; removed strategy details and verbose platform instructions
+
+### Added
+- Added `cockpit/docs/WORKFLOW.md` — full architecture doc explaining old (wizard CLI) vs new (Cockpit) workflow, data flow diagrams, endpoint table, security model, project structure
 - Added `api/tools.py` — backend tool execution API with whitelisted commands, pine file listing, and subprocess runner
 - Added tools endpoints to `ApiService` — `getTools()`, `getPineFiles()`, `runTool()`
 - Added Angular 21 frontend skeleton in `cockpit/frontend/` — scaffolded with Angular CLI 21.2.7, Angular Material 21.2.6, SCSS, routing, dark theme
@@ -28,6 +76,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - Rebuilt `ToolsComponent` — interactive cards with hover/click, detail view with file/target selectors, console output area, progress bar, and Run button calling backend API
+- Copied wizard UX docs from `documentation/interfaces/wizard/` to `cockpit/docs/wizard/` for co-location with cockpit docs
 - Rewrote `cockpit/docs/UI_PLAN.md` — simplified from ambitious 14-module trading desk to practical v1 that mirrors the CLI wizard with 7 sections (Dashboard, Operate [Coming Soon], Backtest, Logs, Tools, Config, Accounts)
 
 ### Added

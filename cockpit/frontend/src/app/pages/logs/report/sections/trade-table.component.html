@@ -1,0 +1,38 @@
+<div class="card">
+  <h2>Trade Log</h2>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          @for (col of columns; track col.key) {
+            <th
+              [class.right]="col.align === 'right'"
+              [class.center]="col.align === 'center'"
+              (click)="toggleSort(col.key)"
+            >
+              {{ col.label }}
+              @if (getSortIcon(col.key); as icon) {
+                <mat-icon class="sort-icon">{{ icon }}</mat-icon>
+              }
+            </th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of sortedTrades(); track item.index) {
+          <tr [class.win]="item.trade.pnl > 0" [class.loss]="item.trade.pnl < 0">
+            @for (col of columns; track col.key) {
+              <td
+                [class.right]="col.align === 'right'"
+                [class.center]="col.align === 'center'"
+                [style.color]="getCellColor(col, item.trade)"
+              >
+                {{ getCellValue(col, item.trade, item.index) }}
+              </td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>

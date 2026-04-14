@@ -1,0 +1,58 @@
+:host {
+  display: block;
+}
+
+.report-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+
+  h1 {
+    font-size: 24px;
+    font-weight: 600;
+    margin: 0;
+  }
+
+  .subtitle {
+    font-size: 13px;
+    color: var(--ab-text-secondary);
+    margin: 2px 0 0;
+    font-family: var(--ab-font-mono);
+  }
+}
+
+.error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  background: var(--ab-loss-bg);
+  border: 1px solid var(--ab-loss);
+  border-radius: var(--ab-radius);
+  color: var(--ab-loss);
+  margin-bottom: 24px;
+}
+
+.report-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.chart-grid {
+  display: grid;
+  gap: 24px;
+
+  &.wide {
+    grid-template-columns: 1fr;
+  }
+
+  &.two-col {
+    grid-template-columns: 1fr 1fr;
+
+    @media (max-width: 1024px) {
+      grid-template-columns: 1fr;
+    }
+  }
+}

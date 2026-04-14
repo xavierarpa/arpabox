@@ -1,0 +1,132 @@
+<div class="trade-viewer">
+  <!-- Top bar: back link + trade nav + symbol selector -->
+  <div class="topbar">
+    <a class="back-link" [routerLink]="['/logs', platform(), runId(), 'report']">
+      ← Report
+    </a>
+
+    <div class="trade-nav">
+      <button class="nav-btn" [disabled]="currentTradeIdx() === 0" (click)="prevTrade()">◀</button>
+      <select
+        class="trade-select"
+        [value]="currentTradeIdx()"
+        (change)="onTradeSelect(+$any($event.target).value)"
+      >
+        @for (t of trades(); track $index) {
+          <option [value]="$index">
+            #{{ $index + 1 }} {{ t.direction[0] }} {{ t.symbol }}
+            {{ t.pnl >= 0 ? '+' : '' }}{{ t.pnl.toFixed(2) }}
+          </option>
+        }
+      </select>
+      <button class="nav-btn" [disabled]="currentTradeIdx() >= trades().length - 1" (click)="nextTrade()">▶</button>
+    </div>
+
+    <div class="symbol-nav">
+      <select
+        class="symbol-select"
+        [value]="selectedSymbol()"
+        (change)="onSymbolChange($any($event.target).value)"
+      >
+        @for (sym of symbols(); track sym) {
+          <option [value]="sym">{{ sym }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="topbar-actions">
+      <button class="toggle-btn" [class.active]="pineVisible()" (click)="togglePine()">
+        Pine
+      </button>
+    </div>
+  </div>
+
+  <!-- Toolbar -->
+  <app-tv-toolbar
+    [activeTool]="activeTool()"
+    [magnetOn]="magnetActive()"
+    (toolSelect)="onToolSelect($event)"
+    (undoClick)="onUndo()"
+    (redoClick)="onRedo()"
+    (magnetToggle)="onMagnetToggle()"
+    (screenshotClick)="onScreenshot()"
+    (clearClick)="onClearDrawings()"
+  />
+
+  <!-- Main area: chart + objects panel -->
+  <div class="main-area">
+    <div class="chart-wrapper">
+      <!-- OHLC legend overlay -->
+      @if (ohlcLegend(); as ohlc) {
+        <div class="ohlc-legend">
+          <span class="ohlc-item">O <span [class]="ohlc.close >= ohlc.open ? 'up' : 'down'">{{ ohlc.open.toFixed(5) }}</span></span>
+          <span class="ohlc-item">H <span [class]="ohlc.close >= ohlc.open ? 'up' : 'down'">{{ ohlc.high.toFixed(5) }}</span></span>
+          <span class="ohlc-item">L <span [class]="ohlc.close >= ohlc.open ? 'up' : 'down'">{{ ohlc.low.toFixed(5) }}</span></span>
+          <span class="ohlc-item">C <span [class]="ohlc.close >= ohlc.open ? 'up' : 'down'">{{ ohlc.close.toFixed(5) }}</span></span>
+          <span class="ohlc-change" [class]="ohlc.change >= 0 ? 'up' : 'down'">
+            {{ ohlc.change >= 0 ? '+' : '' }}{{ ohlc.change.toFixed(5) }}
+            ({{ ohlc.changePct >= 0 ? '+' : '' }}{{ ohlc.changePct.toFixed(2) }}%)
+          </span>
+        </div>
+      }
+
+      <!-- Trade info overlay -->
+      @if (currentTrade(); as trade) {
+        <div class="trade-info">
+          <span class="trade-dir" [class]="trade.direction === 'BULLISH' ? 'up' : 'down'">
+            {{ trade.direction === 'BULLISH' ? '▲ LONG' : '▼ SHORT' }}
+          </span>
+          <span>Entry {{ trade.entry.toFixed(2) }}</span>
+          <span>SL {{ trade.sl.toFixed(2) }}</span>
+          <span>Exit {{ trade.exit.toFixed(2) }}</span>
+          <span [class]="trade.pnl >= 0 ? 'up' : 'down'">
+            PnL {{ trade.pnl >= 0 ? '+' : '' }}{{ trade.pnl.toFixed(2) }}
+          </span>
+          <span>R {{ trade.r_multiple.toFixed(2) }}</span>
+          <span>{{ trade.bars_held }} bars</span>
+        </div>
+      }
+
+      <!-- Loading / error states -->
+      @if (loading()) {
+        <div class="overlay-message">Loading chart data...</div>
+      }
+      @if (error(); as err) {
+        <div class="overlay-message error">{{ err }}</div>
+      }
+
+      <!-- Chart container + drawing canvas -->
+      <div class="chart-container" #chartContainer></div>
+      <canvas
+        class="drawing-canvas"
+        #drawingCanvas
+        (mousedown)="onCanvasMouseDown($event)"
+        (click)="onCanvasClick($event)"
+        (mousemove)="onCanvasMouseMove($event)"
+        (mouseup)="onCanvasMouseUp()"
+      ></canvas>
+    </div>
+
+    <!-- Objects panel (right side) -->
+    <app-tv-objects-panel
+      [drawings]="drawings()"
+      [selectedId]="selectedDrawingId()"
+      (selectClick)="onDrawingSelect($event)"
+      (toggleClick)="onDrawingToggle($event)"
+      (deleteClick)="onDrawingDelete($event)"
+    />
+  </div>
+
+  <!-- Status bar -->
+  <div class="statusbar">
+    <span>{{ tradeLabel() }}</span>
+    <span class="sep">|</span>
+    <span>{{ selectedSymbol() }}</span>
+    @if (activeTool(); as tool) {
+      <span class="sep">|</span>
+      <span class="tool-badge">{{ tool }}</span>
+    }
+    <span class="spacer"></span>
+    <span class="hint">1-6: tools · Ctrl+Z: undo · ←→: nav</span>
+  </div>
+</div>

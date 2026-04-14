@@ -1,6 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { BacktestSummary, BacktestTrade } from '../shared/models/backtest.models';
+import { TradeViewerSymbolData } from '../pages/logs/trade-viewer/models/trade-viewer.models';
 
 export interface HealthResponse {
   status: string;
@@ -26,13 +28,12 @@ export interface ToolRunResponse {
 }
 
 export interface BacktestRun {
-  run_id: string;
+  id: string;
   platform: string;
-  timestamp: string;
-  timeframe: string;
-  symbols: string[];
-  total_trades: number;
-  win_rate: number | null;
+  path: string;
+  has_tradeviewer: boolean;
+  has_report: boolean;
+  summary: BacktestSummary | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -62,8 +63,8 @@ export class ApiService {
     return this.http.get<BacktestRun[]>(`${this.base}/logs/backtests`);
   }
 
-  getBacktestSummary(platform: string, runId: string): Observable<Record<string, unknown>> {
-    return this.http.get<Record<string, unknown>>(
+  getBacktestSummary(platform: string, runId: string): Observable<BacktestSummary> {
+    return this.http.get<BacktestSummary>(
       `${this.base}/logs/backtests/${platform}/${runId}/summary`,
     );
   }
@@ -71,6 +72,24 @@ export class ApiService {
   getBacktestReport(platform: string, runId: string): Observable<Record<string, unknown>> {
     return this.http.get<Record<string, unknown>>(
       `${this.base}/logs/backtests/${platform}/${runId}/report`,
+    );
+  }
+
+  getBacktestTrades(platform: string, runId: string): Observable<BacktestTrade[]> {
+    return this.http.get<BacktestTrade[]>(
+      `${this.base}/logs/backtests/${platform}/${runId}/trades`,
+    );
+  }
+
+  getBacktestSymbols(platform: string, runId: string): Observable<string[]> {
+    return this.http.get<string[]>(
+      `${this.base}/logs/backtests/${platform}/${runId}/symbols`,
+    );
+  }
+
+  getTradeViewerData(platform: string, runId: string, symbol: string): Observable<TradeViewerSymbolData> {
+    return this.http.get<TradeViewerSymbolData>(
+      `${this.base}/logs/backtests/${platform}/${runId}/tradeviewer/${encodeURIComponent(symbol)}`,
     );
   }
 

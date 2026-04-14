@@ -55,6 +55,6 @@
 <footer class="statusbar mono">
   <span>ArpaBox v0.1.0</span>
   <span class="separator">|</span>
-  <span class="status-dot connected"></span>
-  <span>Backend: Connected</span>
+  <span class="status-dot" [class.connected]="backendConnected()" [class.disconnected]="!backendConnected()"></span>
+  <span>Backend: {{ backendConnected() ? 'Connected' : 'Disconnected' }}</span>
 </footer>

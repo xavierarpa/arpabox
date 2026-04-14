@@ -78,3 +78,72 @@ async def get_backtest_report(platform: str, run_id: str) -> dict[str, str]:
     if not report_path.exists():
         raise HTTPException(status_code=404, detail="REPORT.md not found")
     return {"content": report_path.read_text(encoding="utf-8")}
+
+
+@router.get("/backtests/{platform}/{run_id}/trades")
+async def get_backtest_trades(platform: str, run_id: str) -> list[dict[str, Any]]:
+    """Return trades from trades.jsonl for a specific backtest run."""
+    logs_root = _logs_base()
+    trades_path = logs_root / platform / "backtest" / run_id / "trades.jsonl"
+    if not trades_path.exists():
+        raise HTTPException(status_code=404, detail="trades.jsonl not found")
+    trades: list[dict[str, Any]] = []
+    with open(trades_path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line:
+                trades.append(json.loads(line))
+    return trades
+
+
+@router.get("/backtests/{platform}/{run_id}/tradeviewer/{symbol}")
+async def get_tradeviewer_data(
+    platform: str, run_id: str, symbol: str
+) -> dict[str, Any]:
+    """Return candles, Pine artifacts, and Pine settings for one symbol."""
+    logs_root = _logs_base()
+    run_dir = logs_root / platform / "backtest" / run_id
+    if not run_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Run not found")
+
+    sym_dir = run_dir / symbol
+    if not sym_dir.is_dir():
+        raise HTTPException(status_code=404, detail=f"Symbol folder '{symbol}' not found")
+
+    result: dict[str, Any] = {"symbol": symbol}
+
+    candles_path = sym_dir / "candles.json"
+    if candles_path.exists():
+        with open(candles_path, encoding="utf-8") as f:
+            result["candles"] = json.load(f)
+    else:
+        result["candles"] = []
+
+    pine_path = sym_dir / "pine_artifacts.json"
+    if pine_path.exists():
+        with open(pine_path, encoding="utf-8") as f:
+            result["pine_artifacts"] = json.load(f)
+    else:
+        result["pine_artifacts"] = None
+
+    settings_path = sym_dir / "pine_settings.json"
+    if settings_path.exists():
+        with open(settings_path, encoding="utf-8") as f:
+            result["pine_settings"] = json.load(f)
+    else:
+        result["pine_settings"] = None
+
+    return result
+
+
+@router.get("/backtests/{platform}/{run_id}/symbols")
+async def get_backtest_symbols(platform: str, run_id: str) -> list[str]:
+    """Return list of symbol folders available for a backtest run."""
+    logs_root = _logs_base()
+    run_dir = logs_root / platform / "backtest" / run_id
+    if not run_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Run not found")
+    return sorted(
+        d.name for d in run_dir.iterdir()
+        if d.is_dir() and (d / "candles.json").exists()
+    )

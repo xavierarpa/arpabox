@@ -1,4 +1,5 @@
 import { Component, ChangeDetectionStrategy, signal, inject } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
@@ -273,8 +274,12 @@ export class ToolsComponent {
         this.output.set(res);
         this.running.set(false);
       },
-      error: () => {
-        this.output.set({ exit_code: -1, stdout: '', stderr: 'Failed to reach backend.' });
+      error: (err: HttpErrorResponse) => {
+        const detail = err.status === 0
+          ? 'Failed to reach backend.'
+          : err.error?.detail ?? err.error?.message ?? `HTTP ${err.status}: ${err.statusText}`;
+        const stderr = typeof detail === 'string' ? detail : JSON.stringify(detail);
+        this.output.set({ exit_code: -1, stdout: '', stderr });
         this.running.set(false);
       },
     });

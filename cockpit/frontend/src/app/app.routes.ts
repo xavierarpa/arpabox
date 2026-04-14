@@ -27,6 +27,16 @@ export const routes: Routes = [
       import('./pages/logs/logs.component').then(m => m.LogsComponent),
   },
   {
+    path: 'logs/:platform/:runId/report',
+    loadComponent: () =>
+      import('./pages/logs/report/report.component').then(m => m.ReportComponent),
+  },
+  {
+    path: 'logs/:platform/:runId/tradeviewer',
+    loadComponent: () =>
+      import('./pages/logs/trade-viewer/trade-viewer.component').then(m => m.TradeViewerComponent),
+  },
+  {
     path: 'tools',
     loadComponent: () =>
       import('./pages/tools/tools.component').then(m => m.ToolsComponent),
