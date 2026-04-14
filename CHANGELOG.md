@@ -21,6 +21,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Made caveman mode always active by default in `caveman.instructions.md` — no longer requires user activation phrases
 
 ### Fixed
+- Fixed `clean_caches` targets: removed `tradingview` from backend/frontend to match wizard and actual script (only `etoro`, `metatrader5`, `All`)
 - Read version from package metadata in `cockpit/backend/api/health.py` instead of hardcoded string
 
 ### Added

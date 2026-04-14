@@ -96,7 +96,7 @@ interface ToolDef {
               <mat-form-field appearance="outline" class="full-width">
                 <mat-label>Target platform</mat-label>
                 <mat-select (selectionChange)="selectedTarget.set($event.value)">
-                  @for (t of cleanTargets; track t) {
+                  @for (t of getTargets(); track t) {
                     <mat-option [value]="t">{{ t }}</mat-option>
                   }
                 </mat-select>
@@ -233,7 +233,8 @@ export class ToolsComponent {
     { id: 'clean_caches', name: 'Clean Caches', icon: 'cached', description: 'Clear candle data caches', category: 'maintenance', needsTarget: true },
   ];
 
-  readonly cleanTargets = ['All', 'etoro', 'tradingview', 'metatrader5'];
+  readonly cleanLogTargets = ['All', 'etoro', 'tradingview', 'metatrader5'];
+  readonly cleanCacheTargets = ['All', 'etoro', 'metatrader5'];
 
   protected selectTool(tool: ToolDef): void {
     this.selectedTool.set(tool);
@@ -244,6 +245,12 @@ export class ToolsComponent {
     if (tool.needsFile) {
       this.api.getPineFiles().subscribe(files => this.pineFiles.set(files));
     }
+  }
+
+  protected getTargets(): string[] {
+    return this.selectedTool()?.id === 'clean_caches'
+      ? this.cleanCacheTargets
+      : this.cleanLogTargets;
   }
 
   protected goBack(): void {

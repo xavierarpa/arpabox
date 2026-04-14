@@ -66,7 +66,8 @@ TOOL_REGISTRY: dict[str, dict] = {
 }
 
 # Allowed targets for clean tools
-CLEAN_TARGETS = {"All", "etoro", "tradingview", "metatrader5"}
+CLEAN_LOG_TARGETS = {"All", "etoro", "tradingview", "metatrader5"}
+CLEAN_CACHE_TARGETS = {"All", "etoro", "metatrader5"}
 
 # Safe filename pattern — no path traversal
 SAFE_FILENAME = re.compile(r"^[\w\-./]+\.pine$")
@@ -127,7 +128,8 @@ async def run_tool(req: ToolRunRequest) -> ToolRunResponse:
 
         if spec.get("needs_target"):
             target = req.target or "All"
-            if target not in CLEAN_TARGETS:
+            valid = CLEAN_LOG_TARGETS if req.tool == "clean_logs" else CLEAN_CACHE_TARGETS
+            if target not in valid:
                 raise HTTPException(400, f"Invalid target: {target}")
             cmd.append(target)
     else:
