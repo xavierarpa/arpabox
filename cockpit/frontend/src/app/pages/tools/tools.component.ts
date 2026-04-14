@@ -1,0 +1,282 @@
+import { Component, ChangeDetectionStrategy, signal, inject } from '@angular/core';
+import { MatCardModule } from '@angular/material/card';
+import { MatIconModule } from '@angular/material/icon';
+import { MatButtonModule } from '@angular/material/button';
+import { MatSelectModule } from '@angular/material/select';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { ApiService, ToolRunResponse } from '../../core/api.service';
+
+interface ToolDef {
+  id: string;
+  name: string;
+  icon: string;
+  description: string;
+  category: 'pine' | 'maintenance';
+  needsFile?: boolean;
+  needsTarget?: boolean;
+}
+
+@Component({
+  selector: 'app-tools',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    MatCardModule,
+    MatIconModule,
+    MatButtonModule,
+    MatSelectModule,
+    MatFormFieldModule,
+    MatProgressBarModule,
+  ],
+  template: `
+    <h1>Tools</h1>
+
+    @if (!selectedTool()) {
+      <!-- Tool Grid -->
+      <h3 class="section-label">Pine Script Tools</h3>
+      <div class="tool-grid">
+        @for (tool of tools; track tool.id) {
+          @if (tool.category === 'pine') {
+            <mat-card class="tool-card" (click)="selectTool(tool)" tabindex="0" (keyup.enter)="selectTool(tool)">
+              <mat-card-header>
+                <mat-icon mat-card-avatar>{{ tool.icon }}</mat-icon>
+                <mat-card-title>{{ tool.name }}</mat-card-title>
+                <mat-card-subtitle>{{ tool.description }}</mat-card-subtitle>
+              </mat-card-header>
+            </mat-card>
+          }
+        }
+      </div>
+
+      <h3 class="section-label">Deploy &amp; Maintenance</h3>
+      <div class="tool-grid">
+        @for (tool of tools; track tool.id) {
+          @if (tool.category === 'maintenance') {
+            <mat-card class="tool-card" (click)="selectTool(tool)" tabindex="0" (keyup.enter)="selectTool(tool)">
+              <mat-card-header>
+                <mat-icon mat-card-avatar>{{ tool.icon }}</mat-icon>
+                <mat-card-title>{{ tool.name }}</mat-card-title>
+                <mat-card-subtitle>{{ tool.description }}</mat-card-subtitle>
+              </mat-card-header>
+            </mat-card>
+          }
+        }
+      </div>
+    } @else {
+      <!-- Tool Detail View -->
+      <div class="tool-detail">
+        <button mat-button class="back-btn" (click)="goBack()">
+          <mat-icon>arrow_back</mat-icon>
+          Back to Tools
+        </button>
+
+        <mat-card class="detail-card">
+          <mat-card-header>
+            <mat-icon mat-card-avatar>{{ selectedTool()!.icon }}</mat-icon>
+            <mat-card-title>{{ selectedTool()!.name }}</mat-card-title>
+            <mat-card-subtitle>{{ selectedTool()!.description }}</mat-card-subtitle>
+          </mat-card-header>
+
+          <mat-card-content>
+            <!-- File selector for pine tools -->
+            @if (selectedTool()!.needsFile) {
+              <mat-form-field appearance="outline" class="full-width">
+                <mat-label>Select .pine file</mat-label>
+                <mat-select (selectionChange)="selectedFile.set($event.value)">
+                  @for (file of pineFiles(); track file) {
+                    <mat-option [value]="file">{{ file }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            }
+
+            <!-- Target selector for clean tools -->
+            @if (selectedTool()!.needsTarget) {
+              <mat-form-field appearance="outline" class="full-width">
+                <mat-label>Target platform</mat-label>
+                <mat-select (selectionChange)="selectedTarget.set($event.value)">
+                  @for (t of cleanTargets; track t) {
+                    <mat-option [value]="t">{{ t }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            }
+
+            <!-- Console output -->
+            @if (output()) {
+              <div class="console">
+                @if (output()!.stdout) {
+                  <pre class="stdout">{{ output()!.stdout }}</pre>
+                }
+                @if (output()!.stderr) {
+                  <pre class="stderr">{{ output()!.stderr }}</pre>
+                }
+                <div class="exit-code" [class.success]="output()!.exit_code === 0" [class.error]="output()!.exit_code !== 0">
+                  Exit code: {{ output()!.exit_code }}
+                </div>
+              </div>
+            }
+
+            @if (running()) {
+              <mat-progress-bar mode="indeterminate" />
+            }
+          </mat-card-content>
+
+          <mat-card-actions>
+            <button
+              mat-flat-button
+              color="primary"
+              (click)="runTool()"
+              [disabled]="running() || !canRun()"
+            >
+              <mat-icon>play_arrow</mat-icon>
+              Run
+            </button>
+          </mat-card-actions>
+        </mat-card>
+      </div>
+    }
+  `,
+  styles: `
+    :host { display: block; }
+    h1 { margin: 0 0 24px; font-size: 24px; font-weight: 600; }
+
+    .section-label {
+      margin: 24px 0 12px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ab-text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .section-label:first-of-type { margin-top: 0; }
+
+    .tool-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    .tool-card {
+      cursor: pointer;
+      transition: border-color 0.2s, transform 0.15s;
+      border: 1px solid transparent;
+      &:hover, &:focus-visible {
+        border-color: var(--ab-accent);
+        transform: translateY(-2px);
+      }
+    }
+
+    mat-icon[mat-card-avatar] {
+      font-size: 32px; width: 32px; height: 32px;
+      color: var(--ab-accent);
+    }
+
+    .back-btn {
+      margin-bottom: 16px;
+      mat-icon { margin-right: 4px; }
+    }
+
+    .detail-card { max-width: 720px; }
+    .full-width { width: 100%; margin-top: 16px; }
+
+    .console {
+      margin-top: 16px;
+      background: var(--ab-bg);
+      border: 1px solid var(--ab-border);
+      border-radius: 8px;
+      padding: 12px;
+      max-height: 400px;
+      overflow-y: auto;
+
+      pre {
+        margin: 0;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 12px;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+      .stdout { color: var(--ab-text-primary); }
+      .stderr { color: var(--ab-loss); }
+
+      .exit-code {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid var(--ab-border);
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 12px;
+        &.success { color: var(--ab-profit); }
+        &.error { color: var(--ab-loss); }
+      }
+    }
+
+    mat-progress-bar { margin-top: 16px; }
+  `,
+})
+export class ToolsComponent {
+  private readonly api = inject(ApiService);
+
+  protected selectedTool = signal<ToolDef | null>(null);
+  protected selectedFile = signal<string | null>(null);
+  protected selectedTarget = signal<string | null>(null);
+  protected pineFiles = signal<string[]>([]);
+  protected running = signal(false);
+  protected output = signal<ToolRunResponse | null>(null);
+
+  readonly tools: ToolDef[] = [
+    { id: 'pine2py', name: 'Pine → Python', icon: 'transform', description: 'Transpile Pine Script to Python', category: 'pine', needsFile: true },
+    { id: 'pine2mq5', name: 'Pine → MQL5', icon: 'swap_horiz', description: 'Transpile Pine Script to MQL5', category: 'pine', needsFile: true },
+    { id: 'pines2pine', name: 'Merge Pine Scripts', icon: 'merge', description: 'Merge sub-indicators into one .pine', category: 'pine', needsFile: true },
+    { id: 'clean_logs', name: 'Clean Logs', icon: 'delete_sweep', description: 'Remove old backtest log directories', category: 'maintenance', needsTarget: true },
+    { id: 'clean_caches', name: 'Clean Caches', icon: 'cached', description: 'Clear candle data caches', category: 'maintenance', needsTarget: true },
+  ];
+
+  readonly cleanTargets = ['All', 'etoro', 'tradingview', 'metatrader5'];
+
+  protected selectTool(tool: ToolDef): void {
+    this.selectedTool.set(tool);
+    this.output.set(null);
+    this.selectedFile.set(null);
+    this.selectedTarget.set(null);
+
+    if (tool.needsFile) {
+      this.api.getPineFiles().subscribe(files => this.pineFiles.set(files));
+    }
+  }
+
+  protected goBack(): void {
+    this.selectedTool.set(null);
+    this.output.set(null);
+  }
+
+  protected canRun(): boolean {
+    const tool = this.selectedTool();
+    if (!tool) return false;
+    if (tool.needsFile && !this.selectedFile()) return false;
+    if (tool.needsTarget && !this.selectedTarget()) return false;
+    return true;
+  }
+
+  protected runTool(): void {
+    const tool = this.selectedTool();
+    if (!tool || this.running()) return;
+
+    this.running.set(true);
+    this.output.set(null);
+
+    this.api.runTool({
+      tool: tool.id,
+      file: this.selectedFile() ?? undefined,
+      target: this.selectedTarget() ?? undefined,
+    }).subscribe({
+      next: (res) => {
+        this.output.set(res);
+        this.running.set(false);
+      },
+      error: () => {
+        this.output.set({ exit_code: -1, stdout: '', stderr: 'Failed to reach backend.' });
+        this.running.set(false);
+      },
+    });
+  }
+}

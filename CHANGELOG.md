@@ -7,6 +7,42 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Added `api/tools.py` — backend tool execution API with whitelisted commands, pine file listing, and subprocess runner
+- Added tools endpoints to `ApiService` — `getTools()`, `getPineFiles()`, `runTool()`
+- Added Angular 21 frontend skeleton in `cockpit/frontend/` — scaffolded with Angular CLI 21.2.7, Angular Material 21.2.6, SCSS, routing, dark theme
+- Added layout shell in `app.ts`/`app.html`/`app.scss` — topbar, collapsible sidebar with 7 nav items, router-outlet content area, status bar
+- Added global dark theme in `styles.scss` — GitHub Dark base (#0d1117), CSS custom properties (`--ab-*`), Inter + JetBrains Mono fonts
+- Added 7 page components: Dashboard, Operate (Coming Soon), Backtest, Logs, Tools, Config, Accounts — all lazy-loaded via `loadComponent`
+- Added `app.routes.ts` with lazy-loaded routes for all 7 pages + wildcard redirect
+- Added `core/api.service.ts` — HttpClient wrapper for health, config, and logs API endpoints
+- Added `proxy.conf.json` — forwards `/api` to FastAPI backend at `localhost:8000`
+- Added FastAPI backend skeleton in `cockpit/backend/` — `main.py` app factory, CORS, 3 API routers (health, config, logs), arpabox.toml config loader
+- Added `api/health.py` — `GET /api/health` endpoint
+- Added `api/config.py` — `GET /api/config`, `GET /api/config/raw`, `PUT /api/config/raw` with TOML validation
+- Added `api/logs.py` — backtest log browsing endpoints with summary and report
+
+### Fixed
+- Fixed `changeDetection: 0` in `app.ts` — replaced numeric literal with `ChangeDetectionStrategy.OnPush` enum member
+- Fixed icon font in `index.html` — switched from Material Symbols Outlined to Material Icons (mat-icon default font family)
+- Fixed tool execution crash on Windows — replaced `asyncio.create_subprocess_exec` with `subprocess.run` in thread executor (`NotImplementedError` on default Windows event loop)
+
+### Changed
+- Rebuilt `ToolsComponent` — interactive cards with hover/click, detail view with file/target selectors, console output area, progress bar, and Run button calling backend API
+- Rewrote `cockpit/docs/UI_PLAN.md` — simplified from ambitious 14-module trading desk to practical v1 that mirrors the CLI wizard with 7 sections (Dashboard, Operate [Coming Soon], Backtest, Logs, Tools, Config, Accounts)
+
+### Added
+- Added `.github/instructions/angular.instructions.md` — Angular 21 conventions, patterns, and deprecated-API guard for Cockpit frontend development
+- Added `cockpit/` — ArpaBox Cockpit project: unified web dashboard for managing the entire trading system
+- Added `cockpit/docs/ARCHITECTURE.md` — system architecture (FastAPI backend + Angular 19 frontend), data flow, security model
+- Added `cockpit/docs/REQUIREMENTS.md` — 14 feature modules with 130+ requirements (Dashboard, Platform Control, Chart, Signals, Orders, Positions, Logs, Config, Backtest, Analysis, Risk, Pine, LLM, Notifications)
+- Added `cockpit/docs/UI_PLAN.md` — UI/UX wireframes for all pages, color palette, typography, responsive strategy
+- Added `cockpit/docs/TECH_STACK.md` — tech choices with rationale (FastAPI, Angular 19, Lightweight Charts, NgRx Signal Store, Monaco Editor) and 6 ADRs
+- Added `cockpit/docs/ROADMAP.md` — 4-phase development plan with 80+ tasks, dependency graph, and prerequisites
+
+### Removed
+- Removed empty `aa/` placeholder folder (renamed to `cockpit/`)
+
+### Added
 - Added `TRADEVIEWER_BOX_DIAGNOSIS.md` — detailed diagnosis of box rendering pipeline, two bugs identified, full data flow documented
 
 ### Fixed

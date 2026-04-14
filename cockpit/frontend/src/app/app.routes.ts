@@ -1,0 +1,48 @@
+import { Routes } from '@angular/router';
+
+export const routes: Routes = [
+  {
+    path: '',
+    pathMatch: 'full',
+    redirectTo: 'dashboard',
+  },
+  {
+    path: 'dashboard',
+    loadComponent: () =>
+      import('./pages/dashboard/dashboard.component').then(m => m.DashboardComponent),
+  },
+  {
+    path: 'operate',
+    loadComponent: () =>
+      import('./pages/operate/operate.component').then(m => m.OperateComponent),
+  },
+  {
+    path: 'backtest',
+    loadComponent: () =>
+      import('./pages/backtest/backtest.component').then(m => m.BacktestComponent),
+  },
+  {
+    path: 'logs',
+    loadComponent: () =>
+      import('./pages/logs/logs.component').then(m => m.LogsComponent),
+  },
+  {
+    path: 'tools',
+    loadComponent: () =>
+      import('./pages/tools/tools.component').then(m => m.ToolsComponent),
+  },
+  {
+    path: 'config',
+    loadComponent: () =>
+      import('./pages/config/config.component').then(m => m.ConfigComponent),
+  },
+  {
+    path: 'accounts',
+    loadComponent: () =>
+      import('./pages/accounts/accounts.component').then(m => m.AccountsComponent),
+  },
+  {
+    path: '**',
+    redirectTo: 'dashboard',
+  },
+];

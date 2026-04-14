@@ -1,0 +1,1 @@
+"""ArpaBox Cockpit — FastAPI backend."""

@@ -1,0 +1,60 @@
+﻿<!-- Topbar -->
+<mat-toolbar class="topbar">
+  <button mat-icon-button (click)="toggleSidebar()" aria-label="Toggle sidebar">
+    <mat-icon>menu</mat-icon>
+  </button>
+  <span class="topbar-title">ArpaBox Cockpit</span>
+  <span class="spacer"></span>
+  <span class="version mono text-secondary">v0.1.0</span>
+</mat-toolbar>
+
+<!-- Main layout -->
+<div class="main-layout">
+  <!-- Sidebar -->
+  <nav class="sidebar" [style.width]="sidebarWidth()">
+    @for (item of navItems; track item.route) {
+      @if (item.disabled) {
+        <a
+          class="nav-item disabled"
+          [matTooltip]="item.badge ?? ''"
+          matTooltipPosition="right"
+        >
+          <mat-icon>{{ item.icon }}</mat-icon>
+          @if (!sidebarCollapsed()) {
+            <span class="nav-label">{{ item.label }}</span>
+            @if (item.badge) {
+              <span class="nav-badge">{{ item.badge }}</span>
+            }
+          }
+        </a>
+      } @else {
+        <a
+          class="nav-item"
+          [routerLink]="item.route"
+          routerLinkActive="active"
+          [routerLinkActiveOptions]="{ exact: item.route === '/' }"
+          [matTooltip]="sidebarCollapsed() ? item.label : ''"
+          matTooltipPosition="right"
+        >
+          <mat-icon>{{ item.icon }}</mat-icon>
+          @if (!sidebarCollapsed()) {
+            <span class="nav-label">{{ item.label }}</span>
+          }
+        </a>
+      }
+    }
+  </nav>
+
+  <!-- Content -->
+  <main class="content">
+    <router-outlet />
+  </main>
+</div>
+
+<!-- Status bar -->
+<footer class="statusbar mono">
+  <span>ArpaBox v0.1.0</span>
+  <span class="separator">|</span>
+  <span class="status-dot connected"></span>
+  <span>Backend: Connected</span>
+</footer>

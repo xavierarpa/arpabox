@@ -1,0 +1,73 @@
+@use '@angular/material' as mat;
+
+// --- ArpaBox Dark Theme ---
+html {
+  height: 100%;
+  @include mat.theme(
+    (
+      color: (
+        theme-type: dark,
+        primary: mat.$azure-palette,
+        tertiary: mat.$blue-palette,
+      ),
+      typography: Inter,
+      density: 0,
+    )
+  );
+}
+
+// --- CSS Custom Properties (ArpaBox palette) ---
+:root {
+  --ab-bg: #0d1117;
+  --ab-surface: #161b22;
+  --ab-surface-hover: #1c2128;
+  --ab-border: #30363d;
+  --ab-text: #e6edf3;
+  --ab-text-secondary: #8b949e;
+  --ab-accent: #58a6ff;
+  --ab-profit: #3fb950;
+  --ab-loss: #f85149;
+  --ab-warning: #d29922;
+  --ab-info: #58a6ff;
+  --ab-inactive: #484f58;
+
+  --ab-sidebar-width: 240px;
+  --ab-sidebar-collapsed: 64px;
+  --ab-topbar-height: 56px;
+  --ab-statusbar-height: 32px;
+
+  --ab-font-mono: 'JetBrains Mono', monospace;
+  --ab-font-sans: 'Inter', sans-serif;
+}
+
+body {
+  color-scheme: dark;
+  background-color: var(--ab-bg);
+  color: var(--ab-text);
+  font-family: var(--ab-font-sans);
+  font-size: 14px;
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+// --- Utility classes ---
+.mono {
+  font-family: var(--ab-font-mono);
+}
+
+.text-profit {
+  color: var(--ab-profit);
+}
+
+.text-loss {
+  color: var(--ab-loss);
+}
+
+.text-warning {
+  color: var(--ab-warning);
+}
+
+.text-secondary {
+  color: var(--ab-text-secondary);
+}

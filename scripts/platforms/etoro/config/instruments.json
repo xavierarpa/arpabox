@@ -132,7 +132,7 @@
       "type": "Index",
       "point_value": 1.0,
       "alias": "NAS100",
-      "_todo": "ID was 28 (collision with OIL) — verify via eToro API"
+      "_todo": "ID was 28 (collision with OIL) \u00e2\u20ac\u201d verify via eToro API"
     },
     {
       "symbol": "DJ30",
