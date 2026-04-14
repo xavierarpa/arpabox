@@ -149,15 +149,23 @@ i_bxConfirmRatio = input.float(0.50,   "Confirm Ratio",   group=GRP_BOX, minval=
 // Each phase has its own color for instant visual identification.
 // The confirm lines (yellow solid) show the exact level
 // that the wick must reach for confirmation and the moment it happens.
-BX_BUILD_COLOR   = input.color(color.new(#000000, 100), "Building",   group=GRP_BOX,
+BX_BUILD_COLOR   = input.color(color.new(#000000, 50), "Building",   group=GRP_BOX,
      tooltip="Box under construction: a swing anchor was detected and the extreme can still expand with each new candle")
-BX_CONFIRM_COLOR = input.color(color.new(#ffffff, 80), "Confirmed",  group=GRP_BOX,
+BX_CONFIRM_COLOR = input.color(color.new(#ffffff, 50), "Confirmed",  group=GRP_BOX,
      tooltip="Confirmed box: price retraced at least the Confirm Ratio of the range. Valid consolidation zone, awaiting breakout")
-BX_BROKEN_COLOR  = input.color(color.new(#000000, 80), "Broken",     group=GRP_BOX,
+BX_BROKEN_COLOR  = input.color(color.new(#ffffff, 90), "Broken",     group=GRP_BOX,
      tooltip="Broken box: a wick exceeded the top (break up) or pierced the bottom (break down). The box freezes")
 BX_CONFIRM_LINE_COLOR = input.color(color.new(#ffffff, 0), "Confirm Lines",   group=GRP_BOX,
      tooltip="Color for both the confirm ratio line and the vertical confirmation line")
 var string BX_CONFIRM_LINE_STYLE = line.style_solid
+// ── Entry Signals ──
+i_bxShowEntries  = input.bool(true,    "Show Entry Signals", group=GRP_BOX,
+     tooltip="Square icons at potential entries after confirmation.\n" +
+     "Appears when price retraces to the confirm level and then " +
+     "breaks back in the trend direction (high > prev high for DIR_UP, " +
+     "low < prev low for DIR_DOWN).")
+BX_ENTRY_COLOR   = input.color(color.new(color.lime, 0), "Entry Signal", group=GRP_BOX,
+     tooltip="Color for entry signal icons")
 
 // ── CONSTANTS ───────────────────────────────────────────────────────────────
 // State machine phases and directions.
@@ -222,6 +230,7 @@ var bool  bx_locked      = false        // true = edge hasn't advanced in `lookb
 var box   bx_boxDraw     = na           // Graphic reference: box rectangle
 var line  bx_midLine     = na           // Graphic reference: confirm ratio line (yellow)
 var line  bx_confirmVL   = na           // Graphic reference: vertical confirmation line
+var bool  bx_entryRetraced = false      // true = price touched confirmLvl since last entry signal
 
 // ── BAR LIMIT GUARD ─────────────────────────────────────────────────────────
 // 0 = no limit (all bars processed).  > 0 = only last N bars.
@@ -288,7 +297,9 @@ calcConfirmLevel(float bTop, float bBottom, int dir, float ratio) =>
     h = bTop - bBottom
     dir == DIR_UP ? bTop - h * ratio : bBottom + h * ratio
 
-
+// ── ENTRY SIGNAL FLAGS (per-bar, global scope for plotshape) ────────────────
+bx_entrySignalUp = false
+bx_entrySignalDn = false
 
 // ── MAIN LOGIC (barstate.isconfirmed) ───────────────────────────────────────
 // All logical processing occurs ONLY when the bar is CONFIRMED (closed).
@@ -493,6 +504,7 @@ if barstate.isconfirmed
                     bx_locked     := false
                     bx_retrace    := na
                     bx_retraceIdx := na
+                    bx_entryRetraced := false
                     bx_top        := bx_top
                     bx_bottom     := low
                     bx_extreme    := close
@@ -507,6 +519,7 @@ if barstate.isconfirmed
                     bx_locked     := false
                     bx_retrace    := na
                     bx_retraceIdx := na
+                    bx_entryRetraced := false
                     bx_bottom     := bx_bottom
                     bx_top        := high
                     bx_extreme    := close
@@ -531,6 +544,7 @@ if barstate.isconfirmed
                     if bxConf
                         bx_phase := PHASE_CONFIRMED
                         bx_confirmVL := line.new(time, bx_bottom, time, bx_top, color=BX_CONFIRM_LINE_COLOR, style=BX_CONFIRM_LINE_STYLE, width=1, xloc=xloc.bar_time)
+                        bx_entryRetraced := true
                         if bx_dir == DIR_UP
                             bx_retrace    := low
                             bx_retraceIdx := time
@@ -588,6 +602,25 @@ if barstate.isconfirmed
                 if na(bx_retrace) or high > bx_retrace
                     bx_retrace    := high
                     bx_retraceIdx := time
+
+            // ── Entry Signals ──────────────────────────────────────
+            // After confirmation, detect retrace-to-confirmLvl then
+            // break back in the trend direction.
+            // DIR_UP:  low <= confirmLvl → retraced; high > high[1] → entry
+            // DIR_DOWN: high >= confirmLvl → retraced; low < low[1] → entry
+            if i_bxShowEntries
+                if bx_dir == DIR_UP
+                    if low <= bx_confirmLvl
+                        bx_entryRetraced := true
+                    if bx_entryRetraced and high > high[1]
+                        bx_entrySignalUp := true
+                        bx_entryRetraced := false
+                else
+                    if high >= bx_confirmLvl
+                        bx_entryRetraced := true
+                    if bx_entryRetraced and low < low[1]
+                        bx_entrySignalDn := true
+                        bx_entryRetraced := false
 
             // ── STEP 7: Detect breakout ─────────────────────────────
             // We evaluate by WICK (high/low), not by close.
@@ -665,6 +698,7 @@ if barstate.isconfirmed
                         bx_locked     := false
                         bx_retrace    := na
                         bx_retraceIdx := na
+                        bx_entryRetraced := false
                         bx_bottom     := rP
                         bx_top        := high
                         bx_extreme    := close
@@ -680,6 +714,7 @@ if barstate.isconfirmed
                         bx_locked     := false
                         bx_retrace    := na
                         bx_retraceIdx := na
+                        bx_entryRetraced := false
                         bx_top        := rP
                         bx_bottom     := low
                         bx_extreme    := close
@@ -696,6 +731,7 @@ if barstate.isconfirmed
                         bx_locked     := false
                         bx_retrace    := na
                         bx_retraceIdx := na
+                        bx_entryRetraced := false
                         bx_top        := bx_top
                         bx_bottom     := low
                         bx_extreme    := close
@@ -710,6 +746,7 @@ if barstate.isconfirmed
                         bx_locked     := false
                         bx_retrace    := na
                         bx_retraceIdx := na
+                        bx_entryRetraced := false
                         bx_bottom     := bx_bottom
                         bx_top        := high
                         bx_extreme    := close
@@ -776,3 +813,11 @@ if i_bxEnabled and bx_inRange and bx_phase != PHASE_NONE and not na(bx_boxDraw)
         bxLiveConfirm = bx_dir == DIR_UP ? bxLiveTop - (bxLiveTop - bxLiveBottom) * i_bxConfirmRatio : bxLiveBottom + (bxLiveTop - bxLiveBottom) * i_bxConfirmRatio
         line.set_xy1(bx_midLine, bx_startIdx, bxLiveConfirm)
         line.set_xy2(bx_midLine, time, bxLiveConfirm)
+
+// ── ENTRY SIGNAL SHAPES ─────────────────────────────────────────────────────
+plotshape(i_bxEnabled and bx_entrySignalUp, title="Entry ▲",
+     location=location.belowbar, style=shape.square,
+     color=BX_ENTRY_COLOR, size=size.tiny)
+plotshape(i_bxEnabled and bx_entrySignalDn, title="Entry ▼",
+     location=location.abovebar, style=shape.square,
+     color=BX_ENTRY_COLOR, size=size.tiny)

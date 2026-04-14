@@ -22,7 +22,7 @@ def isSwingLow(rt: PineRuntime, lb: int | None):
     if _cmp(bar_index, _mul(lb, 2), '>='):
         pivotLow = rt.series_get(low, lb)
         isLowest = True
-        for j in range(int(0), int(_mul(lb, 2)) + 1):
+        for j in (range(int(0), int(_mul(lb, 2)) + 1) if int(0) <= int(_mul(lb, 2)) else range(int(0), int(_mul(lb, 2)) - 1, -1)):
             if _cmp(rt.series_get(low, j), pivotLow, '<'):
                 isLowest = False
                 break
@@ -37,7 +37,7 @@ def isSwingHigh(rt: PineRuntime, lb: int | None):
     if _cmp(bar_index, _mul(lb, 2), '>='):
         pivotHigh = rt.series_get(high, lb)
         isHighest = True
-        for j in range(int(0), int(_mul(lb, 2)) + 1):
+        for j in (range(int(0), int(_mul(lb, 2)) + 1) if int(0) <= int(_mul(lb, 2)) else range(int(0), int(_mul(lb, 2)) - 1, -1)):
             if _cmp(rt.series_get(high, j), pivotHigh, '>'):
                 isHighest = False
                 break
@@ -71,7 +71,7 @@ def f_findBreak(rt: PineRuntime, _level: float | None, _isSupp: bool):
     pv_i_lookback = rt.state.get('pv_i_lookback')
     _breakK = _neg(1)
     if _cmp(pv_i_lookback, 1, '>'):
-        for k in range(int(_sub(pv_i_lookback, 1)), int(0) + 1):
+        for k in (range(int(_sub(pv_i_lookback, 1)), int(0) + 1) if int(_sub(pv_i_lookback, 1)) <= int(0) else range(int(_sub(pv_i_lookback, 1)), int(0) - 1, -1)):
             _broken = (_cmp(rt.series_get(low, k), _level, '<') if _isSupp else _cmp(rt.series_get(high, k), _level, '>'))
             if _broken:
                 _breakK = k
@@ -231,7 +231,7 @@ def f_isContained(rt: PineRuntime, st__top: float | None, st__bot: float | None)
     sb_tops = rt.state.get('sb_tops')
     _hit = False
     if _cmp(rt.array_size(sb_tops), 0, '>'):
-        for _k in range(int(0), int(_sub(rt.array_size(sb_tops), 1)) + 1):
+        for _k in (range(int(0), int(_sub(rt.array_size(sb_tops), 1)) + 1) if int(0) <= int(_sub(rt.array_size(sb_tops), 1)) else range(int(0), int(_sub(rt.array_size(sb_tops), 1)) - 1, -1)):
             if (_cmp(rt.array_get(sb_tops, _k), st__top, '>=') and _cmp(rt.array_get(sb_bots, _k), st__bot, '<=')):
                 _hit = True
                 break
@@ -317,6 +317,9 @@ def pine_main(rt: PineRuntime) -> None:
     if 'bx_confirmVL' not in rt.state:
         rt.state['bx_confirmVL'] = None
     bx_confirmVL = rt.state['bx_confirmVL']
+    if 'bx_entryRetraced' not in rt.state:
+        rt.state['bx_entryRetraced'] = False
+    bx_entryRetraced = rt.state['bx_entryRetraced']
     if 'ab_lines' not in rt.state:
         rt.state['ab_lines'] = rt.array_new()
     ab_lines = rt.state['ab_lines']
@@ -469,16 +472,18 @@ def pine_main(rt: PineRuntime) -> None:
     rt.state['i_bxLookback'] = i_bxLookback
     i_bxConfirmRatio = rt.input_float(0.5, 'Confirm Ratio', group=BX_GRP_BOX, minval=0, maxval=1, step=0.05, tooltip='Proportion of the range that price must retrace to confirm (0.50 = 50%)')
     rt.state['i_bxConfirmRatio'] = i_bxConfirmRatio
-    BX_BUILD_COLOR = rt.input_color(color.new('#9C27B0', 90), 'Building', group=BX_GRP_BOX, tooltip='Box under construction: a swing anchor was detected and the extreme can still expand with each new candle')
+    BX_BUILD_COLOR = rt.input_color(color.new('#000000', 50), 'Building', group=BX_GRP_BOX, tooltip='Box under construction: a swing anchor was detected and the extreme can still expand with each new candle')
     rt.state['BX_BUILD_COLOR'] = BX_BUILD_COLOR
-    BX_CONFIRM_COLOR = rt.input_color(color.new('#2962FF', 85), 'Confirmed', group=BX_GRP_BOX, tooltip='Confirmed box: price retraced at least the Confirm Ratio of the range. Valid consolidation zone, awaiting breakout')
+    BX_CONFIRM_COLOR = rt.input_color(color.new('#ffffff', 50), 'Confirmed', group=BX_GRP_BOX, tooltip='Confirmed box: price retraced at least the Confirm Ratio of the range. Valid consolidation zone, awaiting breakout')
     rt.state['BX_CONFIRM_COLOR'] = BX_CONFIRM_COLOR
-    BX_BREAK_UP_COLOR = rt.input_color(color.new('#26A69A', 80), 'Break Up', group=BX_GRP_BOX, tooltip='Broken box after bullish breakout: a wick exceeded the top. The box freezes')
-    rt.state['BX_BREAK_UP_COLOR'] = BX_BREAK_UP_COLOR
-    BX_BREAK_DN_COLOR = rt.input_color(color.new('#EF5350', 80), 'Break Down', group=BX_GRP_BOX, tooltip='Broken box after bearish breakout: a wick pierced the bottom. The box freezes')
-    rt.state['BX_BREAK_DN_COLOR'] = BX_BREAK_DN_COLOR
+    BX_BROKEN_COLOR = rt.input_color(color.new('#ffffff', 90), 'Broken', group=BX_GRP_BOX, tooltip='Broken box: a wick exceeded the top (break up) or pierced the bottom (break down). The box freezes')
+    rt.state['BX_BROKEN_COLOR'] = BX_BROKEN_COLOR
     BX_CONFIRM_LINE_COLOR = rt.input_color(color.new('#ffffff', 0), 'Confirm Lines', group=BX_GRP_BOX, tooltip='Color for both the confirm ratio line and the vertical confirmation line')
     rt.state['BX_CONFIRM_LINE_COLOR'] = BX_CONFIRM_LINE_COLOR
+    i_bxShowEntries = rt.input_bool(True, 'Show Entry Signals', group=BX_GRP_BOX, tooltip=_add(_add(_add('Square icons at potential entries after confirmation.\\n', 'Appears when price retraces to the confirm level and then '), 'breaks back in the trend direction (high > prev high for DIR_UP, '), 'low < prev low for DIR_DOWN).'))
+    rt.state['i_bxShowEntries'] = i_bxShowEntries
+    BX_ENTRY_COLOR = rt.input_color(color.new(color.lime, 0), 'Entry Signal', group=BX_GRP_BOX, tooltip='Color for entry signal icons')
+    rt.state['BX_ENTRY_COLOR'] = BX_ENTRY_COLOR
     MV_GRP_BOX = '▸ Moving Average'
     rt.state['MV_GRP_BOX'] = MV_GRP_BOX
     maEnabled = rt.input_bool(True, 'Enable MA', group=MV_GRP_BOX, tooltip='Toggle the Moving Average overlay on/off')
@@ -558,6 +563,10 @@ def pine_main(rt: PineRuntime) -> None:
     rt.state['COL_BEAR_BG'] = COL_BEAR_BG
     bx_inRange = ((i_bxBarLimit == 0) or _cmp(bar_index, _sub(last_bar_index, i_bxBarLimit), '>='))
     rt.state['bx_inRange'] = bx_inRange
+    bx_entrySignalUp = False
+    rt.state['bx_entrySignalUp'] = bx_entrySignalUp
+    bx_entrySignalDn = False
+    rt.state['bx_entrySignalDn'] = bx_entrySignalDn
     if barstate.isconfirmed:
         if (i_bxEnabled and bx_inRange):
             if (bx_phase == PHASE_NONE):
@@ -577,7 +586,7 @@ def pine_main(rt: PineRuntime) -> None:
                     bx_extreme = bx_aP
                     bx_extremeIdx = bx_aI
                     bx_bxLastExp = i_bxLookback
-                    for j in range(int(i_bxLookback), int(0) + 1):
+                    for j in (range(int(i_bxLookback), int(0) + 1) if int(i_bxLookback) <= int(0) else range(int(i_bxLookback), int(0) - 1, -1)):
                         if _cmp(rt.series_get(high, j), bx_top, '>'):
                             bx_top = rt.series_get(high, j)
                             bx_bxLastExp = j
@@ -587,8 +596,6 @@ def pine_main(rt: PineRuntime) -> None:
                     bx_barsSince = bx_bxLastExp
                     bx_locked = _cmp(bx_bxLastExp, i_bxLookback, '>=')
                     bx_confirmLvl = calcConfirmLevel(rt, bx_top, bx_bottom, DIR_UP, i_bxConfirmRatio)
-                    bx_boxDraw = rt.box_new(bx_startIdx, bx_top, time, bx_bottom, border_color=color.new(BX_BUILD_COLOR, 20), bgcolor=BX_BUILD_COLOR, border_width=1, xloc=rt.xloc.bar_time)
-                    bx_midLine = rt.line_new(bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, color=BX_CONFIRM_LINE_COLOR, style=BX_CONFIRM_LINE_STYLE, width=1, xloc=rt.xloc.bar_time)
                 elif (bxFoundHigh and (not bxFoundLow)):
                     bx_aP = rt.series_get(high, i_bxLookback)
                     bx_aI = rt.series_get(time, i_bxLookback)
@@ -603,7 +610,7 @@ def pine_main(rt: PineRuntime) -> None:
                     bx_extreme = bx_aP
                     bx_extremeIdx = bx_aI
                     bx_bxLastExp = i_bxLookback
-                    for j in range(int(i_bxLookback), int(0) + 1):
+                    for j in (range(int(i_bxLookback), int(0) + 1) if int(i_bxLookback) <= int(0) else range(int(i_bxLookback), int(0) - 1, -1)):
                         if _cmp(rt.series_get(low, j), bx_bottom, '<'):
                             bx_bottom = rt.series_get(low, j)
                             bx_bxLastExp = j
@@ -613,8 +620,6 @@ def pine_main(rt: PineRuntime) -> None:
                     bx_barsSince = bx_bxLastExp
                     bx_locked = _cmp(bx_bxLastExp, i_bxLookback, '>=')
                     bx_confirmLvl = calcConfirmLevel(rt, bx_top, bx_bottom, DIR_DOWN, i_bxConfirmRatio)
-                    bx_boxDraw = rt.box_new(bx_startIdx, bx_top, time, bx_bottom, border_color=color.new(BX_BUILD_COLOR, 20), bgcolor=BX_BUILD_COLOR, border_width=1, xloc=rt.xloc.bar_time)
-                    bx_midLine = rt.line_new(bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, color=BX_CONFIRM_LINE_COLOR, style=BX_CONFIRM_LINE_STYLE, width=1, xloc=rt.xloc.bar_time)
             elif (bx_phase == PHASE_BUILDING):
                 bxBorderExp = False
                 if (bx_dir == DIR_UP):
@@ -649,11 +654,10 @@ def pine_main(rt: PineRuntime) -> None:
                 elif ((bx_dir == DIR_DOWN) and _cmp(high, bx_top, '>')):
                     bxBuildBreak = True
                 if bxBuildBreak:
-                    bxBrkCol = (BX_BREAK_DN_COLOR if (bx_dir == DIR_UP) else BX_BREAK_UP_COLOR)
                     if (not na(bx_boxDraw)):
                         rt.box_set_right(bx_boxDraw, time)
-                        rt.box_set_bgcolor(bx_boxDraw, bxBrkCol)
-                        rt.box_set_border_color(bx_boxDraw, color.new(bxBrkCol, 20))
+                        rt.box_set_bgcolor(bx_boxDraw, BX_BROKEN_COLOR)
+                        rt.box_set_border_color(bx_boxDraw, color.new(BX_BROKEN_COLOR, 20))
                     if (not na(bx_midLine)):
                         rt.line_set_x2(bx_midLine, time)
                     if (not na(bx_confirmVL)):
@@ -672,6 +676,7 @@ def pine_main(rt: PineRuntime) -> None:
                         bx_locked = False
                         bx_retrace = None
                         bx_retraceIdx = None
+                        bx_entryRetraced = False
                         bx_top = bx_top
                         bx_bottom = low
                         bx_extreme = close
@@ -686,6 +691,7 @@ def pine_main(rt: PineRuntime) -> None:
                         bx_locked = False
                         bx_retrace = None
                         bx_retraceIdx = None
+                        bx_entryRetraced = False
                         bx_bottom = bx_bottom
                         bx_top = high
                         bx_extreme = close
@@ -702,6 +708,7 @@ def pine_main(rt: PineRuntime) -> None:
                         if bxConf:
                             bx_phase = PHASE_CONFIRMED
                             bx_confirmVL = rt.line_new(time, bx_bottom, time, bx_top, color=BX_CONFIRM_LINE_COLOR, style=BX_CONFIRM_LINE_STYLE, width=1, xloc=rt.xloc.bar_time)
+                            bx_entryRetraced = True
                             if (bx_dir == DIR_UP):
                                 bx_retrace = low
                                 bx_retraceIdx = time
@@ -733,6 +740,19 @@ def pine_main(rt: PineRuntime) -> None:
                     if (na(bx_retrace) or _cmp(high, bx_retrace, '>')):
                         bx_retrace = high
                         bx_retraceIdx = time
+                if i_bxShowEntries:
+                    if (bx_dir == DIR_UP):
+                        if _cmp(low, bx_confirmLvl, '<='):
+                            bx_entryRetraced = True
+                        if (bx_entryRetraced and _cmp(high, rt.series_get(high, 1), '>')):
+                            bx_entrySignalUp = True
+                            bx_entryRetraced = False
+                    else:
+                        if _cmp(high, bx_confirmLvl, '>='):
+                            bx_entryRetraced = True
+                        if (bx_entryRetraced and _cmp(low, rt.series_get(low, 1), '<')):
+                            bx_entrySignalDn = True
+                            bx_entryRetraced = False
                 bxBreak = 0
                 if (bx_dir == DIR_UP):
                     if _cmp(high, bx_top, '>'):
@@ -745,12 +765,10 @@ def pine_main(rt: PineRuntime) -> None:
                     elif _cmp(high, bx_top, '>'):
                         bxBreak = _neg(1)
                 if (bxBreak != 0):
-                    bxBrkUp = (((bx_dir == DIR_UP) and (bxBreak == 1)) or ((bx_dir == DIR_DOWN) and (bxBreak == _neg(1))))
-                    bxBrkCol2 = (BX_BREAK_UP_COLOR if bxBrkUp else BX_BREAK_DN_COLOR)
                     if (not na(bx_boxDraw)):
                         rt.box_set_right(bx_boxDraw, time)
-                        rt.box_set_bgcolor(bx_boxDraw, bxBrkCol2)
-                        rt.box_set_border_color(bx_boxDraw, color.new(bxBrkCol2, 20))
+                        rt.box_set_bgcolor(bx_boxDraw, BX_BROKEN_COLOR)
+                        rt.box_set_border_color(bx_boxDraw, color.new(BX_BROKEN_COLOR, 20))
                     if (not na(bx_midLine)):
                         rt.line_set_x2(bx_midLine, time)
                     if (not na(bx_confirmVL)):
@@ -771,6 +789,7 @@ def pine_main(rt: PineRuntime) -> None:
                             bx_locked = False
                             bx_retrace = None
                             bx_retraceIdx = None
+                            bx_entryRetraced = False
                             bx_bottom = bx_rP
                             bx_top = high
                             bx_extreme = close
@@ -786,6 +805,7 @@ def pine_main(rt: PineRuntime) -> None:
                             bx_locked = False
                             bx_retrace = None
                             bx_retraceIdx = None
+                            bx_entryRetraced = False
                             bx_top = bx_rP
                             bx_bottom = low
                             bx_extreme = close
@@ -801,6 +821,7 @@ def pine_main(rt: PineRuntime) -> None:
                             bx_locked = False
                             bx_retrace = None
                             bx_retraceIdx = None
+                            bx_entryRetraced = False
                             bx_top = bx_top
                             bx_bottom = low
                             bx_extreme = close
@@ -815,6 +836,7 @@ def pine_main(rt: PineRuntime) -> None:
                             bx_locked = False
                             bx_retrace = None
                             bx_retraceIdx = None
+                            bx_entryRetraced = False
                             bx_bottom = bx_bottom
                             bx_top = high
                             bx_extreme = close
@@ -1005,7 +1027,7 @@ def pine_main(rt: PineRuntime) -> None:
                     if (not na(st_pBox)):
                         rt.box_delete(st_pBox)
                     if _cmp(rt.array_size(sb_tops), 0, '>'):
-                        for _k in range(int(0), int(_sub(rt.array_size(sb_tops), 1)) + 1):
+                        for _k in (range(int(0), int(_sub(rt.array_size(sb_tops), 1)) + 1) if int(0) <= int(_sub(rt.array_size(sb_tops), 1)) else range(int(0), int(_sub(rt.array_size(sb_tops), 1)) - 1, -1)):
                             if ((rt.array_get(sb_tops, _k) == st_pBoxTop) and (rt.array_get(sb_bots, _k) == st_pBoxBot)):
                                 rt.array_remove(sb_boxes, _k)
                                 rt.array_remove(sb_tops, _k)
@@ -1089,7 +1111,7 @@ def pine_main(rt: PineRuntime) -> None:
                     if (not na(st_pBox)):
                         rt.box_delete(st_pBox)
                     if _cmp(rt.array_size(sb_tops), 0, '>'):
-                        for _k in range(int(0), int(_sub(rt.array_size(sb_tops), 1)) + 1):
+                        for _k in (range(int(0), int(_sub(rt.array_size(sb_tops), 1)) + 1) if int(0) <= int(_sub(rt.array_size(sb_tops), 1)) else range(int(0), int(_sub(rt.array_size(sb_tops), 1)) - 1, -1)):
                             if ((rt.array_get(sb_tops, _k) == st_pBoxTop) and (rt.array_get(sb_bots, _k) == st_pBoxBot)):
                                 rt.array_remove(sb_boxes, _k)
                                 rt.array_remove(sb_tops, _k)
@@ -1145,6 +1167,8 @@ def pine_main(rt: PineRuntime) -> None:
             bxLiveConfirm = (_sub(bxLiveTop, _mul(_sub(bxLiveTop, bxLiveBottom), i_bxConfirmRatio)) if (bx_dir == DIR_UP) else _add(bxLiveBottom, _mul(_sub(bxLiveTop, bxLiveBottom), i_bxConfirmRatio)))
             rt.line_set_xy1(bx_midLine, bx_startIdx, bxLiveConfirm)
             rt.line_set_xy2(bx_midLine, time, bxLiveConfirm)
+    rt.plotshape((i_bxEnabled and bx_entrySignalUp), title='Entry ▲', location=rt.location.belowbar, style=rt.shape.square, color=BX_ENTRY_COLOR, size=rt.size.tiny)
+    rt.plotshape((i_bxEnabled and bx_entrySignalDn), title='Entry ▼', location=rt.location.abovebar, style=rt.shape.square, color=BX_ENTRY_COLOR, size=rt.size.tiny)
 
     rt.state['BX_CONFIRM_LINE_STYLE'] = BX_CONFIRM_LINE_STYLE
     rt.state['PHASE_NONE'] = PHASE_NONE
@@ -1168,6 +1192,7 @@ def pine_main(rt: PineRuntime) -> None:
     rt.state['bx_boxDraw'] = bx_boxDraw
     rt.state['bx_midLine'] = bx_midLine
     rt.state['bx_confirmVL'] = bx_confirmVL
+    rt.state['bx_entryRetraced'] = bx_entryRetraced
     rt.state['ab_lines'] = ab_lines
     rt.state['ab_levels'] = ab_levels
     rt.state['ab_supp'] = ab_supp
@@ -1216,4 +1241,4 @@ def pine_main(rt: PineRuntime) -> None:
     rt.state['st_pBoxBot'] = st_pBoxBot
     rt.state['st_pBox'] = st_pBox
 
-PINE_SETTINGS = {'indicator': 'ArpaBox Indicator', 'inputs': [{'key': '▸ Box Engine::Enable', 'var': 'i_bxEnabled', 'group': '▸ Box Engine', 'title': 'Enable', 'type': 'bool', 'value': True, 'default': True, 'tooltip': ''}, {'key': '▸ Box Engine::Bar Limit', 'var': 'i_bxBarLimit', 'group': '▸ Box Engine', 'title': 'Bar Limit', 'type': 'int', 'value': 100, 'default': 100, 'min': 0, 'max': 100000, 'tooltip': ''}, {'key': '▸ Box Engine::Swing Lookback', 'var': 'i_bxLookback', 'group': '▸ Box Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'max': 100, 'tooltip': 'Candles on each side for swing high/low detection. 1 = most sensitive'}, {'key': '▸ Box Engine::Confirm Ratio', 'var': 'i_bxConfirmRatio', 'group': '▸ Box Engine', 'title': 'Confirm Ratio', 'type': 'float', 'value': 0.5, 'default': 0.5, 'min': 0, 'max': 1, 'step': 0.05, 'tooltip': 'Proportion of the range that price must retrace to confirm (0.50 = 50%)'}, {'key': '▸ Box Engine::Building', 'var': 'BX_BUILD_COLOR', 'group': '▸ Box Engine', 'title': 'Building', 'type': 'color', 'value': '#9C27B019', 'default': '#9C27B019', 'tooltip': 'Box under construction: a swing anchor was detected and the extreme can still expand with each new candle'}, {'key': '▸ Box Engine::Confirmed', 'var': 'BX_CONFIRM_COLOR', 'group': '▸ Box Engine', 'title': 'Confirmed', 'type': 'color', 'value': '#2962FF26', 'default': '#2962FF26', 'tooltip': 'Confirmed box: price retraced at least the Confirm Ratio of the range. Valid consolidation zone, awaiting breakout'}, {'key': '▸ Box Engine::Break Up', 'var': 'BX_BREAK_UP_COLOR', 'group': '▸ Box Engine', 'title': 'Break Up', 'type': 'color', 'value': '#26A69A33', 'default': '#26A69A33', 'tooltip': 'Broken box after bullish breakout: a wick exceeded the top. The box freezes'}, {'key': '▸ Box Engine::Break Down', 'var': 'BX_BREAK_DN_COLOR', 'group': '▸ Box Engine', 'title': 'Break Down', 'type': 'color', 'value': '#EF535033', 'default': '#EF535033', 'tooltip': 'Broken box after bearish breakout: a wick pierced the bottom. The box freezes'}, {'key': '▸ Box Engine::Confirm Lines', 'var': 'BX_CONFIRM_LINE_COLOR', 'group': '▸ Box Engine', 'title': 'Confirm Lines', 'type': 'color', 'value': '#FFFFFFFF', 'default': '#FFFFFFFF', 'tooltip': 'Color for both the confirm ratio line and the vertical confirmation line'}, {'key': '▸ Moving Average::Enable MA', 'var': 'maEnabled', 'group': '▸ Moving Average', 'title': 'Enable MA', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Toggle the Moving Average overlay on/off'}, {'key': '▸ Moving Average::MA Length', 'var': 'maLength', 'group': '▸ Moving Average', 'title': 'MA Length', 'type': 'int', 'value': 500, 'default': 500, 'min': 1, 'tooltip': 'Number of bars used to calculate the SMA. Default 500 for macro trend filtering'}, {'key': '▸ Pivot Engine::Swing Lookback', 'var': 'pv_i_lookback', 'group': '▸ Pivot Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'tooltip': 'Bars on each side to confirm pivot'}, {'key': '▸ Pivot Engine::Show Raw Pivots', 'var': 'i_showRaw', 'group': '▸ Pivot Engine', 'title': 'Show Raw Pivots', 'type': 'bool', 'value': False, 'default': False, 'tooltip': '▲▼ triangles at each detected swing'}, {'key': '▸ Pivot Engine::Raw Pivots', 'var': 'COL_RAW', 'group': '▸ Pivot Engine', 'title': 'Raw Pivots', 'type': 'color', 'value': '#FFFF00CC', 'default': '#FFFF00CC'}, {'key': '▸ Pivot Engine::Show Pivot IDs', 'var': 'i_showIDs', 'group': '▸ Pivot Engine', 'title': 'Show Pivot IDs', 'type': 'bool', 'value': False, 'default': False, 'tooltip': 'Sequential labels H1,H2… / L1,L2…'}, {'key': '▸ Pivot Engine::Show AB Lines', 'var': 'i_showAB', 'group': '▸ Pivot Engine', 'title': 'Show AB Lines', 'type': 'bool', 'value': False, 'default': False, 'tooltip': 'Horizontal lines from each pivot until price breaks them'}, {'key': '▸ Pivot Engine::Active', 'var': 'COL_AB_ACTIVE', 'group': '▸ Pivot Engine', 'title': 'Active', 'type': 'color', 'value': '#FFFF007F', 'default': '#FFFF007F'}, {'key': '▸ Pivot Engine::Broken', 'var': 'COL_AB_BROKEN', 'group': '▸ Pivot Engine', 'title': 'Broken', 'type': 'color', 'value': '#FFFFFF33', 'default': '#FFFFFF33'}, {'key': '▸ Pivot Engine::Show Links', 'var': 'i_showLinks', 'group': '▸ Pivot Engine', 'title': 'Show Links', 'type': 'bool', 'value': False, 'default': False, 'tooltip': 'Diagonal lines between opposite pivots'}, {'key': '▸ Pivot Engine::Normal (orange)', 'var': 'COL_LINK', 'group': '▸ Pivot Engine', 'title': 'Normal (orange)', 'type': 'color', 'value': '#FFA600CC', 'default': '#FFA600CC'}, {'key': '▸ Pivot Engine::Inverted H<L (green)', 'var': 'COL_LINK_INV_H', 'group': '▸ Pivot Engine', 'title': 'Inverted H<L (green)', 'type': 'color', 'value': '#00FF00CC', 'default': '#00FF00CC'}, {'key': '▸ Pivot Engine::Inverted L>H (red)', 'var': 'COL_LINK_INV_L', 'group': '▸ Pivot Engine', 'title': 'Inverted L>H (red)', 'type': 'color', 'value': '#FF0000CC', 'default': '#FF0000CC'}, {'key': '▸ Pivot Engine::Anchor (blue)', 'var': 'COL_LINK_WHITE', 'group': '▸ Pivot Engine', 'title': 'Anchor (blue)', 'type': 'color', 'value': '#0000FFCC', 'default': '#0000FFCC'}, {'key': '▸ Pivot Engine::No record (gray)', 'var': 'COL_LINK_GRAY', 'group': '▸ Pivot Engine', 'title': 'No record (gray)', 'type': 'color', 'value': '#808080CC', 'default': '#808080CC'}, {'key': '▸ Pivot Engine::Show Boxes', 'var': 'pv_i_showBoxes', 'group': '▸ Pivot Engine', 'title': 'Show Boxes', 'type': 'bool', 'value': False, 'default': False, 'tooltip': 'Boxes between H↔L pivots'}, {'key': '▸ Pivot Engine::Normal Border', 'var': 'COL_PB_BRD', 'group': '▸ Pivot Engine', 'title': 'Normal Border', 'type': 'color', 'value': '#FFFF00B2', 'default': '#FFFF00B2'}, {'key': '▸ Pivot Engine::Normal Fill', 'var': 'COL_PB_BG', 'group': '▸ Pivot Engine', 'title': 'Normal Fill', 'type': 'color', 'value': '#FFFF0019', 'default': '#FFFF0019'}, {'key': '▸ Pivot Engine::Anchor Border', 'var': 'COL_PB_BLUE_BRD', 'group': '▸ Pivot Engine', 'title': 'Anchor Border', 'type': 'color', 'value': '#0000FFB2', 'default': '#0000FFB2'}, {'key': '▸ Pivot Engine::Anchor Fill', 'var': 'COL_PB_BLUE_BG', 'group': '▸ Pivot Engine', 'title': 'Anchor Fill', 'type': 'color', 'value': '#0000FF19', 'default': '#0000FF19'}, {'key': '▸ Structure Engine::Swing Lookback', 'var': 'st_i_lookback', 'group': '▸ Structure Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'max': 50, 'tooltip': 'Bars on each side to confirm pivot'}, {'key': '▸ Structure Engine::Show Links', 'var': 'i_showLK', 'group': '▸ Structure Engine', 'title': 'Show Links', 'type': 'bool', 'value': False, 'default': False}, {'key': '▸ Structure Engine::HH — Bullish breakout', 'var': 'COL_HH', 'group': '▸ Structure Engine', 'title': 'HH — Bullish breakout', 'type': 'color', 'value': '#00FF00CC', 'default': '#00FF00CC'}, {'key': '▸ Structure Engine::HL — Bullish retrace', 'var': 'COL_HL', 'group': '▸ Structure Engine', 'title': 'HL — Bullish retrace', 'type': 'color', 'value': '#008080CC', 'default': '#008080CC'}, {'key': '▸ Structure Engine::LH — Bearish retrace', 'var': 'COL_LH', 'group': '▸ Structure Engine', 'title': 'LH — Bearish retrace', 'type': 'color', 'value': '#FFA500CC', 'default': '#FFA500CC'}, {'key': '▸ Structure Engine::LL — Bearish breakout', 'var': 'COL_LL', 'group': '▸ Structure Engine', 'title': 'LL — Bearish breakout', 'type': 'color', 'value': '#FF0000CC', 'default': '#FF0000CC'}, {'key': '▸ Structure Engine::Initial (no ref)', 'var': 'COL_INIT', 'group': '▸ Structure Engine', 'title': 'Initial (no ref)', 'type': 'color', 'value': '#80808099', 'default': '#80808099'}, {'key': '▸ Structure Engine::Show Labels', 'var': 'i_showLabels', 'group': '▸ Structure Engine', 'title': 'Show Labels', 'type': 'bool', 'value': False, 'default': False}, {'key': '▸ Structure Engine::Show Boxes', 'var': 'st_i_showBoxes', 'group': '▸ Structure Engine', 'title': 'Show Boxes', 'type': 'bool', 'value': False, 'default': False}, {'key': '▸ Structure Engine::Box retrace mode', 'var': 'i_bxRetrace', 'group': '▸ Structure Engine', 'title': 'Box retrace mode', 'type': 'string', 'value': 'Latest', 'default': 'Latest', 'options': ['Latest', 'Deepest'], 'tooltip': "'Latest' uses the last LL/HH. 'Deepest' uses the most extreme LL/HH of the leg."}, {'key': '▸ Structure Engine::Bull (LL→HH) Border', 'var': 'COL_BULL_BRD', 'group': '▸ Structure Engine', 'title': 'Bull (LL→HH) Border', 'type': 'color', 'value': '#00FF00B2', 'default': '#00FF00B2'}, {'key': '▸ Structure Engine::Bull (LL→HH) Fill', 'var': 'COL_BULL_BG', 'group': '▸ Structure Engine', 'title': 'Bull (LL→HH) Fill', 'type': 'color', 'value': '#00FF001E', 'default': '#00FF001E'}, {'key': '▸ Structure Engine::Bear (HH→LL) Border', 'var': 'COL_BEAR_BRD', 'group': '▸ Structure Engine', 'title': 'Bear (HH→LL) Border', 'type': 'color', 'value': '#FF0000B2', 'default': '#FF0000B2'}, {'key': '▸ Structure Engine::Bear (HH→LL) Fill', 'var': 'COL_BEAR_BG', 'group': '▸ Structure Engine', 'title': 'Bear (HH→LL) Fill', 'type': 'color', 'value': '#FF00001E', 'default': '#FF00001E'}], 'styles': [{'key': 'BX_CONFIRM_LINE_STYLE', 'name': 'Box Confirm Line Style', 'type': 'string', 'value': 'solid', 'default': 'solid'}]}
+PINE_SETTINGS = {'indicator': 'ArpaBox Indicator', 'inputs': [{'key': '▸ Box Engine::Enable', 'var': 'i_bxEnabled', 'group': '▸ Box Engine', 'title': 'Enable', 'type': 'bool', 'value': True, 'default': True, 'tooltip': ''}, {'key': '▸ Box Engine::Bar Limit', 'var': 'i_bxBarLimit', 'group': '▸ Box Engine', 'title': 'Bar Limit', 'type': 'int', 'value': 100, 'default': 100, 'min': 0, 'max': 100000, 'tooltip': ''}, {'key': '▸ Box Engine::Swing Lookback', 'var': 'i_bxLookback', 'group': '▸ Box Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'max': 100, 'tooltip': 'Candles on each side for swing high/low detection. 1 = most sensitive'}, {'key': '▸ Box Engine::Confirm Ratio', 'var': 'i_bxConfirmRatio', 'group': '▸ Box Engine', 'title': 'Confirm Ratio', 'type': 'float', 'value': 0.5, 'default': 0.5, 'min': 0, 'max': 1, 'step': 0.05, 'tooltip': 'Proportion of the range that price must retrace to confirm (0.50 = 50%)'}, {'key': '▸ Box Engine::Building', 'var': 'BX_BUILD_COLOR', 'group': '▸ Box Engine', 'title': 'Building', 'type': 'color', 'value': '#0000007F', 'default': '#0000007F', 'tooltip': 'Box under construction: a swing anchor was detected and the extreme can still expand with each new candle'}, {'key': '▸ Box Engine::Confirmed', 'var': 'BX_CONFIRM_COLOR', 'group': '▸ Box Engine', 'title': 'Confirmed', 'type': 'color', 'value': '#FFFFFF7F', 'default': '#FFFFFF7F', 'tooltip': 'Confirmed box: price retraced at least the Confirm Ratio of the range. Valid consolidation zone, awaiting breakout'}, {'key': '▸ Box Engine::Broken', 'var': 'BX_BROKEN_COLOR', 'group': '▸ Box Engine', 'title': 'Broken', 'type': 'color', 'value': '#FFFFFF19', 'default': '#FFFFFF19', 'tooltip': 'Broken box: a wick exceeded the top (break up) or pierced the bottom (break down). The box freezes'}, {'key': '▸ Box Engine::Confirm Lines', 'var': 'BX_CONFIRM_LINE_COLOR', 'group': '▸ Box Engine', 'title': 'Confirm Lines', 'type': 'color', 'value': '#FFFFFFFF', 'default': '#FFFFFFFF', 'tooltip': 'Color for both the confirm ratio line and the vertical confirmation line'}, {'key': '▸ Box Engine::Show Entry Signals', 'var': 'i_bxShowEntries', 'group': '▸ Box Engine', 'title': 'Show Entry Signals', 'type': 'bool', 'value': True, 'default': True, 'tooltip': ''}, {'key': '▸ Box Engine::Entry Signal', 'var': 'BX_ENTRY_COLOR', 'group': '▸ Box Engine', 'title': 'Entry Signal', 'type': 'color', 'value': '#00FF00FF', 'default': '#00FF00FF', 'tooltip': 'Color for entry signal icons'}, {'key': '▸ Moving Average::Enable MA', 'var': 'maEnabled', 'group': '▸ Moving Average', 'title': 'Enable MA', 'type': 'bool', 'value': True, 'default': True, 'tooltip': 'Toggle the Moving Average overlay on/off'}, {'key': '▸ Moving Average::MA Length', 'var': 'maLength', 'group': '▸ Moving Average', 'title': 'MA Length', 'type': 'int', 'value': 500, 'default': 500, 'min': 1, 'tooltip': 'Number of bars used to calculate the SMA. Default 500 for macro trend filtering'}, {'key': '▸ Pivot Engine::Swing Lookback', 'var': 'pv_i_lookback', 'group': '▸ Pivot Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'tooltip': 'Bars on each side to confirm pivot'}, {'key': '▸ Pivot Engine::Show Raw Pivots', 'var': 'i_showRaw', 'group': '▸ Pivot Engine', 'title': 'Show Raw Pivots', 'type': 'bool', 'value': False, 'default': False, 'tooltip': '▲▼ triangles at each detected swing'}, {'key': '▸ Pivot Engine::Raw Pivots', 'var': 'COL_RAW', 'group': '▸ Pivot Engine', 'title': 'Raw Pivots', 'type': 'color', 'value': '#FFFF00CC', 'default': '#FFFF00CC'}, {'key': '▸ Pivot Engine::Show Pivot IDs', 'var': 'i_showIDs', 'group': '▸ Pivot Engine', 'title': 'Show Pivot IDs', 'type': 'bool', 'value': False, 'default': False, 'tooltip': 'Sequential labels H1,H2… / L1,L2…'}, {'key': '▸ Pivot Engine::Show AB Lines', 'var': 'i_showAB', 'group': '▸ Pivot Engine', 'title': 'Show AB Lines', 'type': 'bool', 'value': False, 'default': False, 'tooltip': 'Horizontal lines from each pivot until price breaks them'}, {'key': '▸ Pivot Engine::Active', 'var': 'COL_AB_ACTIVE', 'group': '▸ Pivot Engine', 'title': 'Active', 'type': 'color', 'value': '#FFFF007F', 'default': '#FFFF007F'}, {'key': '▸ Pivot Engine::Broken', 'var': 'COL_AB_BROKEN', 'group': '▸ Pivot Engine', 'title': 'Broken', 'type': 'color', 'value': '#FFFFFF33', 'default': '#FFFFFF33'}, {'key': '▸ Pivot Engine::Show Links', 'var': 'i_showLinks', 'group': '▸ Pivot Engine', 'title': 'Show Links', 'type': 'bool', 'value': False, 'default': False, 'tooltip': 'Diagonal lines between opposite pivots'}, {'key': '▸ Pivot Engine::Normal (orange)', 'var': 'COL_LINK', 'group': '▸ Pivot Engine', 'title': 'Normal (orange)', 'type': 'color', 'value': '#FFA600CC', 'default': '#FFA600CC'}, {'key': '▸ Pivot Engine::Inverted H<L (green)', 'var': 'COL_LINK_INV_H', 'group': '▸ Pivot Engine', 'title': 'Inverted H<L (green)', 'type': 'color', 'value': '#00FF00CC', 'default': '#00FF00CC'}, {'key': '▸ Pivot Engine::Inverted L>H (red)', 'var': 'COL_LINK_INV_L', 'group': '▸ Pivot Engine', 'title': 'Inverted L>H (red)', 'type': 'color', 'value': '#FF0000CC', 'default': '#FF0000CC'}, {'key': '▸ Pivot Engine::Anchor (blue)', 'var': 'COL_LINK_WHITE', 'group': '▸ Pivot Engine', 'title': 'Anchor (blue)', 'type': 'color', 'value': '#0000FFCC', 'default': '#0000FFCC'}, {'key': '▸ Pivot Engine::No record (gray)', 'var': 'COL_LINK_GRAY', 'group': '▸ Pivot Engine', 'title': 'No record (gray)', 'type': 'color', 'value': '#808080CC', 'default': '#808080CC'}, {'key': '▸ Pivot Engine::Show Boxes', 'var': 'pv_i_showBoxes', 'group': '▸ Pivot Engine', 'title': 'Show Boxes', 'type': 'bool', 'value': False, 'default': False, 'tooltip': 'Boxes between H↔L pivots'}, {'key': '▸ Pivot Engine::Normal Border', 'var': 'COL_PB_BRD', 'group': '▸ Pivot Engine', 'title': 'Normal Border', 'type': 'color', 'value': '#FFFF00B2', 'default': '#FFFF00B2'}, {'key': '▸ Pivot Engine::Normal Fill', 'var': 'COL_PB_BG', 'group': '▸ Pivot Engine', 'title': 'Normal Fill', 'type': 'color', 'value': '#FFFF0019', 'default': '#FFFF0019'}, {'key': '▸ Pivot Engine::Anchor Border', 'var': 'COL_PB_BLUE_BRD', 'group': '▸ Pivot Engine', 'title': 'Anchor Border', 'type': 'color', 'value': '#0000FFB2', 'default': '#0000FFB2'}, {'key': '▸ Pivot Engine::Anchor Fill', 'var': 'COL_PB_BLUE_BG', 'group': '▸ Pivot Engine', 'title': 'Anchor Fill', 'type': 'color', 'value': '#0000FF19', 'default': '#0000FF19'}, {'key': '▸ Structure Engine::Swing Lookback', 'var': 'st_i_lookback', 'group': '▸ Structure Engine', 'title': 'Swing Lookback', 'type': 'int', 'value': 1, 'default': 1, 'min': 1, 'max': 50, 'tooltip': 'Bars on each side to confirm pivot'}, {'key': '▸ Structure Engine::Show Links', 'var': 'i_showLK', 'group': '▸ Structure Engine', 'title': 'Show Links', 'type': 'bool', 'value': False, 'default': False}, {'key': '▸ Structure Engine::HH — Bullish breakout', 'var': 'COL_HH', 'group': '▸ Structure Engine', 'title': 'HH — Bullish breakout', 'type': 'color', 'value': '#00FF00CC', 'default': '#00FF00CC'}, {'key': '▸ Structure Engine::HL — Bullish retrace', 'var': 'COL_HL', 'group': '▸ Structure Engine', 'title': 'HL — Bullish retrace', 'type': 'color', 'value': '#008080CC', 'default': '#008080CC'}, {'key': '▸ Structure Engine::LH — Bearish retrace', 'var': 'COL_LH', 'group': '▸ Structure Engine', 'title': 'LH — Bearish retrace', 'type': 'color', 'value': '#FFA500CC', 'default': '#FFA500CC'}, {'key': '▸ Structure Engine::LL — Bearish breakout', 'var': 'COL_LL', 'group': '▸ Structure Engine', 'title': 'LL — Bearish breakout', 'type': 'color', 'value': '#FF0000CC', 'default': '#FF0000CC'}, {'key': '▸ Structure Engine::Initial (no ref)', 'var': 'COL_INIT', 'group': '▸ Structure Engine', 'title': 'Initial (no ref)', 'type': 'color', 'value': '#80808099', 'default': '#80808099'}, {'key': '▸ Structure Engine::Show Labels', 'var': 'i_showLabels', 'group': '▸ Structure Engine', 'title': 'Show Labels', 'type': 'bool', 'value': False, 'default': False}, {'key': '▸ Structure Engine::Show Boxes', 'var': 'st_i_showBoxes', 'group': '▸ Structure Engine', 'title': 'Show Boxes', 'type': 'bool', 'value': False, 'default': False}, {'key': '▸ Structure Engine::Box retrace mode', 'var': 'i_bxRetrace', 'group': '▸ Structure Engine', 'title': 'Box retrace mode', 'type': 'string', 'value': 'Latest', 'default': 'Latest', 'options': ['Latest', 'Deepest'], 'tooltip': "'Latest' uses the last LL/HH. 'Deepest' uses the most extreme LL/HH of the leg."}, {'key': '▸ Structure Engine::Bull (LL→HH) Border', 'var': 'COL_BULL_BRD', 'group': '▸ Structure Engine', 'title': 'Bull (LL→HH) Border', 'type': 'color', 'value': '#00FF00B2', 'default': '#00FF00B2'}, {'key': '▸ Structure Engine::Bull (LL→HH) Fill', 'var': 'COL_BULL_BG', 'group': '▸ Structure Engine', 'title': 'Bull (LL→HH) Fill', 'type': 'color', 'value': '#00FF001E', 'default': '#00FF001E'}, {'key': '▸ Structure Engine::Bear (HH→LL) Border', 'var': 'COL_BEAR_BRD', 'group': '▸ Structure Engine', 'title': 'Bear (HH→LL) Border', 'type': 'color', 'value': '#FF0000B2', 'default': '#FF0000B2'}, {'key': '▸ Structure Engine::Bear (HH→LL) Fill', 'var': 'COL_BEAR_BG', 'group': '▸ Structure Engine', 'title': 'Bear (HH→LL) Fill', 'type': 'color', 'value': '#FF00001E', 'default': '#FF00001E'}], 'styles': [{'key': 'BX_CONFIRM_LINE_STYLE', 'name': 'Box Confirm Line Style', 'type': 'string', 'value': 'solid', 'default': 'solid'}]}

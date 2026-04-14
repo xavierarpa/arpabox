@@ -7,6 +7,16 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Added `TRADEVIEWER_BOX_DIAGNOSIS.md` — detailed diagnosis of box rendering pipeline, two bugs identified, full data flow documented
+
+### Fixed
+- Fixed `color.new()` in `pine2py/runtime.py` producing invalid 11-char hex strings when called on colors that already have an alpha channel — now strips existing alpha before appending new one
+- Fixed descending `for` loops in `pine2py/codegen.py` generating empty `range()` — Pine `for j = N to 0` now correctly emits a descending range, fixing box dimension initialization from intermediate bars
+- Fixed `_collect_constants` in `pine_lib/settings.py` using last-write-wins for reassigned variables — `GRP_BOX` no longer collapses all input groups under `"▸ Moving Average"`, settings overrides now match runtime keys
+- Fixed `_hex_with_alpha` in `pine_lib/settings.py` not stripping existing alpha before appending — prevents future double-alpha issues in settings extraction
+- Regenerated `ArpaBox_Indicator.py`, `ArpaBox_Strategy.py`, `BoxEngine_TEST.py` with fixed transpiler
+- Fixed Trade Viewer not rendering boxes — removed overly aggressive filter in `backtest/runner.py` that discarded boxes spanning >50% of the dataset, causing all BoxEngine boxes to be stripped from `pine_artifacts.json`
+- Added entry signal detection in `BoxEngine.pine` — square icons at potential entries after box confirmation (retrace to confirmLvl then break back in trend direction), with toggle and color inputs
 - Split `ArpaBox_Strategy.pine` into 6 substrategy modules in `substrategies/`: `BoxEngine`, `Filters`, `Signals`, `Execution`, `RiskManagement`, `Visual`
 - Added `manifest_strategy.json` for pines2pine merger — strategy counterpart of the indicator manifest
 - Shared strategy defaults in `core/arpabox/defaults/parameters.json` — single source of truth for strategy, sessions, agent, backtest config
@@ -14,6 +24,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `point_value` documentation note in `etoro/config/instruments.json`
 
 ### Fixed
+- Fixed Trade Viewer not rendering boxes — removed overly aggressive filter in `backtest/runner.py` that discarded boxes spanning >50% of the dataset, causing all BoxEngine boxes to be stripped from `pine_artifacts.json`
 - Fixed eToro `OrderManager` and `PositionManager` missing `env` parameter — all client trade calls now pass environment correctly (C1)
 - Fixed `_send_limit_order` passing `units` kwarg where client expects `amount` (C1)
 - Fixed `_cancel_order` passing `instrument_id` where `env` expected (C1)

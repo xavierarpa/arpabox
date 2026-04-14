@@ -22,7 +22,7 @@ def isSwingLow(rt: PineRuntime, lb: int | None):
     if _cmp(bar_index, _mul(lb, 2), '>='):
         pivotLow = rt.series_get(low, lb)
         isLowest = True
-        for j in range(int(0), int(_mul(lb, 2)) + 1):
+        for j in (range(int(0), int(_mul(lb, 2)) + 1) if int(0) <= int(_mul(lb, 2)) else range(int(0), int(_mul(lb, 2)) - 1, -1)):
             if _cmp(rt.series_get(low, j), pivotLow, '<'):
                 isLowest = False
                 break
@@ -37,7 +37,7 @@ def isSwingHigh(rt: PineRuntime, lb: int | None):
     if _cmp(bar_index, _mul(lb, 2), '>='):
         pivotHigh = rt.series_get(high, lb)
         isHighest = True
-        for j in range(int(0), int(_mul(lb, 2)) + 1):
+        for j in (range(int(0), int(_mul(lb, 2)) + 1) if int(0) <= int(_mul(lb, 2)) else range(int(0), int(_mul(lb, 2)) - 1, -1)):
             if _cmp(rt.series_get(high, j), pivotHigh, '>'):
                 isHighest = False
                 break
@@ -173,7 +173,7 @@ def pine_main(rt: PineRuntime) -> None:
                     bx_extreme = aP
                     bx_extremeIdx = aI
                     bxLastExp = i_bxLookback
-                    for j in range(int(i_bxLookback), int(0) + 1):
+                    for j in (range(int(i_bxLookback), int(0) + 1) if int(i_bxLookback) <= int(0) else range(int(i_bxLookback), int(0) - 1, -1)):
                         if _cmp(rt.series_get(high, j), bx_top, '>'):
                             bx_top = rt.series_get(high, j)
                             bxLastExp = j
@@ -197,7 +197,7 @@ def pine_main(rt: PineRuntime) -> None:
                     bx_extreme = aP
                     bx_extremeIdx = aI
                     bxLastExp = i_bxLookback
-                    for j in range(int(i_bxLookback), int(0) + 1):
+                    for j in (range(int(i_bxLookback), int(0) + 1) if int(i_bxLookback) <= int(0) else range(int(i_bxLookback), int(0) - 1, -1)):
                         if _cmp(rt.series_get(low, j), bx_bottom, '<'):
                             bx_bottom = rt.series_get(low, j)
                             bxLastExp = j

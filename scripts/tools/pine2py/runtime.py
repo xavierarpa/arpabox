@@ -225,7 +225,9 @@ class _Color:
         """Returns a color with transparency (0-100)."""
         alpha = int(255 * (100 - transparency) / 100)
         if isinstance(base, str) and base.startswith("#"):
-            return f"{base}{alpha:02X}"
+            # Strip existing alpha channel (keep only #RRGGBB)
+            rgb = base[:7]
+            return f"{rgb}{alpha:02X}"
         return f"{base}{alpha:02X}"
 
 

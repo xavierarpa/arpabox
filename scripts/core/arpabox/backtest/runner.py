@@ -86,8 +86,6 @@ def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path, indicator_file
         return times[idx] if 0 <= idx < len(times) else None
 
     boxes = []
-    total_bars = len(times)
-    last_time = str(times[-1]) if times else None
     for b in result.boxes:
         if b.left is None or b.right is None or b.top is None or b.bottom is None:
             continue
@@ -95,16 +93,6 @@ def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path, indicator_file
         t2 = _resolve(b.right, b.xloc)
         if t1 is None or t2 is None:
             continue
-        # Discard "active" boxes that were never closed: their right edge
-        # is the last candle and they span more than 50% of the dataset (typically
-        # the confirmed structure box that extends on every bar).
-        if t2 == last_time and total_bars > 1:
-            try:
-                t1_idx = times.index(t1) if b.xloc == "bar_time" else int(b.left)
-            except (ValueError, TypeError):
-                t1_idx = 0
-            if (total_bars - 1 - t1_idx) > total_bars * 0.5:
-                continue
         boxes.append({
             "t1": t1, "t2": t2, "top": b.top, "bottom": b.bottom,
             "borderColor": b.border_color or "rgba(128,128,128,0.5)",

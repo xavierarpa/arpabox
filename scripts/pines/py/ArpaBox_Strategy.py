@@ -22,7 +22,7 @@ def isSwingLow(rt: PineRuntime, lb: int | None):
     if _cmp(bar_index, _mul(lb, 2), '>='):
         pivotLow = rt.series_get(low, lb)
         isLowest = True
-        for j in range(int(0), int(_mul(lb, 2)) + 1):
+        for j in (range(int(0), int(_mul(lb, 2)) + 1) if int(0) <= int(_mul(lb, 2)) else range(int(0), int(_mul(lb, 2)) - 1, -1)):
             if _cmp(rt.series_get(low, j), pivotLow, '<'):
                 isLowest = False
                 break
@@ -37,7 +37,7 @@ def isSwingHigh(rt: PineRuntime, lb: int | None):
     if _cmp(bar_index, _mul(lb, 2), '>='):
         pivotHigh = rt.series_get(high, lb)
         isHighest = True
-        for j in range(int(0), int(_mul(lb, 2)) + 1):
+        for j in (range(int(0), int(_mul(lb, 2)) + 1) if int(0) <= int(_mul(lb, 2)) else range(int(0), int(_mul(lb, 2)) - 1, -1)):
             if _cmp(rt.series_get(high, j), pivotHigh, '>'):
                 isHighest = False
                 break
@@ -111,6 +111,7 @@ def pine_main(rt: PineRuntime) -> None:
     volume = rt.volume
     time = rt.time
     bar_index = rt.bar_index
+    last_bar_index = rt.last_bar_index
     strategy = rt.strategy
     timeframe = rt.timeframe
 

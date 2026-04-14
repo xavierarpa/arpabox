@@ -53,12 +53,18 @@ def _extract_indicator_name(prog: ast.Program) -> str:
 
 
 def _collect_constants(prog: ast.Program) -> dict[str, str]:
-    """Collects simple string constant assignments (e.g. GRP_BOX = '...')."""
+    """Collects simple string constant assignments (e.g. GRP_BOX = '...').
+
+    NOTE: This only collects the FIRST assignment per name to avoid
+    last-write-wins when a variable is reassigned (e.g. GRP_BOX used
+    for both '▸ Box Engine' and '▸ Moving Average').
+    """
     consts: dict[str, str] = {}
     for stmt in prog.statements:
         if isinstance(stmt, ast.VarDecl) and not stmt.is_var:
             if isinstance(stmt.value, ast.StringLit):
-                consts[stmt.name] = stmt.value.value
+                if stmt.name not in consts:
+                    consts[stmt.name] = stmt.value.value
     return consts
 
 
@@ -237,6 +243,8 @@ def _hex_with_alpha(hex_str: str, transparency: int) -> str:
     base = hex_str.upper()
     if len(base) == 4:  # #RGB → #RRGGBB
         base = f"#{base[1]*2}{base[2]*2}{base[3]*2}"
+    # Strip any existing alpha (keep only #RRGGBB)
+    base = base[:7]
     alpha = int(255 * (100 - transparency) / 100)
     return f"{base}{alpha:02X}"
 

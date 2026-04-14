@@ -401,7 +401,8 @@ class PythonGenerator:
             step = self._gen_expr(node.step)
             self._emit(f"for {var} in range(int({start}), int({end}) + 1, int({step})):")
         else:
-            self._emit(f"for {var} in range(int({start}), int({end}) + 1):")
+            # Pine auto-detects direction: if start > end, step is -1
+            self._emit(f"for {var} in (range(int({start}), int({end}) + 1) if int({start}) <= int({end}) else range(int({start}), int({end}) - 1, -1)):")
         self._indent += 1
         if node.body:
             for s in node.body:
