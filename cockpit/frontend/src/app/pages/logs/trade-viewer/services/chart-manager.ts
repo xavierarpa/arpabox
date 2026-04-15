@@ -46,6 +46,8 @@ export class ChartManager {
   private volumeSeries: ISeriesApi<'Histogram'> | null = null;
   private plotSeries = new Map<string, ISeriesApi<'Line'>>();
   private primitiveRefs: unknown[] = [];
+  private tradeLineSeries: ISeriesApi<'Line'>[] = [];
+  private priceLineRefs: { series: ISeriesApi<'Candlestick'>; line: unknown }[] = [];
 
   candles: ChartCandle[] = [];
   volumes: VolumeBar[] = [];
@@ -278,66 +280,123 @@ export class ChartManager {
   /** Set trade markers (entry ▲/▼, exit arrow) and SL price lines — matches charts.html */
   setTradeMarkers(trades: BacktestTrade[], currentIdx: number): void {
     if (!this.candleSeries) return;
+    this.clearPriceLines();
+    this.clearTradeLines();
 
-    // Only show markers for the current trade (matching charts.html behavior)
-    const markers: SeriesMarker<Time>[] = [];
+    // Clear candle markers
+    this.candleSeries.setMarkers([]);
 
     if (currentIdx >= 0 && currentIdx < trades.length) {
       const trade = trades[currentIdx];
-      const isLong = trade.direction === 'BULLISH';
-      const prec = trade.entry > 100 ? 2 : 5;
-      const entryTime = this.toChartTime(trade.entry_time);
-      const exitTime = this.toChartTime(trade.exit_time);
+      this.addTradeLine(trade);
+      this.addTradePriceLines(trade);
+    }
+  }
 
-      // Entry marker — always blue
-      markers.push({
+  /** Show markers for ALL trades simultaneously (symbol overview mode) */
+  setAllTradeMarkers(trades: BacktestTrade[]): void {
+    if (!this.candleSeries) return;
+    this.clearPriceLines();
+    this.clearTradeLines();
+
+    // Clear candle markers
+    this.candleSeries.setMarkers([]);
+
+    for (const trade of trades) {
+      this.addTradeLine(trade);
+    }
+  }
+
+  private addTradePriceLines(trade: BacktestTrade): void {
+    if (!this.candleSeries) return;
+    if (trade.sl > 0) {
+      const pl = this.candleSeries.createPriceLine({
+        price: trade.sl,
+        color: '#ef4444',
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: 'SL',
+      });
+      this.priceLineRefs.push({ series: this.candleSeries, line: pl });
+    }
+    if (trade.sl_final > 0 && Math.abs(trade.sl_final - trade.sl) > 1e-6) {
+      const pl = this.candleSeries.createPriceLine({
+        price: trade.sl_final,
+        color: '#ff8800',
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: 'SL final',
+      });
+      this.priceLineRefs.push({ series: this.candleSeries, line: pl });
+    }
+  }
+
+  /** Remove all price lines from candle series */
+  private clearPriceLines(): void {
+    for (const ref of this.priceLineRefs) {
+      try { ref.series.removePriceLine(ref.line as never); } catch { /* already removed */ }
+    }
+    this.priceLineRefs = [];
+  }
+
+  /** Add a white dashed line series from entry to exit, with arrow markers at price levels */
+  private addTradeLine(trade: BacktestTrade): void {
+    if (!this.chart) return;
+    const isLong = trade.direction === 'BULLISH';
+    const entryColor = isLong ? '#3b82f6' : '#ef4444';
+    const entryTime = this.toChartTime(trade.entry_time);
+    let exitTime = this.toChartTime(trade.exit_time);
+    // Prevent duplicate timestamps — lightweight-charts requires strictly ascending time
+    if ((exitTime as number) <= (entryTime as number)) {
+      exitTime = ((entryTime as number) + 1) as Time;
+    }
+    const exitColor = trade.pnl > 0 ? '#22c55e' : trade.pnl < 0 ? '#ef4444' : '#666666';
+
+    const line = this.chart.addLineSeries({
+      color: '#ffffff',
+      lineWidth: 1,
+      lineStyle: LineStyle.Dashed,
+      crosshairMarkerVisible: false,
+      lastValueVisible: false,
+      priceLineVisible: false,
+    });
+    line.setData([
+      { time: entryTime, value: trade.entry },
+      { time: exitTime, value: trade.exit },
+    ]);
+
+    // Markers on the line series → positioned at actual entry/exit prices
+    const markers: SeriesMarker<Time>[] = [
+      {
         time: entryTime,
         position: isLong ? 'belowBar' : 'aboveBar',
         shape: isLong ? 'arrowUp' : 'arrowDown',
-        color: '#3b82f6',
-        text: `Entry ${trade.entry.toFixed(prec)}`,
-      });
-
-      // Exit marker — color based on P&L
-      const exitColor = trade.pnl > 0 ? '#22c55e' : trade.pnl < 0 ? '#ef4444' : '#666666';
-      markers.push({
+        color: entryColor,
+        text: '',
+      },
+      {
         time: exitTime,
         position: isLong ? 'aboveBar' : 'belowBar',
         shape: isLong ? 'arrowDown' : 'arrowUp',
         color: exitColor,
-        text: `Exit ${trade.exit.toFixed(prec)}`,
-      });
+        text: '',
+      },
+    ];
+    markers.sort((a, b) => (a.time as number) - (b.time as number));
+    line.setMarkers(markers);
 
-      // Sort markers by time (required by lightweight-charts)
-      markers.sort((a, b) => (a.time as number) - (b.time as number));
+    this.tradeLineSeries.push(line);
+  }
+
+  /** Remove all trade entry→exit line series */
+  private clearTradeLines(): void {
+    if (!this.chart) return;
+    for (const s of this.tradeLineSeries) {
+      try { this.chart.removeSeries(s); } catch { /* already removed */ }
     }
-
-    this.candleSeries.setMarkers(markers);
-
-    // Price lines: SL and SL final only (no entry line — matching charts.html)
-    if (currentIdx >= 0 && currentIdx < trades.length) {
-      const trade = trades[currentIdx];
-      if (trade.sl > 0) {
-        this.candleSeries.createPriceLine({
-          price: trade.sl,
-          color: '#ef4444',
-          lineWidth: 1,
-          lineStyle: LineStyle.Dashed,
-          axisLabelVisible: true,
-          title: 'SL',
-        });
-      }
-      if (trade.sl_final > 0 && Math.abs(trade.sl_final - trade.sl) > 1e-6) {
-        this.candleSeries.createPriceLine({
-          price: trade.sl_final,
-          color: '#ff8800',
-          lineWidth: 1,
-          lineStyle: LineStyle.Dashed,
-          axisLabelVisible: true,
-          title: 'SL final',
-        });
-      }
-    }
+    this.tradeLineSeries = [];
   }
 
   /** Focus chart time range on a specific trade — matching charts.html zoom margins */
@@ -405,6 +464,20 @@ export class ChartManager {
     this.chart?.timeScale().fitContent();
   }
 
+  /** Reset price scale to auto-fit */
+  resetScale(): void {
+    this.chart?.timeScale().resetTimeScale();
+    this.candleSeries?.priceScale().applyOptions({ autoScale: true });
+  }
+
+  /** Lock/unlock chart scaling (zoom) — panning/dragging stays enabled */
+  setLocked(locked: boolean): void {
+    if (!this.chart) return;
+    this.chart.applyOptions({
+      handleScale: !locked,
+    });
+  }
+
   /** Take a screenshot as data URL */
   screenshot(): string | null {
     if (!this.chart) return null;
@@ -415,6 +488,7 @@ export class ChartManager {
   /** Dispose chart completely */
   destroy(): void {
     this.clearPrimitives();
+    this.clearTradeLines();
     this.chart?.remove();
     this.chart = null;
     this.candleSeries = null;

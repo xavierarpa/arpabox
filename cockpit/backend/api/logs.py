@@ -136,6 +136,26 @@ async def get_tradeviewer_data(
     return result
 
 
+@router.patch("/backtests/{platform}/{run_id}/rename")
+async def rename_backtest(platform: str, run_id: str, body: dict[str, str]) -> dict[str, str]:
+    """Rename a backtest run folder."""
+    new_name = body.get("new_name", "").strip()
+    if not new_name:
+        raise HTTPException(status_code=400, detail="new_name is required")
+    # Prevent path traversal
+    if "/" in new_name or "\\" in new_name or ".." in new_name:
+        raise HTTPException(status_code=400, detail="Invalid name")
+    logs_root = _logs_base()
+    run_dir = logs_root / platform / "backtest" / run_id
+    if not run_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Run not found")
+    new_dir = run_dir.parent / new_name
+    if new_dir.exists():
+        raise HTTPException(status_code=409, detail="A run with that name already exists")
+    run_dir.rename(new_dir)
+    return {"id": new_name}
+
+
 @router.get("/backtests/{platform}/{run_id}/symbols")
 async def get_backtest_symbols(platform: str, run_id: str) -> list[str]:
     """Return list of symbol folders available for a backtest run."""

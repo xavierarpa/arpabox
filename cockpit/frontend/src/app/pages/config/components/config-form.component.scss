@@ -1,0 +1,73 @@
+:host {
+  display: block;
+}
+
+.config-section {
+  margin-bottom: 24px;
+  padding: 16px 20px;
+  background: var(--ab-surface);
+  border: 1px solid var(--ab-border);
+  border-radius: var(--ab-radius);
+
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 16px;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--ab-text);
+
+    mat-icon {
+      font-size: 20px;
+      width: 20px;
+      height: 20px;
+      color: var(--ab-accent);
+    }
+  }
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 16px;
+  align-items: start;
+}
+
+.full-width {
+  grid-column: 1 / -1;
+}
+
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  padding-top: 12px;
+}
+
+.symbols-section {
+  margin-top: 12px;
+
+  > label {
+    display: block;
+    font-size: 12px;
+    color: var(--ab-text-secondary);
+    margin-bottom: 8px;
+  }
+
+  mat-chip-set {
+    margin-bottom: 8px;
+  }
+}
+
+.symbol-input {
+  max-width: 240px;
+}
+
+.add-icon {
+  cursor: pointer;
+  color: var(--ab-accent);
+
+  &:hover {
+    color: var(--ab-text);
+  }
+}

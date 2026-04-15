@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from .api import health, config, logs, tools, dashboard
+from .api import health, config, logs, tools, dashboard, accounts, backtest, pines
 from .core.config import get_settings
 
 VERSION = "0.1.0"
@@ -36,6 +36,9 @@ def create_app() -> FastAPI:
     app.include_router(config.router, prefix="/api/config")
     app.include_router(logs.router, prefix="/api/logs")
     app.include_router(tools.router, prefix="/api")
+    app.include_router(accounts.router, prefix="/api")
+    app.include_router(backtest.router, prefix="/api")
+    app.include_router(pines.router, prefix="/api")
 
     # Serve Angular build in production (if dist exists)
     dist_path = Path(__file__).resolve().parent.parent / "frontend" / "dist" / "frontend" / "browser"

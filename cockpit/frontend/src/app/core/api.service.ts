@@ -4,6 +4,8 @@ import { Observable } from 'rxjs';
 import { BacktestSummary, BacktestTrade } from '../shared/models/backtest.models';
 import { TradeViewerSymbolData } from '../pages/logs/trade-viewer/models/trade-viewer.models';
 import { DashboardSummary } from '../pages/dashboard/models/dashboard.models';
+import { AccountConfig, AccountTestResult } from '../pages/accounts/models/account.models';
+import { PineFileInfo, PineDetail, PineInputUpdateRequest } from '../pages/pines/models/pine.models';
 
 export interface HealthResponse {
   status: string;
@@ -19,6 +21,9 @@ export interface ToolInfo {
 export interface ToolRunRequest {
   tool: string;
   file?: string;
+  files?: string[];
+  output_file?: string;
+  subfolder?: string;
   target?: string;
 }
 
@@ -28,6 +33,19 @@ export interface ToolRunResponse {
   stderr: string;
 }
 
+export interface EnvCheckItem {
+  name: string;
+  status: 'ok' | 'warn' | 'error';
+  detail: string;
+}
+
+export interface EnvCheckResult {
+  python: EnvCheckItem;
+  packages: EnvCheckItem[];
+  connections: EnvCheckItem[];
+  credentials: EnvCheckItem[];
+}
+
 export interface BacktestRun {
   id: string;
   platform: string;
@@ -35,6 +53,41 @@ export interface BacktestRun {
   has_tradeviewer: boolean;
   has_report: boolean;
   summary: BacktestSummary | null;
+}
+
+export interface BacktestConfigResponse {
+  defaults: Record<string, unknown>;
+  sources: { id: string; label: string; enabled: boolean }[];
+  symbols: Record<string, { symbol: string; label: string; group: string }[]>;
+  scripts: string[];
+  timeframes: string[];
+  sessions: { value: string; label: string }[];
+  range_capabilities: Record<string, string[]>;
+  range_periods: string[];
+}
+
+export interface BacktestRunRequest {
+  source: string;
+  symbols: string[];
+  indicator: string;
+  strategy: string;
+  period: string;
+  range_mode: string;
+  count: number;
+  range_period: string;
+  range_start: string;
+  range_end: string;
+  capital: number;
+  risk_pct: number;
+  max_trades: number;
+  session: string;
+  use_cache: boolean;
+}
+
+export interface BacktestRunResponse {
+  exit_code: number;
+  stdout: string;
+  stderr: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -54,14 +107,16 @@ export class ApiService {
     return this.http.get<Record<string, unknown>>(`${this.base}/config`);
   }
 
-  getConfigRaw(): Observable<string> {
-    return this.http.get(`${this.base}/config/raw`, { responseType: 'text' });
+  getConfigRaw(): Observable<{ content: string }> {
+    return this.http.get<{ content: string }>(`${this.base}/config/raw`);
   }
 
-  saveConfigRaw(content: string): Observable<Record<string, unknown>> {
-    return this.http.put<Record<string, unknown>>(`${this.base}/config/raw`, content, {
-      headers: { 'Content-Type': 'text/plain' },
-    });
+  saveConfigRaw(content: string): Observable<{ status: string }> {
+    return this.http.put<{ status: string }>(`${this.base}/config/raw`, { content });
+  }
+
+  getEnvCheck(): Observable<EnvCheckResult> {
+    return this.http.get<EnvCheckResult>(`${this.base}/config/env-check`);
   }
 
   getBacktests(): Observable<BacktestRun[]> {
@@ -98,6 +153,13 @@ export class ApiService {
     );
   }
 
+  renameBacktest(platform: string, runId: string, newName: string): Observable<{ id: string }> {
+    return this.http.patch<{ id: string }>(
+      `${this.base}/logs/backtests/${platform}/${runId}/rename`,
+      { new_name: newName },
+    );
+  }
+
   // --- Tools ---
 
   getTools(): Observable<ToolInfo[]> {
@@ -108,7 +170,62 @@ export class ApiService {
     return this.http.get<string[]>(`${this.base}/tools/pine-files`);
   }
 
+  getMergeFiles(): Observable<{ sources: string[]; outputs: string[] }> {
+    return this.http.get<{ sources: string[]; outputs: string[] }>(`${this.base}/tools/pine-merge-files`);
+  }
+
   runTool(req: ToolRunRequest): Observable<ToolRunResponse> {
     return this.http.post<ToolRunResponse>(`${this.base}/tools/run`, req);
+  }
+
+  // --- Accounts ---
+
+  getAccounts(): Observable<Record<string, AccountConfig>> {
+    return this.http.get<Record<string, AccountConfig>>(`${this.base}/accounts`);
+  }
+
+  getAccount(platform: string): Observable<AccountConfig> {
+    return this.http.get<AccountConfig>(`${this.base}/accounts/${platform}`);
+  }
+
+  saveAccount(platform: string, config: Omit<AccountConfig, 'credentials'> & { credentials: Record<string, string> }): Observable<{ status: string }> {
+    return this.http.put<{ status: string }>(`${this.base}/accounts/${platform}`, config);
+  }
+
+  deleteAccount(platform: string): Observable<{ status: string }> {
+    return this.http.delete<{ status: string }>(`${this.base}/accounts/${platform}`);
+  }
+
+  testAccount(platform: string): Observable<AccountTestResult> {
+    return this.http.post<AccountTestResult>(`${this.base}/accounts/${platform}/test`, {});
+  }
+
+  // --- Backtest Config & Run ---
+
+  getBacktestConfig(): Observable<BacktestConfigResponse> {
+    return this.http.get<BacktestConfigResponse>(`${this.base}/backtest/config`);
+  }
+
+  runBacktest(req: BacktestRunRequest): Observable<BacktestRunResponse> {
+    return this.http.post<BacktestRunResponse>(`${this.base}/backtest/run`, req);
+  }
+
+  // --- Pines ---
+
+  getPines(): Observable<PineFileInfo[]> {
+    return this.http.get<PineFileInfo[]>(`${this.base}/pines`);
+  }
+
+  getPine(pinePath: string): Observable<PineDetail> {
+    const encoded = pinePath.split('/').map(encodeURIComponent).join('/');
+    return this.http.get<PineDetail>(`${this.base}/pines/${encoded}`);
+  }
+
+  updatePineInputs(pinePath: string, inputs: PineInputUpdateRequest): Observable<PineDetail> {
+    const encoded = pinePath.split('/').map(encodeURIComponent).join('/');
+    return this.http.put<PineDetail>(
+      `${this.base}/pines/${encoded}/inputs`,
+      inputs,
+    );
   }
 }

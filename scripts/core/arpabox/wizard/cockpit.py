@@ -12,6 +12,60 @@ import questionary
 from arpabox.wizard import ui
 from arpabox.wizard.config import WizardConfig
 
+_IS_WIN = sys.platform == "win32"
+
+
+def _kill_port(port: int) -> None:
+    """Kill any process *listening* on *port*. Silently ignores errors."""
+    if _IS_WIN:
+        try:
+            out = subprocess.check_output(
+                f"netstat -ano -p TCP | findstr LISTENING | findstr :{port}",
+                shell=True, text=True, stderr=subprocess.DEVNULL,
+            )
+            pids: set[str] = set()
+            for line in out.strip().splitlines():
+                parts = line.split()
+                # Only match if the local address column ends with :port
+                if len(parts) >= 5 and parts[1].endswith(f":{port}"):
+                    pid = parts[-1]
+                    if pid.isdigit():
+                        pids.add(pid)
+            for pid in pids:
+                subprocess.run(
+                    f"taskkill /F /PID {pid}",
+                    shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+        except (subprocess.CalledProcessError, OSError):
+            pass
+    else:
+        subprocess.run(
+            f"lsof -ti:{port} -sTCP:LISTEN | xargs -r kill -9",
+            shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+
+
+def _spawn_in_terminal(title: str, cmd: str, cwd: str | Path) -> None:
+    """Spawn *cmd* in a new, titled terminal window.
+
+    On Windows uses ``cmd /k`` so the window stays open even if the
+    process crashes — the user can read the error before closing.
+    """
+    if _IS_WIN:
+        # String form avoids Python auto-escaping inner quotes in paths
+        subprocess.Popen(
+            f"cmd /k title {title} & {cmd}",
+            cwd=str(cwd),
+            creationflags=subprocess.CREATE_NEW_CONSOLE,
+        )
+    else:
+        subprocess.Popen(
+            cmd,
+            cwd=str(cwd),
+            shell=True,
+            start_new_session=True,
+        )
+
 
 def run(cfg: WizardConfig) -> None:
     """Cockpit submenu."""
@@ -49,11 +103,12 @@ def _start_frontend(cfg: WizardConfig) -> None:
         ui.error("npm not found — install Node.js first")
         return
 
-    ui.info(f"Starting frontend at http://localhost:4200 ...")
-    subprocess.Popen(
-        [npm, "start"],
-        cwd=str(frontend_dir),
-        shell=(sys.platform == "win32"),
+    _kill_port(4200)
+    ui.info("Starting frontend at http://localhost:4200 ...")
+    _spawn_in_terminal(
+        title="ArpaBox Frontend",
+        cmd=f'"{npm}" start',
+        cwd=frontend_dir,
     )
     ui.success("Frontend process started")
 
@@ -65,10 +120,12 @@ def _start_backend(cfg: WizardConfig) -> None:
         ui.error(f"Backend directory not found: {cockpit_dir / 'backend'}")
         return
 
+    py = sys.executable
+    _kill_port(8000)
     ui.info("Starting backend at http://localhost:8000 ...")
-    subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:create_app", "--factory",
-         "--reload", "--port", "8000"],
-        cwd=str(cockpit_dir),
+    _spawn_in_terminal(
+        title="ArpaBox Backend",
+        cmd=f'"{py}" -m uvicorn backend.main:create_app --factory --reload --port 8000',
+        cwd=cockpit_dir,
     )
     ui.success("Backend process started")

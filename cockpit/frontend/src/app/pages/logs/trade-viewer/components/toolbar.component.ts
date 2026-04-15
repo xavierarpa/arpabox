@@ -38,6 +38,15 @@ import { DrawingToolType, DRAWING_TOOL_ICONS } from '../models/trade-viewer.mode
         >
           <span class="material-icons">grid_on</span>
         </button>
+        <button class="tool-btn" title="Reset scale" (click)="resetScaleClick.emit()"><span class="material-icons">fit_screen</span></button>
+        <button
+          class="tool-btn"
+          [class.active]="chartLocked()"
+          title="Lock chart (disable scroll/zoom)"
+          (click)="lockToggle.emit()"
+        >
+          <span class="material-icons">{{ chartLocked() ? 'lock' : 'lock_open' }}</span>
+        </button>
         <button class="tool-btn" title="Screenshot" (click)="screenshotClick.emit()"><span class="material-icons">photo_camera</span></button>
         <button class="tool-btn" title="Clear all drawings" (click)="clearClick.emit()"><span class="material-icons">delete</span></button>
       </div>
@@ -93,6 +102,7 @@ import { DrawingToolType, DRAWING_TOOL_ICONS } from '../models/trade-viewer.mode
 export class TvToolbarComponent {
   activeTool = input<DrawingToolType | null>(null);
   magnetOn = input(false);
+  chartLocked = input(false);
 
   toolSelect = output<DrawingToolType>();
   undoClick = output<void>();
@@ -100,6 +110,8 @@ export class TvToolbarComponent {
   magnetToggle = output<void>();
   screenshotClick = output<void>();
   clearClick = output<void>();
+  resetScaleClick = output<void>();
+  lockToggle = output<void>();
 
   readonly tools = [
     { type: 'hline' as DrawingToolType, icon: DRAWING_TOOL_ICONS.hline, label: 'Horizontal Line' },

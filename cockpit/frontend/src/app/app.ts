@@ -46,6 +46,7 @@ export class App implements OnInit, OnDestroy {
     { icon: 'science', label: 'Backtest', route: '/backtest', disabled: false },
     { icon: 'description', label: 'Logs', route: '/logs', disabled: false },
     { icon: 'build', label: 'Tools', route: '/tools', disabled: false },
+    { icon: 'forest', label: 'Pines', route: '/pines', disabled: false },
     { icon: 'settings', label: 'Config', route: '/config', disabled: false },
     { icon: 'group', label: 'Accounts', route: '/accounts', disabled: false },
   ];

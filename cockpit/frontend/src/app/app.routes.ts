@@ -52,6 +52,21 @@ export const routes: Routes = [
       import('./pages/accounts/accounts.component').then(m => m.AccountsComponent),
   },
   {
+    path: 'pines',
+    loadComponent: () =>
+      import('./pages/pines/pines.component').then(m => m.PinesComponent),
+  },
+  {
+    path: 'pines/:filename',
+    loadComponent: () =>
+      import('./pages/pines/detail/pine-detail.component').then(m => m.PineDetailComponent),
+  },
+  {
+    path: 'pines/:subfolder/:filename',
+    loadComponent: () =>
+      import('./pages/pines/detail/pine-detail.component').then(m => m.PineDetailComponent),
+  },
+  {
     path: '**',
     redirectTo: 'dashboard',
   },

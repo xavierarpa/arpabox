@@ -3,18 +3,20 @@
 
 import {
   PineRuntime, Series, PineFloat, PineColor, PineSettings,
-  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp,
-  strTostring, ta, color, pineMath, array, barstate,
+  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum,
+  strTostring, str, format, ta, color, pineMath, array,
+  barstate, timeframe, Strategy,
+  line as lineStyle, label as labelStyle,
 } from './pine-runtime';
 
-function isSwingLow(rt: PineRuntime, lb: number | null): any {
+function isSwingLow(rt: PineRuntime, lb: PineFloat): any {
   const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
-  const time = rt.time, barIndex = rt.barIndex;
-  let result = false;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let result: any = false;
   if (_cmp(bar_index, _mul(lb, 2), '>=')) {
-    let pivotLow = rt.seriesGet(low, lb);
-    let isLowest = true;
-    const _start = 0, _end = _mul(lb, 2);
+    let pivotLow: any = rt.seriesGet(low, lb);
+    let isLowest: any = true;
+    const _start = _toNum(0), _end = _toNum(_mul(lb, 2));
     for (let j = _start; _start <= _end ? j <= _end : j >= _end; j += _start <= _end ? 1 : -1) {
       if (_cmp(rt.seriesGet(low, j), pivotLow, '<')) {
         isLowest = false;
@@ -26,14 +28,14 @@ function isSwingLow(rt: PineRuntime, lb: number | null): any {
   return result;
 }
 
-function isSwingHigh(rt: PineRuntime, lb: number | null): any {
+function isSwingHigh(rt: PineRuntime, lb: PineFloat): any {
   const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
-  const time = rt.time, barIndex = rt.barIndex;
-  let result = false;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let result: any = false;
   if (_cmp(bar_index, _mul(lb, 2), '>=')) {
-    let pivotHigh = rt.seriesGet(high, lb);
-    let isHighest = true;
-    const _start = 0, _end = _mul(lb, 2);
+    let pivotHigh: any = rt.seriesGet(high, lb);
+    let isHighest: any = true;
+    const _start = _toNum(0), _end = _toNum(_mul(lb, 2));
     for (let j = _start; _start <= _end ? j <= _end : j >= _end; j += _start <= _end ? 1 : -1) {
       if (_cmp(rt.seriesGet(high, j), pivotHigh, '>')) {
         isHighest = false;
@@ -45,31 +47,31 @@ function isSwingHigh(rt: PineRuntime, lb: number | null): any {
   return result;
 }
 
-function calcConfirmLevel(rt: PineRuntime, bTop: number | null, bBottom: number | null, dir: number | null, ratio: number | null): any {
+function calcConfirmLevel(rt: PineRuntime, bTop: PineFloat, bBottom: PineFloat, dir: PineFloat, ratio: PineFloat): any {
   const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
-  const time = rt.time, barIndex = rt.barIndex;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
   let DIR_UP = rt.state['DIR_UP'] as any;
-  let h = _sub(bTop, bBottom);
+  let h: any = _sub(bTop, bBottom);
   return ((dir === DIR_UP) ? _sub(bTop, _mul(h, ratio)) : _add(bBottom, _mul(h, ratio)));
 }
 
-function isRejectionCandle(rt: PineRuntime, dir: number | null): any {
+function isRejectionCandle(rt: PineRuntime, dir: PineFloat): any {
   const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
-  const time = rt.time, barIndex = rt.barIndex;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
   let DIR_UP = rt.state['DIR_UP'] as any;
-  let body = pineMath.abs(_sub(close, open));
-  let range_hl = _sub(high, low);
+  let body: any = pineMath.abs(_sub(close, open));
+  let range_hl: any = _sub(high, low);
   if ((range_hl === 0)) {
     return false;
   }
    else {
-    let bodyRatio = _div(body, range_hl);
+    let bodyRatio: any = _div(body, range_hl);
     if ((dir === DIR_UP)) {
-      let lowerWick = _sub(pineMath.min(open, close), low);
+      let lowerWick: any = _sub(pineMath.min(open, close), low);
       return (_cmp(_div(lowerWick, range_hl), 0.5, '>') && _cmp(bodyRatio, 0.4, '<'));
     }
      else {
-      let upperWick = _sub(high, pineMath.max(open, close));
+      let upperWick: any = _sub(high, pineMath.max(open, close));
       return (_cmp(_div(upperWick, range_hl), 0.5, '>') && _cmp(bodyRatio, 0.4, '<'));
     }
   }
@@ -77,15 +79,15 @@ function isRejectionCandle(rt: PineRuntime, dir: number | null): any {
 
 function updateFibLevels(rt: PineRuntime): any {
   const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
-  const time = rt.time, barIndex = rt.barIndex;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
   let DIR_UP = rt.state['DIR_UP'] as any;
   let bx_bottom = rt.state['bx_bottom'] as any;
   let bx_dir = rt.state['bx_dir'] as any;
   let bx_top = rt.state['bx_top'] as any;
-  let _h = _sub(bx_top, bx_bottom);
-  let _f50 = null;
-  let _f618 = null;
-  let _f764 = null;
+  let _h: any = _sub(bx_top, bx_bottom);
+  let _f50: any = null;
+  let _f618: any = null;
+  let _f764: any = null;
   if ((bx_dir === DIR_UP)) {
     _f50 = _sub(bx_top, _mul(_h, 0.5));
     _f618 = _sub(bx_top, _mul(_h, 0.618));
@@ -99,12 +101,12 @@ function updateFibLevels(rt: PineRuntime): any {
   return [_f50, _f618, _f764];
 }
 
-function calcQty(rt: PineRuntime, entryPrice: number | null, slPrice: number | null): any {
+function calcQty(rt: PineRuntime, entryPrice: PineFloat, slPrice: PineFloat): any {
   const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
-  const time = rt.time, barIndex = rt.barIndex;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
   let i_riskPct = rt.state['i_riskPct'] as any;
-  let riskAmount = _mul(rt.strategy.equity, _div(i_riskPct, 100.0));
-  let slDist = pineMath.abs(_sub(entryPrice, slPrice));
+  let riskAmount: any = _mul(rt.strategy.equity, _div(i_riskPct, 100.0));
+  let slDist: any = pineMath.abs(_sub(entryPrice, slPrice));
   return (_cmp(slDist, 0, '>') ? _div(riskAmount, slDist) : null);
 }
 
@@ -116,7 +118,9 @@ export function pineMain(rt: PineRuntime): void {
   const volume = rt.volume;
   const time = rt.time;
   const barIndex = rt.barIndex;
+  const bar_index = rt.barIndex;
   const lastBarIndex = rt.lastBarIndex;
+  const last_bar_index = rt.lastBarIndex;
 
   if (rt.state['PHASE_NONE'] === undefined) {
     rt.state['PHASE_NONE'] = 0;
@@ -263,78 +267,78 @@ export function pineMain(rt: PineRuntime): void {
   }
   let trade_sl = rt.state['trade_sl'] as any;
 
-  let GRP_BOX = '▸ Box Engine';
+  let GRP_BOX: any = '▸ Box Engine';
   rt.state['GRP_BOX'] = GRP_BOX;
-  let i_bxLookback = rt.inputInt(1, 'Swing Lookback', /*group*/ GRP_BOX, /*minval*/ 1, /*maxval*/ 20);
+  let i_bxLookback: any = rt.inputInt(1, 'Swing Lookback', /*group*/ GRP_BOX, /*minval*/ 1, /*maxval*/ 20);
   rt.state['i_bxLookback'] = i_bxLookback;
-  let i_bxConfirmRatio = rt.inputFloat(0.5, 'Confirm Ratio', /*group*/ GRP_BOX, /*minval*/ 0.1, /*maxval*/ 0.9, /*step*/ 0.05);
+  let i_bxConfirmRatio: any = rt.inputFloat(0.5, 'Confirm Ratio', /*group*/ GRP_BOX, /*minval*/ 0.1, /*maxval*/ 0.9, /*step*/ 0.05);
   rt.state['i_bxConfirmRatio'] = i_bxConfirmRatio;
-  let GRP_SIG = '▸ Signals';
+  let GRP_SIG: any = '▸ Signals';
   rt.state['GRP_SIG'] = GRP_SIG;
-  let i_sigA = rt.inputBool(true, 'Signal A — 50% Retracement', /*group*/ GRP_SIG, /*tooltip*/ 'Entry when price retraces to 50% of confirmed box with rejection');
+  let i_sigA: any = rt.inputBool(true, 'Signal A — 50% Retracement', /*group*/ GRP_SIG, /*tooltip*/ 'Entry when price retraces to 50% of confirmed box with rejection');
   rt.state['i_sigA'] = i_sigA;
-  let i_sigB = rt.inputBool(true, 'Signal B — Breakout + MA500', /*group*/ GRP_SIG, /*tooltip*/ 'Entry on box extreme breakout + MA500 cross');
+  let i_sigB: any = rt.inputBool(true, 'Signal B — Breakout + MA500', /*group*/ GRP_SIG, /*tooltip*/ 'Entry on box extreme breakout + MA500 cross');
   rt.state['i_sigB'] = i_sigB;
-  let i_fragmented = rt.inputBool(false, 'Fragmented Entries (Fib)', /*group*/ GRP_SIG, /*tooltip*/ 'Splits entry into 3 orders: 0.5, 0.618, 0.764');
+  let i_fragmented: any = rt.inputBool(false, 'Fragmented Entries (Fib)', /*group*/ GRP_SIG, /*tooltip*/ 'Splits entry into 3 orders: 0.5, 0.618, 0.764');
   rt.state['i_fragmented'] = i_fragmented;
-  let GRP_FIL = '▸ Filters';
+  let GRP_FIL: any = '▸ Filters';
   rt.state['GRP_FIL'] = GRP_FIL;
-  let i_useMaFilter = rt.inputBool(true, 'MA500 Filter', /*group*/ GRP_FIL);
+  let i_useMaFilter: any = rt.inputBool(true, 'MA500 Filter', /*group*/ GRP_FIL);
   rt.state['i_useMaFilter'] = i_useMaFilter;
-  let i_maLength = rt.inputInt(500, 'MA Length', /*group*/ GRP_FIL, /*minval*/ 50);
+  let i_maLength: any = rt.inputInt(500, 'MA Length', /*group*/ GRP_FIL, /*minval*/ 50);
   rt.state['i_maLength'] = i_maLength;
-  let i_useSession = rt.inputBool(false, 'Session Filter', /*group*/ GRP_FIL, /*tooltip*/ 'Only trade during London (09-10 UTC) and NY (15:30-16:30 UTC)');
+  let i_useSession: any = rt.inputBool(false, 'Session Filter', /*group*/ GRP_FIL, /*tooltip*/ 'Only trade during London (09-10 UTC) and NY (15:30-16:30 UTC)');
   rt.state['i_useSession'] = i_useSession;
-  let i_sessionLon = rt.inputSession('0900-1000', 'London Session', /*group*/ GRP_FIL);
+  let i_sessionLon: any = rt.inputSession('0900-1000', 'London Session', /*group*/ GRP_FIL);
   rt.state['i_sessionLon'] = i_sessionLon;
-  let i_sessionNY = rt.inputSession('1530-1630', 'New York Session', /*group*/ GRP_FIL);
+  let i_sessionNY: any = rt.inputSession('1530-1630', 'New York Session', /*group*/ GRP_FIL);
   rt.state['i_sessionNY'] = i_sessionNY;
-  let GRP_RISK = '▸ Risk Management';
+  let GRP_RISK: any = '▸ Risk Management';
   rt.state['GRP_RISK'] = GRP_RISK;
-  let i_riskPct = rt.inputFloat(1.0, 'Risk % per trade', /*group*/ GRP_RISK, /*minval*/ 0.1, /*maxval*/ 5.0, /*step*/ 0.1);
+  let i_riskPct: any = rt.inputFloat(1.0, 'Risk % per trade', /*group*/ GRP_RISK, /*minval*/ 0.1, /*maxval*/ 5.0, /*step*/ 0.1);
   rt.state['i_riskPct'] = i_riskPct;
-  let i_useBE = rt.inputBool(true, 'Move SL to Breakeven', /*group*/ GRP_RISK, /*tooltip*/ 'Move SL to entry when P&L > 0');
+  let i_useBE: any = rt.inputBool(true, 'Move SL to Breakeven', /*group*/ GRP_RISK, /*tooltip*/ 'Move SL to entry when P&L > 0');
   rt.state['i_useBE'] = i_useBE;
-  let i_useTrail = rt.inputBool(true, 'Box Trailing', /*group*/ GRP_RISK, /*tooltip*/ 'Trail SL to extreme of new confirmed box');
+  let i_useTrail: any = rt.inputBool(true, 'Box Trailing', /*group*/ GRP_RISK, /*tooltip*/ 'Trail SL to extreme of new confirmed box');
   rt.state['i_useTrail'] = i_useTrail;
-  let i_maxTrades = rt.inputInt(3, 'Max trades/day', /*group*/ GRP_RISK, /*minval*/ 1, /*maxval*/ 10);
+  let i_maxTrades: any = rt.inputInt(3, 'Max trades/day', /*group*/ GRP_RISK, /*minval*/ 1, /*maxval*/ 10);
   rt.state['i_maxTrades'] = i_maxTrades;
-  let GRP_VIS = '▸ Visual';
+  let GRP_VIS: any = '▸ Visual';
   rt.state['GRP_VIS'] = GRP_VIS;
-  let i_showBoxes = rt.inputBool(true, 'Show Boxes', /*group*/ GRP_VIS);
+  let i_showBoxes: any = rt.inputBool(true, 'Show Boxes', /*group*/ GRP_VIS);
   rt.state['i_showBoxes'] = i_showBoxes;
-  let i_showMA = rt.inputBool(true, 'Show MA500', /*group*/ GRP_VIS);
+  let i_showMA: any = rt.inputBool(true, 'Show MA500', /*group*/ GRP_VIS);
   rt.state['i_showMA'] = i_showMA;
-  let i_showFib = rt.inputBool(true, 'Show Fib Levels', /*group*/ GRP_VIS);
+  let i_showFib: any = rt.inputBool(true, 'Show Fib Levels', /*group*/ GRP_VIS);
   rt.state['i_showFib'] = i_showFib;
-  let ma500 = ta.sma(close, i_maLength);
+  let ma500: any = ta.sma(close, i_maLength);
   rt.state['ma500'] = ma500;
-  let maFilter = ((!i_useMaFilter) || (_cmp(close, ma500, '>') ? 1 : (_cmp(close, ma500, '<') ? _neg(1) : 0)));
+  let maFilter: any = ((!i_useMaFilter) || (_cmp(close, ma500, '>') ? 1 : (_cmp(close, ma500, '<') ? _neg(1) : 0)));
   rt.state['maFilter'] = maFilter;
-  let maBullish = ((!i_useMaFilter) || _cmp(close, ma500, '>'));
+  let maBullish: any = ((!i_useMaFilter) || _cmp(close, ma500, '>'));
   rt.state['maBullish'] = maBullish;
-  let maBearish = ((!i_useMaFilter) || _cmp(close, ma500, '<'));
+  let maBearish: any = ((!i_useMaFilter) || _cmp(close, ma500, '<'));
   rt.state['maBearish'] = maBearish;
-  let inLondon = rt.timeFunc(rt.timeframe.period, i_sessionLon, 'UTC');
+  let inLondon: any = rt.timeFunc(rt.timeframe.period, i_sessionLon, 'UTC');
   rt.state['inLondon'] = inLondon;
-  let inNY = rt.timeFunc(rt.timeframe.period, i_sessionNY, 'UTC');
+  let inNY: any = rt.timeFunc(rt.timeframe.period, i_sessionNY, 'UTC');
   rt.state['inNY'] = inNY;
-  let inSession = ((!i_useSession) || (_cmp(inLondon, 0, '>') || _cmp(inNY, 0, '>')));
+  let inSession: any = ((!i_useSession) || (_cmp(inLondon, 0, '>') || _cmp(inNY, 0, '>')));
   rt.state['inSession'] = inSession;
-  let isNewDay = (ta.change(rt.timeFunc('D')) !== 0);
+  let isNewDay: any = (rt.taChange(rt.timeFunc('D')) !== 0);
   rt.state['isNewDay'] = isNewDay;
   if (isNewDay) {
     dailyTrades = 0;
   }
-  let canTrade = _cmp(dailyTrades, i_maxTrades, '<');
+  let canTrade: any = _cmp(dailyTrades, i_maxTrades, '<');
   rt.state['canTrade'] = canTrade;
   if (barstate.isconfirmed) {
     if ((bx_phase === PHASE_NONE)) {
-      let bxFoundLow = isSwingLow(rt, i_bxLookback);
-      let bxFoundHigh = isSwingHigh(rt, i_bxLookback);
+      let bxFoundLow: any = isSwingLow(rt, i_bxLookback);
+      let bxFoundHigh: any = isSwingHigh(rt, i_bxLookback);
       if ((bxFoundLow && (!bxFoundHigh))) {
-        let aP = rt.seriesGet(low, i_bxLookback);
-        let aI = rt.seriesGet(time, i_bxLookback);
+        let aP: any = rt.seriesGet(low, i_bxLookback);
+        let aI: any = rt.seriesGet(time, i_bxLookback);
         bx_phase = PHASE_BUILDING;
         bx_dir = DIR_UP;
         bx_anchor = aP;
@@ -350,8 +354,8 @@ export function pineMain(rt: PineRuntime): void {
         bx_confirmLvl = calcConfirmLevel(rt, aP, aP, DIR_UP, i_bxConfirmRatio);
       }
        else if ((bxFoundHigh && (!bxFoundLow))) {
-        let aP = rt.seriesGet(high, i_bxLookback);
-        let aI = rt.seriesGet(time, i_bxLookback);
+        let aP: any = rt.seriesGet(high, i_bxLookback);
+        let aI: any = rt.seriesGet(time, i_bxLookback);
         bx_phase = PHASE_BUILDING;
         bx_dir = DIR_DOWN;
         bx_anchor = aP;
@@ -368,7 +372,7 @@ export function pineMain(rt: PineRuntime): void {
       }
     }
      else if ((bx_phase === PHASE_BUILDING)) {
-      let bxNewExt = false;
+      let bxNewExt: any = false;
       if ((bx_dir === DIR_UP)) {
         if (_cmp(high, bx_top, '>')) {
           bx_top = high;
@@ -397,7 +401,7 @@ export function pineMain(rt: PineRuntime): void {
       }
       if (bx_locked) {
         bx_confirmLvl = calcConfirmLevel(rt, bx_top, bx_bottom, bx_dir, i_bxConfirmRatio);
-        let bxConf = false;
+        let bxConf: any = false;
         if ((bx_dir === DIR_UP)) {
           bxConf = _cmp(low, bx_confirmLvl, '<=');
         }
@@ -436,8 +440,8 @@ export function pineMain(rt: PineRuntime): void {
         bx_fib618 = f618;
         bx_fib764 = f764;
         if (((bx_dir === DIR_UP) && maBullish)) {
-          let touchedZone = (_cmp(low, f50, '<=') && _cmp(close, f50, '>'));
-          let rejected = (isRejectionCandle(rt, DIR_UP) || (_cmp(close, open, '>') && _cmp(close, f50, '>')));
+          let touchedZone: any = (_cmp(low, f50, '<=') && _cmp(close, f50, '>'));
+          let rejected: any = (isRejectionCandle(rt, DIR_UP) || (_cmp(close, open, '>') && _cmp(close, f50, '>')));
           if ((touchedZone && rejected)) {
             sig_pendingA = true;
             sig_dir = DIR_UP;
@@ -453,8 +457,8 @@ export function pineMain(rt: PineRuntime): void {
           }
         }
          else if (((bx_dir === DIR_DOWN) && maBearish)) {
-          let touchedZone = (_cmp(high, f50, '>=') && _cmp(close, f50, '<'));
-          let rejected = (isRejectionCandle(rt, DIR_DOWN) || (_cmp(close, open, '<') && _cmp(close, f50, '<')));
+          let touchedZone: any = (_cmp(high, f50, '>=') && _cmp(close, f50, '<'));
+          let rejected: any = (isRejectionCandle(rt, DIR_DOWN) || (_cmp(close, open, '<') && _cmp(close, f50, '<')));
           if ((touchedZone && rejected)) {
             sig_pendingA = true;
             sig_dir = DIR_DOWN;
@@ -470,7 +474,7 @@ export function pineMain(rt: PineRuntime): void {
           }
         }
       }
-      let bxBreak = 0;
+      let bxBreak: any = 0;
       if ((bx_dir === DIR_UP)) {
         if (_cmp(close, bx_top, '>')) {
           bxBreak = 1;
@@ -505,8 +509,8 @@ export function pineMain(rt: PineRuntime): void {
         sig_pendingA = false;
         if ((bxBreak === 1)) {
           if ((bx_dir === DIR_UP)) {
-            let rP = nz(bx_retrace, bx_bottom);
-            let rI = nz(bx_retraceIdx, time);
+            let rP: any = nz(bx_retrace, bx_bottom);
+            let rI: any = nz(bx_retraceIdx, time);
             bx_phase = PHASE_BUILDING;
             bx_dir = DIR_UP;
             bx_anchor = rP;
@@ -521,8 +525,8 @@ export function pineMain(rt: PineRuntime): void {
             bx_extremeIdx = time;
           }
            else {
-            let rP = nz(bx_retrace, bx_top);
-            let rI = nz(bx_retraceIdx, time);
+            let rP: any = nz(bx_retrace, bx_top);
+            let rI: any = nz(bx_retraceIdx, time);
             bx_phase = PHASE_BUILDING;
             bx_dir = DIR_DOWN;
             bx_anchor = rP;
@@ -539,7 +543,7 @@ export function pineMain(rt: PineRuntime): void {
         }
          else {
           if ((bx_dir === DIR_UP)) {
-            let eI = nz(bx_extremeIdx, time);
+            let eI: any = nz(bx_extremeIdx, time);
             bx_phase = PHASE_BUILDING;
             bx_dir = DIR_DOWN;
             bx_anchor = bx_top;
@@ -554,7 +558,7 @@ export function pineMain(rt: PineRuntime): void {
             bx_extremeIdx = time;
           }
            else {
-            let eI = nz(bx_extremeIdx, time);
+            let eI: any = nz(bx_extremeIdx, time);
             bx_phase = PHASE_BUILDING;
             bx_dir = DIR_UP;
             bx_anchor = bx_bottom;
@@ -594,11 +598,11 @@ export function pineMain(rt: PineRuntime): void {
     }
   }
   if ((sig_pendingA && barstate.isconfirmed)) {
-    let qty = calcQty(rt, sig_entry, sig_sl);
+    let qty: any = calcQty(rt, sig_entry, sig_sl);
     if (((!isNa(qty)) && _cmp(qty, 0, '>'))) {
       if ((sig_dir === DIR_UP)) {
         if (i_fragmented) {
-          let qty3 = _div(qty, 3);
+          let qty3: any = _div(qty, 3);
           rt.strategy.entry('SigA_50', rt.strategy.long, /*qty*/ qty3, /*limit*/ sig_entry);
           rt.strategy.entry('SigA_618', rt.strategy.long, /*qty*/ qty3, /*limit*/ sig_entry618);
           rt.strategy.entry('SigA_764', rt.strategy.long, /*qty*/ qty3, /*limit*/ sig_entry764);
@@ -616,7 +620,7 @@ export function pineMain(rt: PineRuntime): void {
       }
        else {
         if (i_fragmented) {
-          let qty3 = _div(qty, 3);
+          let qty3: any = _div(qty, 3);
           rt.strategy.entry('SigA_50', rt.strategy.short, /*qty*/ qty3, /*limit*/ sig_entry);
           rt.strategy.entry('SigA_618', rt.strategy.short, /*qty*/ qty3, /*limit*/ sig_entry618);
           rt.strategy.entry('SigA_764', rt.strategy.short, /*qty*/ qty3, /*limit*/ sig_entry764);
@@ -637,7 +641,7 @@ export function pineMain(rt: PineRuntime): void {
     }
   }
   if ((sig_pendingB && barstate.isconfirmed)) {
-    let qty = calcQty(rt, sig_entry, sig_sl);
+    let qty: any = calcQty(rt, sig_entry, sig_sl);
     if (((!isNa(qty)) && _cmp(qty, 0, '>'))) {
       if ((sig_dir === DIR_UP)) {
         rt.strategy.entry('SigB', rt.strategy.long, /*qty*/ qty);
@@ -682,8 +686,8 @@ export function pineMain(rt: PineRuntime): void {
     trade_sl = null;
   }
   if ((i_showBoxes && (bx_phase !== PHASE_NONE))) {
-    let bxCol = ((bx_phase === PHASE_BUILDING) ? color.new(color.purple, 75) : color.new(color.blue, 70));
-    let bxBrd = ((bx_phase === PHASE_BUILDING) ? color.new(color.purple, 30) : color.new(color.blue, 20));
+    let bxCol: any = ((bx_phase === PHASE_BUILDING) ? color.new(color.purple, 75) : color.new(color.blue, 70));
+    let bxBrd: any = ((bx_phase === PHASE_BUILDING) ? color.new(color.purple, 30) : color.new(color.blue, 20));
     if ((!isNa(bx_boxDraw))) {
       rt.boxSetRight(bx_boxDraw, time);
       rt.boxSetTop(bx_boxDraw, bx_top);
@@ -694,18 +698,18 @@ export function pineMain(rt: PineRuntime): void {
      else {
       bx_boxDraw = rt.boxNew(bx_startIdx, bx_top, time, bx_bottom, /*border_color*/ bxBrd, /*bgcolor*/ bxCol, /*border_width*/ 1, /*xloc*/ rt.xloc.bar_time);
     }
-    let bxMid = _add(bx_bottom, _mul(_sub(bx_top, bx_bottom), 0.5));
+    let bxMid: any = _add(bx_bottom, _mul(_sub(bx_top, bx_bottom), 0.5));
     if ((!isNa(bx_midLine))) {
       rt.lineSetXy1(bx_midLine, bx_startIdx, bxMid);
       rt.lineSetXy2(bx_midLine, time, bxMid);
     }
      else {
-      bx_midLine = rt.lineNew(bx_startIdx, bxMid, time, bxMid, /*color*/ color.new(color.yellow, 30), /*style*/ rt.lineStyleDashed, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
+      bx_midLine = rt.lineNew(bx_startIdx, bxMid, time, bxMid, /*color*/ color.new(color.yellow, 30), /*style*/ lineStyle.style_dashed, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
     }
   }
   if ((i_showFib && (bx_phase === PHASE_CONFIRMED))) {
     const [f50, f618, f764] = updateFibLevels(rt);
-    let fibCol = color.new(color.orange, 40);
+    let fibCol: any = color.new(color.orange, 40);
     if ((!isNa(bx_fibLine50))) {
       rt.lineSetXy1(bx_fibLine50, bx_startIdx, f50);
       rt.lineSetXy2(bx_fibLine50, time, f50);
@@ -715,19 +719,19 @@ export function pineMain(rt: PineRuntime): void {
       rt.lineSetXy2(bx_fibLine764, time, f764);
     }
      else {
-      bx_fibLine50 = rt.lineNew(bx_startIdx, f50, time, f50, /*color*/ fibCol, /*style*/ rt.lineStyleDotted, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
-      bx_fibLine618 = rt.lineNew(bx_startIdx, f618, time, f618, /*color*/ fibCol, /*style*/ rt.lineStyleDotted, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
-      bx_fibLine764 = rt.lineNew(bx_startIdx, f764, time, f764, /*color*/ fibCol, /*style*/ rt.lineStyleDotted, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
+      bx_fibLine50 = rt.lineNew(bx_startIdx, f50, time, f50, /*color*/ fibCol, /*style*/ lineStyle.style_dotted, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
+      bx_fibLine618 = rt.lineNew(bx_startIdx, f618, time, f618, /*color*/ fibCol, /*style*/ lineStyle.style_dotted, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
+      bx_fibLine764 = rt.lineNew(bx_startIdx, f764, time, f764, /*color*/ fibCol, /*style*/ lineStyle.style_dotted, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
     }
   }
   if (((bx_phase !== PHASE_NONE) && (!isNa(bx_boxDraw)))) {
-    let bxLiveTop = ((bx_dir === DIR_UP) ? pineMath.max(bx_top, high) : bx_top);
-    let bxLiveBottom = ((bx_dir === DIR_DOWN) ? pineMath.min(bx_bottom, low) : bx_bottom);
+    let bxLiveTop: any = ((bx_dir === DIR_UP) ? pineMath.max(bx_top, high) : bx_top);
+    let bxLiveBottom: any = ((bx_dir === DIR_DOWN) ? pineMath.min(bx_bottom, low) : bx_bottom);
     rt.boxSetRight(bx_boxDraw, time);
     rt.boxSetTop(bx_boxDraw, bxLiveTop);
     rt.boxSetBottom(bx_boxDraw, bxLiveBottom);
     if ((!isNa(bx_midLine))) {
-      let bxLiveMid = _add(bxLiveBottom, _mul(_sub(bxLiveTop, bxLiveBottom), 0.5));
+      let bxLiveMid: any = _add(bxLiveBottom, _mul(_sub(bxLiveTop, bxLiveBottom), 0.5));
       rt.lineSetXy1(bx_midLine, bx_startIdx, bxLiveMid);
       rt.lineSetXy2(bx_midLine, time, bxLiveMid);
     }

@@ -51,8 +51,10 @@ class TypeScriptGenerator:
             "",
             "import {",
             "  PineRuntime, Series, PineFloat, PineColor, PineSettings,",
-            "  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp,",
-            "  strTostring, ta, color, pineMath, array, barstate,",
+            "  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum,",
+            "  strTostring, str, format, ta, color, pineMath, array,",
+            "  barstate, timeframe, Strategy,",
+            "  line as lineStyle, label as labelStyle,",
             "} from './pine-runtime';",
             "",
         ]
@@ -95,7 +97,9 @@ class TypeScriptGenerator:
         self._emit("const volume = rt.volume;")
         self._emit("const time = rt.time;")
         self._emit("const barIndex = rt.barIndex;")
+        self._emit("const bar_index = rt.barIndex;")
         self._emit("const lastBarIndex = rt.lastBarIndex;")
+        self._emit("const last_bar_index = rt.lastBarIndex;")
         self._emit("")
 
         # Persistent variables — read from state
@@ -193,7 +197,7 @@ class TypeScriptGenerator:
 
         # Aliases
         self._emit("const open = rt.open, high = rt.high, low = rt.low, close = rt.close;")
-        self._emit("const time = rt.time, barIndex = rt.barIndex;")
+        self._emit("const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;")
 
         # Inject global-scope vars used in body
         body_idents = set()
@@ -329,7 +333,7 @@ class TypeScriptGenerator:
         name = self._ts_name(node.name)
         if node.value:
             val = self._gen_expr(node.value)
-            self._emit(f"let {name} = {val};")
+            self._emit(f"let {name}: any = {val};")
         else:
             self._emit(f"let {name}: any = null;")
 
@@ -377,10 +381,12 @@ class TypeScriptGenerator:
         end = self._gen_expr(node.end)
         if node.step:
             step = self._gen_expr(node.step)
-            self._emit(f"for (let {var} = {start}; {var} <= {end}; {var} += {step}) {{")
+            # Auto-detect direction based on step sign; coerce nulls to 0
+            self._emit(f"const _start = _toNum({start}), _end = _toNum({end}), _step = _toNum({step});")
+            self._emit(f"for (let {var} = _start; _step > 0 ? {var} <= _end : {var} >= _end; {var} += _step) {{")
         else:
-            # Pine auto-detects direction
-            self._emit(f"const _start = {start}, _end = {end};")
+            # Pine auto-detects direction; coerce nulls to 0
+            self._emit(f"const _start = _toNum({start}), _end = _toNum({end});")
             self._emit(f"for (let {var} = _start; _start <= _end ? {var} <= _end : {var} >= _end; {var} += _start <= _end ? 1 : -1) {{")
         self._block_open()
         if node.body:
@@ -536,15 +542,13 @@ class TypeScriptGenerator:
             "math": "pineMath",
             "ta": "ta",
             "array": "array",
-            "str": "strTostring",
+            "str": "str",
             "barstate": "barstate",
             "strategy": "rt.strategy",
             "timeframe": "rt.timeframe",
+            "format": "format",
             "input": "rt",
             "_input": "rt",
-            "line": "rt",
-            "box": "rt",
-            "label": "rt",
             "size": "rt.size",
             "shape": "rt.shape",
             "location": "rt.location",
@@ -553,11 +557,22 @@ class TypeScriptGenerator:
 
         if obj in mapping:
             mapped = mapping[obj]
-            # Handle line/box/label method name conversion
-            if obj in ("line", "box", "label"):
-                camel = self._to_camel(f"{obj}_{member}")
-                return f"rt.{camel}"
             return f"{mapped}.{member}"
+
+        # line/box/label: style constants → lineStyle/labelStyle, methods → rt.*
+        if obj == "line":
+            if member.startswith("style_"):
+                return f"lineStyle.{member}"
+            camel = self._to_camel(f"line_{member}")
+            return f"rt.{camel}"
+        if obj == "box":
+            camel = self._to_camel(f"box_{member}")
+            return f"rt.{camel}"
+        if obj == "label":
+            if member.startswith("style_"):
+                return f"labelStyle.{member}"
+            camel = self._to_camel(f"label_{member}")
+            return f"rt.{camel}"
 
         return f"{obj}.{member}"
 
@@ -609,38 +624,102 @@ class TypeScriptGenerator:
 
     def _translate_func(self, func: str) -> str:
         translations: dict[str, str] = {
+            # ta module — stateful → rt instance methods
+            "ta.ema": "rt.taEma",
+            "ta.rma": "rt.taRma",
+            "ta.atr": "rt.taAtr",
+            "ta.tr": "rt.taTr",
+            "ta.change": "rt.taChange",
+            "ta.macd": "rt.taMacd",
+            "ta.mfi": "rt.taMfi",
+            "ta.obv": "rt.taObv",
+            "ta.cum": "rt.taCum",
+            "ta.supertrend": "rt.taSupertrend",
+            "ta.barssince": "rt.taBarssince",
+            # ta module — stateless (computed from series window)
             "ta.pivothigh": "ta.pivothigh",
             "ta.pivotlow": "ta.pivotlow",
             "ta.sma": "ta.sma",
-            "ta.ema": "ta.ema",
+            "ta.wma": "ta.wma",
+            "ta.vwma": "ta.vwma",
             "ta.rsi": "ta.rsi",
-            "ta.change": "ta.change",
-            "ta.atr": "ta.atr",
+            "ta.stdev": "ta.stdev",
+            "ta.variance": "ta.variance",
             "ta.highest": "ta.highest",
             "ta.lowest": "ta.lowest",
+            "ta.highestbars": "ta.highestbars",
+            "ta.lowestbars": "ta.lowestbars",
             "ta.crossover": "ta.crossover",
             "ta.crossunder": "ta.crossunder",
+            "ta.rising": "ta.rising",
+            "ta.falling": "ta.falling",
+            "ta.cci": "ta.cci",
+            "ta.bb": "ta.bb",
+            "ta.linreg": "ta.linreg",
+            "ta.percentrank": "ta.percentrank",
+            "ta.correlation": "ta.correlation",
+            "ta.valuewhen": "ta.valuewhen",
+            "ta.swma": "ta.swma",
+            "ta.hma": "ta.hma",
+            # Strategy
+            "rt.strategy.entry": "rt.strategy.entry",
+            "rt.strategy.exit": "rt.strategy.exit",
+            "rt.strategy.closeRemaining": "rt.strategy.closeRemaining",
+            # Misc
             "nz": "nz",
             "na": "isNa",
             "time": "rt.timeFunc",
+            # Box drawing
             "rt.boxNew": "rt.boxNew",
+            "rt.boxSetLeft": "rt.boxSetLeft",
             "rt.boxSetRight": "rt.boxSetRight",
             "rt.boxSetTop": "rt.boxSetTop",
             "rt.boxSetBottom": "rt.boxSetBottom",
+            "rt.boxSetLeftTop": "rt.boxSetLeftTop",
+            "rt.boxSetRightBottom": "rt.boxSetRightBottom",
             "rt.boxSetBgcolor": "rt.boxSetBgcolor",
             "rt.boxSetBorderColor": "rt.boxSetBorderColor",
+            "rt.boxSetBorderWidth": "rt.boxSetBorderWidth",
+            "rt.boxSetBorderStyle": "rt.boxSetBorderStyle",
+            "rt.boxSetText": "rt.boxSetText",
+            "rt.boxSetTextColor": "rt.boxSetTextColor",
+            "rt.boxGetLeft": "rt.boxGetLeft",
+            "rt.boxGetRight": "rt.boxGetRight",
+            "rt.boxGetTop": "rt.boxGetTop",
+            "rt.boxGetBottom": "rt.boxGetBottom",
             "rt.boxDelete": "rt.boxDelete",
+            # Line drawing
             "rt.lineNew": "rt.lineNew",
+            "rt.lineSetX1": "rt.lineSetX1",
+            "rt.lineSetY1": "rt.lineSetY1",
+            "rt.lineSetX2": "rt.lineSetX2",
+            "rt.lineSetY2": "rt.lineSetY2",
             "rt.lineSetXy1": "rt.lineSetXy1",
             "rt.lineSetXy2": "rt.lineSetXy2",
-            "rt.lineSetX2": "rt.lineSetX2",
             "rt.lineSetColor": "rt.lineSetColor",
             "rt.lineSetStyle": "rt.lineSetStyle",
-            "rt.lineSetY1": "rt.lineSetY1",
-            "rt.lineSetY2": "rt.lineSetY2",
+            "rt.lineSetWidth": "rt.lineSetWidth",
+            "rt.lineSetExtend": "rt.lineSetExtend",
+            "rt.lineGetX1": "rt.lineGetX1",
+            "rt.lineGetY1": "rt.lineGetY1",
+            "rt.lineGetX2": "rt.lineGetX2",
+            "rt.lineGetY2": "rt.lineGetY2",
             "rt.lineDelete": "rt.lineDelete",
+            # Label drawing
             "rt.labelNew": "rt.labelNew",
+            "rt.labelSetX": "rt.labelSetX",
+            "rt.labelSetY": "rt.labelSetY",
+            "rt.labelSetXy": "rt.labelSetXy",
+            "rt.labelSetText": "rt.labelSetText",
+            "rt.labelSetColor": "rt.labelSetColor",
+            "rt.labelSetTextcolor": "rt.labelSetTextcolor",
+            "rt.labelSetStyle": "rt.labelSetStyle",
+            "rt.labelSetSize": "rt.labelSetSize",
+            "rt.labelGetX": "rt.labelGetX",
+            "rt.labelGetY": "rt.labelGetY",
+            "rt.labelGetText": "rt.labelGetText",
             "rt.labelDelete": "rt.labelDelete",
+            # Array
             "array.new": "array.new",
             "array.push": "array.push",
             "array.get": "array.get",
@@ -649,7 +728,36 @@ class TypeScriptGenerator:
             "array.from": "array.from",
             "array.set": "array.set",
             "array.last": "array.last",
-            "strTostring.tostring": "strTostring",
+            "array.first": "array.first",
+            "array.clear": "array.clear",
+            "array.includes": "array.includes",
+            "array.indexof": "array.indexof",
+            "array.sort": "array.sort",
+            "array.slice": "array.slice",
+            "array.copy": "array.copy",
+            "array.reverse": "array.reverse",
+            "array.concat": "array.concat",
+            "array.pop": "array.pop",
+            "array.shift": "array.shift",
+            "array.unshift": "array.unshift",
+            "array.insert": "array.insert",
+            "array.fill": "array.fill",
+            "array.min": "array.min",
+            "array.max": "array.max",
+            "array.sum": "array.sum",
+            "array.avg": "array.avg",
+            # String
+            "str.tostring": "strTostring",
+            "str.contains": "str.contains",
+            "str.length": "str.length",
+            "str.replace_all": "str.replace_all",
+            "str.lower": "str.lower",
+            "str.upper": "str.upper",
+            "str.startswith": "str.startswith",
+            "str.endswith": "str.endswith",
+            "str.substring": "str.substring",
+            "str.tostring": "strTostring",
+            # Input
             "rt.inputBool": "rt.inputBool",
             "rt.inputInt": "rt.inputInt",
             "rt.inputFloat": "rt.inputFloat",
@@ -657,8 +765,10 @@ class TypeScriptGenerator:
             "rt.inputSource": "rt.inputSource",
             "rt.inputColor": "rt.inputColor",
             "rt.inputSession": "rt.inputSession",
+            # Color
             "color.new": "color.new",
             "color.rgb": "color.rgb",
+            # Math
             "pineMath.abs": "pineMath.abs",
             "pineMath.max": "pineMath.max",
             "pineMath.min": "pineMath.min",
@@ -670,6 +780,18 @@ class TypeScriptGenerator:
             "pineMath.log": "pineMath.log",
             "pineMath.log10": "pineMath.log10",
             "pineMath.sign": "pineMath.sign",
+            "pineMath.avg": "pineMath.avg",
+            "pineMath.sum": "pineMath.sum",
+            "pineMath.sin": "pineMath.sin",
+            "pineMath.cos": "pineMath.cos",
+            "pineMath.tan": "pineMath.tan",
+            "pineMath.asin": "pineMath.asin",
+            "pineMath.acos": "pineMath.acos",
+            "pineMath.atan": "pineMath.atan",
+            "pineMath.exp": "pineMath.exp",
+            "pineMath.todegrees": "pineMath.todegrees",
+            "pineMath.toradians": "pineMath.toradians",
+            "pineMath.random": "pineMath.random",
         }
         return translations.get(func, func)
 
@@ -730,8 +852,8 @@ class TypeScriptGenerator:
         if not pine_type:
             return "any"
         mapping: dict[str, str] = {
-            "int": "number | null",
-            "float": "number | null",
+            "int": "PineFloat",
+            "float": "PineFloat",
             "bool": "boolean",
             "string": "string | null",
             "color": "string | null",

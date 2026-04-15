@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, signal, inject } from '@angular/core';
+import { Component, ChangeDetectionStrategy, signal, inject, computed } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
@@ -6,6 +6,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatSelectModule } from '@angular/material/select';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { ApiService, ToolRunResponse } from '../../core/api.service';
 
 interface ToolDef {
@@ -15,7 +16,11 @@ interface ToolDef {
   description: string;
   category: 'pine' | 'maintenance';
   needsFile?: boolean;
+  needsFiles?: boolean;
+  needsOutputFile?: boolean;
   needsTarget?: boolean;
+  needsSubfolder?: boolean;
+  subfolderChoices?: string[];
 }
 
 @Component({
@@ -28,6 +33,7 @@ interface ToolDef {
     MatSelectModule,
     MatFormFieldModule,
     MatProgressBarModule,
+    MatCheckboxModule,
   ],
   template: `
     <h1>Tools</h1>
@@ -79,13 +85,59 @@ interface ToolDef {
           </mat-card-header>
 
           <mat-card-content>
-            <!-- File selector for pine tools -->
+            <!-- File selector for single-file pine tools -->
             @if (selectedTool()!.needsFile) {
               <mat-form-field appearance="outline" class="full-width">
                 <mat-label>Select .pine file</mat-label>
                 <mat-select (selectionChange)="selectedFile.set($event.value)">
                   @for (file of pineFiles(); track file) {
                     <mat-option [value]="file">{{ file }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            }
+
+            <!-- Multi-file selector for merge (pines2pine) -->
+            @if (selectedTool()!.needsFiles) {
+              <div class="merge-section">
+                <div class="merge-header">
+                  <span class="merge-label">Source .pine files (select ≥ 2)</span>
+                  <div class="merge-actions">
+                    <button mat-button (click)="selectAllMerge()">Select all</button>
+                    <button mat-button (click)="deselectAllMerge()">Deselect all</button>
+                  </div>
+                </div>
+                <div class="merge-checkboxes">
+                  @for (file of mergeSourceFiles(); track file) {
+                    <mat-checkbox
+                      [checked]="selectedMergeFiles().includes(file)"
+                      (change)="toggleMergeFile(file, $event.checked)"
+                    >{{ shortPath(file) }}</mat-checkbox>
+                  }
+                </div>
+                <div class="merge-count">{{ selectedMergeFiles().length }} selected</div>
+              </div>
+            }
+
+            <!-- Output file selector for merge -->
+            @if (selectedTool()!.needsOutputFile) {
+              <mat-form-field appearance="outline" class="full-width">
+                <mat-label>Output .pine to overwrite</mat-label>
+                <mat-select (selectionChange)="selectedOutputFile.set($event.value)">
+                  @for (file of mergeOutputFiles(); track file) {
+                    <mat-option [value]="file">{{ file }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            }
+
+            <!-- Subfolder selector (pine2mq5: indicators/experts) -->
+            @if (selectedTool()!.needsSubfolder) {
+              <mat-form-field appearance="outline" class="full-width">
+                <mat-label>MQL5 destination folder</mat-label>
+                <mat-select (selectionChange)="selectedSubfolder.set($event.value)">
+                  @for (sf of selectedTool()!.subfolderChoices!; track sf) {
+                    <mat-option [value]="sf">{{ sf }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
@@ -212,6 +264,40 @@ interface ToolDef {
     }
 
     mat-progress-bar { margin-top: 16px; }
+
+    .merge-section { margin-top: 16px; }
+    .merge-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .merge-label {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ab-text-secondary);
+    }
+    .merge-actions {
+      display: flex;
+      gap: 4px;
+      button { font-size: 12px; min-height: 28px; line-height: 28px; }
+    }
+    .merge-checkboxes {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 240px;
+      overflow-y: auto;
+      padding: 8px;
+      background: var(--ab-bg);
+      border: 1px solid var(--ab-border);
+      border-radius: 8px;
+    }
+    .merge-count {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--ab-text-secondary);
+    }
   `,
 })
 export class ToolsComponent {
@@ -219,16 +305,22 @@ export class ToolsComponent {
 
   protected selectedTool = signal<ToolDef | null>(null);
   protected selectedFile = signal<string | null>(null);
+  protected selectedSubfolder = signal<string | null>(null);
   protected selectedTarget = signal<string | null>(null);
+  protected selectedMergeFiles = signal<string[]>([]);
+  protected selectedOutputFile = signal<string | null>(null);
   protected pineFiles = signal<string[]>([]);
+  protected mergeSourceFiles = signal<string[]>([]);
+  protected mergeOutputFiles = signal<string[]>([]);
   protected running = signal(false);
   protected output = signal<ToolRunResponse | null>(null);
 
   readonly tools: ToolDef[] = [
     { id: 'pine2py', name: 'Pine → Python', icon: 'transform', description: 'Transpile Pine Script to Python', category: 'pine', needsFile: true },
-    { id: 'pine2mq5', name: 'Pine → MQL5', icon: 'swap_horiz', description: 'Transpile Pine Script to MQL5', category: 'pine', needsFile: true },
+    { id: 'pine2mq5', name: 'Pine → MQL5', icon: 'swap_horiz', description: 'Transpile Pine Script to MQL5', category: 'pine', needsFile: true, needsSubfolder: true, subfolderChoices: ['indicators', 'experts'] },
     { id: 'pine2ts', name: 'Pine → TypeScript', icon: 'javascript', description: 'Transpile Pine Script to TypeScript for Angular', category: 'pine', needsFile: true },
-    { id: 'pines2pine', name: 'Merge Pine Scripts', icon: 'merge', description: 'Merge sub-indicators into one .pine', category: 'pine', needsFile: true },
+    { id: 'pines2pine', name: 'Merge Pine Scripts', icon: 'merge', description: 'Merge sub-indicators into one .pine', category: 'pine', needsFiles: true, needsOutputFile: true },
+    { id: 'deploy_mt5', name: 'Deploy to MT5', icon: 'rocket_launch', description: 'Copy indicators and EAs to MetaTrader 5', category: 'maintenance' },
     { id: 'clean_logs', name: 'Clean Logs', icon: 'delete_sweep', description: 'Remove old backtest log directories', category: 'maintenance', needsTarget: true },
     { id: 'clean_caches', name: 'Clean Caches', icon: 'cached', description: 'Clear candle data caches', category: 'maintenance', needsTarget: true },
   ];
@@ -240,11 +332,42 @@ export class ToolsComponent {
     this.selectedTool.set(tool);
     this.output.set(null);
     this.selectedFile.set(null);
+    this.selectedSubfolder.set(null);
     this.selectedTarget.set(null);
+    this.selectedMergeFiles.set([]);
+    this.selectedOutputFile.set(null);
 
     if (tool.needsFile) {
       this.api.getPineFiles().subscribe(files => this.pineFiles.set(files));
     }
+    if (tool.needsFiles) {
+      this.api.getMergeFiles().subscribe(data => {
+        this.mergeSourceFiles.set(data.sources);
+        this.mergeOutputFiles.set(data.outputs);
+        // Pre-select all sources like wizard
+        this.selectedMergeFiles.set([...data.sources]);
+      });
+    }
+  }
+
+  protected shortPath(file: string): string {
+    const prefix = 'scripts/pines/pine/';
+    return file.startsWith(prefix) ? file.slice(prefix.length) : file;
+  }
+
+  protected selectAllMerge(): void {
+    this.selectedMergeFiles.set([...this.mergeSourceFiles()]);
+  }
+
+  protected deselectAllMerge(): void {
+    this.selectedMergeFiles.set([]);
+  }
+
+  protected toggleMergeFile(file: string, checked: boolean): void {
+    const current = this.selectedMergeFiles();
+    this.selectedMergeFiles.set(
+      checked ? [...current, file] : current.filter(f => f !== file),
+    );
   }
 
   protected getTargets(): string[] {
@@ -262,6 +385,9 @@ export class ToolsComponent {
     const tool = this.selectedTool();
     if (!tool) return false;
     if (tool.needsFile && !this.selectedFile()) return false;
+    if (tool.needsFiles && this.selectedMergeFiles().length < 2) return false;
+    if (tool.needsOutputFile && !this.selectedOutputFile()) return false;
+    if (tool.needsSubfolder && !this.selectedSubfolder()) return false;
     if (tool.needsTarget && !this.selectedTarget()) return false;
     return true;
   }
@@ -276,6 +402,9 @@ export class ToolsComponent {
     this.api.runTool({
       tool: tool.id,
       file: this.selectedFile() ?? undefined,
+      files: tool.needsFiles ? this.selectedMergeFiles() : undefined,
+      output_file: this.selectedOutputFile() ?? undefined,
+      subfolder: this.selectedSubfolder() ?? undefined,
       target: this.selectedTarget() ?? undefined,
     }).subscribe({
       next: (res) => {

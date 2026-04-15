@@ -6,20 +6,21 @@
     </a>
 
     <div class="trade-nav">
-      <button class="nav-btn" [disabled]="currentTradeIdx() === 0" (click)="prevTrade()">◀</button>
+      <button class="nav-btn" [disabled]="viewMode() === 'all' || currentFilteredIdx() <= 0" (click)="prevTrade()">◀</button>
       <select
         class="trade-select"
         [value]="currentTradeIdx()"
-        (change)="onTradeSelect(+$any($event.target).value)"
+        (change)="onTradeDropdown(+$any($event.target).value)"
       >
-        @for (t of trades(); track $index) {
-          <option [value]="$index">
-            #{{ $index + 1 }} {{ t.direction[0] }} {{ t.symbol }}
-            {{ t.pnl >= 0 ? '+' : '' }}{{ t.pnl.toFixed(2) }}
+        <option [value]="-1">All trades ({{ filteredTrades().length }})</option>
+        @for (globalIdx of filteredTradeIndices(); track globalIdx; let i = $index) {
+          <option [value]="globalIdx">
+            #{{ i + 1 }} {{ trades()[globalIdx].direction[0] }} {{ trades()[globalIdx].symbol }}
+            {{ trades()[globalIdx].pnl >= 0 ? '+' : '' }}{{ trades()[globalIdx].pnl.toFixed(2) }}
           </option>
         }
       </select>
-      <button class="nav-btn" [disabled]="currentTradeIdx() >= trades().length - 1" (click)="nextTrade()">▶</button>
+      <button class="nav-btn" [disabled]="viewMode() === 'all' || currentFilteredIdx() >= filteredTrades().length - 1" (click)="nextTrade()">▶</button>
     </div>
 
     <div class="symbol-nav">
@@ -28,8 +29,10 @@
         [value]="selectedSymbol()"
         (change)="onSymbolChange($any($event.target).value)"
       >
-        @for (sym of symbols(); track sym) {
-          <option [value]="sym">{{ sym }}</option>
+        @for (s of symbolStats(); track s.sym) {
+          <option [value]="s.sym">
+            {{ s.sym }} ({{ s.count }}) {{ s.totalPnl >= 0 ? '+' : '' }}{{ s.totalPnl.toFixed(2) }}
+          </option>
         }
       </select>
     </div>
@@ -45,12 +48,15 @@
   <app-tv-toolbar
     [activeTool]="activeTool()"
     [magnetOn]="magnetActive()"
+    [chartLocked]="chartLocked()"
     (toolSelect)="onToolSelect($event)"
     (undoClick)="onUndo()"
     (redoClick)="onRedo()"
     (magnetToggle)="onMagnetToggle()"
     (screenshotClick)="onScreenshot()"
     (clearClick)="onClearDrawings()"
+    (resetScaleClick)="onResetScale()"
+    (lockToggle)="onLockToggle()"
   />
 
   <!-- Main area: chart + objects panel -->
@@ -74,8 +80,8 @@
         </div>
       }
 
-      <!-- Trade info overlay -->
-      @if (currentTrade(); as trade) {
+      <!-- Trade info overlay (single-trade mode only) -->
+      @if (viewMode() === 'single' && currentTrade(); as trade) {
         <div class="trade-info">
           <span class="trade-dir" [class]="trade.direction === 'BULLISH' ? 'up' : 'down'">
             {{ trade.direction === 'BULLISH' ? 'LONG' : 'SHORT' }}

@@ -35,3 +35,24 @@ base_dir = "logs"
 [deploy]
 mt5_indicators = "Indicators/ArpaBox"
 mt5_experts = "Experts/ArpaBox"
+
+[accounts.etoro]
+enabled = false
+label = ""
+environment = "demo"
+
+[accounts.etoro.credentials]
+
+[accounts.mt5]
+enabled = false
+label = ""
+environment = "demo"
+
+[accounts.mt5.credentials]
+
+[accounts.tradingview]
+enabled = false
+label = ""
+environment = "demo"
+
+[accounts.tradingview.credentials]

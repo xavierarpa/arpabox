@@ -7,6 +7,119 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Karpathy-inspired coding guidelines in `.github/instructions/karpathy.instructions.md` — four principles: Think Before Coding, Simplicity First, Surgical Changes, Goal-Driven Execution
+
+### Fixed
+- Fixed duplicate timestamp crash in `chart-manager.ts` `addTradeLine` — trades with equal entry/exit time caused lightweight-charts assertion error
+
+### Added
+- Subindicators and substrategies support in Pines page — backend `rglob` scans all subdirectories, frontend groups by subfolder with section headers
+- Subfolder-aware routes: `/pines/:subfolder/:filename` for nested pine files
+- `subfolder` field in `PineFileInfo` model (backend + frontend)
+- Copy source code button in pine detail code viewer — `content_copy` icon, top-right, shows `check` for 2s after copy
+- Pine Scripts management page in `cockpit/frontend/src/app/pages/pines/` — list all `.pine` files with metadata, variant detection (`.py`, `.ts`, `.mq5`), and input/group counts
+- Pine detail page in `cockpit/frontend/src/app/pages/pines/detail/` — code viewer with edit mode that auto-generates forms from parsed `input.*()` declarations
+- `GET /api/pines` backend endpoint in `cockpit/backend/api/pines.py` — lists `.pine` files with parsed metadata and transpiled variant detection
+- `GET /api/pines/:filename` backend endpoint — returns full source code + parsed inputs via `pine_lib` AST parser
+- `PUT /api/pines/:filename/inputs` backend endpoint — updates input default values directly in `.pine` source files
+- Pine data models in `cockpit/frontend/src/app/pages/pines/models/pine.models.ts`
+- `getPines()`, `getPine()`, `updatePineInputs()` methods in `api.service.ts`
+- "Pines" nav item in sidebar with `forest` icon
+- Routes: `/pines` (list) and `/pines/:filename` (detail/editor)
+- Backtest Configuration page in `cockpit/frontend/src/app/pages/backtest/` — full form with Data Source, Symbols, Scripts, Data Range, Trading Parameters, and Summary sections
+- `backtest.component.html` + `backtest.component.scss` — responsive Material Design form pre-filled from `arpabox.toml` defaults
+- `GET /api/backtest/config` backend endpoint in `cockpit/backend/api/backtest.py` — returns form defaults, available sources, symbols per source, scripts, timeframes, sessions, range capabilities
+- `POST /api/backtest/run` backend endpoint — executes backtest subprocess (eToro, Yahoo, MT5) with full parameter passthrough, 600s timeout
+- `getBacktestConfig()` and `runBacktest()` methods in `api.service.ts` with `BacktestConfigResponse`, `BacktestRunRequest`, `BacktestRunResponse` interfaces
+- Configuration page full implementation in `cockpit/frontend/src/app/pages/config/` — Form mode and Raw TOML editor with save/discard
+- `ConfigFormComponent` — structured form with sections: General, Backtest Defaults, MetaTrader 5, Pine Tools, Paths
+- `ConfigRawEditorComponent` — textarea-based TOML editor with syntax-aware styling
+- `EnvCheckComponent` — environment verification (Python, packages, credentials, MT5)
+- Config models and constants in `config.models.ts` — `ArpaboxConfig` interface, `CONFIG_OPTIONS`, `DEFAULT_CONFIG`
+- `GET /api/config/env-check` backend endpoint — verifies Python version, packages, credentials
+- Backup on save in `config.py` — creates timestamped copy in `.config-backups/` before overwriting
+- `getEnvCheck()` and `EnvCheckResult` / `EnvCheckItem` interfaces in `api.service.ts`
+- Rename backtest runs: edit icon on log cards + inline rename input in `logs.component.ts`
+- `PATCH /api/logs/backtests/{platform}/{run_id}/rename` endpoint in `logs.py`
+- `renameBacktest()` method in `api.service.ts`
+- Accounts management backend API in `cockpit/backend/api/accounts.py` — CRUD + test connectivity for platform accounts (eToro, MT5, TradingView)
+- Account configuration dialog component in `cockpit/frontend/src/app/pages/accounts/account-dialog/` — per-platform credential forms with save, delete, and test actions
+- Account models and platform definitions in `cockpit/frontend/src/app/pages/accounts/models/account.models.ts`
+- API service methods for accounts in `cockpit/frontend/src/app/core/api.service.ts` — getAccounts, saveAccount, deleteAccount, testAccount
+- `[accounts]` section in `arpabox.toml` for eToro, MT5, and TradingView account configs
+- `tomli_w` dependency in `cockpit/backend/pyproject.toml` for TOML writing
+
+### Changed
+- Fixed `getConfigRaw()` and `saveConfigRaw()` in `api.service.ts` — now correctly handles JSON `{content}` response/request format
+- Rewrote accounts page component — dynamic cards from backend API, status indicators, connect/edit actions via Material dialog
+- Dual view mode in Trade Viewer: "all trades" overview vs single-trade zoom
+- `setAllTradeMarkers()` in `chart-manager.ts` — renders entry/exit markers for all symbol trades simultaneously
+- "All trades" option in trade dropdown — shows every entry/exit marker on chart at once
+- White dashed entry→exit line for each trade in `chart-manager.ts` via `addTradeLine()`
+- `viewMode` signal (`'all'` | `'single'`) in `trade-viewer.component.ts`
+- `onTradeDropdown()` method handling mode switch between all/single
+- Reset scale button (`fit_screen` icon) in Trade Viewer toolbar — resets time scale and price auto-scale
+- Lock chart toggle (`lock`/`lock_open` icon) in Trade Viewer toolbar — disables scroll and zoom
+- `_toNum` helper in `pine2ts/runtime.ts` — safe nullish-to-number coercion for for-loop bounds
+- `position_size` snake_case getter alias on `Strategy` class in `pine2ts/runtime.ts`
+
+### Changed
+- Symbol dropdown only shows symbols with trades (no 0-trade entries)
+- Symbol selection now enters "all trades" mode by default, showing all markers + fitContent
+- Trade selection switches to "single" mode with zoom focus
+- Trade info overlay only shows in single-trade mode
+- Entry markers no longer show text — clean arrows only
+- Exit markers no longer show text — clean arrows only
+- Entry arrow color: blue (`#3b82f6`) for buy, red (`#ef4444`) for short
+- Trade arrow markers now anchored to actual entry/exit price levels (via line series markers), not candle OHLC
+- Loading overlay now uses full-size black background with 50% opacity instead of floating text
+
+### Fixed
+- Fixed NG8011 content projection warning in `pine-detail.component.html` — wrapped `@if`/`@else` block contents in `<ng-container>` so `mat-icon` projects into MatButton icon slot
+- Fixed Cockpit launcher in `wizard/cockpit.py` — rewritten with `_spawn_in_terminal()` using `cmd /k` + `CREATE_NEW_CONSOLE`; each server gets its own titled window ("ArpaBox Frontend" / "ArpaBox Backend"), window stays open on crash for error visibility, closing the window kills the server
+- Fixed SL price lines accumulating across trade switches — `clearPriceLines()` now tracks and removes all created price lines
+- Fixed per-call-site state collision in `pine2ts/runtime.ts` — `taEma`, `taRma`, `taAtr`, `taMacd`, `taObv`, `taCum`, `taSupertrend`, `taBarssince` now use counter-based state keys
+- Fixed `taSupertrend` band logic in `pine2ts/runtime.ts` — corrected `finalLower`/`finalUpper` clamping to match Pine Script standard
+- Fixed for-loop with explicit step in `pine2ts/codegen_ts.py` — auto-detects direction (`_step > 0`) instead of hardcoded `<=`
+- Fixed for-loop null bounds in `pine2ts/codegen_ts.py` — uses `_toNum()` coercion to prevent TS strict null errors
+- Fixed arithmetic ops in `pine2ts/runtime.ts` — `_add`, `_sub`, `_mul`, `_div`, `_mod`, `_neg`, `_cmp` now accept `Series<PineFloat>` and unwrap
+- Fixed `pineMath` functions in `pine2ts/runtime.ts` — all accept `unknown` and unwrap Series (abs, max, min, round, floor, ceil, sqrt, pow, log, log10, sign, avg, sum, trig functions)
+- Fixed `seriesGet` in `pine2ts/runtime.ts` — accepts nullable index (`unknown` → coerces to 0)
+- Fixed `timeFunc` in `pine2ts/runtime.ts` — accepts timezone 3rd parameter
+- Fixed Strategy `entry()`/`exit()` in `pine2ts/runtime.ts` — changed from opts-object to variadic positional params matching Pine codegen output
+- Fixed `lineNew` param order in `pine2ts/runtime.ts` — reordered to `color, style, width, extend, xloc` matching Pine Script convention
+- Fixed drawing methods (`boxNew`, `boxSetRight`, `lineNew`, `lineSetXy2`) in `pine2ts/runtime.ts` — accept `unknown` params and unwrap Series
+- Fixed `plotshape` in `pine2ts/runtime.ts` — added missing `size` 8th parameter
+- Fixed `pine2ts/codegen_ts.py` variable declarations — all `let` decls typed as `any` to prevent reassignment type narrowing errors
+- Fixed `pine2ts/codegen_ts.py` function param types — `int`/`float` now map to `PineFloat` instead of `number | null`
+- Fixed 11 stateful `ta.*` functions in `pine2ts/codegen_ts.py` — routed through `rt.*` instance methods instead of static `ta.*`
+- Added `bar_index` alias in generated function definitions in `pine2ts/codegen_ts.py`
+- Removed dead `strTostring.tostring` mapping in `pine2ts/codegen_ts.py`
+
+### Changed
+- Trade Viewer auto-selects first trade of newly selected symbol on symbol change
+
+### Added
+- Full Strategy module in `pine2ts/runtime.ts` — position simulator with entry/exit, pending orders, SL stops, MAE/MFE tracking, equity curve, and closed trade records (parity with pine2py)
+- 25+ new `ta.*` indicators in `pine2ts/runtime.ts`: `rma`, `wma`, `vwma`, `stdev`, `variance`, `tr`, `cci`, `mfi`, `obv`, `cum`, `macd`, `bb`, `linreg`, `percentrank`, `correlation`, `swma`, `hma`, `supertrend`, `highestbars`, `lowestbars`, `valuewhen`, `barssince`, `rising`, `falling`
+- Stateful EMA/ATR/change in `pine2ts/runtime.ts` using Wilder's RMA (matching pine2py behavior)
+- `str` module in `pine2ts/runtime.ts` — `contains`, `length`, `replace_all`, `lower`, `upper`, `startswith`, `endswith`, `substring`
+- `format` module in `pine2ts/runtime.ts` — `mintick`, `percent`, `volume` constants
+- `timeframe` module in `pine2ts/runtime.ts` — `period`, `multiplier`, `isintraday`, `isdaily`, etc.
+- `PineResult` interface in `pine2ts/runtime.ts` — structured return from `run()` with trades, equity curve, strategy state
+- `line`/`label` style constants (`line.style_solid`, `label.style_label_up`, etc.)
+- Extended `array` module — `first`, `clear`, `includes`, `indexof`, `sort`, `copy`, `reverse`, `concat`, `pop`, `shift`, `unshift`, `insert`, `fill`, `min`, `max`, `sum`, `avg`
+- Extended `pineMath` — `pi`, `e`, `phi`, `rphi`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `exp`, `todegrees`, `toradians`, `random`, `avg`, `sum`
+- Full box/line/label getter/setter methods — `boxSetLeft`, `boxGetLeft`, `lineSetWidth`, `lineSetExtend`, `labelSetText`, `labelSetXy`, etc.
+- `bgcolor`, `fill`, `plotchar`, `plotarrow` stubs in `PineRuntime`
+
+### Changed
+- `pine2ts/runtime.ts` `run()` now returns `PineResult` (was `void`), includes strategy processing per bar
+- `pine2ts/codegen_ts.py` imports updated — now exports `str`, `format`, `timeframe`, `Strategy`, `line as lineStyle`, `label as labelStyle`
+- `pine2ts/codegen_ts.py` `_translate_func` expanded from ~30 to ~150 mappings (all ta/strategy/drawing/array/str/math functions)
+- `pine2ts/codegen_ts.py` `_translate_dot_access` handles `line`/`label` style constants vs methods separately
+
+### Added
 - New `pine2ts` tool — Pine Script v5 to TypeScript converter for Angular/web frontends
 - TypeScript runtime (`pine2ts/runtime.ts`) with `PineRuntime`, `Series`, `ta`, `color`, `pineMath`, safe arithmetic, and drawing object support
 - CLI: `python -m pine2ts convert <file.pine>` and `python -m pine2ts runtime` to export the runtime file
@@ -15,8 +128,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Created `PINE2TS_UX.md` wizard UX documentation with pipeline, chain flows, and Angular integration guide
 - Added `pine2ts` to wizard tool chain flow (offered after pine2py conversion)
 - Added `pine2ts` to wizard Pine Tools submenu in `tools_menu.py`
+- Added `Deploy to MT5` tool to cockpit backend and frontend — copies indicators/EAs to MetaTrader 5 terminal (reads `mt5.terminal_path` and `deploy.*` from `arpabox.toml`)
+- Added `pines2pine` multi-file merge UI: `GET /api/tools/pine-merge-files` endpoint returns sources (subdirectory .pine) and outputs (top-level .pine); frontend shows checkbox multi-select for sources and single select for output file, matching wizard behavior
 
 ### Changed
+- `pine2mq5` now supports `subfolder` param (`indicators`/`experts`) in backend API and frontend UI, matching wizard behavior
 - Fixed cockpit tool output paths to match wizard conventions (`pines/py/`, `pines/ts/`, `pines/mq5/indicators/`) instead of outputting next to source file
 - Made caveman mode always active by default in `caveman.instructions.md` — no longer requires user activation phrases
 

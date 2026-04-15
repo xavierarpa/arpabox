@@ -1,5 +1,6 @@
 import { Component, ChangeDetectionStrategy, inject, signal, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { FormsModule } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
@@ -9,7 +10,7 @@ import { ApiService, BacktestRun } from '../../core/api.service';
 @Component({
   selector: 'app-logs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, MatCardModule, MatIconModule, MatButtonModule, MatProgressBarModule],
+  imports: [RouterLink, FormsModule, MatCardModule, MatIconModule, MatButtonModule, MatProgressBarModule],
   template: `
     <h1>Logs</h1>
 
@@ -40,7 +41,24 @@ import { ApiService, BacktestRun } from '../../core/api.service';
           <mat-card class="run-card">
             <mat-card-header>
               <mat-icon mat-card-avatar>assessment</mat-icon>
-              <mat-card-title>{{ run.id }}</mat-card-title>
+              @if (editingRun() === run.id) {
+                <input
+                  class="rename-input"
+                  [ngModel]="renameDraft()"
+                  (ngModelChange)="renameDraft.set($event)"
+                  (keydown.enter)="confirmRename(run)"
+                  (keydown.escape)="cancelRename()"
+                  (blur)="confirmRename(run)"
+                  autofocus
+                />
+              } @else {
+                <ng-container matCardTitle>
+                  <span>{{ run.id }}</span>
+                  <button mat-icon-button class="rename-btn" (click)="startRename(run); $event.stopPropagation()">
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                </ng-container>
+              }
               <mat-card-subtitle>{{ run.platform }}</mat-card-subtitle>
             </mat-card-header>
             <mat-card-content>
@@ -92,6 +110,23 @@ import { ApiService, BacktestRun } from '../../core/api.service';
         font-size: 32px; width: 32px; height: 32px;
         color: var(--ab-accent);
       }
+      .rename-btn {
+        --mdc-icon-button-icon-size: 16px;
+        width: 28px; height: 28px;
+        opacity: 0.4;
+        &:hover { opacity: 1; }
+      }
+      .rename-input {
+        background: transparent;
+        border: 1px solid var(--ab-accent);
+        border-radius: 4px;
+        color: var(--ab-text-primary);
+        font: inherit;
+        font-size: 14px;
+        padding: 2px 6px;
+        outline: none;
+        width: 100%;
+      }
     }
     .run-stats {
       display: flex; gap: 16px;
@@ -107,6 +142,8 @@ export class LogsComponent implements OnInit {
   protected loading = signal(true);
   protected error = signal<string | null>(null);
   protected runs = signal<BacktestRun[]>([]);
+  protected editingRun = signal<string | null>(null);
+  protected renameDraft = signal('');
 
   ngOnInit(): void {
     this.api.getBacktests().subscribe({
@@ -117,6 +154,35 @@ export class LogsComponent implements OnInit {
       error: err => {
         this.error.set(err.message || 'Failed to load backtest runs');
         this.loading.set(false);
+      },
+    });
+  }
+
+  protected startRename(run: BacktestRun): void {
+    this.editingRun.set(run.id);
+    this.renameDraft.set(run.id);
+  }
+
+  protected cancelRename(): void {
+    this.editingRun.set(null);
+  }
+
+  protected confirmRename(run: BacktestRun): void {
+    const newName = this.renameDraft().trim();
+    if (!newName || newName === run.id) {
+      this.cancelRename();
+      return;
+    }
+    this.api.renameBacktest(run.platform, run.id, newName).subscribe({
+      next: ({ id }) => {
+        this.runs.update(rs =>
+          rs.map(r => r.id === run.id ? { ...r, id } : r),
+        );
+        this.editingRun.set(null);
+      },
+      error: err => {
+        this.error.set(err.error?.detail || 'Rename failed');
+        this.editingRun.set(null);
       },
     });
   }

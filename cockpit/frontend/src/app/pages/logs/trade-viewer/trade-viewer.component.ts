@@ -47,9 +47,12 @@ export class TradeViewerComponent implements OnDestroy {
   readonly symbols = signal<string[]>([]);
   readonly selectedSymbol = signal<string | null>(null);
   readonly trades = signal<BacktestTrade[]>([]);
-  readonly currentTradeIdx = signal(0);
+  readonly currentTradeIdx = signal(-1); // -1 = no specific trade (all-trades mode)
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
+
+  // View mode: 'all' = show all trades for symbol, 'single' = zoom on specific trade
+  readonly viewMode = signal<'all' | 'single'>('all');
 
   // Pine overlay state
   readonly pineArtifacts = signal<PineArtifacts | null>(null);
@@ -62,6 +65,9 @@ export class TradeViewerComponent implements OnDestroy {
   readonly drawings = this.drawingManager.drawings;
   readonly magnetActive = this.drawingManager.magnetActive;
   readonly drawingCursor = this.drawingManager.cursorStyle;
+
+  // Chart lock state
+  readonly chartLocked = signal(false);
 
   // Selection toolbar + settings UI
   readonly settingsOpen = signal(false);
@@ -79,7 +85,44 @@ export class TradeViewerComponent implements OnDestroy {
   // OHLC legend (from ChartManager)
   readonly ohlcLegend = this.chartManager.ohlcLegend;
 
-  // Current trade
+  // Symbol statistics for dropdown — only symbols with trades
+  readonly symbolStats = computed(() => {
+    const all = this.trades();
+    const map = new Map<string, { count: number; totalPnl: number }>();
+    for (const t of all) {
+      const s = map.get(t.symbol);
+      if (s) { s.count++; s.totalPnl += t.pnl; }
+      else map.set(t.symbol, { count: 1, totalPnl: t.pnl });
+    }
+    return this.symbols()
+      .filter(sym => map.has(sym))
+      .map(sym => {
+        const s = map.get(sym)!;
+        return { sym, count: s.count, totalPnl: s.totalPnl };
+      });
+  });
+
+  // Trades filtered by selected symbol
+  readonly filteredTrades = computed(() => {
+    const sym = this.selectedSymbol();
+    if (!sym) return this.trades();
+    return this.trades().filter(t => t.symbol === sym);
+  });
+
+  // Global indices of filtered trades (for mapping back)
+  readonly filteredTradeIndices = computed(() => {
+    const sym = this.selectedSymbol();
+    const all = this.trades();
+    if (!sym) return all.map((_, i) => i);
+    return all.reduce<number[]>((acc, t, i) => { if (t.symbol === sym) acc.push(i); return acc; }, []);
+  });
+
+  // Current position within filtered list
+  readonly currentFilteredIdx = computed(() => {
+    return this.filteredTradeIndices().indexOf(this.currentTradeIdx());
+  });
+
+  // Current trade (null when viewMode='all')
   readonly currentTrade = computed(() => {
     const t = this.trades();
     const idx = this.currentTradeIdx();
@@ -87,10 +130,18 @@ export class TradeViewerComponent implements OnDestroy {
   });
 
   readonly tradeLabel = computed(() => {
+    const sym = this.selectedSymbol();
+    if (this.viewMode() === 'all') {
+      const ft = this.filteredTrades();
+      if (!ft.length) return sym ?? 'No trades';
+      const totalPnl = ft.reduce((s, t) => s + t.pnl, 0);
+      return `${sym} — ${ft.length} trades ${totalPnl >= 0 ? '+' : ''}${totalPnl.toFixed(2)}`;
+    }
     const t = this.currentTrade();
     if (!t) return 'No trade';
-    const idx = this.currentTradeIdx();
-    return `#${idx + 1} ${t.direction[0]} ${t.symbol} ${t.pnl >= 0 ? '+' : ''}${t.pnl.toFixed(2)}`;
+    const fIdx = this.currentFilteredIdx();
+    const fLen = this.filteredTrades().length;
+    return `#${fIdx + 1}/${fLen} ${t.direction[0]} ${t.symbol} ${t.pnl >= 0 ? '+' : ''}${t.pnl.toFixed(2)}`;
   });
 
   // ViewChild refs
@@ -140,7 +191,11 @@ export class TradeViewerComponent implements OnDestroy {
 
     // Load trades
     this.api.getBacktestTrades(this.platform(), this.runId()).subscribe({
-      next: trades => this.trades.set(trades),
+      next: trades => {
+        this.trades.set(trades);
+        // Refresh markers now that trades are available
+        this.updateTradeMarkers();
+      },
       error: err => this.error.set(`Failed to load trades: ${err.message}`),
     });
   }
@@ -174,13 +229,14 @@ export class TradeViewerComponent implements OnDestroy {
       this.chartManager.setPineArtifacts(this.pineArtifacts());
     }
 
-    // Markers for trades (all trades for selected symbol)
+    // Markers for trades
     this.updateTradeMarkers();
 
-    // Focus on current trade
-    const trade = this.currentTrade();
-    if (trade) {
-      this.chartManager.focusTrade(trade);
+    // Focus: zoom to trade in single mode, fit all in all mode
+    if (this.viewMode() === 'single') {
+      const trade = this.currentTrade();
+      if (trade) this.chartManager.focusTrade(trade);
+      else this.chartManager.fitContent();
     } else {
       this.chartManager.fitContent();
     }
@@ -210,15 +266,36 @@ export class TradeViewerComponent implements OnDestroy {
     const sym = this.selectedSymbol();
     if (!sym) return;
     const symTrades = this.trades().filter(t => t.symbol === sym);
-    const symIdx = symTrades.findIndex(
-      (_, i) => this.trades().indexOf(symTrades[i]) === this.currentTradeIdx()
-    );
-    this.chartManager.setTradeMarkers(symTrades, symIdx >= 0 ? symIdx : -1);
+
+    if (this.viewMode() === 'all') {
+      // Show ALL trade markers for this symbol
+      this.chartManager.setAllTradeMarkers(symTrades);
+    } else {
+      // Show only the selected trade
+      const symIdx = symTrades.findIndex(
+        (_, i) => this.trades().indexOf(symTrades[i]) === this.currentTradeIdx()
+      );
+      this.chartManager.setTradeMarkers(symTrades, symIdx >= 0 ? symIdx : -1);
+    }
   }
 
   // ── Trade navigation ───────────────────────────────────────────
 
+  /** Dropdown handler: -1 = show all trades, >=0 = specific trade */
+  onTradeDropdown(idx: number): void {
+    if (idx < 0) {
+      // Switch to all-trades mode
+      this.viewMode.set('all');
+      this.currentTradeIdx.set(-1);
+      this.updateTradeMarkers();
+      this.chartManager.fitContent();
+    } else {
+      this.onTradeSelect(idx);
+    }
+  }
+
   onTradeSelect(idx: number): void {
+    this.viewMode.set('single');
     this.currentTradeIdx.set(idx);
     this.drawingManager.setTradeIndex(idx);
     this.updateTradeMarkers();
@@ -235,16 +312,20 @@ export class TradeViewerComponent implements OnDestroy {
   }
 
   prevTrade(): void {
-    const idx = this.currentTradeIdx();
-    if (idx > 0) this.onTradeSelect(idx - 1);
+    const indices = this.filteredTradeIndices();
+    const pos = indices.indexOf(this.currentTradeIdx());
+    if (pos > 0) this.onTradeSelect(indices[pos - 1]);
   }
 
   nextTrade(): void {
-    const idx = this.currentTradeIdx();
-    if (idx < this.trades().length - 1) this.onTradeSelect(idx + 1);
+    const indices = this.filteredTradeIndices();
+    const pos = indices.indexOf(this.currentTradeIdx());
+    if (pos < indices.length - 1) this.onTradeSelect(indices[pos + 1]);
   }
 
   onSymbolChange(sym: string): void {
+    this.viewMode.set('all');
+    this.currentTradeIdx.set(-1);
     this.selectedSymbol.set(sym);
     this.loadSymbolData(sym);
   }
@@ -260,6 +341,12 @@ export class TradeViewerComponent implements OnDestroy {
   onRedo(): void { this.drawingManager.redo(); }
   onClearDrawings(): void { this.drawingManager.clearAll(); }
   onMagnetToggle(): void { this.magnetActive.update(v => !v); }
+  onResetScale(): void { this.chartManager.resetScale(); }
+  onLockToggle(): void {
+    const locked = !this.chartLocked();
+    this.chartLocked.set(locked);
+    this.chartManager.setLocked(locked);
+  }
 
   onDrawingSelect(id: string): void { this.drawingManager.selectDrawing(id); }
   onDrawingToggle(id: string): void { this.drawingManager.toggleVisibility(id); }
