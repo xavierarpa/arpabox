@@ -35,7 +35,7 @@ All interfaces call the **same underlying scripts** in `scripts/tools/`:
 
 | Interface | Location | How to run |
 |-----------|----------|------------|
-| **Wizard CLI** | `scripts/core/arpabox/wizard/` | `arpabox` |
+| **Wizard CLI** | `scripts/core/arpabox/wizard/` | `python -m arpabox` or `arpabox` |
 | **Cockpit Backend** | `cockpit/backend/` | `uvicorn cockpit.backend.main:app` |
 | **Cockpit Frontend** | `cockpit/frontend/` | `npm start` (→ `localhost:4200`) |
 | **Direct CLI** | Terminal | `pine2py`, `pine2mq5`, `pines2pine` |
