@@ -339,13 +339,13 @@ export class ChartManager {
     if (!this.chart) return;
     const isLong = trade.dir === 'LONG';
     const entryColor = isLong ? '#3b82f6' : '#ef4444';
+    const exitColor = isLong ? '#ef4444' : '#3b82f6';
     const entryTime = this.toChartTime(trade.t_in);
     let exitTime = this.toChartTime(trade.t_out);
     // Prevent duplicate timestamps — lightweight-charts requires strictly ascending time
     if ((exitTime as number) <= (entryTime as number)) {
       exitTime = ((entryTime as number) + 1) as Time;
     }
-    const exitColor = trade.pnl > 0 ? '#22c55e' : trade.pnl < 0 ? '#ef4444' : '#666666';
 
     const line = this.chart.addLineSeries({
       color: '#ffffff',

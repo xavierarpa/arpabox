@@ -92,7 +92,6 @@ class BacktestConfigResponse(BaseModel):
 class BacktestRunRequest(BaseModel):
     source: str
     symbols: list[str] = Field(min_length=1)
-    indicator: str = ""
     strategy: str = ""
     period: str = "1m"
     range_mode: str = "count"
@@ -228,9 +227,8 @@ async def run_backtest(req: BacktestRunRequest) -> BacktestRunResponse:
             raise HTTPException(400, f"Invalid symbol: {sym}")
 
     # Validate scripts
-    for script in [req.indicator, req.strategy]:
-        if script and not SAFE_SCRIPT.match(script):
-            raise HTTPException(400, f"Invalid script name: {script}")
+    if req.strategy and not SAFE_SCRIPT.match(req.strategy):
+        raise HTTPException(400, f"Invalid script name: {req.strategy}")
 
     # Validate session
     if req.session not in SESSIONS:
@@ -309,8 +307,6 @@ def _build_cmd_etoro(req: BacktestRunRequest) -> list[str]:
     if not req.use_cache:
         cmd.append("--no-cache")
 
-    if req.indicator:
-        cmd.extend(["--indicator", req.indicator])
     if req.strategy:
         cmd.extend(["--strategy", req.strategy])
 
@@ -364,8 +360,6 @@ def _build_cmd_yahoo(req: BacktestRunRequest) -> list[str]:
     if not req.use_cache:
         cmd.append("--no-cache")
 
-    if req.indicator:
-        cmd.extend(["--indicator", req.indicator])
     if req.strategy:
         cmd.extend(["--strategy", req.strategy])
 

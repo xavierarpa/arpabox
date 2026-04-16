@@ -1,4 +1,4 @@
-import { DerivedTrade, BacktestSummary, StatConfig, GanttBar } from '../models/backtest.models';
+import { BacktestTrade, DerivedTrade, BacktestSummary, StatConfig, GanttBar } from '../models/backtest.models';
 
 const WIN_COLOR = '#22c55e';
 const LOSS_COLOR = '#ef4444';
@@ -22,12 +22,13 @@ function tradeLabel(idx: number, t: DerivedTrade): string {
 
 export function buildStatCards(s: BacktestSummary): StatConfig[] {
   const m = s.metrics;
-  const ts = s.trade_stats;
+  const ts = s.trade_stats ?? { sl_moved_to_be: 0, sl_trailed: 0 };
+  const pf = typeof m.profit_factor === 'number' ? m.profit_factor.toFixed(2) : `${m.profit_factor}`;
   return [
     { value: `${m.total_trades}`, label: 'Total Trades', tooltip: 'Number of completed trades', colorClass: 'neutral' },
     { value: `${(m.win_rate * 100).toFixed(1)}%`, label: 'Win Rate', tooltip: 'Percentage of trades that ended in profit', colorClass: pnlClass(m.win_rate - 0.5) },
     { value: formatPnl(m.net_pnl), label: 'Net P&L', tooltip: 'Total profit or loss across all trades', colorClass: pnlClass(m.net_pnl) },
-    { value: m.profit_factor.toFixed(2), label: 'Profit Factor', tooltip: 'Gross profit / Gross loss. Above 1.0 = profitable', colorClass: 'neutral' },
+    { value: pf, label: 'Profit Factor', tooltip: 'Gross profit / Gross loss. Above 1.0 = profitable', colorClass: 'neutral' },
     { value: formatPnl(m.expectancy), label: 'Expectancy', tooltip: 'Average expected P&L per trade', colorClass: pnlClass(m.expectancy) },
     { value: m.kelly_fraction.toFixed(3), label: 'Kelly', tooltip: 'Kelly Criterion: optimal fraction of capital to risk per trade', colorClass: 'neutral' },
     { value: `${(m.worst_instrument_drawdown_pct).toFixed(1)}%`, label: 'Worst DD', tooltip: 'Largest peak-to-trough decline across instruments', colorClass: 'negative' },
@@ -122,4 +123,78 @@ export function formatDuration(entryTime: string, exitTime: string): string {
   const h = Math.floor(mins / 60);
   const m = mins % 60;
   return `${h}h ${m}m`;
+}
+
+// ── Duration chart ──────────────────────────────────────────────
+
+export function buildDurationData(trades: BacktestTrade[]) {
+  const labels = trades.map((t, i) => `#${i + 1} ${t.symbol}`);
+  const data = trades.map(t => {
+    const ms = new Date(t.t_out).getTime() - new Date(t.t_in).getTime();
+    return Math.max(1, Math.round(ms / 60_000)); // minutes as proxy for bars
+  });
+  const colors = trades.map(t => {
+    const pnl = t.dir === 'LONG' ? t.exit - t.entry : t.entry - t.exit;
+    return tradeColor(pnl);
+  });
+  return { labels, data, colors };
+}
+
+// ── MAE / MFE helpers ───────────────────────────────────────────
+
+function computeMaeMfe(t: BacktestTrade): { mae: number; mfe: number } {
+  const sign = t.dir === 'LONG' ? 1 : -1;
+  const risk = Math.abs(t.entry - (t.sl[0]?.p ?? t.entry)) || 1;
+
+  // Collect all observed price extremes from SL/TP moves
+  const prices = [
+    ...t.sl.map(m => m.p),
+    ...t.tp.map(m => m.p),
+    t.exit,
+  ];
+
+  let worstExcursion = 0;
+  let bestExcursion = 0;
+  for (const p of prices) {
+    const excursion = (p - t.entry) * sign;
+    if (excursion < worstExcursion) worstExcursion = excursion;
+    if (excursion > bestExcursion) bestExcursion = excursion;
+  }
+
+  return {
+    mae: Math.abs(worstExcursion) / risk, // in R-multiples
+    mfe: bestExcursion / risk,
+  };
+}
+
+export function buildMaeMfeData(trades: BacktestTrade[]) {
+  const labels = trades.map((t, i) => `#${i + 1} ${t.symbol}`);
+  const mae: number[] = [];
+  const mfe: number[] = [];
+  for (const t of trades) {
+    const mm = computeMaeMfe(t);
+    mae.push(mm.mae);
+    mfe.push(mm.mfe);
+  }
+  return { labels, mae, mfe };
+}
+
+export interface ScatterPoint {
+  x: number;
+  y: number;
+  color: string;
+  label: string;
+}
+
+export function buildMaeMfeScatterData(trades: BacktestTrade[]): ScatterPoint[] {
+  return trades.map((t, i) => {
+    const mm = computeMaeMfe(t);
+    const pnl = t.dir === 'LONG' ? t.exit - t.entry : t.entry - t.exit;
+    return {
+      x: mm.mae,
+      y: mm.mfe,
+      color: tradeColor(pnl),
+      label: `#${i + 1} ${t.symbol}`,
+    };
+  });
 }

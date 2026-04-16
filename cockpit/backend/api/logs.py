@@ -60,13 +60,98 @@ async def list_backtests() -> list[dict[str, Any]]:
 
 @router.get("/backtests/{platform}/{run_id}/summary")
 async def get_backtest_summary(platform: str, run_id: str) -> dict[str, Any]:
-    """Return summary.json for a specific backtest run."""
+    """Return summary.json for a specific backtest run.
+
+    Tries consolidated summary.json at run root first; if missing, aggregates
+    per-symbol summaries as fallback.
+    """
     logs_root = _logs_base()
-    summary_path = logs_root / platform / "backtest" / run_id / "summary.json"
-    if not summary_path.exists():
-        raise HTTPException(status_code=404, detail="summary.json not found")
-    with open(summary_path, encoding="utf-8") as f:
-        return json.load(f)
+    run_dir = logs_root / platform / "backtest" / run_id
+    if not run_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Run not found")
+
+    # 1. Consolidated summary at run root
+    summary_path = run_dir / "summary.json"
+    if summary_path.exists():
+        with open(summary_path, encoding="utf-8") as f:
+            return json.load(f)
+
+    # 2. Fallback: aggregate per-symbol summaries
+    summaries: list[tuple[str, dict[str, Any]]] = []
+    for child in sorted(run_dir.iterdir()):
+        if not child.is_dir():
+            continue
+        sym_summary = child / "summary.json"
+        if sym_summary.exists():
+            with open(sym_summary, encoding="utf-8") as f:
+                summaries.append((child.name, json.load(f)))
+    if not summaries:
+        raise HTTPException(status_code=404, detail="No summary data found")
+
+    # Aggregate metrics matching generate_consolidated_report shape
+    total_trades = sum(s["metrics"]["total_trades"] for _, s in summaries)
+    total_wins = sum(s["metrics"]["wins"] for _, s in summaries)
+    total_losses = sum(s["metrics"]["losses"] for _, s in summaries)
+    total_pnl = sum(s["metrics"]["net_pnl"] for _, s in summaries)
+    overall_wr = total_wins / total_trades if total_trades else 0.0
+    capital = summaries[0][1].get("initial_capital", 10_000)
+    total_capital = capital * len(summaries)
+    total_final_equity = sum(s.get("final_equity", 0) for _, s in summaries)
+
+    win_pnls = [s["metrics"]["avg_win"] for _, s in summaries if s["metrics"]["avg_win"] > 0]
+    loss_avgs = [s["metrics"]["avg_loss"] for _, s in summaries if s["metrics"]["avg_loss"] < 0]
+    avg_win = sum(win_pnls) / len(win_pnls) if win_pnls else 0.0
+    avg_loss = sum(loss_avgs) / len(loss_avgs) if loss_avgs else 0.0
+    gross_profit = max(total_pnl, 0) if total_pnl > 0 else sum(
+        s["metrics"]["net_pnl"] for _, s in summaries if s["metrics"]["net_pnl"] > 0
+    )
+    gross_loss = abs(sum(
+        s["metrics"]["net_pnl"] for _, s in summaries if s["metrics"]["net_pnl"] <= 0
+    ))
+    profit_factor = gross_profit / gross_loss if gross_loss > 0 else 0.0
+    expectancy = (overall_wr * avg_win + (1 - overall_wr) * avg_loss) if total_trades else 0.0
+
+    kelly = 0.0
+    if avg_loss != 0:
+        wl_ratio = avg_win / abs(avg_loss) if avg_loss != 0 else 0
+        kelly = max(0.0, overall_wr - (1 - overall_wr) / wl_ratio) if wl_ratio > 0 else 0.0
+
+    active = [(n, s) for n, s in summaries if s["metrics"]["total_trades"] > 0]
+    max_dd_pcts = [s["metrics"]["max_drawdown_pct"] for _, s in active]
+    worst_dd = max(max_dd_pcts) if max_dd_pcts else 0.0
+    sharpe_vals = [s["metrics"]["sharpe_ratio"] for _, s in active]
+    avg_sharpe = sum(sharpe_vals) / len(sharpe_vals) if sharpe_vals else 0.0
+
+    total_be = sum(s.get("trade_stats", {}).get("sl_moved_to_be", 0) for _, s in summaries)
+    total_trail = sum(s.get("trade_stats", {}).get("sl_trailed", 0) for _, s in summaries)
+
+    return {
+        "instruments": len(summaries),
+        "period": "unknown",
+        "candles": 0,
+        "initial_capital_per_instrument": capital,
+        "total_initial_capital": round(total_capital, 2),
+        "total_final_equity": round(total_final_equity, 2),
+        "metrics": {
+            "total_trades": total_trades,
+            "wins": total_wins,
+            "losses": total_losses,
+            "win_rate": round(overall_wr, 4),
+            "avg_win": round(avg_win, 2),
+            "avg_loss": round(avg_loss, 2),
+            "profit_factor": round(profit_factor, 4),
+            "expectancy": round(expectancy, 2),
+            "kelly_fraction": round(kelly, 4),
+            "net_pnl": round(total_pnl, 2),
+            "worst_instrument_drawdown_pct": round(worst_dd, 4),
+            "avg_sharpe_ratio": round(avg_sharpe, 2),
+        },
+        "trade_stats": {
+            "sl_moved_to_be": total_be,
+            "sl_trailed": total_trail,
+        },
+        "per_instrument": {sym: s for sym, s in summaries},
+    }
 
 
 @router.get("/backtests/{platform}/{run_id}/trades")

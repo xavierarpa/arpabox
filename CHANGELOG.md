@@ -6,11 +6,25 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+- Removed deprecated `indicator` field from backtest form, API request model, and command builders — CLIs only accept `--strategy`
+
 ### Added
 - `trade-derive.util.ts` — `deriveTrade`/`deriveTrades` utility to compute pnl, r_multiple, sl_initial, sl_final from source-only trade data
 - `DerivedTrade` interface extending `BacktestTrade` with computed fields in `backtest.models.ts`
 - `SlMove` and `TpMove` interfaces in `backtest.models.ts`
 - Indicator config auto-save/restore in Trade Viewer — `indicator_config.json` + `pine_artifacts.json` persisted per symbol in backtest folder
+- `buildDurationData`, `buildMaeMfeData`, `buildMaeMfeScatterData`, `ScatterPoint` exports in `backtest-charts.util.ts` — fixes broken duration/MAE-MFE report sections
+
+### Fixed
+- `runner.py` — `AttributeError: 'Trade' object has no attribute 'pnl'`; added `_trade_raw_pnl()` helper for console output and LLM summary
+- `pines.py` — `_detect_kind` and `_extract_name` scanned only first 30 lines; Pine files with long headers (e.g. BoxEngine.pine) showed "Unknown" name and wrong kind. Removed artificial limit
+- `pines.component.scss` — Fixed title/kind-badge overlap in pine cards; added bottom padding to card content
+- `tradingview/backtester.py` — same `t.pnl` fix with inline `_raw_pnl()` helper
+- `logs.py` — `/backtests/{platform}/{run_id}/summary` fallback now builds full consolidated shape (metrics, trade_stats, per_instrument) matching `BacktestSummary` interface
+- `report.py` — `generate_consolidated_report` no longer reads `t["pnl"]` from trades; computes PnL from source fields (`dir`, `entry`, `exit`, `sl`)
+- `report.component.ts` — subtitle computed uses optional chaining on `s.metrics`/`s.period`
+- `backtest-charts.util.ts` — `buildStatCards` handles `profit_factor` as string ("Infinity") and missing `trade_stats`
 
 ### Changed
 - Redesigned `trades.jsonl` format to store only 7 source fields + sl[]/tp[] arrays; derived fields computed on read

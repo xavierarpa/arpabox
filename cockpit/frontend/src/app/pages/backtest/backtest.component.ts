@@ -70,7 +70,6 @@ export class BacktestComponent implements OnInit {
   source = signal('etoro');
   selectedSymbols = signal<string[]>([]);
   customSymbols = signal('');
-  indicator = signal('');
   strategy = signal('');
   period = signal('1m');
   rangeMode = signal('count');
@@ -208,7 +207,6 @@ export class BacktestComponent implements OnInit {
       .runBacktest({
         source: this.source(),
         symbols: this.finalSymbols(),
-        indicator: this.indicator(),
         strategy: this.strategy(),
         period: this.period(),
         range_mode: this.rangeMode(),

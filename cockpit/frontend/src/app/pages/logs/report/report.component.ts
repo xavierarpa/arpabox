@@ -68,7 +68,10 @@ export class ReportComponent implements OnInit {
   protected subtitle = computed(() => {
     const s = this.summary();
     if (!s) return '';
-    return `${this.runId()} | ${s.period} | ${s.candles} candles | ${s.metrics.total_trades} trades`;
+    const trades = s.metrics?.total_trades ?? 0;
+    const period = s.period ?? 'unknown';
+    const candles = s.candles ?? 0;
+    return `${this.runId()} | ${period} | ${candles} candles | ${trades} trades`;
   });
 
   ngOnInit(): void {

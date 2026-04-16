@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from datetime import datetime
 
-from arpabox.backtest.types import BacktestResult
+from arpabox.backtest.types import BacktestResult, Trade
 from arpabox.backtest.metrics import Metrics, compute_metrics
 from arpabox.backtest.monte_carlo import MonteCarloResult, monte_carlo_equity
 from arpabox.backtest.report import generate_report, generate_consolidated_report
@@ -64,7 +64,13 @@ def run_backtest(
     )
 
     # Metrics
-    pnls = [t.pnl for t in result.trades]
+    def _raw_pnl(t: Trade) -> float:
+        if t.exit_price is None:
+            return 0.0
+        sign = 1.0 if t.direction == "LONG" else -1.0
+        return (t.exit_price - t.entry_price) * sign
+
+    pnls = [_raw_pnl(t) for t in result.trades]
     metrics = compute_metrics(pnls, result.equity_curve, cfg.backtest.initial_capital)
     mc = monte_carlo_equity(pnls, cfg.backtest.initial_capital, cfg.backtest.monte_carlo_iterations)
 

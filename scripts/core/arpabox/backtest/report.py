@@ -166,7 +166,21 @@ def generate_consolidated_report(run_dir: Path, period: str, count: int) -> Path
     total_capital = capital * len(summaries)
     total_final_equity = sum(s["final_equity"] for _, s in summaries)
 
-    all_pnls = [t["pnl"] for t in all_trades]
+    all_pnls: list[float] = []
+    for sym, s_data in summaries:
+        cap = s_data.get("initial_capital", capital)
+        sym_trades = [t for t in all_trades if t.get("symbol") == sym]
+        for t in sym_trades:
+            sl_list = t.get("sl", [])
+            entry = t.get("entry", 0)
+            exit_p = t.get("exit")
+            if exit_p is not None and sl_list:
+                d = 1 if t.get("dir") == "LONG" else -1
+                risk = abs(entry - sl_list[0].get("p", entry))
+                lot = (cap * 0.01 / risk) if risk > 0 else 0
+                all_pnls.append((exit_p - entry) * d * lot)
+            else:
+                all_pnls.append(0.0)
     win_pnls = [p for p in all_pnls if p > 0]
     loss_pnls = [p for p in all_pnls if p <= 0]
     avg_win = sum(win_pnls) / len(win_pnls) if win_pnls else 0.0

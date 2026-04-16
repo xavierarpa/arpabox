@@ -2,7 +2,7 @@ import { Component, ChangeDetectionStrategy, input, computed } from '@angular/co
 import { ChartConfiguration } from 'chart.js';
 import { ChartCardComponent } from '../../../../shared/components/chart-card/chart-card.component';
 import { BacktestTrade } from '../../../../shared/models/backtest.models';
-import { buildMaeMfeScatterData } from '../../../../shared/utils/backtest-charts.util';
+import { buildMaeMfeScatterData, ScatterPoint } from '../../../../shared/utils/backtest-charts.util';
 
 @Component({
   selector: 'app-mae-mfe-scatter',

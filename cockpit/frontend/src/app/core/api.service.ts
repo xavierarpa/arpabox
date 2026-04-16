@@ -69,7 +69,6 @@ export interface BacktestConfigResponse {
 export interface BacktestRunRequest {
   source: string;
   symbols: string[];
-  indicator: string;
   strategy: string;
   period: string;
   range_mode: string;

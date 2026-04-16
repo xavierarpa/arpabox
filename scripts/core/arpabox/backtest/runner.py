@@ -16,6 +16,14 @@ from .types import BacktestResult, Trade
 from .report import generate_report, generate_consolidated_report
 
 
+def _trade_raw_pnl(t: Trade) -> float:
+    """Directional price-based PnL (no lot sizing)."""
+    if t.exit_price is None:
+        return 0.0
+    sign = 1.0 if t.direction == "LONG" else -1.0
+    return (t.exit_price - t.entry_price) * sign
+
+
 def _calc_max_dd(equity_curve: list[float]) -> str:
     if not equity_curve:
         return "N/A"
@@ -202,7 +210,7 @@ async def run_backtest_pipeline(
         all_results[symbol] = result
         out = run_dir / symbol
         report = generate_report(result, out, backtest.monte_carlo_iterations)
-        print(f"  [{symbol}] {len(result.trades)} trades, P&L: {sum(t.pnl for t in result.trades):+.2f}")
+        print(f"  [{symbol}] {len(result.trades)} trades, P&L: {sum(_trade_raw_pnl(t) for t in result.trades):+.2f}")
 
     # Consolidated
     consolidated = generate_consolidated_report(run_dir, period, count)
@@ -214,14 +222,14 @@ async def run_backtest_pipeline(
         print("🤖 [LLM] Analyzing backtest results...")
         summary: dict[str, Any] = {}
         for sym, res in all_results.items():
-            wins = [t for t in res.trades if t.pnl > 0]
-            losses = [t for t in res.trades if t.pnl <= 0]
+            wins = [t for t in res.trades if _trade_raw_pnl(t) > 0]
+            losses = [t for t in res.trades if _trade_raw_pnl(t) <= 0]
             summary[sym] = {
                 "total_trades": len(res.trades),
                 "wins": len(wins),
                 "losses": len(losses),
                 "win_rate": f"{len(wins) / len(res.trades) * 100:.1f}%" if res.trades else "N/A",
-                "total_pnl": round(sum(t.pnl for t in res.trades), 2),
+                "total_pnl": round(sum(_trade_raw_pnl(t) for t in res.trades), 2),
                 "final_equity": round(res.equity_curve[-1], 2) if res.equity_curve else 0,
                 "max_drawdown_pct": _calc_max_dd(res.equity_curve),
             }

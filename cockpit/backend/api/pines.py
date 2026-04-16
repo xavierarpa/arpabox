@@ -100,7 +100,7 @@ def _check_variants(stem: str) -> dict[str, bool]:
 
 def _detect_kind(source: str) -> str:
     """Detect if a .pine file is an indicator or strategy."""
-    for line in source.splitlines()[:30]:
+    for line in source.splitlines():
         stripped = line.strip()
         if stripped.startswith("strategy("):
             return "strategy"
@@ -111,7 +111,7 @@ def _detect_kind(source: str) -> str:
 
 def _extract_name(source: str) -> str:
     """Extract the name from indicator/strategy declaration."""
-    for line in source.splitlines()[:30]:
+    for line in source.splitlines():
         stripped = line.strip()
         m = re.match(r'(?:indicator|strategy)\(\s*"([^"]+)"', stripped)
         if m:
