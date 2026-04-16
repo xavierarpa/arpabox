@@ -103,7 +103,13 @@ export interface TradeViewerSymbolData {
   symbol: string;
   candles: RawCandle[];
   pine_artifacts: PineArtifacts | null;
-  pine_settings: PineSettings | null;
+  indicator_config: IndicatorConfig | null;
+}
+
+/** Saved indicator configuration per symbol in a backtest */
+export interface IndicatorConfig {
+  pine: string;
+  inputs: Record<string, unknown>;
 }
 
 /** Drawing tool types */

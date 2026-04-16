@@ -11,30 +11,35 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../../../core/api.service';
-import { BacktestTrade } from '../../../shared/models/backtest.models';
+import { BacktestTrade, DerivedTrade } from '../../../shared/models/backtest.models';
+import { deriveTrades } from '../../../shared/utils/trade-derive.util';
 import {
   RawCandle,
   PineArtifacts,
-  PineSettings,
+  PineInput,
   DrawingToolType,
 } from './models/trade-viewer.models';
 import { ChartManager } from './services/chart-manager';
 import { DrawingManager } from './services/drawing-manager';
+import { PineEvaluatorService } from './services/pine-evaluator.service';
 import { TvToolbarComponent } from './components/toolbar.component';
 import { TvObjectsPanelComponent } from './components/objects-panel.component';
 import { TvSelectionToolbarComponent } from './components/selection-toolbar.component';
 import { TvDrawingSettingsComponent } from './components/drawing-settings.component';
+import { PineInputEditorComponent } from '../../../shared/components/pine-input-editor/pine-input-editor.component';
+import { PineFileInfo } from '../../pines/models/pine.models';
 
 @Component({
   selector: 'app-trade-viewer',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './trade-viewer.component.html',
   styleUrl: './trade-viewer.component.scss',
-  imports: [RouterLink, TvToolbarComponent, TvObjectsPanelComponent, TvSelectionToolbarComponent, TvDrawingSettingsComponent],
+  imports: [RouterLink, TvToolbarComponent, TvObjectsPanelComponent, TvSelectionToolbarComponent, TvDrawingSettingsComponent, PineInputEditorComponent],
 })
 export class TradeViewerComponent implements OnDestroy {
   private route = inject(ActivatedRoute);
   private api = inject(ApiService);
+  private pineEvaluator = inject(PineEvaluatorService);
 
   private chartManager = new ChartManager();
   private drawingManager = new DrawingManager();
@@ -46,7 +51,7 @@ export class TradeViewerComponent implements OnDestroy {
   // Data state
   readonly symbols = signal<string[]>([]);
   readonly selectedSymbol = signal<string | null>(null);
-  readonly trades = signal<BacktestTrade[]>([]);
+  readonly trades = signal<DerivedTrade[]>([]);
   readonly currentTradeIdx = signal(-1); // -1 = no specific trade (all-trades mode)
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
@@ -56,8 +61,19 @@ export class TradeViewerComponent implements OnDestroy {
 
   // Pine overlay state
   readonly pineArtifacts = signal<PineArtifacts | null>(null);
-  readonly pineSettings = signal<PineSettings | null>(null);
   readonly pineVisible = signal(true);
+
+  // Pine selector state
+  readonly availablePines = signal<PineFileInfo[]>([]);
+  readonly selectedPinePath = signal<string | null>(null);
+  readonly pineInputPanelOpen = signal(false);
+  readonly pineInputs = signal<PineInput[]>([]);
+  readonly pineInputValues = signal<Record<string, unknown>>({});
+  private pineJsCache = new Map<string, string>();
+  private rawCandles = signal<RawCandle[]>([]);
+  private pineInputDefaults: Record<string, unknown> = {};
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private restoringIndicator = false;
 
   // Drawing state (from DrawingManager signals)
   readonly activeTool = this.drawingManager.activeTool;
@@ -141,7 +157,7 @@ export class TradeViewerComponent implements OnDestroy {
     if (!t) return 'No trade';
     const fIdx = this.currentFilteredIdx();
     const fLen = this.filteredTrades().length;
-    return `#${fIdx + 1}/${fLen} ${t.direction[0]} ${t.symbol} ${t.pnl >= 0 ? '+' : ''}${t.pnl.toFixed(2)}`;
+    return `#${fIdx + 1}/${fLen} ${t.dir[0]} ${t.symbol} ${t.pnl >= 0 ? '+' : ''}${t.pnl.toFixed(2)}`;
   });
 
   // ViewChild refs
@@ -163,6 +179,7 @@ export class TradeViewerComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    if (this.saveTimer) clearTimeout(this.saveTimer);
     this.chartManager.destroy();
     this.drawingManager.detach();
     this.resizeObserver?.disconnect();
@@ -189,24 +206,49 @@ export class TradeViewerComponent implements OnDestroy {
       error: err => this.error.set(`Failed to load symbols: ${err.message}`),
     });
 
-    // Load trades
-    this.api.getBacktestTrades(this.platform(), this.runId()).subscribe({
-      next: trades => {
-        this.trades.set(trades);
-        // Refresh markers now that trades are available
-        this.updateTradeMarkers();
+    // Load trades (need summary for initial capital to derive pnl/r_multiple)
+    this.api.getBacktestSummary(this.platform(), this.runId()).subscribe({
+      next: summary => {
+        const capital = summary.initial_capital_per_instrument ?? summary.total_initial_capital ?? 10000;
+        this.api.getBacktestTrades(this.platform(), this.runId()).subscribe({
+          next: trades => {
+            this.trades.set(deriveTrades(trades as BacktestTrade[], capital));
+            this.updateTradeMarkers();
+          },
+          error: err => this.error.set(`Failed to load trades: ${err.message}`),
+        });
       },
-      error: err => this.error.set(`Failed to load trades: ${err.message}`),
+      error: () => {
+        // Fallback: derive with default capital
+        this.api.getBacktestTrades(this.platform(), this.runId()).subscribe({
+          next: trades => {
+            this.trades.set(deriveTrades(trades as BacktestTrade[], 10000));
+            this.updateTradeMarkers();
+          },
+          error: err => this.error.set(`Failed to load trades: ${err.message}`),
+        });
+      },
     });
+
+    // Load available pine indicators
+    this.loadAvailablePines();
   }
 
   private loadSymbolData(symbol: string): void {
     this.loading.set(true);
     this.api.getTradeViewerData(this.platform(), this.runId(), symbol).subscribe({
       next: data => {
+        this.rawCandles.set(data.candles);
         this.pineArtifacts.set(data.pine_artifacts);
-        this.pineSettings.set(data.pine_settings);
         this.buildChart(data.candles);
+
+        // Auto-restore: if indicator_config saved for this symbol, restore it
+        if (data.indicator_config && !this.selectedPinePath()) {
+          this.restoreIndicator(data.indicator_config.pine, data.indicator_config.inputs);
+        } else if (this.selectedPinePath()) {
+          // Re-evaluate with new candles
+          this.evaluateSelectedPine();
+        }
         this.loading.set(false);
       },
       error: err => {
@@ -565,5 +607,158 @@ export class TradeViewerComponent implements OnDestroy {
       this.drawingManager.magnetSnap.set(null);
       this.drawingManager.scheduleRedraw();
     }
+  }
+
+  // ── Pine selector & evaluation ─────────────────────────────────
+
+  private loadAvailablePines(): void {
+    this.api.getPines().subscribe({
+      next: pines => {
+        // Only show indicators that have a .ts variant (evaluable)
+        this.availablePines.set(pines.filter(p => p.kind === 'indicator'));
+      },
+    });
+  }
+
+  onPineSelect(path: string | null): void {
+    if (!path) {
+      // "None" selected — clear custom pine, remove saved config
+      this.selectedPinePath.set(null);
+      this.pineInputs.set([]);
+      this.pineInputValues.set({});
+      this.pineInputPanelOpen.set(false);
+      this.pineArtifacts.set(null);
+      this.chartManager.setPineArtifacts(null);
+      // Delete saved indicator config for this symbol
+      const sym = this.selectedSymbol();
+      if (sym) {
+        this.api.deleteIndicatorConfig(this.platform(), this.runId(), sym).subscribe();
+      }
+      return;
+    }
+
+    this.selectedPinePath.set(path);
+    const cached = this.pineJsCache.get(path);
+    if (cached) {
+      this.initPineFromJs(cached);
+    } else {
+      this.api.getPineJs(path).subscribe({
+        next: js => {
+          this.pineJsCache.set(path, js);
+          this.initPineFromJs(js);
+        },
+        error: err => this.error.set(`Failed to load pine: ${err.message}`),
+      });
+    }
+  }
+
+  private initPineFromJs(jsText: string): void {
+    try {
+      const settings = this.pineEvaluator.extractSettings(jsText);
+      // Convert PineSettings.inputs to PineInput[]
+      const inputs: PineInput[] = settings.inputs.map(inp => ({
+        key: (inp['key'] ?? inp['title'] ?? '') as string,
+        var: (inp['key'] ?? inp['title'] ?? '') as string,
+        group: (inp['group'] ?? 'General') as string,
+        title: (inp['title'] ?? inp['key'] ?? '') as string,
+        type: (inp['type'] ?? 'string') as string,
+        value: inp['value'] ?? inp['defval'],
+        default: inp['defval'] ?? inp['value'],
+        min: inp['minval'] as number | undefined,
+        max: inp['maxval'] as number | undefined,
+        step: inp['step'] as number | undefined,
+        tooltip: (inp['tooltip'] ?? '') as string,
+      }));
+      this.pineInputs.set(inputs);
+
+      // Set default values
+      const defaults: Record<string, unknown> = {};
+      for (const inp of inputs) {
+        defaults[inp.key] = inp.value;
+      }
+      this.pineInputDefaults = { ...defaults };
+      this.pineInputValues.set(defaults);
+
+      this.evaluateSelectedPine();
+    } catch (err) {
+      this.error.set(`Pine parse error: ${err}`);
+    }
+  }
+
+  private evaluateSelectedPine(): void {
+    const path = this.selectedPinePath();
+    if (!path) return;
+    const js = this.pineJsCache.get(path);
+    if (!js) return;
+    const candles = this.rawCandles();
+    if (!candles.length) return;
+
+    try {
+      const artifacts = this.pineEvaluator.evaluate(js, candles, this.pineInputValues());
+      this.pineArtifacts.set(artifacts);
+      if (this.pineVisible()) {
+        this.chartManager.setPineArtifacts(artifacts);
+      }
+      // Auto-save indicator config (debounced)
+      this.scheduleSaveIndicator(path, artifacts);
+    } catch (err) {
+      this.error.set(`Pine evaluation error: ${err}`);
+    }
+  }
+
+  private scheduleSaveIndicator(pine: string, artifacts: PineArtifacts): void {
+    // Skip save during restore to avoid redundant write
+    if (this.restoringIndicator) return;
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      const sym = this.selectedSymbol();
+      if (!sym) return;
+      this.api.saveIndicatorConfig(
+        this.platform(), this.runId(), sym,
+        pine, this.pineInputValues(), artifacts,
+      ).subscribe();
+    }, 500);
+  }
+
+  private restoreIndicator(pine: string, inputs: Record<string, unknown>): void {
+    this.restoringIndicator = true;
+    this.selectedPinePath.set(pine);
+    const cached = this.pineJsCache.get(pine);
+    if (cached) {
+      this.initPineFromJsWithInputs(cached, inputs);
+    } else {
+      this.api.getPineJs(pine).subscribe({
+        next: js => {
+          this.pineJsCache.set(pine, js);
+          this.initPineFromJsWithInputs(js, inputs);
+        },
+        error: () => {
+          // Pine file no longer available — ignore
+          this.restoringIndicator = false;
+        },
+      });
+    }
+  }
+
+  private initPineFromJsWithInputs(jsText: string, savedInputs: Record<string, unknown>): void {
+    this.initPineFromJs(jsText);
+    // Override defaults with saved inputs
+    this.pineInputValues.set({ ...this.pineInputDefaults, ...savedInputs });
+    this.evaluateSelectedPine();
+    this.restoringIndicator = false;
+  }
+
+  onPineInputChange(event: { var: string; value: unknown }): void {
+    this.pineInputValues.update(v => ({ ...v, [event.var]: event.value }));
+    this.evaluateSelectedPine();
+  }
+
+  onPineInputReset(): void {
+    this.pineInputValues.set({ ...this.pineInputDefaults });
+    this.evaluateSelectedPine();
+  }
+
+  togglePineInputPanel(): void {
+    this.pineInputPanelOpen.update(v => !v);
   }
 }

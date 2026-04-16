@@ -110,19 +110,11 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
 
     symbols: list[str] = selected
 
-    # 3. Indicator and strategy (.py transpiled from Pine)
+    # 3. Strategy (.py transpiled from Pine)
     python_dir = cfg.resolve(cfg.python_output_dir)
     py_files = sorted(f.name for f in python_dir.glob("*.py") if not f.name.startswith("__"))
     if not py_files:
         ui.error(f"No .py files found in {python_dir}")
-        return
-
-    indicator = questionary.select(
-        "Indicator (.py)",
-        choices=py_files,
-        default=cfg.backtest.indicator if cfg.backtest.indicator in py_files else py_files[0],
-    ).ask()
-    if indicator is None:
         return
 
     strategy_file = questionary.select(
@@ -254,7 +246,6 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
     params: dict[str, Any] = {
         "source": source,
         "symbols": symbols,
-        "indicator": indicator,
         "strategy": strategy_file,
         "period": period,
         "range_mode": range_mode,
@@ -282,7 +273,6 @@ def run(cfg: WizardConfig, *, quick: bool = False, overrides: dict[str, Any] | N
         {
             "Data source": source_label,
             "Symbol(s)": ", ".join(symbols),
-            "Indicator": indicator,
             "Strategy": strategy_file,
             "Timeframe": period,
             "Range": range_display,
@@ -308,7 +298,6 @@ def _defaults_from_config(cfg: WizardConfig) -> dict[str, Any]:
     return {
         "source": cfg.backtest.source,
         "symbols": list(cfg.backtest.symbols),
-        "indicator": cfg.backtest.indicator,
         "strategy": cfg.backtest.strategy,
         "period": cfg.backtest.period,
         "range_mode": cfg.backtest.range_mode,
@@ -381,10 +370,6 @@ def _build_cmd_etoro(params: dict[str, Any], symbols: list[str]) -> list[str]:
 
     if not params.get("use_cache", True):
         cmd.append("--no-cache")
-
-    indicator = params.get("indicator")
-    if indicator:
-        cmd.extend(["--indicator", indicator])
 
     strategy = params.get("strategy")
     if strategy:

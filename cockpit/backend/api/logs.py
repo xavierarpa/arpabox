@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
 
 from ..core.config import get_settings
 
@@ -38,8 +39,6 @@ async def list_backtests() -> list[dict[str, Any]]:
                 "id": run_dir.name,
                 "platform": platform_dir.name,
                 "path": str(run_dir.relative_to(logs_root)),
-                "has_tradeviewer": (run_dir / "charts.html").exists(),
-                "has_report": (run_dir / "REPORT.md").exists(),
             }
 
             # Try to read summary.json
@@ -70,29 +69,28 @@ async def get_backtest_summary(platform: str, run_id: str) -> dict[str, Any]:
         return json.load(f)
 
 
-@router.get("/backtests/{platform}/{run_id}/report")
-async def get_backtest_report(platform: str, run_id: str) -> dict[str, str]:
-    """Return REPORT.md content for a specific backtest run."""
-    logs_root = _logs_base()
-    report_path = logs_root / platform / "backtest" / run_id / "REPORT.md"
-    if not report_path.exists():
-        raise HTTPException(status_code=404, detail="REPORT.md not found")
-    return {"content": report_path.read_text(encoding="utf-8")}
-
-
 @router.get("/backtests/{platform}/{run_id}/trades")
 async def get_backtest_trades(platform: str, run_id: str) -> list[dict[str, Any]]:
-    """Return trades from trades.jsonl for a specific backtest run."""
+    """Return all trades across instruments for a backtest run."""
     logs_root = _logs_base()
-    trades_path = logs_root / platform / "backtest" / run_id / "trades.jsonl"
-    if not trades_path.exists():
-        raise HTTPException(status_code=404, detail="trades.jsonl not found")
+    run_dir = logs_root / platform / "backtest" / run_id
+    if not run_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Run not found")
     trades: list[dict[str, Any]] = []
-    with open(trades_path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if line:
-                trades.append(json.loads(line))
+    for child in sorted(run_dir.iterdir()):
+        if not child.is_dir():
+            continue
+        trades_path = child / "trades.jsonl"
+        if not trades_path.exists():
+            continue
+        with open(trades_path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    trade = json.loads(line)
+                    trade.setdefault("symbol", child.name)
+                    trades.append(trade)
+    trades.sort(key=lambda t: t.get("t_in", ""))
     return trades
 
 
@@ -126,14 +124,84 @@ async def get_tradeviewer_data(
     else:
         result["pine_artifacts"] = None
 
-    settings_path = sym_dir / "pine_settings.json"
-    if settings_path.exists():
-        with open(settings_path, encoding="utf-8") as f:
-            result["pine_settings"] = json.load(f)
+    indicator_config_path = sym_dir / "indicator_config.json"
+    if indicator_config_path.exists():
+        with open(indicator_config_path, encoding="utf-8") as f:
+            result["indicator_config"] = json.load(f)
     else:
-        result["pine_settings"] = None
+        result["indicator_config"] = None
 
     return result
+
+
+# ─── Indicator config per symbol ──────────────────────────────────────────────
+
+
+class IndicatorConfigBody(BaseModel):
+    pine: str
+    inputs: dict[str, Any]
+    artifacts: dict[str, Any]
+
+
+def _validate_sym_dir(platform: str, run_id: str, symbol: str) -> Path:
+    """Resolve and validate a symbol directory. Raises HTTPException on failure."""
+    logs_root = _logs_base()
+    run_dir = logs_root / platform / "backtest" / run_id
+    if not run_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Run not found")
+    # Prevent path traversal
+    for part in (platform, run_id, symbol):
+        if ".." in part or "/" in part or "\\" in part:
+            raise HTTPException(status_code=400, detail="Invalid path")
+    sym_dir = run_dir / symbol
+    if not sym_dir.is_dir():
+        raise HTTPException(status_code=404, detail=f"Symbol folder '{symbol}' not found")
+    return sym_dir
+
+
+@router.get("/backtests/{platform}/{run_id}/{symbol}/indicator")
+async def get_indicator_config(
+    platform: str, run_id: str, symbol: str,
+) -> dict[str, Any] | None:
+    """Return saved indicator config for a symbol, or null if none exists."""
+    sym_dir = _validate_sym_dir(platform, run_id, symbol)
+    config_path = sym_dir / "indicator_config.json"
+    if not config_path.exists():
+        return None
+    with open(config_path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+@router.post("/backtests/{platform}/{run_id}/{symbol}/indicator")
+async def save_indicator_config(
+    platform: str, run_id: str, symbol: str, body: IndicatorConfigBody,
+) -> dict[str, str]:
+    """Save indicator config + artifacts for a symbol in a backtest."""
+    sym_dir = _validate_sym_dir(platform, run_id, symbol)
+
+    # Save indicator_config.json (pine name + input overrides)
+    config_data = {"pine": body.pine, "inputs": body.inputs}
+    config_path = sym_dir / "indicator_config.json"
+    config_path.write_text(json.dumps(config_data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # Save pine_artifacts.json (visual result)
+    artifacts_path = sym_dir / "pine_artifacts.json"
+    artifacts_path.write_text(json.dumps(body.artifacts, ensure_ascii=False), encoding="utf-8")
+
+    return {"status": "ok"}
+
+
+@router.delete("/backtests/{platform}/{run_id}/{symbol}/indicator")
+async def delete_indicator_config(
+    platform: str, run_id: str, symbol: str,
+) -> dict[str, str]:
+    """Remove saved indicator config and artifacts for a symbol."""
+    sym_dir = _validate_sym_dir(platform, run_id, symbol)
+    for fname in ("indicator_config.json", "pine_artifacts.json"):
+        p = sym_dir / fname
+        if p.exists():
+            p.unlink()
+    return {"status": "ok"}
 
 
 @router.patch("/backtests/{platform}/{run_id}/rename")

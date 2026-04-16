@@ -6,8 +6,6 @@ No eToro account needed.
 
 from __future__ import annotations
 
-import subprocess
-import shutil
 from pathlib import Path
 from datetime import datetime
 
@@ -116,22 +114,11 @@ def backtest_comparison(
             rows.append({"symbol": sym, "error": str(e)})
             print(f"  [{sym}] ERROR: {e}")
 
-    # Consolidated REPORT.md
-    report_path = None
+    # Consolidated summary
     try:
-        report_path = generate_consolidated_report(run_dir, period, 0)
+        generate_consolidated_report(run_dir, period, 0)
     except Exception:
         pass
-
-    # Auto-open report in VS Code
-    if report_path and report_path.exists() and shutil.which("code"):
-        subprocess.Popen(["code", str(report_path)])
-
-    # Auto-open charts.html in browser
-    import webbrowser
-    charts = run_dir / "charts.html"
-    if charts.exists():
-        webbrowser.open(charts.as_uri())
 
     # Format table
     lines = [

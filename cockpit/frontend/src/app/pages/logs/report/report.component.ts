@@ -13,8 +13,9 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { forkJoin } from 'rxjs';
 
 import { ApiService } from '../../../core/api.service';
-import { BacktestSummary, BacktestTrade } from '../../../shared/models/backtest.models';
+import { BacktestSummary, BacktestTrade, DerivedTrade } from '../../../shared/models/backtest.models';
 import { buildStatCards } from '../../../shared/utils/backtest-charts.util';
+import { deriveTrades } from '../../../shared/utils/trade-derive.util';
 
 import { StatsOverviewComponent } from './sections/stats-overview.component';
 import { EquityCurveComponent } from './sections/equity-curve.component';
@@ -22,10 +23,7 @@ import { PnlPerTradeComponent } from './sections/pnl-per-trade.component';
 import { SymbolPnlComponent } from './sections/symbol-pnl.component';
 import { WinLossDoughnutComponent } from './sections/win-loss-doughnut.component';
 import { SymbolWinLossComponent } from './sections/symbol-win-loss.component';
-import { DurationChartComponent } from './sections/duration-chart.component';
 import { RMultipleChartComponent } from './sections/r-multiple-chart.component';
-import { MaeMfeChartComponent } from './sections/mae-mfe-chart.component';
-import { MaeMfeScatterComponent } from './sections/mae-mfe-scatter.component';
 import { GanttTimelineComponent } from './sections/gantt-timeline.component';
 import { TradeTableComponent } from './sections/trade-table.component';
 
@@ -43,10 +41,7 @@ import { TradeTableComponent } from './sections/trade-table.component';
     SymbolPnlComponent,
     WinLossDoughnutComponent,
     SymbolWinLossComponent,
-    DurationChartComponent,
     RMultipleChartComponent,
-    MaeMfeChartComponent,
-    MaeMfeScatterComponent,
     GanttTimelineComponent,
     TradeTableComponent,
   ],
@@ -63,7 +58,7 @@ export class ReportComponent implements OnInit {
   protected error = signal<string | null>(null);
 
   protected summary = signal<BacktestSummary | null>(null);
-  protected trades = signal<BacktestTrade[]>([]);
+  protected trades = signal<DerivedTrade[]>([]);
 
   protected stats = computed(() => {
     const s = this.summary();
@@ -93,7 +88,8 @@ export class ReportComponent implements OnInit {
     }).subscribe({
       next: ({ summary, trades }) => {
         this.summary.set(summary);
-        this.trades.set(trades);
+        const capital = summary.initial_capital_per_instrument ?? summary.total_initial_capital ?? 10000;
+        this.trades.set(deriveTrades(trades, capital));
         this.loading.set(false);
       },
       error: (err) => {

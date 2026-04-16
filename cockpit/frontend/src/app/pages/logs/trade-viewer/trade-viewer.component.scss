@@ -203,3 +203,27 @@
   color: var(--ab-text-muted);
   font-size: 10px;
 }
+
+// ── Pine selector ────────────────────────────────────
+
+.pine-select {
+  background: var(--ab-surface-hover);
+  border: 1px solid var(--ab-border);
+  color: var(--ab-text);
+  border-radius: var(--ab-radius-sm);
+  padding: 4px 8px;
+  font-size: 12px;
+  font-family: var(--ab-font-mono);
+  cursor: pointer;
+  max-width: 200px;
+}
+
+// ── Pine input panel ─────────────────────────────────
+
+.pine-input-panel {
+  width: 260px;
+  border-left: 1px solid var(--ab-border);
+  background: var(--ab-surface);
+  overflow-y: auto;
+  flex-shrink: 0;
+}

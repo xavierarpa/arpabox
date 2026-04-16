@@ -10,7 +10,7 @@ import {
   OnDestroy,
 } from '@angular/core';
 import { Chart, ChartConfiguration } from 'chart.js';
-import { BacktestTrade } from '../../../../shared/models/backtest.models';
+import { DerivedTrade } from '../../../../shared/models/backtest.models';
 import { buildGanttData } from '../../../../shared/utils/backtest-charts.util';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 
@@ -102,7 +102,7 @@ type TimeUnit = 'auto' | 'minute' | 'hour' | 'day' | 'week';
   `,
 })
 export class GanttTimelineComponent implements OnDestroy {
-  trades = input.required<BacktestTrade[]>();
+  trades = input.required<DerivedTrade[]>();
   unit = signal<TimeUnit>('auto');
 
   private canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');

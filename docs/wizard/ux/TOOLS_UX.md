@@ -37,6 +37,7 @@ Overview of the **Tools** menu in the wizard. Each tool has its own detailed UX 
 | **pine2py** | Convert Pine Script → Python | [PINE2PY_UX.md](tools/PINE2PY_UX.md) |
 | **pine2mq5** | Convert Pine Script → MQL5 | [PINE2MQ5_UX.md](tools/PINE2MQ5_UX.md) |
 | **pine2ts** | Convert Pine Script → TypeScript (Angular) | [PINE2TS_UX.md](tools/PINE2TS_UX.md) |
+| **pine2js** | Convert Pine Script → JavaScript (browser) | — |
 
 ### Other Tools
 
@@ -61,6 +62,8 @@ pines2pine merge
           │      └── Deploy to MT5
           │ "Convert to TypeScript too?" (y/N)
           └── pine2ts convert
+          │ "Convert to JavaScript too?" (y/N)
+          └── pine2js convert
 ```
 
 ---
@@ -73,6 +76,7 @@ pines2pine merge
 | pine2py | OK (convert only) | OK (convert + run) | `run` not in wizard |
 | pine2mq5 | OK | OK | Prefix/branding hardcoded |
 | pine2ts | — | OK | New — frontend only |
+| pine2js | — | OK | New — browser evaluation |
 | Deploy to MT5 | OK | — | No auto-compile |
 | Clean logs | OK | OK | Spanish text in scripts |
 | Clean caches | OK | OK | No size reporting |

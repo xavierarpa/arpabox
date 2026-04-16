@@ -15,7 +15,7 @@
         <option [value]="-1">All trades ({{ filteredTrades().length }})</option>
         @for (globalIdx of filteredTradeIndices(); track globalIdx; let i = $index) {
           <option [value]="globalIdx">
-            #{{ i + 1 }} {{ trades()[globalIdx].direction[0] }} {{ trades()[globalIdx].symbol }}
+            #{{ i + 1 }} {{ trades()[globalIdx].dir[0] }} {{ trades()[globalIdx].symbol }}
             {{ trades()[globalIdx].pnl >= 0 ? '+' : '' }}{{ trades()[globalIdx].pnl.toFixed(2) }}
           </option>
         }
@@ -38,6 +38,21 @@
     </div>
 
     <div class="topbar-actions">
+      <select
+        class="pine-select"
+        [value]="selectedPinePath() ?? ''"
+        (change)="onPineSelect($any($event.target).value || null)"
+      >
+        <option value="">— Pine —</option>
+        @for (p of availablePines(); track p.path) {
+          <option [value]="p.subfolder ? p.subfolder + '/' + p.filename : p.filename">{{ p.name }}</option>
+        }
+      </select>
+      @if (selectedPinePath() && pineInputs().length) {
+        <button class="toggle-btn" [class.active]="pineInputPanelOpen()" (click)="togglePineInputPanel()">
+          ⚙
+        </button>
+      }
       <button class="toggle-btn" [class.active]="pineVisible()" (click)="togglePine()">
         Pine
       </button>
@@ -83,17 +98,16 @@
       <!-- Trade info overlay (single-trade mode only) -->
       @if (viewMode() === 'single' && currentTrade(); as trade) {
         <div class="trade-info">
-          <span class="trade-dir" [class]="trade.direction === 'BULLISH' ? 'up' : 'down'">
-            {{ trade.direction === 'BULLISH' ? 'LONG' : 'SHORT' }}
+          <span class="trade-dir" [class]="trade.dir === 'LONG' ? 'up' : 'down'">
+            {{ trade.dir }}
           </span>
           <span>Entry: {{ trade.entry.toFixed(trade.entry > 100 ? 2 : 5) }}</span>
-          <span>SL: {{ trade.sl.toFixed(trade.entry > 100 ? 2 : 5) }}</span>
+          <span>SL: {{ trade.sl_initial.toFixed(trade.entry > 100 ? 2 : 5) }}</span>
           <span>Exit: {{ trade.exit.toFixed(trade.entry > 100 ? 2 : 5) }}</span>
           <span [class]="trade.pnl >= 0 ? 'up' : 'down'">
             P&amp;L: {{ trade.pnl >= 0 ? '+' : '' }}{{ trade.pnl.toFixed(2) }}
           </span>
           <span>R: {{ trade.r_multiple.toFixed(2) }}</span>
-          <span>Bars: {{ trade.bars_held }}</span>
         </div>
       }
 
@@ -148,6 +162,18 @@
       (deleteClick)="onDrawingDelete($event)"
       (exportClick)="onExport()"
     />
+
+    <!-- Pine input editor panel (right side, below objects) -->
+    @if (pineInputPanelOpen() && pineInputs().length) {
+      <div class="pine-input-panel">
+        <app-pine-input-editor
+          [inputs]="pineInputs()"
+          [values]="pineInputValues()"
+          (valueChange)="onPineInputChange($event)"
+          (resetClick)="onPineInputReset()"
+        />
+      </div>
+    }
   </div>
 
   <!-- Status bar -->

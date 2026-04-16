@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
 from ..core.config import get_settings
@@ -65,11 +66,20 @@ def _pine_dir() -> Path:
     return get_settings().workspace_root / "scripts" / "pines" / "pine"
 
 
+def _ts_dir() -> Path:
+    return get_settings().workspace_root / "scripts" / "pines" / "ts"
+
+
+def _js_dir() -> Path:
+    return get_settings().workspace_root / "scripts" / "pines" / "js"
+
+
 def _variant_dirs() -> dict[str, Path]:
     root = get_settings().workspace_root / "scripts" / "pines"
     return {
         "py": root / "py",
         "ts": root / "ts",
+        "js": root / "js",
         "mq5": root / "mq5",
     }
 
@@ -80,7 +90,7 @@ def _check_variants(stem: str) -> dict[str, bool]:
     All variant dirs are searched recursively since mq5 has subdirs
     (indicators/, experts/) and future transpilers may use subdirs too.
     """
-    exts = {"py": ".py", "ts": ".ts", "mq5": ".mq5"}
+    exts = {"py": ".py", "ts": ".ts", "js": ".js", "mq5": ".mq5"}
     result: dict[str, bool] = {}
     for key, base_dir in _variant_dirs().items():
         ext = exts[key]
@@ -264,6 +274,45 @@ async def list_pines() -> list[PineFileInfo]:
     return result
 
 
+def _compile_pine_to_js(pine_path: Path, js_path: Path) -> None:
+    """Compile a .pine file to .js using pine2js."""
+    tools_dir = get_settings().workspace_root / "scripts" / "tools"
+    tools_str = str(tools_dir)
+    if tools_str not in sys.path:
+        sys.path.insert(0, tools_str)
+
+    from pine2js.cli import convert
+    convert(str(pine_path), str(js_path))
+
+
+@router.get("/pines/js/{pine_path:path}")
+async def get_pine_js(pine_path: str) -> PlainTextResponse:
+    """Serve compiled JS for a pine file. Compiles .pine→.js on-demand via pine2js."""
+    parts = pine_path.replace("\\", "/").split("/")
+    for part in parts:
+        if part in (".", "..") or not part:
+            raise HTTPException(400, "Invalid path")
+    if not parts[-1].endswith(".pine"):
+        raise HTTPException(400, "Invalid filename")
+
+    stem = parts[-1].removesuffix(".pine")
+    pine_file = _pine_dir() / pine_path
+    js_path = _js_dir() / f"{stem}.js"
+
+    if not pine_file.is_file():
+        raise HTTPException(404, f"Pine file not found: {pine_path}")
+
+    # Compile if .js missing or older than .pine
+    if not js_path.is_file() or js_path.stat().st_mtime < pine_file.stat().st_mtime:
+        try:
+            _compile_pine_to_js(pine_file, js_path)
+        except Exception as exc:
+            raise HTTPException(500, f"Compilation failed: {exc}")
+
+    js_text = js_path.read_text(encoding="utf-8")
+    return PlainTextResponse(js_text, media_type="application/javascript")
+
+
 @router.get("/pines/{pine_path:path}")
 async def get_pine(pine_path: str) -> PineDetail:
     """Get full details of a .pine file: source code + parsed inputs.
@@ -339,3 +388,6 @@ async def update_pine_inputs(pine_path: str, body: PineInputUpdate) -> PineDetai
         inputs=[PineInputMeta(**inp) for inp in updated_inputs],
         variants=_check_variants(resolved.stem),
     )
+
+
+

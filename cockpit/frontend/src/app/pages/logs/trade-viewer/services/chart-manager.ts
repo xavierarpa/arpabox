@@ -23,7 +23,7 @@ import {
   PineArtifacts,
   PinePlot,
 } from '../models/trade-viewer.models';
-import { BacktestTrade } from '../../../../shared/models/backtest.models';
+import { DerivedTrade } from '../../../../shared/models/backtest.models';
 import { PineBoxPrimitive } from '../primitives/pine-box.primitive';
 import { PineLinePrimitive } from '../primitives/pine-line.primitive';
 import { PineLabelPrimitive } from '../primitives/pine-label.primitive';
@@ -278,7 +278,7 @@ export class ChartManager {
   }
 
   /** Set trade markers (entry ▲/▼, exit arrow) and SL price lines — matches charts.html */
-  setTradeMarkers(trades: BacktestTrade[], currentIdx: number): void {
+  setTradeMarkers(trades: DerivedTrade[], currentIdx: number): void {
     if (!this.candleSeries) return;
     this.clearPriceLines();
     this.clearTradeLines();
@@ -294,7 +294,7 @@ export class ChartManager {
   }
 
   /** Show markers for ALL trades simultaneously (symbol overview mode) */
-  setAllTradeMarkers(trades: BacktestTrade[]): void {
+  setAllTradeMarkers(trades: DerivedTrade[]): void {
     if (!this.candleSeries) return;
     this.clearPriceLines();
     this.clearTradeLines();
@@ -307,27 +307,20 @@ export class ChartManager {
     }
   }
 
-  private addTradePriceLines(trade: BacktestTrade): void {
+  private addTradePriceLines(trade: DerivedTrade): void {
     if (!this.candleSeries) return;
-    if (trade.sl > 0) {
+    // Show all SL levels from the sl[] array
+    const slColors = ['#ef4444', '#ff8800', '#ffaa00', '#ffcc00'];
+    for (let i = 0; i < trade.sl.length; i++) {
+      const move = trade.sl[i];
+      if (move.p <= 0) continue;
       const pl = this.candleSeries.createPriceLine({
-        price: trade.sl,
-        color: '#ef4444',
+        price: move.p,
+        color: slColors[Math.min(i, slColors.length - 1)],
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
         axisLabelVisible: true,
-        title: 'SL',
-      });
-      this.priceLineRefs.push({ series: this.candleSeries, line: pl });
-    }
-    if (trade.sl_final > 0 && Math.abs(trade.sl_final - trade.sl) > 1e-6) {
-      const pl = this.candleSeries.createPriceLine({
-        price: trade.sl_final,
-        color: '#ff8800',
-        lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
-        axisLabelVisible: true,
-        title: 'SL final',
+        title: i === 0 ? 'SL' : `SL ${i}`,
       });
       this.priceLineRefs.push({ series: this.candleSeries, line: pl });
     }
@@ -342,12 +335,12 @@ export class ChartManager {
   }
 
   /** Add a white dashed line series from entry to exit, with arrow markers at price levels */
-  private addTradeLine(trade: BacktestTrade): void {
+  private addTradeLine(trade: DerivedTrade): void {
     if (!this.chart) return;
-    const isLong = trade.direction === 'BULLISH';
+    const isLong = trade.dir === 'LONG';
     const entryColor = isLong ? '#3b82f6' : '#ef4444';
-    const entryTime = this.toChartTime(trade.entry_time);
-    let exitTime = this.toChartTime(trade.exit_time);
+    const entryTime = this.toChartTime(trade.t_in);
+    let exitTime = this.toChartTime(trade.t_out);
     // Prevent duplicate timestamps — lightweight-charts requires strictly ascending time
     if ((exitTime as number) <= (entryTime as number)) {
       exitTime = ((entryTime as number) + 1) as Time;
@@ -400,11 +393,11 @@ export class ChartManager {
   }
 
   /** Focus chart time range on a specific trade — matching charts.html zoom margins */
-  focusTrade(trade: BacktestTrade): void {
+  focusTrade(trade: DerivedTrade): void {
     if (!this.chart || !this.candles.length) return;
 
-    const entryTime = this.toChartTime(trade.entry_time) as number;
-    const exitTime = this.toChartTime(trade.exit_time) as number;
+    const entryTime = this.toChartTime(trade.t_in) as number;
+    const exitTime = this.toChartTime(trade.t_out) as number;
 
     // Find candle indices
     let entryIdx = this.candles.findIndex(c => (c.time as number) >= entryTime);

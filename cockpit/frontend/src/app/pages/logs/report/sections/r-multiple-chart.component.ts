@@ -1,7 +1,7 @@
 import { Component, ChangeDetectionStrategy, input, computed } from '@angular/core';
 import { ChartConfiguration } from 'chart.js';
 import { ChartCardComponent } from '../../../../shared/components/chart-card/chart-card.component';
-import { BacktestTrade } from '../../../../shared/models/backtest.models';
+import { DerivedTrade } from '../../../../shared/models/backtest.models';
 import { buildRMultipleData } from '../../../../shared/utils/backtest-charts.util';
 
 @Component({
@@ -13,7 +13,7 @@ import { buildRMultipleData } from '../../../../shared/utils/backtest-charts.uti
   `,
 })
 export class RMultipleChartComponent {
-  trades = input.required<BacktestTrade[]>();
+  trades = input.required<DerivedTrade[]>();
 
   config = computed<ChartConfiguration>(() => {
     const d = buildRMultipleData(this.trades());

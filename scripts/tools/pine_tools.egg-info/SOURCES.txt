@@ -1,5 +1,9 @@
 README.md
 pyproject.toml
+pine2js/__init__.py
+pine2js/__main__.py
+pine2js/cli.py
+pine2js/codegen_js.py
 pine2mq5/__init__.py
 pine2mq5/__main__.py
 pine2mq5/cli.py

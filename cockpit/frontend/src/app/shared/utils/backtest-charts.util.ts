@@ -1,4 +1,4 @@
-import { BacktestTrade, BacktestSummary, StatConfig, GanttBar } from '../models/backtest.models';
+import { DerivedTrade, BacktestSummary, StatConfig, GanttBar } from '../models/backtest.models';
 
 const WIN_COLOR = '#22c55e';
 const LOSS_COLOR = '#ef4444';
@@ -16,7 +16,7 @@ function tradeColor(pnl: number): string {
   return pnl > 0 ? WIN_COLOR : pnl < 0 ? LOSS_COLOR : BE_COLOR;
 }
 
-function tradeLabel(idx: number, t: BacktestTrade): string {
+function tradeLabel(idx: number, t: DerivedTrade): string {
   return `#${idx + 1} ${t.symbol}`;
 }
 
@@ -32,14 +32,12 @@ export function buildStatCards(s: BacktestSummary): StatConfig[] {
     { value: m.kelly_fraction.toFixed(3), label: 'Kelly', tooltip: 'Kelly Criterion: optimal fraction of capital to risk per trade', colorClass: 'neutral' },
     { value: `${(m.worst_instrument_drawdown_pct).toFixed(1)}%`, label: 'Worst DD', tooltip: 'Largest peak-to-trough decline across instruments', colorClass: 'negative' },
     { value: m.avg_sharpe_ratio.toFixed(2), label: 'Avg Sharpe', tooltip: 'Risk-adjusted return. Above 1.0 good, above 2.0 excellent', colorClass: 'neutral' },
-    { value: `${formatPnl(ts.avg_r_multiple)}R`, label: 'Avg R', tooltip: 'Average P&L per trade in units of initial risk', colorClass: pnlClass(ts.avg_r_multiple) },
-    { value: ts.avg_bars_held.toFixed(1), label: 'Avg Bars', tooltip: 'Average candles each trade was held open', colorClass: 'neutral' },
     { value: `${ts.sl_moved_to_be}`, label: 'SL → BE', tooltip: 'Times the SL was moved to entry price (breakeven)', colorClass: 'neutral' },
     { value: `${ts.sl_trailed}`, label: 'SL Trailed', tooltip: 'Times the SL was trailed forward with new boxes', colorClass: 'neutral' },
   ];
 }
 
-export function buildEquityCurveData(trades: BacktestTrade[], initialCapital: number) {
+export function buildEquityCurveData(trades: DerivedTrade[], initialCapital: number) {
   const labels = Array.from({ length: trades.length + 1 }, (_, i) => i);
   let equity = initialCapital;
   const data = [equity];
@@ -52,7 +50,7 @@ export function buildEquityCurveData(trades: BacktestTrade[], initialCapital: nu
   return { labels, data, colors };
 }
 
-export function buildPnlPerTradeData(trades: BacktestTrade[]) {
+export function buildPnlPerTradeData(trades: DerivedTrade[]) {
   return {
     labels: trades.map((t, i) => tradeLabel(i, t)),
     data: trades.map(t => t.pnl),
@@ -60,7 +58,7 @@ export function buildPnlPerTradeData(trades: BacktestTrade[]) {
   };
 }
 
-export function buildSymbolPnlData(trades: BacktestTrade[]) {
+export function buildSymbolPnlData(trades: DerivedTrade[]) {
   const map = new Map<string, number>();
   for (const t of trades) {
     map.set(t.symbol, (map.get(t.symbol) ?? 0) + t.pnl);
@@ -73,7 +71,7 @@ export function buildSymbolPnlData(trades: BacktestTrade[]) {
   };
 }
 
-export function buildWinLossData(trades: BacktestTrade[]) {
+export function buildWinLossData(trades: DerivedTrade[]) {
   let wins = 0, losses = 0, be = 0;
   for (const t of trades) {
     if (t.pnl > 0) wins++;
@@ -83,7 +81,7 @@ export function buildWinLossData(trades: BacktestTrade[]) {
   return { wins, losses, be };
 }
 
-export function buildSymbolWinLossData(trades: BacktestTrade[]) {
+export function buildSymbolWinLossData(trades: DerivedTrade[]) {
   const map = new Map<string, { wins: number; losses: number }>();
   for (const t of trades) {
     if (!map.has(t.symbol)) map.set(t.symbol, { wins: 0, losses: 0 });
@@ -99,15 +97,7 @@ export function buildSymbolWinLossData(trades: BacktestTrade[]) {
   };
 }
 
-export function buildDurationData(trades: BacktestTrade[]) {
-  return {
-    labels: trades.map((t, i) => tradeLabel(i, t)),
-    data: trades.map(t => t.bars_held),
-    colors: trades.map(t => tradeColor(t.pnl)),
-  };
-}
-
-export function buildRMultipleData(trades: BacktestTrade[]) {
+export function buildRMultipleData(trades: DerivedTrade[]) {
   return {
     labels: trades.map((t, i) => tradeLabel(i, t)),
     data: trades.map(t => t.r_multiple),
@@ -115,37 +105,14 @@ export function buildRMultipleData(trades: BacktestTrade[]) {
   };
 }
 
-export function buildMaeMfeData(trades: BacktestTrade[]) {
-  return {
-    labels: trades.map((t, i) => tradeLabel(i, t)),
-    mfe: trades.map(t => t.mfe),
-    mae: trades.map(t => t.mae),
-  };
-}
-
-export function buildMaeMfeScatterData(trades: BacktestTrade[]) {
+export function buildGanttData(trades: DerivedTrade[]): GanttBar[] {
   return trades.map((t, i) => ({
-    x: Math.abs(t.mae),
-    y: t.mfe,
-    color: tradeColor(t.pnl),
-    label: `${tradeLabel(i, t)} R:${t.r_multiple}`,
+    label: tradeLabel(i, t),
+    entry: t.t_in,
+    exit: t.t_out,
+    pnl: t.pnl,
+    duration: formatDuration(t.t_in, t.t_out),
   }));
-}
-
-export function buildGanttData(trades: BacktestTrade[]): GanttBar[] {
-  return trades.map((t, i) => {
-    const bars = t.bars_held;
-    const h = Math.floor(bars / 60);
-    const m = bars % 60;
-    const dur = h > 0 ? `${h}h ${m}m` : `${m}m`;
-    return {
-      label: tradeLabel(i, t),
-      entry: t.entry_time,
-      exit: t.exit_time,
-      pnl: t.pnl,
-      duration: dur,
-    };
-  });
 }
 
 export function formatDuration(entryTime: string, exitTime: string): string {

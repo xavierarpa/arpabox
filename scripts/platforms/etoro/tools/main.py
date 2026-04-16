@@ -138,7 +138,6 @@ def _parse_candles(raw) -> list[Candle]:
 async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 1000,
                        use_llm: bool = False,
                        no_cache: bool = False,
-                       indicator: str = "ArpaBox_Indicator.py",
                        strategy: str = "ArpaBox_Strategy.py") -> None:
     from .backtest.data_downloader import download_candles
     from arpabox.backtest.candle_parser import parse_candles
@@ -196,7 +195,6 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
         period=period,
         count=count,
         llm=llm,
-        indicator_file=indicator,
         strategy_file=strategy,
     )
 
@@ -209,8 +207,6 @@ async def run_backtest(cfg: AppConfig, period: str = "OneHour", count: int = 100
 def _add_etoro_bot_args(p) -> None:
     p.add_argument("--no-cache", action="store_true",
                    help="Ignore candle cache and always download")
-    p.add_argument("--indicator", default="ArpaBox_Indicator.py",
-                   help="Indicator .py file in Scripts/pines/py/ (default: ArpaBox_Indicator.py)")
     p.add_argument("--strategy", default="ArpaBox_Strategy.py",
                    help="Strategy .py file in Scripts/pines/py/ (default: ArpaBox_Strategy.py)")
     p.add_argument("--engine", nargs="+",
@@ -258,8 +254,6 @@ def main() -> None:
     backtest_kwargs: dict[str, Any] = {}
     if hasattr(args, "no_cache"):
         backtest_kwargs["no_cache"] = args.no_cache
-    if hasattr(args, "indicator"):
-        backtest_kwargs["indicator"] = args.indicator
     if hasattr(args, "strategy"):
         backtest_kwargs["strategy"] = args.strategy
 

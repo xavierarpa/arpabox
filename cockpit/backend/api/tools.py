@@ -48,6 +48,15 @@ TOOL_REGISTRY: dict[str, dict] = {
         "output_dir": "scripts/pines/ts",
         "output_ext": ".ts",
     },
+    "pine2js": {
+        "label": "Pine → JavaScript",
+        "description": "Transpile Pine Script to JavaScript for browser evaluation",
+        "command": ["-m", "pine2js", "convert"],
+        "needs_file": True,
+        "output_flag": "-o",
+        "output_dir": "scripts/pines/js",
+        "output_ext": ".js",
+    },
     "pines2pine": {
         "label": "Merge Pine Scripts",
         "description": "Merge sub-indicators into one .pine",

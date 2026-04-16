@@ -1,4 +1,4 @@
-"""Generate backtest report as markdown + JSONL summary."""
+"""Generate backtest summary as JSON + JSONL."""
 
 from __future__ import annotations
 
@@ -8,8 +8,45 @@ from pathlib import Path
 from typing import Any
 
 from .types import BacktestResult
-from .metrics import Metrics, compute_metrics
-from .monte_carlo import MonteCarloResult, monte_carlo_equity
+from .metrics import compute_metrics
+from .monte_carlo import monte_carlo_equity
+
+
+def _serialize_trade(t: "Trade") -> dict[str, Any]:
+    """Serialize a Trade to the minimal source-only JSONL row."""
+    from .types import Trade  # noqa: F811 — deferred to avoid circular
+    return {
+        "dir": t.direction,
+        "entry": t.entry_price,
+        "exit": t.exit_price,
+        "t_in": t.entry_time,
+        "t_out": t.exit_time,
+        "reason": t.exit_reason,
+        "sl": [{"t": m.t, "p": m.p} for m in t.sl],
+        "tp": [{"t": m.t, "p": m.p} for m in t.tp],
+    }
+
+
+def _derive_trade_stats(trades: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compute trade_stats from serialized trade rows."""
+    if not trades:
+        return {
+            "sl_moved_to_be": 0,
+            "sl_trailed": 0,
+        }
+    be_count = 0
+    trail_count = 0
+    for t in trades:
+        sl_list = t.get("sl", [])
+        if len(sl_list) > 1:
+            trail_count += 1
+            entry = t.get("entry", 0)
+            if any(abs(m["p"] - entry) < 1e-8 for m in sl_list[1:]):
+                be_count += 1
+    return {
+        "sl_moved_to_be": be_count,
+        "sl_trailed": trail_count,
+    }
 
 
 def generate_report(
@@ -23,55 +60,32 @@ def generate_report(
     """
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    pnls = [t.pnl for t in result.trades]
+    # Derive PnL from source fields for metrics
+    pnls: list[float] = []
+    for t in result.trades:
+        if t.exit_price is not None and t.sl:
+            dir_sign = 1 if t.direction == "LONG" else -1
+            risk = abs(t.entry_price - t.sl[0].p)
+            lot = (result.initial_capital * 0.01 / risk) if risk > 0 else 0
+            pnl = (t.exit_price - t.entry_price) * dir_sign * lot
+            pnls.append(pnl)
+        else:
+            pnls.append(0.0)
+
     metrics = compute_metrics(pnls, result.equity_curve, result.initial_capital)
     mc = monte_carlo_equity(pnls, result.initial_capital, mc_iterations)
 
-    # JSONL trade log
+    # JSONL trade log — source-only fields
+    trade_rows: list[dict[str, Any]] = []
     trades_path = output_dir / "trades.jsonl"
     with open(trades_path, "w") as f:
         for t in result.trades:
-            risk_pts = abs(t.entry_price - t.original_sl_price) if t.original_sl_price else 0
-            pnl_pts = (t.exit_price - t.entry_price) * (1 if t.direction.value == "BULLISH" else -1) if t.exit_price else 0
-            r_multiple = pnl_pts / risk_pts if risk_pts > 0 else 0.0
-            box_height = t.box_top - t.box_bottom if t.box_top else 0
-            row = {
-                "type": t.signal.type.value,
-                "direction": t.direction.value,
-                "entry": t.entry_price,
-                "sl": t.original_sl_price if t.original_sl_price else t.sl_price,
-                "sl_final": t.sl_price,
-                "exit": t.exit_price,
-                "lot": t.lot,
-                "pnl": round(t.pnl, 2),
-                "r_multiple": round(r_multiple, 2),
-                "entry_bar": t.entry_bar,
-                "exit_bar": t.exit_bar,
-                "bars_held": (t.exit_bar - t.entry_bar) if t.exit_bar is not None else 0,
-                "entry_time": t.entry_time,
-                "exit_time": t.exit_time,
-                "exit_reason": t.exit_reason,
-                "sl_moved_be": t.sl_moved_be,
-                "sl_trailed": t.sl_trailed,
-                "box_top": round(t.box_top, 5),
-                "box_bottom": round(t.box_bottom, 5),
-                "box_height": round(box_height, 5),
-                "mae": round(t.mae, 2),
-                "mfe": round(t.mfe, 2),
-            }
+            row = _serialize_trade(t)
+            trade_rows.append(row)
             f.write(json.dumps(row) + "\n")
 
     # Summary JSON
-    # Derived trade stats
-    bars_held = [(t.exit_bar - t.entry_bar) for t in result.trades if t.exit_bar is not None]
-    be_count = sum(1 for t in result.trades if t.sl_moved_be)
-    trail_count = sum(1 for t in result.trades if t.sl_trailed)
-    r_multiples = []
-    for t in result.trades:
-        risk = abs(t.entry_price - t.original_sl_price) if t.original_sl_price else 0
-        if risk > 0 and t.exit_price is not None:
-            pts = (t.exit_price - t.entry_price) * (1 if t.direction.value == "BULLISH" else -1)
-            r_multiples.append(pts / risk)
+    trade_stats = _derive_trade_stats(trade_rows)
 
     summary_path = output_dir / "summary.json"
     summary = {
@@ -79,64 +93,15 @@ def generate_report(
         "monte_carlo": asdict(mc),
         "initial_capital": result.initial_capital,
         "final_equity": result.equity_curve[-1] if result.equity_curve else result.initial_capital,
-        "trade_stats": {
-            "avg_bars_held": round(sum(bars_held) / len(bars_held), 1) if bars_held else 0,
-            "min_bars_held": min(bars_held) if bars_held else 0,
-            "max_bars_held": max(bars_held) if bars_held else 0,
-            "sl_moved_to_be": be_count,
-            "sl_trailed": trail_count,
-            "avg_r_multiple": round(sum(r_multiples) / len(r_multiples), 2) if r_multiples else 0,
-            "best_r": round(max(r_multiples), 2) if r_multiples else 0,
-            "worst_r": round(min(r_multiples), 2) if r_multiples else 0,
-            "avg_mae": round(sum(t.mae for t in result.trades) / len(result.trades), 2) if result.trades else 0,
-            "avg_mfe": round(sum(t.mfe for t in result.trades) / len(result.trades), 2) if result.trades else 0,
-        },
+        "trade_stats": trade_stats,
     }
     with open(summary_path, "w") as f:
         json.dump(summary, f, indent=2)
 
-    # Markdown report
-    md_path = output_dir / "report.md"
-    md = _build_markdown(metrics, mc, result)
-    with open(md_path, "w") as f:
-        f.write(md)
-
-    return md_path
+    return output_dir / "summary.json"
 
 
-def _build_markdown(m: Metrics, mc: MonteCarloResult, r: BacktestResult) -> str:
-    final = r.equity_curve[-1] if r.equity_curve else r.initial_capital
-    return f"""# ArpaBox Backtest Report
 
-## Performance Summary
-
-| Metric | Value |
-|--------|-------|
-| Total trades | {m.total_trades} |
-| Win rate | {m.win_rate:.1%} |
-| Profit factor | {m.profit_factor:.2f} |
-| Expectancy | {m.expectancy:.2f} |
-| Net P&L | {m.net_pnl:.2f} |
-| Max drawdown | {m.max_drawdown_pct:.1%} ({m.max_drawdown_abs:.2f}) |
-| Sharpe ratio | {m.sharpe_ratio:.2f} |
-| Kelly fraction | {m.kelly_fraction:.3f} |
-| Final equity | {final:.2f} |
-
-## Monte Carlo ({mc.iterations:,} iterations)
-
-| Metric | Value |
-|--------|-------|
-| Median final equity | {mc.median_final_equity:.2f} |
-| 5th percentile | {mc.p5_equity:.2f} |
-| 95th percentile | {mc.p95_equity:.2f} |
-| Probability of ruin (50% DD) | {mc.prob_ruin:.2%} |
-| Median max drawdown | {mc.median_max_drawdown_pct:.1%} |
-
-## Trade Distribution
-
-- Wins: {m.wins} (avg {m.avg_win:.2f})
-- Losses: {m.losses} (avg {m.avg_loss:.2f})
-"""
 
 
 # ---------------------------------------------------------------------------
@@ -148,23 +113,11 @@ def _aggregate_trade_stats(
     all_trades: list[dict], summaries: list[tuple[str, dict]]
 ) -> dict:
     """Build aggregated trade_stats from per-instrument summaries & trades."""
-    bars = [t.get("bars_held", t.get("exit_bar", 0) - t.get("entry_bar", 0)) for t in all_trades]
-    r_vals = [t.get("r_multiple", 0) for t in all_trades if t.get("r_multiple") is not None]
-    mae_vals = [t.get("mae", 0) for t in all_trades]
-    mfe_vals = [t.get("mfe", 0) for t in all_trades]
     be_count = sum(s.get("trade_stats", {}).get("sl_moved_to_be", 0) for _, s in summaries)
     trail_count = sum(s.get("trade_stats", {}).get("sl_trailed", 0) for _, s in summaries)
     return {
-        "avg_bars_held": round(sum(bars) / len(bars), 1) if bars else 0,
-        "min_bars_held": min(bars) if bars else 0,
-        "max_bars_held": max(bars) if bars else 0,
         "sl_moved_to_be": be_count,
         "sl_trailed": trail_count,
-        "avg_r_multiple": round(sum(r_vals) / len(r_vals), 2) if r_vals else 0,
-        "best_r": round(max(r_vals), 2) if r_vals else 0,
-        "worst_r": round(min(r_vals), 2) if r_vals else 0,
-        "avg_mae": round(sum(mae_vals) / len(mae_vals), 2) if mae_vals else 0,
-        "avg_mfe": round(sum(mfe_vals) / len(mfe_vals), 2) if mfe_vals else 0,
     }
 
 
@@ -182,10 +135,10 @@ def generate_consolidated_report(run_dir: Path, period: str, count: int) -> Path
                 summaries.append((child.name, json.load(f)))
 
     if not summaries:
-        return run_dir / "REPORT.md"
+        return run_dir / "summary.json"
 
     # ------------------------------------------------------------------
-    # Consolidated trades.jsonl  (all trades, with symbol field)
+    # Collect all trades for aggregation
     # ------------------------------------------------------------------
     all_trades: list[dict] = []
     for sym, _ in summaries:
@@ -199,11 +152,7 @@ def generate_consolidated_report(run_dir: Path, period: str, count: int) -> Path
                         trade["symbol"] = sym
                         all_trades.append(trade)
 
-    all_trades.sort(key=lambda t: t.get("entry_bar", 0))
-
-    with open(run_dir / "trades.jsonl", "w") as f:
-        for t in all_trades:
-            f.write(json.dumps(t) + "\n")
+    all_trades.sort(key=lambda t: t.get("t_in", ""))
 
     # ------------------------------------------------------------------
     # Aggregate metrics
@@ -271,131 +220,4 @@ def generate_consolidated_report(run_dir: Path, period: str, count: int) -> Path
     with open(run_dir / "summary.json", "w") as f:
         json.dump(consolidated_summary, f, indent=2)
 
-    # ------------------------------------------------------------------
-    # Build REPORT.md
-    # ------------------------------------------------------------------
-    pf_str = "∞" if profit_factor == float("inf") or profit_factor > 1e9 else f"{profit_factor:.2f}"
-
-    lines = [
-        "# ArpaBox Consolidated Backtest Report",
-        "",
-        f"**Run:** `{run_dir.name}` &nbsp;|&nbsp; **Period:** {period} &nbsp;|&nbsp; **Candles:** {count}",
-        "",
-        "---",
-        "",
-        "## Portfolio Overview",
-        "",
-        "| Metric | Value |",
-        "|--------|-------|",
-        f"| Instruments | {len(summaries)} |",
-        f"| Total trades | {total_trades} |",
-        f"| Total wins / losses | {total_wins} / {total_losses} |",
-        f"| Overall win rate | {overall_wr:.1%} |",
-        f"| Avg win | {avg_win:+.2f} |",
-        f"| Avg loss | {avg_loss:.2f} |",
-        f"| Profit factor | {pf_str} |",
-        f"| Expectancy | {expectancy:+.2f} |",
-        f"| Kelly fraction | {kelly:.4f} |",
-        f"| Combined net P&L | {total_pnl:+.2f} |",
-        f"| Capital per instrument | {capital:,.2f} |",
-        f"| Total capital deployed | {total_capital:,.2f} |",
-        f"| Total final equity | {total_final_equity:,.2f} |",
-        f"| Portfolio return | {(total_final_equity - total_capital) / total_capital:.2%} |",
-        f"| Worst instrument DD | {worst_dd:.1%} |",
-        f"| Avg Sharpe | {avg_sharpe:.2f} |",
-        "",
-        "---",
-        "",
-        "## Per-Instrument Summary",
-        "",
-        "| Symbol | Trades | W / L | Win Rate | Net P&L | Final Equity | Avg Win | Avg Loss | Expectancy | Max DD | Sharpe | PF | Kelly | Risk of Ruin |",
-        "|--------|--------|-------|----------|---------|--------------|---------|----------|------------|--------|--------|----|-------|--------------|",
-    ]
-
-    best_pnl = ("", float("-inf"))
-    worst_pnl = ("", float("inf"))
-
-    for sym, s in summaries:
-        m = s["metrics"]
-        wr = f"{m['win_rate']:.0%}"
-        pnl = m["net_pnl"]
-        final = s["final_equity"]
-        dd = f"{m['max_drawdown_pct']:.1%}"
-        sharpe = f"{m['sharpe_ratio']:.2f}"
-        pf_raw = m["profit_factor"]
-        pf = "∞" if pf_raw == float("inf") or pf_raw > 1e9 else f"{pf_raw:.2f}"
-        pnl_str = f"{pnl:+.2f}"
-        aw = f"{m['avg_win']:+.2f}" if m['avg_win'] else "0.00"
-        al = f"{m['avg_loss']:.2f}" if m['avg_loss'] else "0.00"
-        exp = f"{m['expectancy']:+.2f}"
-        k = f"{m['kelly_fraction']:.3f}"
-        ror = f"{m['risk_of_ruin']:.2%}"
-
-        lines.append(
-            f"| {sym} | {m['total_trades']} | {m['wins']}/{m['losses']} | {wr} | {pnl_str} "
-            f"| {final:.2f} | {aw} | {al} | {exp} | {dd} | {sharpe} | {pf} | {k} | {ror} |"
-        )
-
-        if pnl > best_pnl[1]:
-            best_pnl = (sym, pnl)
-        if pnl < worst_pnl[1]:
-            worst_pnl = (sym, pnl)
-
-    # Monte Carlo summary
-    lines += [
-        "",
-        "---",
-        "",
-        "## Monte Carlo Summary",
-        "",
-        "| Symbol | Median Equity | P5 | P95 | P(Ruin) | Median Max DD |",
-        "|--------|---------------|----|-----|---------|---------------|",
-    ]
-    for sym, s in summaries:
-        mc = s["monte_carlo"]
-        lines.append(
-            f"| {sym} | {mc['median_final_equity']:.2f} | {mc['p5_equity']:.2f} "
-            f"| {mc['p95_equity']:.2f} | {mc['prob_ruin']:.2%} | {mc['median_max_drawdown_pct']:.1%} |"
-        )
-
-    # Trade log
-    if all_trades:
-        lines += [
-            "",
-            "---",
-            "",
-            "## Trade Log",
-            "",
-            "| # | Symbol | Type | Dir | Entry | SL | Exit | Lot | P&L | Bars | Reason |",
-            "|---|--------|------|-----|-------|----|------|-----|-----|------|--------|",
-        ]
-        for i, t in enumerate(all_trades, 1):
-            sl = t.get("sl", t.get("sl_final", ""))
-            lines.append(
-                f"| {i} | {t['symbol']} | {t['type']} | {t['direction']} "
-                f"| {t['entry']:.2f} | {sl:.2f} | {t['exit']:.2f} "
-                f"| {t['lot']} | {t['pnl']:+.2f} | {t['exit_bar'] - t['entry_bar']} | {t['exit_reason']} |"
-            )
-
-    # Highlights
-    lines += [
-        "",
-        "---",
-        "",
-        "## Highlights",
-        "",
-        f"- **Best performer:** {best_pnl[0]} ({best_pnl[1]:+.2f})",
-        f"- **Worst performer:** {worst_pnl[0]} ({worst_pnl[1]:+.2f})",
-        f"- **Instruments with 0 trades:** {', '.join(sym for sym, s in summaries if s['metrics']['total_trades'] == 0) or 'none'}",
-        "",
-    ]
-
-    md_path = run_dir / "REPORT.md"
-    with open(md_path, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines))
-
-    # Interactive HTML charts
-    from .visualize import generate_visual_report
-    generate_visual_report(run_dir)
-
-    return md_path
+    return run_dir / "summary.json"

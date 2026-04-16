@@ -7,9 +7,81 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `trade-derive.util.ts` — `deriveTrade`/`deriveTrades` utility to compute pnl, r_multiple, sl_initial, sl_final from source-only trade data
+- `DerivedTrade` interface extending `BacktestTrade` with computed fields in `backtest.models.ts`
+- `SlMove` and `TpMove` interfaces in `backtest.models.ts`
+- Indicator config auto-save/restore in Trade Viewer — `indicator_config.json` + `pine_artifacts.json` persisted per symbol in backtest folder
+
+### Changed
+- Redesigned `trades.jsonl` format to store only 7 source fields + sl[]/tp[] arrays; derived fields computed on read
+- `Trade`, `SlMove`, `TpMove` dataclasses in `backtest/types.py` rewritten for source-only model
+- `runner.py` — StrategyTrade→Trade conversion builds sl_moves array from original_sl + sl_price
+- `report.py` — new `_serialize_trade()` writes source-only JSONL rows; `_derive_trade_stats()` computes be_count/trail_count from sl arrays
+- `logs.py` — sort key changed from `entry_bar` to `t_in`
+- `backtest.models.ts` — `BacktestTrade` reduced to 7 source fields + sl/tp arrays; `TradeStats` simplified to `sl_moved_to_be` + `sl_trailed`
+- `backtest-charts.util.ts` — all chart builders updated to use `DerivedTrade`
+- `trade-table.component.ts` — columns updated for new fields (dir, sl_initial, t_in/t_out duration)
+- `report.component.ts/html` — uses `deriveTrades()`, removed duration/mae-mfe chart sections
+- All 7 report section components updated from `BacktestTrade` → `DerivedTrade`
+- `trade-viewer.component.ts` — loads summary for capital, calls `deriveTrades()`, updated field refs (direction→dir)
+- `trade-viewer.component.html` — updated trade info overlay (dir, sl_initial, removed bars_held)
+- `chart-manager.ts` — updated to `DerivedTrade`, iterates sl[] array for price lines, field mappings (t_in/t_out/dir)
+
+### Removed
+- `buildDurationData`, `buildMaeMfeData`, `buildMaeMfeScatterData` from `backtest-charts.util.ts`
+- Duration chart, MAE/MFE chart, MAE/MFE scatter components from report page
+- `GET/POST/DELETE /backtests/{platform}/{run_id}/{symbol}/indicator` endpoints in `logs.py`
+- `getIndicatorConfig`, `saveIndicatorConfig`, `deleteIndicatorConfig` methods in `api.service.ts`
+- `IndicatorConfig` interface in `trade-viewer.models.ts`
+- Auto-restore: switching symbol restores previously saved indicator (pine + input overrides)
+- Debounced auto-save (500ms) after every pine evaluation
+- `indicator_config` field returned in `/tradeviewer/{symbol}` endpoint
+- `pine2js` transpiler tool in `scripts/tools/pine2js/` — converts Pine Script v5 directly to JavaScript (CJS), bypassing the previous .ts→esbuild→.js pipeline
+- `pine2js` registered in `pyproject.toml` entry points, backend `TOOL_REGISTRY`, and frontend Tools page
+- `pine2js` entry in wizard docs `TOOLS_UX.md`
+- `js` variant detection in `_check_variants()` and `_variant_dirs()` in `pines.py`
+- `runtime.js` — CJS-bundled JS runtime compiled from `pine2ts/runtime.ts` via esbuild
+
+### Changed
+- `GET /api/pines/js/{path}` endpoint now compiles `.pine→.js` via `pine2js` directly instead of `.ts→.js` via esbuild
+- Trade Viewer pine dropdown now filters by `kind === 'indicator'` instead of `variants['ts']`
+- Removed `subprocess` import from `pines.py` (esbuild compilation replaced by in-process pine2js)
+
+### Removed
+- Stopped generating `charts.html` — frontend replaces it entirely
+- Stopped generating `REPORT.md` (consolidated) and per-instrument `report.md` — frontend replaces them
+- Stopped generating `pine_settings.json` per instrument — no longer needed without `charts.html`
+- Stopped generating root-level `trades.jsonl` — duplicate of per-instrument trades
+- Removed `/backtests/{platform}/{run_id}/report` API endpoint from cockpit backend
+- Removed `has_tradeviewer` and `has_report` flags from backtest list API
+- Removed `pine_settings` field from tradeviewer API response
+- Removed charts/report options from wizard logs menu
+- `visualize.py` is now dead code (no callers)
+- Removed indicator selection prompt from wizard backtest flow — backtests use default indicator, only strategy selection remains
+- Removed `--indicator` flag from wizard-generated eToro CLI command
+- Decoupled `_save_pine_artifacts()` from backtest pipeline — no longer runs automatically during `run_backtest_pipeline()`
+- Removed `indicator_file` parameter from `run_backtest_pipeline()` and `run_backtest()` in etoro CLI
+- Removed `--indicator` CLI argument from eToro backtest command
+- `_save_pine_artifacts()` in `runner.py` is now dead code (no callers)
+- Deleted `backtest/visualize.py` (~2900 lines dead code)
+- Deleted `_save_pine_artifacts()` from `backtest/runner.py` (~100 lines dead code)
+- Removed `BacktestDefaults.indicator` field from `wizard/config.py`
+
+### Added
+- Pine indicator selector + input editor in Trade Viewer — dropdown to pick any pine with a `.ts` variant, live in-browser evaluation via `PineEvaluatorService`, and collapsible input editor panel
+- `PineEvaluatorService` in `cockpit/frontend` — loads compiled `.js` pine modules, executes `pineMain()` bar-by-bar via `PineRuntime`, converts results to `PineArtifacts`
+- `PineInputEditorComponent` shared component — reusable grouped input form (bool/int/float/string/color/session) with reset-to-defaults
+- `GET /api/pines/{path}/js` backend endpoint — serves compiled JS for pine files, on-demand esbuild compilation when `.js` is missing or stale
+- `getPineJs()` method in `api.service.ts`
+- `@pine-runtime` path alias in Angular tsconfig for direct import of `pine-runtime.ts`
+- Pine Evaluation Plan analysis doc in `docs/frontend/PINE_EVALUATION_PLAN.md` — deep analysis of current pipeline failures, runtime mismatch, and three options (backend .py eval, pine2js tool, or fix current)
+- Pine Viewer Pipeline design doc in `docs/frontend/PINE_VIEWER_PIPELINE.md` — full architecture for indicator selection + input editing in Trade Viewer
 - Karpathy-inspired coding guidelines in `.github/instructions/karpathy.instructions.md` — four principles: Think Before Coding, Simplicity First, Surgical Changes, Goal-Driven Execution
 
 ### Fixed
+- Fixed `LOGS` path in `clean_logs.py` and `clean_caches.py` — `.parent.parent` resolved to `scripts/` instead of project root; changed to `.parent.parent.parent`
+- Fixed `GET /pines/{path}/js` 404 error — Starlette `{path:path}` greedily consumed `/js` suffix; restructured to `GET /pines/js/{path}` to avoid ambiguity
+- Fixed pine selector sending full workspace path (`scripts/pines/pine/...`) instead of pine-dir-relative path (`ArpaBox_Indicator.pine`) to `/js` endpoint
 - Fixed duplicate timestamp crash in `chart-manager.ts` `addTradeLine` — trades with equal entry/exit time caused lightweight-charts assertion error
 
 ### Added

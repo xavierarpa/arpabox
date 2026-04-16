@@ -2,7 +2,7 @@
 import shutil, sys
 from pathlib import Path
 
-LOGS = Path(__file__).resolve().parent.parent / "logs"
+LOGS = Path(__file__).resolve().parent.parent.parent / "logs"
 
 TARGETS = {
     "etoro": LOGS / "etoro" / "backtest",

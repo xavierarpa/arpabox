@@ -4,32 +4,31 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ..strategy.signals import Signal, SignalType
-from ..strategy.trend import Trend
+
+@dataclass
+class SlMove:
+    """Single SL movement event — timestamp + price."""
+    t: str = ""
+    p: float = 0.0
+
+
+@dataclass
+class TpMove:
+    """Single TP movement event — timestamp + price."""
+    t: str = ""
+    p: float = 0.0
 
 
 @dataclass
 class Trade:
-    signal: Signal
-    entry_price: float
-    sl_price: float
-    original_sl_price: float = 0.0
-    lot: float = 0.0
-    direction: Trend = Trend.UNDEFINED
-    entry_bar: int = 0
-    exit_bar: int | None = None
+    direction: str = ""          # "SHORT" | "LONG"
+    entry_price: float = 0.0
     exit_price: float | None = None
-    pnl: float = 0.0
-    exit_reason: str = ""
-    # Enriched fields
     entry_time: str = ""
     exit_time: str = ""
-    sl_moved_be: bool = False
-    sl_trailed: bool = False
-    box_top: float = 0.0
-    box_bottom: float = 0.0
-    mae: float = 0.0   # max adverse excursion (worst unrealised P&L)
-    mfe: float = 0.0   # max favorable excursion (best unrealised P&L)
+    exit_reason: str = ""
+    sl: list[SlMove] = field(default_factory=list)   # [0] = initial SL
+    tp: list[TpMove] = field(default_factory=list)
 
 
 @dataclass

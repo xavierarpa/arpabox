@@ -28,16 +28,8 @@ export interface BacktestMetrics {
 }
 
 export interface TradeStats {
-  avg_bars_held: number;
-  min_bars_held: number;
-  max_bars_held: number;
   sl_moved_to_be: number;
   sl_trailed: number;
-  avg_r_multiple: number;
-  best_r: number;
-  worst_r: number;
-  avg_mae: number;
-  avg_mfe: number;
 }
 
 export interface InstrumentSummary {
@@ -74,30 +66,35 @@ export interface MonteCarlo {
   median_max_drawdown_pct: number;
 }
 
+export interface SlMove {
+  t: string;
+  p: number;
+}
+
+export interface TpMove {
+  t: string;
+  p: number;
+}
+
+/** Source-only trade from trades.jsonl */
 export interface BacktestTrade {
-  type: string;
-  direction: 'BULLISH' | 'BEARISH';
+  dir: 'LONG' | 'SHORT';
   entry: number;
-  sl: number;
-  sl_final: number;
   exit: number;
-  lot: number;
+  t_in: string;
+  t_out: string;
+  reason: string;
+  sl: SlMove[];
+  tp: TpMove[];
+  symbol: string;
+}
+
+/** Derived trade fields computed on read */
+export interface DerivedTrade extends BacktestTrade {
   pnl: number;
   r_multiple: number;
-  entry_bar: number;
-  exit_bar: number;
-  bars_held: number;
-  entry_time: string;
-  exit_time: string;
-  exit_reason: string;
-  sl_moved_be: boolean;
-  sl_trailed: boolean;
-  box_top: number;
-  box_bottom: number;
-  box_height: number;
-  mae: number;
-  mfe: number;
-  symbol: string;
+  sl_initial: number;
+  sl_final: number;
 }
 
 /** Stat card configuration for the stats overview grid */

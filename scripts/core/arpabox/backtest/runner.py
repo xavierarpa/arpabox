@@ -6,7 +6,6 @@ Platforms call ``run_backtest_pipeline()`` after fetching candles.
 from __future__ import annotations
 
 import json
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +31,7 @@ def _calc_max_dd(equity_curve: list[float]) -> str:
 
 
 def _save_candles_for_viz(candles: list[Candle], symbol_dir: Path) -> None:
-    """Persist candle OHLCV data for the charts.html trade viewer."""
+    """Persist candle OHLCV data for frontend trade viewer."""
     symbol_dir.mkdir(parents=True, exist_ok=True)
     path = symbol_dir / "candles.json"
     data = [
@@ -48,114 +47,6 @@ def _save_candles_for_viz(candles: list[Candle], symbol_dir: Path) -> None:
     ]
     with open(path, "w") as f:
         json.dump(data, f)
-
-
-def _save_pine_artifacts(candles: list[Candle], symbol_dir: Path, indicator_file: str = "ArpaBox_Indicator.py") -> None:
-    """Run PineEngine on candles and save Pine indicator artifacts for chart overlay."""
-    if not ensure_pine_imports():
-        return
-
-    from tools.pine2py.pine_engine import PineEngine
-
-    ws_root = Path(__file__).resolve().parent.parent.parent.parent.parent
-    indicator_path = ws_root / "scripts" / "pines" / "py" / indicator_file
-    if not indicator_path.exists():
-        return
-
-    candle_dicts = [
-        {"o": c.open, "h": c.high, "l": c.low, "c": c.close, "v": c.volume, "t": c.timestamp}
-        for c in candles
-    ]
-
-    try:
-        engine = PineEngine(str(indicator_path))
-        result = engine.run(candle_dicts)
-    except Exception as e:
-        print(f"  [PINE] Error: {e}")
-        return
-
-    # Map bar_index → ISO timestamp to resolve xloc=bar_index
-    times = [c.timestamp for c in candles]
-
-    def _resolve(value: Any, xloc: str) -> str | None:
-        if value is None:
-            return None
-        if xloc == "bar_time":
-            return str(value)
-        idx = int(value)
-        return times[idx] if 0 <= idx < len(times) else None
-
-    boxes = []
-    for b in result.boxes:
-        if b.left is None or b.right is None or b.top is None or b.bottom is None:
-            continue
-        t1 = _resolve(b.left, b.xloc)
-        t2 = _resolve(b.right, b.xloc)
-        if t1 is None or t2 is None:
-            continue
-        boxes.append({
-            "t1": t1, "t2": t2, "top": b.top, "bottom": b.bottom,
-            "borderColor": b.border_color or "rgba(128,128,128,0.5)",
-            "bgColor": b.bgcolor or "rgba(128,128,128,0.1)",
-            "borderWidth": b.border_width,
-        })
-
-    lines = []
-    for ln in result.lines:
-        if ln.x1 is None or ln.y1 is None or ln.x2 is None or ln.y2 is None:
-            continue
-        t1 = _resolve(ln.x1, ln.xloc)
-        t2 = _resolve(ln.x2, ln.xloc)
-        if t1 is None or t2 is None:
-            continue
-        lines.append({
-            "t1": t1, "y1": ln.y1, "t2": t2, "y2": ln.y2,
-            "color": ln.color or "rgba(255,255,255,0.5)",
-            "style": ln.style or "solid", "width": ln.width or 1,
-        })
-
-    labels = []
-    for lb in result.labels:
-        if lb.x is None or lb.y is None:
-            continue
-        t = _resolve(lb.x, lb.xloc)
-        if t is None:
-            continue
-        labels.append({
-            "t": t, "y": lb.y, "text": lb.text or "",
-            "color": lb.color or "rgba(128,128,128,0.8)",
-            "textcolor": lb.textcolor or "#ffffff",
-            "style": lb.style or "label_down",
-        })
-
-    artifacts = {"boxes": boxes, "lines": lines, "labels": labels}
-
-    # Serialize plot series (MA500, etc.)
-    plots = {}
-    for title, values in result.plots.items():
-        meta = result.plot_meta.get(title, {})
-        data = []
-        for i, v in enumerate(values):
-            if i < len(times) and v is not None and v == v:  # discard NaN
-                data.append({"time": times[i], "value": v})
-        if data:
-            plots[title] = {
-                "data": data,
-                "color": meta.get("color", "rgba(255,255,255,0.8)"),
-                "linewidth": meta.get("linewidth", 1),
-            }
-    if plots:
-        artifacts["plots"] = plots
-    symbol_dir.mkdir(parents=True, exist_ok=True)
-    with open(symbol_dir / "pine_artifacts.json", "w") as f:
-        json.dump(artifacts, f)
-
-    # Save settings for the configuration panel in TradeViewer
-    if engine.settings:
-        with open(symbol_dir / "pine_settings.json", "w") as f:
-            json.dump(engine.settings, f)
-
-    print(f"  [PINE] {len(boxes)} boxes, {len(lines)} lines, {len(labels)} labels")
 
 
 def ensure_pine_imports() -> bool:
@@ -200,8 +91,7 @@ def run_pine_strategy(
 
     Returns a BacktestResult compatible with the existing report system.
     """
-    from ..strategy.signals import Signal, SignalType
-    from ..strategy.trend import Trend
+    from .types import SlMove
 
     if not ensure_pine_imports():
         raise ImportError("pine2py not available")
@@ -232,35 +122,26 @@ def run_pine_strategy(
 
     pine_result = engine.run(candle_dicts)
 
-    # Convert StrategyTrade → Trade
+    # Convert StrategyTrade → Trade (source-only fields)
     trades: list[Trade] = []
     for st in pine_result.trades:
-        sig_type = SignalType.SIGNAL_A if "SigA" in st.id else SignalType.SIGNAL_B
-        direction = Trend.BULLISH if st.direction == 1 else Trend.BEARISH
-        signal = Signal(
-            type=sig_type,
-            direction=direction,
-            entry_price=st.entry_price,
-            sl_price=st.original_sl if st.original_sl else st.sl_price,
-            box=None,
-            timestamp=str(st.entry_time),
-        )
+        initial_sl = st.original_sl if st.original_sl else st.sl_price
+        entry_t = str(st.entry_time)
+        sl_moves = [SlMove(t=entry_t, p=initial_sl)]
+        # If final SL differs from initial, add it as a trail move
+        if st.sl_price and abs(st.sl_price - initial_sl) > 1e-8:
+            exit_t = str(st.exit_time) if st.exit_time else entry_t
+            sl_moves.append(SlMove(t=exit_t, p=st.sl_price))
+
         trades.append(Trade(
-            signal=signal,
+            direction="LONG" if st.direction == 1 else "SHORT",
             entry_price=st.entry_price,
-            sl_price=st.sl_price,
-            original_sl_price=st.original_sl if st.original_sl else st.sl_price,
-            lot=st.qty,
-            direction=direction,
-            entry_bar=st.entry_bar,
-            exit_bar=st.exit_bar,
             exit_price=st.exit_price,
-            pnl=st.pnl,
-            exit_reason=st.exit_reason,
-            entry_time=str(st.entry_time),
+            entry_time=entry_t,
             exit_time=str(st.exit_time) if st.exit_time else "",
-            mae=st.mae,
-            mfe=st.mfe,
+            exit_reason=st.exit_reason,
+            sl=sl_moves,
+            tp=[],
         ))
 
     return BacktestResult(
@@ -280,7 +161,6 @@ async def run_backtest_pipeline(
     period: str,
     count: int,
     llm: LLMBridge | None = None,
-    indicator_file: str = "ArpaBox_Indicator.py",
     strategy_file: str = "ArpaBox_Strategy.py",
 ) -> Path | None:
     """Run backtest engine on pre-fetched candles, generate reports.
@@ -306,7 +186,7 @@ async def run_backtest_pipeline(
         instr_cfg = instruments_config.get(symbol, {})
         pv = instr_cfg.get("point_value", 1.0)
 
-        # Save candles for visualization in charts.html
+        # Save candles for frontend visualization
         _save_candles_for_viz(candles, run_dir / symbol)
 
         print(f"[BACKTEST] {symbol} ...")
@@ -321,7 +201,6 @@ async def run_backtest_pipeline(
 
         all_results[symbol] = result
         out = run_dir / symbol
-        _save_pine_artifacts(candles, out, indicator_file=indicator_file)
         report = generate_report(result, out, backtest.monte_carlo_iterations)
         print(f"  [{symbol}] {len(result.trades)} trades, P&L: {sum(t.pnl for t in result.trades):+.2f}")
 
@@ -366,14 +245,10 @@ async def run_backtest_pipeline(
     # Open consolidated in VS Code
     import subprocess
     import shutil
-    import webbrowser
     if consolidated and shutil.which("code"):
         try:
             subprocess.Popen(["code", str(consolidated)])
         except OSError:
             pass
-    charts = run_dir / "charts.html"
-    if charts.exists():
-        webbrowser.open(charts.as_uri())
 
     return consolidated

@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { BacktestSummary, BacktestTrade } from '../shared/models/backtest.models';
-import { TradeViewerSymbolData } from '../pages/logs/trade-viewer/models/trade-viewer.models';
+import { TradeViewerSymbolData, PineArtifacts } from '../pages/logs/trade-viewer/models/trade-viewer.models';
 import { DashboardSummary } from '../pages/dashboard/models/dashboard.models';
 import { AccountConfig, AccountTestResult } from '../pages/accounts/models/account.models';
 import { PineFileInfo, PineDetail, PineInputUpdateRequest } from '../pages/pines/models/pine.models';
@@ -160,6 +160,28 @@ export class ApiService {
     );
   }
 
+  getIndicatorConfig(platform: string, runId: string, symbol: string): Observable<Record<string, unknown> | null> {
+    return this.http.get<Record<string, unknown> | null>(
+      `${this.base}/logs/backtests/${platform}/${runId}/${encodeURIComponent(symbol)}/indicator`,
+    );
+  }
+
+  saveIndicatorConfig(
+    platform: string, runId: string, symbol: string,
+    pine: string, inputs: Record<string, unknown>, artifacts: PineArtifacts,
+  ): Observable<{ status: string }> {
+    return this.http.post<{ status: string }>(
+      `${this.base}/logs/backtests/${platform}/${runId}/${encodeURIComponent(symbol)}/indicator`,
+      { pine, inputs, artifacts },
+    );
+  }
+
+  deleteIndicatorConfig(platform: string, runId: string, symbol: string): Observable<{ status: string }> {
+    return this.http.delete<{ status: string }>(
+      `${this.base}/logs/backtests/${platform}/${runId}/${encodeURIComponent(symbol)}/indicator`,
+    );
+  }
+
   // --- Tools ---
 
   getTools(): Observable<ToolInfo[]> {
@@ -227,5 +249,10 @@ export class ApiService {
       `${this.base}/pines/${encoded}/inputs`,
       inputs,
     );
+  }
+
+  getPineJs(pinePath: string): Observable<string> {
+    const encoded = pinePath.split('/').map(encodeURIComponent).join('/');
+    return this.http.get(`${this.base}/pines/js/${encoded}`, { responseType: 'text' });
   }
 }
