@@ -32,15 +32,19 @@ import {
   SimulatorTrade,
   SimulatorPhase,
   LiveSimulatorTrade,
+  ManualTrade,
+  TradeOrder,
 } from './models/simulator.models';
 import { PineFileInfo, PineDetail, PineInputMeta } from '../pines/models/pine.models';
 import { ChartManager } from '../logs/trade-viewer/services/chart-manager';
+import { TradePanelComponent } from './components/trade-panel/trade-panel.component';
 
 import {
   Time,
   SeriesMarker,
   LineStyle,
   ISeriesApi,
+  IPriceLine,
 } from 'lightweight-charts';
 
 interface SymbolOption {
@@ -68,6 +72,7 @@ interface SymbolOption {
     MatSlideToggleModule,
     MatSliderModule,
     MatTooltipModule,
+    TradePanelComponent,
   ],
   templateUrl: './simulator.component.html',
   styleUrl: './simulator.component.scss',
@@ -143,7 +148,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   });
 
   strategies = computed(() => {
-    return this.pines().filter(p => p.variants['py']);
+    return this.pines().filter(p => p.kind === 'strategy' && p.variants['py']);
   });
 
   pineInputs = computed((): PineInputMeta[] => {
@@ -181,7 +186,9 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     const result = this.simResult();
     if (!result) return [];
     const bar = this.currentBar();
-    return result.trades.filter(t => t.exit_bar !== null && t.exit_bar <= bar);
+    const stratClosed = result.trades.filter(t => t.exit_bar !== null && t.exit_bar <= bar);
+    const manualClosed = this.manualTrades().filter(mt => mt.status !== 'open');
+    return [...stratClosed, ...manualClosed];
   });
 
   visibleTrades = computed((): LiveSimulatorTrade[] => {
@@ -190,7 +197,8 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     const bar = this.currentBar();
     const candles = result.candles;
 
-    return result.trades
+    // Strategy trades
+    const stratTrades: LiveSimulatorTrade[] = result.trades
       .filter(t => t.entry_bar <= bar)
       .map(t => {
         const isOpen = t.exit_bar === null || t.exit_bar > bar;
@@ -231,6 +239,67 @@ export class SimulatorComponent implements OnInit, OnDestroy {
 
         return { ...t, is_open: isOpen, live_exit, live_pnl, live_pips, mfe, mae };
       });
+
+    // Manual trades → same LiveSimulatorTrade shape
+    const manualLive: LiveSimulatorTrade[] = this.manualTrades()
+      .filter(mt => mt.entry_bar <= bar)
+      .map(mt => {
+        const isOpen = mt.status === 'open';
+        const effectiveExitBar = isOpen ? bar : mt.exit_bar!;
+        const currentClose = candles[bar]?.c ?? mt.entry_price;
+        const isLong = mt.dir === 'LONG';
+
+        let live_exit: number | null;
+        let live_pnl: number;
+        let live_pips: number;
+
+        if (isOpen) {
+          live_exit = currentClose;
+          const diff = isLong ? currentClose - mt.entry_price : mt.entry_price - currentClose;
+          live_pnl = Math.round(diff * 100) / 100;
+          live_pips = Math.round(diff * 10) / 10;
+        } else {
+          live_exit = mt.exit_price;
+          live_pnl = mt.pnl;
+          live_pips = mt.pips;
+        }
+
+        const risk = Math.abs(mt.entry_price - mt.sl);
+        let mfeRaw = 0, maeRaw = 0;
+        for (let i = mt.entry_bar; i <= Math.min(effectiveExitBar, candles.length - 1); i++) {
+          const c = candles[i];
+          if (isLong) {
+            mfeRaw = Math.max(mfeRaw, c.h - mt.entry_price);
+            maeRaw = Math.max(maeRaw, mt.entry_price - c.l);
+          } else {
+            mfeRaw = Math.max(mfeRaw, mt.entry_price - c.l);
+            maeRaw = Math.max(maeRaw, c.h - mt.entry_price);
+          }
+        }
+        const mfe = risk > 0 ? Math.round((mfeRaw / risk) * 100) / 100 : 0;
+        const mae = risk > 0 ? Math.round((maeRaw / risk) * 100) / 100 : 0;
+
+        return {
+          id: mt.id,
+          dir: mt.dir,
+          entry_bar: mt.entry_bar,
+          exit_bar: mt.exit_bar,
+          entry_price: mt.entry_price,
+          exit_price: mt.exit_price,
+          sl: mt.sl,
+          tp: mt.tp,
+          pnl: mt.pnl,
+          pips: mt.pips,
+          is_open: isOpen,
+          live_exit,
+          live_pnl,
+          live_pips,
+          mfe,
+          mae,
+        };
+      });
+
+    return [...stratTrades, ...manualLive];
   });
 
   liveStats = computed(() => {
@@ -255,9 +324,10 @@ export class SimulatorComponent implements OnInit, OnDestroy {
 
   canRun = computed(() =>
     this.selectedSymbol().length > 0 &&
-    this.strategy().length > 0 &&
     this.phase() !== 'loading'
   );
+
+  isManual = computed(() => !this.strategy());
 
   isPlaying = computed(() => this.phase() === 'playing');
   isPaused = computed(() => this.phase() === 'paused');
@@ -269,6 +339,30 @@ export class SimulatorComponent implements OnInit, OnDestroy {
 
   /** Trade connector line series (entry→exit dashed lines) */
   private tradeLines: ISeriesApi<'Line'>[] = [];
+
+  // ── Manual Trading ──────────────────────────────────────
+  showTradePanel = signal(false);
+  manualTrades = signal<ManualTrade[]>([]);
+  visiblePriceRange = signal<{ high: number; low: number } | null>(null);
+  private manualTradeCounter = 0;
+
+  /** Price lines for pending trade config (SL/TP/Entry) */
+  private entryPriceLine: IPriceLine | null = null;
+  private slPriceLine: IPriceLine | null = null;
+  private tpPriceLine: IPriceLine | null = null;
+
+  /** Price lines for open manual trades */
+  private openTradeLines: { tradeId: number; sl: IPriceLine | null; tp: IPriceLine | null; entry: IPriceLine | null }[] = [];
+
+  /** Drag state */
+  private dragging: 'sl' | 'tp' | null = null;
+  private dragBound = {
+    mousedown: (e: MouseEvent) => this._onDragStart(e),
+    mousemove: (e: MouseEvent) => this._onDragMove(e),
+    mouseup: () => this._onDragEnd(),
+  };
+
+  readonly tradePanelRef = viewChild<TradePanelComponent>('tradePanel');
 
   ngOnInit(): void {
     this.api.getSimulatorConfig().subscribe({
@@ -288,16 +382,23 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.stopPlayback();
     this._clearTradeLines();
+    this._clearPendingPriceLines();
+    this._detachDragListeners();
     this.chartManager.destroy();
   }
 
   // ── Navigation ─────────────────────────────────────────
 
   backToConfig(): void {
-    this.stopPlayback();
-    this._clearTradeLines();
+    this._clearPendingPriceLines();
+    this._detachDragListeners();
+    this.closeTradePanel();
     this.simResult.set(null);
     this.currentBar.set(0);
+    this.chartCandles = [];
+    this.chartVolumes = [];
+    this.manualTrades.set([]);
+    this.manualTradeCounter = 0;
     this.chartCandles = [];
     this.chartVolumes = [];
     this.chartManager.destroy();
@@ -396,11 +497,13 @@ export class SimulatorComponent implements OnInit, OnDestroy {
         this.stopPlayback();
         this.phase.set('done');
         this._updateChartToBar(result.candles.length - 1);
+        this._checkManualTradeExits(result.candles.length - 1);
         this.cdr.markForCheck();
         return;
       }
       this.currentBar.set(next);
       this._updateChartToBar(next);
+      this._checkManualTradeExits(next);
       this.cdr.markForCheck();
     }, this.speed());
   }
@@ -425,6 +528,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     this.currentBar.set(next);
     this.phase.set('paused');
     this._updateChartToBar(next);
+    this._checkManualTradeExits(next);
   }
 
   stepBack(): void {
@@ -437,10 +541,14 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   runAll(): void {
     const result = this.simResult();
     if (!result) return;
-    this.stopPlayback();
-    this.currentBar.set(result.candles.length - 1);
+    const lastBar = result.candles.length - 1;
+    // Check all bars for manual trade exits
+    for (let i = this.currentBar(); i <= lastBar; i++) {
+      this._checkManualTradeExits(i);
+    }
+    this.currentBar.set(lastBar);
     this.phase.set('done');
-    this._updateChartToBar(result.candles.length - 1);
+    this._updateChartToBar(lastBar);
   }
 
   onSpeedChange(value: number): void {
@@ -592,6 +700,71 @@ export class SimulatorComponent implements OnInit, OnDestroy {
       this.tradeLines.push(line);
     }
 
+    // Manual trade connector lines
+    for (const mt of this.manualTrades()) {
+      if (mt.entry_bar > barIdx) continue;
+
+      const isLong = mt.dir === 'LONG';
+      const entryCandle = this.chartCandles[mt.entry_bar];
+      if (!entryCandle) continue;
+
+      const isOpen = mt.status === 'open';
+      const exitBarIdx = isOpen ? barIdx : mt.exit_bar!;
+      const exitCandle = this.chartCandles[exitBarIdx];
+      if (!exitCandle) continue;
+
+      const exitPrice = isOpen
+        ? this.chartCandles[barIdx]?.close ?? mt.entry_price
+        : mt.exit_price!;
+
+      let exitTime = exitCandle.time;
+      if ((exitTime as number) <= (entryCandle.time as number)) {
+        exitTime = ((entryCandle.time as number) + 1) as Time;
+      }
+
+      const line = chart.addLineSeries({
+        color: '#ffffff',
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        crosshairMarkerVisible: false,
+        lastValueVisible: false,
+        priceLineVisible: false,
+      });
+      line.setData([
+        { time: entryCandle.time, value: mt.entry_price },
+        { time: exitTime, value: exitPrice },
+      ]);
+
+      const entryColor = isLong ? '#3b82f6' : '#ef4444';
+      const exitColor = isLong ? '#ef4444' : '#3b82f6';
+      const mMarkers: SeriesMarker<Time>[] = [
+        {
+          time: entryCandle.time,
+          position: isLong ? 'belowBar' : 'aboveBar',
+          shape: isLong ? 'arrowUp' : 'arrowDown',
+          color: entryColor,
+          text: `#${mt.id - 1000}M`,
+        },
+      ];
+
+      if (!isOpen) {
+        mMarkers.push({
+          time: exitTime,
+          position: isLong ? 'aboveBar' : 'belowBar',
+          shape: isLong ? 'arrowDown' : 'arrowUp',
+          color: exitColor,
+          text: '',
+        });
+      }
+
+      mMarkers.sort((a, b) => (a.time as number) - (b.time as number));
+      line.setMarkers(mMarkers);
+      this.tradeLines.push(line);
+    }
+
+    // Update open trade price lines (SL/TP/Entry for active manual trades)
+    this._updateOpenTradePriceLines();
+
     // Scroll behavior: fit on first bars, scroll on subsequent
     if (chart) {
       if (barIdx <= 1) {
@@ -610,6 +783,338 @@ export class SimulatorComponent implements OnInit, OnDestroy {
       try { chart.removeSeries(s); } catch { /* already removed */ }
     }
     this.tradeLines = [];
+  }
+
+  // ── Manual Trading ──────────────────────────────────────
+
+  openTradePanel(): void {
+    this.showTradePanel.set(true);
+    const candles = this.simResult()?.candles;
+    if (!candles) return;
+    const price = candles[this.currentBar()]?.c ?? 0;
+
+    // Compute visible price range from recent candles
+    const bar = this.currentBar();
+    const lookback = Math.min(50, bar + 1);
+    let high = -Infinity, low = Infinity;
+    for (let i = bar; i > bar - lookback; i--) {
+      const c = candles[i];
+      if (!c) continue;
+      if (c.h > high) high = c.h;
+      if (c.l < low) low = c.l;
+    }
+    this.visiblePriceRange.set(high > low ? { high, low } : null);
+
+    // Entry price line
+    this._setEntryPriceLine(price);
+  }
+
+  closeTradePanel(): void {
+    this.showTradePanel.set(false);
+    this._clearPendingPriceLines();
+    this._detachDragListeners();
+  }
+
+  onSlLineChange(price: number | null): void {
+    this._setSlPriceLine(price);
+  }
+
+  onTpLineChange(price: number | null): void {
+    this._setTpPriceLine(price);
+  }
+
+  onPlaceTrade(order: TradeOrder): void {
+    const result = this.simResult();
+    if (!result) return;
+    const bar = this.currentBar();
+    const candle = result.candles[bar];
+    if (!candle) return;
+
+    this.manualTradeCounter++;
+    const trade: ManualTrade = {
+      id: 1000 + this.manualTradeCounter, // Offset to avoid ID collision with strategy trades
+      dir: order.dir,
+      entry_bar: bar,
+      entry_price: candle.c,
+      sl: order.sl,
+      tp: order.tp,
+      exit_bar: null,
+      exit_price: null,
+      pnl: 0,
+      pips: 0,
+      status: 'open',
+    };
+
+    this.manualTrades.update(trades => [...trades, trade]);
+    this.showTradePanel.set(false);
+    this._clearPendingPriceLines();
+    this._detachDragListeners();
+    this._updateOpenTradePriceLines();
+    this._updateChartToBar(bar);
+  }
+
+  closeManualTrade(tradeId: number): void {
+    const result = this.simResult();
+    if (!result) return;
+    const bar = this.currentBar();
+    const candle = result.candles[bar];
+    if (!candle) return;
+
+    this.manualTrades.update(trades =>
+      trades.map(t => {
+        if (t.id !== tradeId || t.status !== 'open') return t;
+        const isLong = t.dir === 'LONG';
+        const diff = isLong ? candle.c - t.entry_price : t.entry_price - candle.c;
+        return {
+          ...t,
+          exit_bar: bar,
+          exit_price: candle.c,
+          pnl: Math.round(diff * 100) / 100,
+          pips: Math.round(diff * 10) / 10,
+          status: 'closed_manual' as const,
+        };
+      }),
+    );
+    this._updateOpenTradePriceLines();
+    this._updateChartToBar(bar);
+  }
+
+  /** Check manual trades for SL/TP hits on given candle */
+  private _checkManualTradeExits(barIdx: number): void {
+    const result = this.simResult();
+    if (!result) return;
+    const candle = result.candles[barIdx];
+    if (!candle) return;
+
+    let changed = false;
+    const updated = this.manualTrades().map(t => {
+      if (t.status !== 'open') return t;
+      const isLong = t.dir === 'LONG';
+
+      // SL hit check
+      if (isLong && candle.l <= t.sl) {
+        changed = true;
+        const diff = t.sl - t.entry_price;
+        return { ...t, exit_bar: barIdx, exit_price: t.sl, pnl: Math.round(diff * 100) / 100, pips: Math.round(diff * 10) / 10, status: 'closed_sl' as const };
+      }
+      if (!isLong && candle.h >= t.sl) {
+        changed = true;
+        const diff = t.entry_price - t.sl;
+        return { ...t, exit_bar: barIdx, exit_price: t.sl, pnl: Math.round(diff * 100) / 100, pips: Math.round(diff * 10) / 10, status: 'closed_sl' as const };
+      }
+
+      // TP hit check
+      if (t.tp !== null) {
+        if (isLong && candle.h >= t.tp) {
+          changed = true;
+          const diff = t.tp - t.entry_price;
+          return { ...t, exit_bar: barIdx, exit_price: t.tp, pnl: Math.round(diff * 100) / 100, pips: Math.round(diff * 10) / 10, status: 'closed_tp' as const };
+        }
+        if (!isLong && candle.l <= t.tp) {
+          changed = true;
+          const diff = t.entry_price - t.tp;
+          return { ...t, exit_bar: barIdx, exit_price: t.tp, pnl: Math.round(diff * 100) / 100, pips: Math.round(diff * 10) / 10, status: 'closed_tp' as const };
+        }
+      }
+
+      return t;
+    });
+
+    if (changed) {
+      this.manualTrades.set(updated);
+      this._updateOpenTradePriceLines();
+    }
+  }
+
+  // ── Price Lines ────────────────────────────────────────
+
+  private _setEntryPriceLine(price: number): void {
+    this._removeEntryPriceLine();
+    const series = this.chartManager.getSeries();
+    if (!series) return;
+    this.entryPriceLine = (series as { createPriceLine(o: unknown): IPriceLine }).createPriceLine({
+      price,
+      color: '#3b82f6',
+      lineWidth: 1,
+      lineStyle: LineStyle.Dashed,
+      axisLabelVisible: true,
+      title: 'Entry',
+    });
+    this._attachDragListeners();
+  }
+
+  private _setSlPriceLine(price: number | null): void {
+    this._removeSlPriceLine();
+    if (price === null) return;
+    const series = this.chartManager.getSeries();
+    if (!series) return;
+    const panel = this.tradePanelRef();
+    const money = panel ? panel.slMoney() : 0;
+    const moneyStr = money !== 0 ? ` ($${money.toFixed(2)})` : '';
+    this.slPriceLine = (series as { createPriceLine(o: unknown): IPriceLine }).createPriceLine({
+      price,
+      color: '#ef4444',
+      lineWidth: 1,
+      lineStyle: LineStyle.Dashed,
+      axisLabelVisible: true,
+      title: `SL${moneyStr}`,
+    });
+  }
+
+  private _setTpPriceLine(price: number | null): void {
+    this._removeTpPriceLine();
+    if (price === null) return;
+    const series = this.chartManager.getSeries();
+    if (!series) return;
+    const panel = this.tradePanelRef();
+    const money = panel ? panel.tpMoney() : 0;
+    const moneyStr = money > 0 ? ` (+$${money.toFixed(2)})` : '';
+    this.tpPriceLine = (series as { createPriceLine(o: unknown): IPriceLine }).createPriceLine({
+      price,
+      color: '#22c55e',
+      lineWidth: 1,
+      lineStyle: LineStyle.Dashed,
+      axisLabelVisible: true,
+      title: `TP${moneyStr}`,
+    });
+  }
+
+  private _removeEntryPriceLine(): void {
+    if (this.entryPriceLine) {
+      const series = this.chartManager.getSeries();
+      if (series) (series as { removePriceLine(l: IPriceLine): void }).removePriceLine(this.entryPriceLine);
+      this.entryPriceLine = null;
+    }
+  }
+
+  private _removeSlPriceLine(): void {
+    if (this.slPriceLine) {
+      const series = this.chartManager.getSeries();
+      if (series) (series as { removePriceLine(l: IPriceLine): void }).removePriceLine(this.slPriceLine);
+      this.slPriceLine = null;
+    }
+  }
+
+  private _removeTpPriceLine(): void {
+    if (this.tpPriceLine) {
+      const series = this.chartManager.getSeries();
+      if (series) (series as { removePriceLine(l: IPriceLine): void }).removePriceLine(this.tpPriceLine);
+      this.tpPriceLine = null;
+    }
+  }
+
+  private _clearPendingPriceLines(): void {
+    this._removeEntryPriceLine();
+    this._removeSlPriceLine();
+    this._removeTpPriceLine();
+  }
+
+  /** Update price lines for currently open manual trades */
+  private _updateOpenTradePriceLines(): void {
+    // Remove old
+    const series = this.chartManager.getSeries();
+    if (series) {
+      for (const ref of this.openTradeLines) {
+        if (ref.sl) try { (series as { removePriceLine(l: IPriceLine): void }).removePriceLine(ref.sl); } catch {}
+        if (ref.tp) try { (series as { removePriceLine(l: IPriceLine): void }).removePriceLine(ref.tp); } catch {}
+        if (ref.entry) try { (series as { removePriceLine(l: IPriceLine): void }).removePriceLine(ref.entry); } catch {}
+      }
+    }
+    this.openTradeLines = [];
+
+    if (!series) return;
+    const createPL = series as { createPriceLine(o: unknown): IPriceLine };
+    for (const t of this.manualTrades()) {
+      if (t.status !== 'open') continue;
+      const entry = createPL.createPriceLine({ price: t.entry_price, color: '#3b82f6', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: '' });
+      const sl = createPL.createPriceLine({ price: t.sl, color: '#ef4444', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: `SL #${t.id - 1000}` });
+      const tp = t.tp !== null
+        ? createPL.createPriceLine({ price: t.tp, color: '#22c55e', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: `TP #${t.id - 1000}` })
+        : null;
+      this.openTradeLines.push({ tradeId: t.id, sl, tp, entry });
+    }
+  }
+
+  // ── Drag SL/TP Lines ──────────────────────────────────
+
+  private _attachDragListeners(): void {
+    const el = this.chartContainer()?.nativeElement;
+    if (!el) return;
+    // Use capture phase to intercept before lightweight-charts handles mouse events
+    el.addEventListener('mousedown', this.dragBound.mousedown, true);
+  }
+
+  private _detachDragListeners(): void {
+    const el = this.chartContainer()?.nativeElement;
+    if (!el) return;
+    el.removeEventListener('mousedown', this.dragBound.mousedown, true);
+    document.removeEventListener('mousemove', this.dragBound.mousemove);
+    document.removeEventListener('mouseup', this.dragBound.mouseup);
+  }
+
+  private _onDragStart(e: MouseEvent): void {
+    if (!this.showTradePanel()) return;
+    const series = this.chartManager.getSeries();
+    if (!series) return;
+
+    const el = this.chartContainer()?.nativeElement;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const y = e.clientY - rect.top;
+    const price = (series as { coordinateToPrice(y: number): number }).coordinateToPrice(y);
+    if (price == null) return;
+
+    const slPrice = this.tradePanelRef()?.slPrice();
+    const tpPrice = this.tradePanelRef()?.tpPrice();
+    const threshold = Math.abs(price) * 0.004; // 0.4% threshold (wider for easier grabbing)
+
+    if (slPrice != null && Math.abs(price - slPrice) < threshold) {
+      this.dragging = 'sl';
+    } else if (tpPrice != null && Math.abs(price - tpPrice) < threshold) {
+      this.dragging = 'tp';
+    } else {
+      return; // Let chart handle the event normally
+    }
+
+    // Block chart from panning when dragging SL/TP
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+    el.style.cursor = 'ns-resize';
+    document.addEventListener('mousemove', this.dragBound.mousemove);
+    document.addEventListener('mouseup', this.dragBound.mouseup);
+  }
+
+  private _onDragMove(e: MouseEvent): void {
+    if (!this.dragging) return;
+    const series = this.chartManager.getSeries();
+    if (!series) return;
+    const el = this.chartContainer()?.nativeElement;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const y = e.clientY - rect.top;
+    const price = (series as { coordinateToPrice(y: number): number }).coordinateToPrice(y);
+    if (price == null) return;
+
+    const panel = this.tradePanelRef();
+    if (!panel) return;
+
+    if (this.dragging === 'sl') {
+      panel.updateSlFromDrag(Math.round(price * 100000) / 100000);
+      this._setSlPriceLine(price);
+    } else if (this.dragging === 'tp') {
+      panel.updateTpFromDrag(Math.round(price * 100000) / 100000);
+      this._setTpPriceLine(price);
+    }
+    this.cdr.markForCheck();
+  }
+
+  private _onDragEnd(): void {
+    this.dragging = null;
+    const el = this.chartContainer()?.nativeElement;
+    if (el) el.style.cursor = '';
+    document.removeEventListener('mousemove', this.dragBound.mousemove);
+    document.removeEventListener('mouseup', this.dragBound.mouseup);
   }
 
   // ── Defaults ────────────────────────────────────────────

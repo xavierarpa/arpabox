@@ -100,7 +100,7 @@ class SimulatorConfigResponse(BaseModel):
 class SimulatorRunRequest(BaseModel):
     source: str
     symbol: str
-    strategy: str
+    strategy: str = ""  # empty = manual mode
     period: str = "1H"
     count: int = Field(default=1000, ge=10, le=50000)
     capital: float = Field(default=10_000, ge=100)
@@ -160,6 +160,22 @@ class SimulatorRunResponse(BaseModel):
 
 # ── Helpers ───────────────────────────────────────────────────
 
+
+def _is_strategy_pine(pine_path: Path) -> bool:
+    """Check if a .pine file declares strategy() (not indicator())."""
+    try:
+        with open(pine_path, encoding="utf-8") as f:
+            for line in f:
+                stripped = line.strip()
+                if stripped.startswith("strategy("):
+                    return True
+                if stripped.startswith("indicator("):
+                    return False
+    except OSError:
+        return False
+    return False
+
+
 def _load_instruments(path: Path) -> list[dict[str, str]]:
     if not path.exists():
         return []
@@ -200,12 +216,18 @@ async def get_simulator_config() -> SimulatorConfigResponse:
         "yahoo": YAHOO_SYMBOLS,
     }
 
+    # Only list strategy scripts (not indicators)
+    pine_dir = root / "scripts" / "pines" / "pine"
     py_dir = root / "scripts" / "pines" / "py"
     scripts: list[str] = []
     if py_dir.is_dir():
-        scripts = sorted(
-            f.name for f in py_dir.glob("*.py") if not f.name.startswith("__")
-        )
+        for f in sorted(py_dir.glob("*.py")):
+            if f.name.startswith("__"):
+                continue
+            # Check if corresponding .pine declares strategy()
+            pine_file = pine_dir / f.name.replace(".py", ".pine")
+            if pine_file.exists() and _is_strategy_pine(pine_file):
+                scripts.append(f.name)
 
     sessions = [
         {"value": "always", "label": "Always — no filter, 24/7"},
@@ -241,7 +263,7 @@ async def run_simulator(req: SimulatorRunRequest) -> SimulatorRunResponse:
         raise HTTPException(400, f"Invalid source: {req.source}")
     if not SAFE_SYMBOL.match(req.symbol):
         raise HTTPException(400, f"Invalid symbol: {req.symbol}")
-    if not SAFE_SCRIPT.match(req.strategy):
+    if req.strategy and not SAFE_SCRIPT.match(req.strategy):
         raise HTTPException(400, f"Invalid strategy: {req.strategy}")
     if req.session not in SESSIONS:
         raise HTTPException(400, f"Invalid session: {req.session}")
@@ -261,8 +283,23 @@ async def run_simulator(req: SimulatorRunRequest) -> SimulatorRunResponse:
 
     logger.info(
         "Simulator: %s %s — %d candles, strategy=%s",
-        req.source, req.symbol, len(candles), req.strategy,
+        req.source, req.symbol, len(candles), req.strategy or "Manual",
     )
+
+    sim_candles = [
+        SimulatorCandle(
+            t=c.timestamp, o=c.open, h=c.high,
+            l=c.low, c=c.close, v=c.volume,
+        )
+        for c in candles
+    ]
+
+    # Manual mode: just return candles, no strategy execution
+    if not req.strategy:
+        bars = _build_bars(sim_candles, [])
+        return SimulatorRunResponse(
+            candles=sim_candles, bars=bars, trades=[], summary=SimulatorSummary(),
+        )
 
     # 2. Resolve point value
     pv = _get_point_value(req.source, req.symbol, root)
@@ -293,13 +330,6 @@ async def run_simulator(req: SimulatorRunRequest) -> SimulatorRunResponse:
         raise HTTPException(500, f"Strategy error: {exc}")
 
     # 4. Convert to simulator response
-    sim_candles = [
-        SimulatorCandle(
-            t=c.timestamp, o=c.open, h=c.high,
-            l=c.low, c=c.close, v=c.volume,
-        )
-        for c in candles
-    ]
     sim_trades = _convert_trades(bt_result.trades, sim_candles, pv)
     bars = _build_bars(sim_candles, sim_trades)
     summary = _build_summary(sim_trades)

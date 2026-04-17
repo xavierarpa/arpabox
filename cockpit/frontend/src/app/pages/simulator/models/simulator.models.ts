@@ -86,3 +86,28 @@ export interface LiveSimulatorTrade extends SimulatorTrade {
 }
 
 export type SimulatorPhase = 'config' | 'loading' | 'ready' | 'playing' | 'paused' | 'done';
+
+// ── Manual Trading ─────────────────────────────────────
+
+export type TradeDirection = 'LONG' | 'SHORT';
+
+export interface ManualTrade {
+  id: number;
+  dir: TradeDirection;
+  entry_bar: number;
+  entry_price: number;
+  sl: number;
+  tp: number | null;
+  exit_bar: number | null;
+  exit_price: number | null;
+  pnl: number;
+  pips: number;
+  status: 'open' | 'closed_sl' | 'closed_tp' | 'closed_manual';
+}
+
+export interface TradeOrder {
+  dir: TradeDirection;
+  sl: number;
+  tp: number | null;
+  riskPct: number;
+}

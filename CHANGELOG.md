@@ -6,17 +6,40 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Manual trading mode in Simulator: "Take Trade" button opens floating order panel with Long/Short toggle, SL/TP price inputs, Risk %, auto-calculated lot size and RR ratio
+- Draggable SL/TP price lines on chart during trade setup — drag to adjust, values sync with trade panel
+- Entry/SL/TP horizontal price lines on chart (blue/red/green dashed) for both pending and open trades
+- Close button on open manual trades in trade log
+- Manual trade lifecycle: place → live P/L tracking → auto-close on SL/TP hit or manual close
+- Draggable trade panel header — panel can be repositioned within chart area
+- Potential loss/profit ($) displayed next to SL/TP fields in trade panel
+- Money amounts shown on SL/TP chart price line titles (e.g. `SL ($100.00)`, `TP (+$200.00)`)
+
 ### Changed
 - Removed topbar and footer from cockpit layout — sidebar toggle button moved to top of sidebar, backend status dot moved to bottom of sidebar with tooltip
 - Restructured Simulator into two-screen layout: config screen (two-column with Data Source, Symbol, Trading Params, Strategy, Strategy Settings) and simulation screen (toolbar + chart + results + trade log)
 - Reordered Simulator config: Data Source now appears before Symbol
 - Strategy Settings panel moved to config screen (right column) instead of inline below strategy selector
+- Moved Strategy selector to left column right after Symbol in Simulator config
+- Trading Parameters section hidden when Strategy is Manual (not relevant for manual mode)
+
+### Fixed
+- SL/TP line drag no longer conflicts with chart panning — uses capture phase + stopImmediatePropagation
+- SL/TP defaults now based on visible price range (~15%) instead of fixed 0.5%, preventing values outside chart view
+- Wider drag threshold (0.4% vs 0.2%) + ns-resize cursor feedback when dragging SL/TP lines
 - Simulator progress bar styled white instead of default blue
 - Simulator trade markers now match TradeViewer style: white dashed connector lines from entry→exit with directional arrows (no more circles)
 - Simulator trade log shows live P/L for open trades, updating candle-by-candle in real time
 - Added MFE (Max Favorable Excursion) and MAE (Max Adverse Excursion) columns to Simulator trade log, displayed in R multiples
+- Simulator defaults to "Manual" mode (no strategy) — can run simulation with just candles
+- Strategy dropdown now filters to strategy-only scripts (excludes indicator .py files) using pine `strategy()` declaration detection
 
 ### Fixed
+- Fixed corrupted HTML template in `simulator.component.html` — broken close-trade button markup restored
+- Fixed truncated strategy trade exit marker push in `simulator.component.ts` — missing `text` property and closing braces
+- Fixed duplicate `_updateChartToBar` call in `runAll()` with missing closing parenthesis
+- Fixed garbled code after manual trade connector lines section — duplicate marker/sort/push blocks removed
 - Fixed Simulator candles not rendering — eToro API returns descending candles; added `candles.sort(key=lambda c: c.timestamp)` in `simulator.py` to ensure ascending order for lightweight-charts
 - Fixed Simulator chart candles invisible during playback — added `fitContent()` on first bar and `scrollToRealTime()` on subsequent bars
 - Fixed Simulator trade log and stats not updating during playback — added `ChangeDetectorRef.markForCheck()` in `setInterval` to trigger OnPush change detection

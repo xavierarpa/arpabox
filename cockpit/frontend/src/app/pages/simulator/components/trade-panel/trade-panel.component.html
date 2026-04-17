@@ -1,0 +1,105 @@
+<div class="trade-panel">
+  <div class="panel-header" (mousedown)="onHeaderMouseDown($event)">
+    <span class="panel-title">New Trade</span>
+    <button mat-icon-button class="close-btn" (click)="onCancel(); $event.stopPropagation()">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
+  <!-- Direction toggle -->
+  <div class="dir-toggle">
+    <button
+      class="dir-btn long"
+      [class.active]="dir() === 'LONG'"
+      (click)="setDir('LONG')"
+    >Long</button>
+    <button
+      class="dir-btn short"
+      [class.active]="dir() === 'SHORT'"
+      (click)="setDir('SHORT')"
+    >Short</button>
+  </div>
+
+  <!-- Entry price (read-only) -->
+  <div class="field-row entry-row">
+    <span class="field-label">Entry</span>
+    <span class="field-value mono">{{ currentPrice() | number:'1.2-5' }}</span>
+  </div>
+
+  <!-- Stop Loss -->
+  <div class="field-row">
+    <mat-slide-toggle [checked]="slEnabled()" (change)="onSlToggle($event.checked)" class="field-toggle" />
+    <span class="field-label">Stop Loss</span>
+    <input
+      type="number"
+      class="price-input mono"
+      [value]="slPrice()"
+      (input)="onSlInput(+$any($event.target).value)"
+      [step]="currentPrice() > 100 ? 0.01 : 0.00001"
+    />
+    @if (slEnabled() && slMoney() !== 0) {
+      <span class="money-hint loss">${{ slMoney() | number:'1.2-2' }}</span>
+    }
+  </div>
+
+  <!-- Take Profit -->
+  <div class="field-row">
+    <mat-slide-toggle [checked]="tpEnabled()" (change)="onTpToggle($event.checked)" class="field-toggle" />
+    <span class="field-label">Take Profit</span>
+    <input
+      type="number"
+      class="price-input mono"
+      [value]="tpPrice()"
+      (input)="onTpInput(+$any($event.target).value)"
+      [step]="currentPrice() > 100 ? 0.01 : 0.00001"
+    />
+    @if (tpEnabled() && tpMoney() > 0) {
+      <span class="money-hint profit">+${{ tpMoney() | number:'1.2-2' }}</span>
+    }
+  </div>
+
+  <div class="separator"></div>
+
+  <!-- Risk % -->
+  <div class="field-row">
+    <span class="field-label">Risk %</span>
+    <input
+      type="number"
+      class="small-input mono"
+      [value]="riskPct()"
+      (input)="onRiskInput(+$any($event.target).value)"
+      min="0.1"
+      max="100"
+      step="0.1"
+    />
+    <span class="field-unit">% of balance</span>
+  </div>
+
+  <!-- Lot Size + RR -->
+  <div class="field-row computed-row">
+    <span class="field-label">Lot Size</span>
+    <span class="field-value mono">{{ lotSize() | number:'1.2-2' }}</span>
+    @if (rr() > 0) {
+      <span class="rr-badge" [class.good]="rr() >= 2" [class.poor]="rr() < 1">
+        RR {{ rr() | number:'1.2-2' }}
+      </span>
+    }
+  </div>
+
+  <!-- Risk amount -->
+  <div class="field-row computed-row">
+    <span class="field-label">Risk</span>
+    <span class="field-value mono loss">${{ riskAmount() | number:'1.2-2' }}</span>
+  </div>
+
+  <!-- Actions -->
+  <div class="panel-actions">
+    <button class="action-btn cancel-btn" (click)="onCancel()">Cancel</button>
+    <button
+      class="action-btn place-btn"
+      [class.long]="dir() === 'LONG'"
+      [class.short]="dir() === 'SHORT'"
+      (click)="onPlace()"
+    >Place Trade</button>
+  </div>
+</div>

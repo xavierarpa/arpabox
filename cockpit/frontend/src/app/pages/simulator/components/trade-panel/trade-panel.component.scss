@@ -1,0 +1,238 @@
+.trade-panel {
+  width: 280px;
+  background: var(--ab-surface);
+  border: 1px solid var(--ab-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  font-size: 0.8rem;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ab-border);
+  cursor: grab;
+  user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  .panel-title {
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: var(--ab-text);
+  }
+
+  .close-btn {
+    width: 28px;
+    height: 28px;
+    line-height: 28px;
+
+    mat-icon {
+      font-size: 16px;
+      width: 16px;
+      height: 16px;
+    }
+  }
+}
+
+// ── Direction Toggle ────────────────────────────────────
+
+.dir-toggle {
+  display: flex;
+  margin: 8px 12px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--ab-border);
+}
+
+.dir-btn {
+  flex: 1;
+  padding: 8px 0;
+  border: none;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.85rem;
+  transition: background 0.15s, color 0.15s;
+  background: transparent;
+  color: var(--ab-text-muted);
+
+  &.long.active {
+    background: var(--ab-accent);
+    color: #fff;
+  }
+
+  &.short.active {
+    background: var(--ab-loss);
+    color: #fff;
+  }
+}
+
+// ── Field Rows ──────────────────────────────────────────
+
+.field-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+}
+
+.entry-row {
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid var(--ab-border);
+}
+
+.field-label {
+  font-size: 0.75rem;
+  color: var(--ab-text-secondary);
+  min-width: 65px;
+}
+
+.field-value {
+  color: var(--ab-text);
+  font-size: 0.8rem;
+}
+
+.field-toggle {
+  transform: scale(0.7);
+  margin: 0 -4px;
+}
+
+.field-unit {
+  font-size: 0.65rem;
+  color: var(--ab-text-muted);
+}
+
+.price-input,
+.small-input {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--ab-border);
+  border-radius: 4px;
+  color: var(--ab-text);
+  padding: 4px 6px;
+  font-size: 0.75rem;
+  outline: none;
+  transition: border-color 0.15s;
+
+  &:focus {
+    border-color: var(--ab-accent);
+  }
+}
+
+.price-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.small-input {
+  width: 50px;
+  text-align: center;
+}
+
+.mono {
+  font-family: monospace;
+}
+
+// ── Computed Row ────────────────────────────────────────
+
+.computed-row {
+  padding: 2px 12px;
+
+  .field-value {
+    font-weight: 600;
+  }
+}
+
+.rr-badge {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-family: monospace;
+  background: rgba(255, 165, 0, 0.2);
+  color: orange;
+
+  &.good {
+    background: rgba(34, 197, 94, 0.2);
+    color: var(--ab-profit);
+  }
+
+  &.poor {
+    background: rgba(239, 68, 68, 0.2);
+    color: var(--ab-loss);
+  }
+}
+
+.separator {
+  height: 1px;
+  background: var(--ab-border);
+  margin: 6px 12px;
+}
+
+.loss {
+  color: var(--ab-loss);
+}
+
+.profit {
+  color: var(--ab-profit);
+}
+
+.money-hint {
+  font-size: 0.65rem;
+  font-weight: 600;
+  font-family: monospace;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+// ── Actions ─────────────────────────────────────────────
+
+.panel-actions {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--ab-border);
+}
+
+.action-btn {
+  flex: 1;
+  padding: 8px 0;
+  border: 1px solid var(--ab-border);
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.8rem;
+  transition: background 0.15s, opacity 0.15s;
+}
+
+.cancel-btn {
+  background: transparent;
+  color: var(--ab-text-muted);
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+}
+
+.place-btn {
+  border: none;
+  color: #fff;
+
+  &.long {
+    background: var(--ab-accent);
+
+    &:hover { opacity: 0.85; }
+  }
+
+  &.short {
+    background: var(--ab-loss);
+
+    &:hover { opacity: 0.85; }
+  }
+}

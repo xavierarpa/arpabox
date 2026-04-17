@@ -88,7 +88,27 @@
             </mat-card-content>
           </mat-card>
 
-          <!-- Trading Parameters -->
+          <!-- Strategy (right after Symbol) -->
+          <mat-card class="section-card">
+            <mat-card-header>
+              <mat-icon mat-card-avatar>code</mat-icon>
+              <mat-card-title>Strategy</mat-card-title>
+            </mat-card-header>
+            <mat-card-content>
+              <mat-form-field appearance="outline" class="full-width">
+                <mat-label>Strategy</mat-label>
+                <mat-select [value]="strategy()" (selectionChange)="onStrategyChange($event.value)">
+                  <mat-option value="">Manual</mat-option>
+                  @for (s of strategies(); track s.filename) {
+                    <mat-option [value]="s.filename.replace('.pine', '.py')">{{ s.name || s.filename }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            </mat-card-content>
+          </mat-card>
+
+          <!-- Trading Parameters (hidden in manual mode) -->
+          @if (!isManual()) {
           <mat-card class="section-card">
             <mat-card-header>
               <mat-icon mat-card-avatar>account_balance</mat-icon>
@@ -124,29 +144,11 @@
               </mat-slide-toggle>
             </mat-card-content>
           </mat-card>
+          }
         </div>
 
         <!-- ── Right column ─────────────────────────────── -->
         <div class="config-col">
-
-          <!-- Strategy -->
-          <mat-card class="section-card">
-            <mat-card-header>
-              <mat-icon mat-card-avatar>code</mat-icon>
-              <mat-card-title>Strategy</mat-card-title>
-            </mat-card-header>
-            <mat-card-content>
-              <mat-form-field appearance="outline" class="full-width">
-                <mat-label>Strategy (.py)</mat-label>
-                <mat-select [value]="strategy()" (selectionChange)="onStrategyChange($event.value)">
-                  <mat-option value="">— Select —</mat-option>
-                  @for (s of scripts(); track s) {
-                    <mat-option [value]="s">{{ s }}</mat-option>
-                  }
-                </mat-select>
-              </mat-form-field>
-            </mat-card-content>
-          </mat-card>
 
           <!-- Strategy Settings -->
           @if (pineInputs().length > 0) {
@@ -289,8 +291,19 @@
         </button>
         <span class="sim-info">
           <span class="sim-symbol">{{ selectedSymbol() }}</span>
-          <span class="sim-meta">{{ source() | uppercase }} · {{ period() }} · {{ totalBars() }} bars · {{ strategy() }}</span>
+          <span class="sim-meta">{{ source() | uppercase }} · {{ period() }} · {{ totalBars() }} bars · {{ strategy() || 'Manual' }}</span>
         </span>
+
+        <!-- Take Trade button (manual mode) -->
+        @if (isManual()) {
+          <button
+            class="take-trade-btn"
+            [class.active]="showTradePanel()"
+            (click)="showTradePanel() ? closeTradePanel() : openTradePanel()"
+            [disabled]="phase() === 'ready' && currentBar() === 0"
+          >Take Trade</button>
+        }
+
         <div class="sim-controls">
           <!-- Speed -->
           <mat-icon class="speed-icon">speed</mat-icon>
@@ -332,6 +345,21 @@
       <!-- Chart -->
       <div class="chart-wrapper">
         <div #chartContainer class="chart-container"></div>
+
+        <!-- Trade panel (floating over chart) -->
+        @if (showTradePanel()) {
+          <app-trade-panel
+            #tradePanel
+            [currentPrice]="simResult()!.candles[currentBar()]?.c ?? 0"
+            [capital]="capital()"
+            [defaultRisk]="riskPct()"
+            [visibleRange]="visiblePriceRange()"
+            (placeTrade)="onPlaceTrade($event)"
+            (cancel)="closeTradePanel()"
+            (slChange)="onSlLineChange($event)"
+            (tpChange)="onTpLineChange($event)"
+          />
+        }
       </div>
 
       <!-- Results bar -->
@@ -412,6 +440,9 @@
                 <span class="col-pips mono">{{ trade.live_pips | number:'1.1-1' }}</span>
                 <span class="col-pnl mono" [class.profit]="trade.live_pnl > 0" [class.loss]="trade.live_pnl < 0">
                   {{ trade.live_pnl > 0 ? '+' : '' }}{{ trade.live_pnl | number:'1.2-2' }}
+                  @if (trade.is_open && trade.id > 1000) {
+                    <button class="close-trade-btn" (click)="closeManualTrade(trade.id); $event.stopPropagation()" matTooltip="Close trade">&#10005;</button>
+                  }
                   @if (trade.is_open) {
                     <span class="open-badge">OPEN</span>
                   }
