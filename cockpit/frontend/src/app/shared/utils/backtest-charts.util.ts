@@ -31,8 +31,8 @@ export function buildStatCards(s: BacktestSummary): StatConfig[] {
     { value: pf, label: 'Profit Factor', tooltip: 'Gross profit / Gross loss. Above 1.0 = profitable', colorClass: 'neutral' },
     { value: formatPnl(m.expectancy), label: 'Expectancy', tooltip: 'Average expected P&L per trade', colorClass: pnlClass(m.expectancy) },
     { value: m.kelly_fraction.toFixed(3), label: 'Kelly', tooltip: 'Kelly Criterion: optimal fraction of capital to risk per trade', colorClass: 'neutral' },
-    { value: `${(m.worst_instrument_drawdown_pct).toFixed(1)}%`, label: 'Worst DD', tooltip: 'Largest peak-to-trough decline across instruments', colorClass: 'negative' },
-    { value: m.avg_sharpe_ratio.toFixed(2), label: 'Avg Sharpe', tooltip: 'Risk-adjusted return. Above 1.0 good, above 2.0 excellent', colorClass: 'neutral' },
+    { value: `${(m.worst_instrument_drawdown_pct ?? 0).toFixed(1)}%`, label: 'Worst DD', tooltip: 'Largest peak-to-trough decline across instruments', colorClass: 'negative' },
+    { value: (m.avg_sharpe_ratio ?? 0).toFixed(2), label: 'Avg Sharpe', tooltip: 'Risk-adjusted return. Above 1.0 good, above 2.0 excellent', colorClass: 'neutral' },
     { value: `${ts.sl_moved_to_be}`, label: 'SL → BE', tooltip: 'Times the SL was moved to entry price (breakeven)', colorClass: 'neutral' },
     { value: `${ts.sl_trailed}`, label: 'SL Trailed', tooltip: 'Times the SL was trailed forward with new boxes', colorClass: 'neutral' },
   ];

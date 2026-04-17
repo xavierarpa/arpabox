@@ -22,8 +22,8 @@ export interface BacktestMetrics {
   expectancy: number;
   kelly_fraction: number;
   net_pnl: number;
-  worst_instrument_drawdown_pct: number;
-  avg_sharpe_ratio: number;
+  worst_instrument_drawdown_pct?: number;
+  avg_sharpe_ratio?: number;
 }
 
 export interface TradeStats {

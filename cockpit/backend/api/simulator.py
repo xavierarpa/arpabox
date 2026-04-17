@@ -687,6 +687,8 @@ async def save_report(req: SaveReportRequest) -> SaveReportResponse:
             "max_drawdown_pct": 0.0,
             "max_drawdown_abs": 0.0,
             "net_pnl": round(total_pnl, 2),
+            "worst_instrument_drawdown_pct": 0.0,
+            "avg_sharpe_ratio": 0.0,
             "sharpe_ratio": 0.0,
             "risk_of_ruin": 0.0,
             "kelly_fraction": 0.0,

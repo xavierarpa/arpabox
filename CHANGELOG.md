@@ -29,6 +29,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Trading Parameters section now always visible (including manual mode) — needed for data cache toggle and other settings
 
 ### Fixed
+- Simulator save-report now writes `worst_instrument_drawdown_pct` and `avg_sharpe_ratio` in summary.json — matches backtest log format expected by Report component
+- `buildStatCards` in `backtest-charts.util.ts` now uses `?? 0` for `worst_instrument_drawdown_pct` and `avg_sharpe_ratio` — prevents crash when fields missing
+- `BacktestMetrics` model: `worst_instrument_drawdown_pct` and `avg_sharpe_ratio` now optional — simulator reports don't compute these
 - Chart price scale now has 10% top/bottom margins — prevents candles stretching to full height on few-candle views (simulator start/reset)
 - Trade panel position now persists across open/close — saved before hiding, restored on reopen
 - SL/TP drag threshold now pixel-based (~10px) instead of price-percentage — prevents accidental drag when clicking far from lines
