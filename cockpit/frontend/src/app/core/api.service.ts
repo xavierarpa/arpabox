@@ -281,4 +281,17 @@ export class ApiService {
   runSimulator(req: SimulatorRunRequest): Observable<SimulatorRunResponse> {
     return this.http.post<SimulatorRunResponse>(`${this.base}/simulator/run`, req);
   }
+
+  saveSimulatorReport(body: {
+    name: string;
+    symbol: string;
+    candles: unknown[];
+    trades: unknown[];
+    summary: unknown;
+    capital: number;
+  }): Observable<{ platform: string; run_id: string }> {
+    return this.http.post<{ platform: string; run_id: string }>(
+      `${this.base}/simulator/save-report`, body,
+    );
+  }
 }

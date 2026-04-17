@@ -92,6 +92,7 @@ export class ChartManager {
       },
       rightPriceScale: {
         borderColor: '#333333',
+        scaleMargins: { top: 0.1, bottom: 0.1 },
       },
     });
 

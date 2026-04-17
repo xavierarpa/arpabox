@@ -23,6 +23,7 @@ import { MatSliderModule } from '@angular/material/slider';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { FormsModule } from '@angular/forms';
 import { KeyValuePipe, DecimalPipe, UpperCasePipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import {
   ApiService,
 } from '../../core/api.service';
@@ -73,6 +74,7 @@ interface SymbolOption {
     MatSliderModule,
     MatTooltipModule,
     TradePanelComponent,
+    RouterLink,
   ],
   templateUrl: './simulator.component.html',
   styleUrl: './simulator.component.scss',
@@ -332,6 +334,23 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   isPlaying = computed(() => this.phase() === 'playing');
   isPaused = computed(() => this.phase() === 'paused');
   hasResult = computed(() => this.simResult() !== null);
+  savedReportId = signal<string | null>(null);
+
+  /** All trades (strategy + manual) for saving as report */
+  allTrades = computed(() => {
+    const result = this.simResult();
+    const stratTrades = (result?.trades ?? []).map(t => ({
+      id: t.id, dir: t.dir, entry_bar: t.entry_bar, exit_bar: t.exit_bar,
+      entry_price: t.entry_price, exit_price: t.exit_price,
+      sl: t.sl, tp: t.tp, pnl: t.pnl, pips: t.pips, status: t.exit_bar != null ? 'closed' : 'open',
+    }));
+    const manualT = this.manualTrades().map(mt => ({
+      id: mt.id, dir: mt.dir, entry_bar: mt.entry_bar, exit_bar: mt.exit_bar,
+      entry_price: mt.entry_price, exit_price: mt.exit_price,
+      sl: mt.sl, tp: mt.tp, pnl: mt.pnl, pips: mt.pips, status: mt.status,
+    }));
+    return [...stratTrades, ...manualT];
+  });
 
   /** Pre-computed chart candles (full set, converted once) */
   private chartCandles: { time: Time; open: number; high: number; low: number; close: number }[] = [];
@@ -353,6 +372,9 @@ export class SimulatorComponent implements OnInit, OnDestroy {
 
   /** Price lines for open manual trades */
   private openTradeLines: { tradeId: number; sl: IPriceLine | null; tp: IPriceLine | null; entry: IPriceLine | null }[] = [];
+
+  /** Saved panel position for persistence across show/hide */
+  private panelPos: { left: string; top: string } | null = null;
 
   /** Drag state */
   private dragging: 'sl' | 'tp' | null = null;
@@ -460,6 +482,8 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     this.errorMsg.set('');
     this.simResult.set(null);
     this.currentBar.set(0);
+    this.savedReportId.set(null);
+    this.manualTrades.set([]);
 
     this.api.runSimulator({
       source: this.source(),
@@ -711,12 +735,13 @@ export class SimulatorComponent implements OnInit, OnDestroy {
       const entryCandle = this.chartCandles[mt.entry_bar];
       if (!entryCandle) continue;
 
-      const isOpen = mt.status === 'open';
-      const exitBarIdx = isOpen ? barIdx : mt.exit_bar!;
+      // Treat as visually open if still open OR exit hasn't been reached yet
+      const isVisuallyOpen = mt.status === 'open' || (mt.exit_bar !== null && mt.exit_bar > barIdx);
+      const exitBarIdx = isVisuallyOpen ? barIdx : mt.exit_bar!;
       const exitCandle = this.chartCandles[exitBarIdx];
       if (!exitCandle) continue;
 
-      const exitPrice = isOpen
+      const exitPrice = isVisuallyOpen
         ? this.chartCandles[barIdx]?.close ?? mt.entry_price
         : mt.exit_price!;
 
@@ -750,7 +775,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
         },
       ];
 
-      if (!isOpen) {
+      if (!isVisuallyOpen) {
         mMarkers.push({
           time: exitTime,
           position: isLong ? 'aboveBar' : 'belowBar',
@@ -793,6 +818,17 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   openTradePanel(): void {
     if (this.isPlaying()) this.pause();
     this.showTradePanel.set(true);
+    // Restore saved panel position after DOM renders
+    if (this.panelPos) {
+      requestAnimationFrame(() => {
+        const host = this.tradePanelRef()?.hostEl?.nativeElement;
+        if (host) {
+          host.style.left = this.panelPos!.left;
+          host.style.top = this.panelPos!.top;
+          host.style.right = 'unset';
+        }
+      });
+    }
     const candles = this.simResult()?.candles;
     if (!candles) return;
     const price = candles[this.currentBar()]?.c ?? 0;
@@ -814,6 +850,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   }
 
   closeTradePanel(): void {
+    this._savePanelPos();
     this.showTradePanel.set(false);
     this._clearPendingPriceLines();
     this._detachDragListeners();
@@ -850,6 +887,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     };
 
     this.manualTrades.update(trades => [...trades, trade]);
+    this._savePanelPos();
     this.showTradePanel.set(false);
     this._clearPendingPriceLines();
     // Keep drag listeners alive for open trade SL/TP editing
@@ -881,6 +919,31 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     );
     this._updateOpenTradePriceLines();
     this._updateChartToBar(bar);
+  }
+
+  promptSaveReport(): void {
+    const name = prompt('Report name:');
+    if (!name?.trim()) return;
+
+    const result = this.simResult();
+    if (!result) return;
+
+    this.api.saveSimulatorReport({
+      name: name.trim(),
+      symbol: this.selectedSymbol(),
+      candles: result.candles,
+      trades: this.allTrades(),
+      summary: this.liveStats(),
+      capital: this.capital(),
+    }).subscribe({
+      next: (res) => {
+        this.savedReportId.set(res.run_id);
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        alert(`Failed to save report: ${err?.error?.detail ?? err.message}`);
+      },
+    });
   }
 
   /** Check manual trades for SL/TP hits on given candle */
@@ -1045,6 +1108,13 @@ export class SimulatorComponent implements OnInit, OnDestroy {
 
   // ── Drag SL/TP Lines ──────────────────────────────────
 
+  private _savePanelPos(): void {
+    const host = this.tradePanelRef()?.hostEl?.nativeElement;
+    if (host && host.style.left) {
+      this.panelPos = { left: host.style.left, top: host.style.top };
+    }
+  }
+
   private _attachDragListeners(): void {
     const el = this.chartContainer()?.nativeElement;
     if (!el) return;
@@ -1071,7 +1141,9 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     const price = (series as { coordinateToPrice(y: number): number }).coordinateToPrice(y);
     if (price == null) return;
 
-    const threshold = Math.abs(price) * 0.004;
+    // Use pixel-based threshold (~10px) converted to price distance
+    const priceAt10pxAbove = (series as { coordinateToPrice(y: number): number }).coordinateToPrice(y - 10);
+    const threshold = priceAt10pxAbove != null ? Math.abs(priceAt10pxAbove - price) : Math.abs(price) * 0.002;
 
     // Collect all candidate SL/TP targets (pending panel + open trades)
     const candidates: { type: 'sl' | 'tp'; dist: number; tradeId: number | null }[] = [];

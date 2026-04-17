@@ -595,3 +595,121 @@ def _build_summary(trades: list[SimulatorTrade]) -> SimulatorSummary:
         profit_factor=round(pf, 2),
         max_drawdown=round(max_dd, 2),
     )
+
+
+# ── Save simulation as report ────────────────────────────────
+
+SAFE_REPORT_NAME = re.compile(r"^[\w\- ]+$")
+
+
+class SaveReportRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    symbol: str
+    candles: list[SimulatorCandle]
+    trades: list[dict[str, Any]]  # Merged strategy + manual trades (frontend format)
+    summary: dict[str, Any]
+    capital: float = 10_000
+
+
+class SaveReportResponse(BaseModel):
+    platform: str
+    run_id: str
+
+
+@router.post("/simulator/save-report")
+async def save_report(req: SaveReportRequest) -> SaveReportResponse:
+    """Save a simulator session as a backtest report on disk."""
+    if not SAFE_REPORT_NAME.match(req.name):
+        raise HTTPException(400, "Invalid report name. Use letters, numbers, spaces, hyphens, underscores.")
+
+    settings = get_settings()
+    logs_root = settings.workspace_root / settings.arpabox_config.get("logs", {}).get("base_dir", "logs")
+
+    from datetime import datetime, timezone
+    ts = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H%M")
+    run_id = f"{ts}_{req.name}"
+
+    run_dir = logs_root / "simulator" / "backtest" / run_id
+    sym_dir = run_dir / req.symbol
+    sym_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. candles.json
+    candle_dicts = [c.model_dump() for c in req.candles]
+    with open(sym_dir / "candles.json", "w", encoding="utf-8") as f:
+        json.dump(candle_dicts, f)
+
+    # 2. trades.jsonl — convert from simulator format to log format
+    with open(sym_dir / "trades.jsonl", "w", encoding="utf-8") as f:
+        for t in req.trades:
+            entry_bar = t.get("entry_bar", 0)
+            exit_bar = t.get("exit_bar")
+            t_in = req.candles[entry_bar].t if entry_bar < len(req.candles) else ""
+            t_out = req.candles[exit_bar].t if exit_bar is not None and exit_bar < len(req.candles) else ""
+            reason = t.get("status", t.get("reason", ""))
+            log_trade = {
+                "dir": t.get("dir", "LONG"),
+                "entry": t.get("entry_price", 0),
+                "exit": t.get("exit_price"),
+                "t_in": t_in,
+                "t_out": t_out,
+                "reason": reason,
+                "sl": [{"t": t_in, "p": t.get("sl", 0)}],
+                "tp": [{"t": t_in, "p": t["tp"]}] if t.get("tp") is not None else [],
+                "pnl": t.get("pnl", 0),
+            }
+            f.write(json.dumps(log_trade) + "\n")
+
+    # 3. summary.json — match backtest log format
+    s = req.summary
+    completed = [t for t in req.trades if t.get("exit_bar") is not None]
+    wins = [t for t in completed if (t.get("pnl") or 0) > 0]
+    losses = [t for t in completed if (t.get("pnl") or 0) <= 0]
+    total_pnl = sum(t.get("pnl", 0) for t in completed)
+    win_pnls = [t["pnl"] for t in wins]
+    loss_pnls = [t["pnl"] for t in losses]
+    avg_win = sum(win_pnls) / len(win_pnls) if win_pnls else 0.0
+    avg_loss = sum(loss_pnls) / len(loss_pnls) if loss_pnls else 0.0
+    win_rate = len(wins) / len(completed) if completed else 0.0
+    gross_profit = sum(p for p in win_pnls)
+    gross_loss = abs(sum(p for p in loss_pnls))
+    pf = gross_profit / gross_loss if gross_loss > 0 else 0.0
+
+    summary_data = {
+        "metrics": {
+            "total_trades": len(completed),
+            "wins": len(wins),
+            "losses": len(losses),
+            "win_rate": round(win_rate, 4),
+            "avg_win": round(avg_win, 2),
+            "avg_loss": round(avg_loss, 2),
+            "profit_factor": round(pf, 4),
+            "expectancy": round(avg_win * win_rate + avg_loss * (1 - win_rate), 2) if completed else 0,
+            "max_drawdown_pct": 0.0,
+            "max_drawdown_abs": 0.0,
+            "net_pnl": round(total_pnl, 2),
+            "sharpe_ratio": 0.0,
+            "risk_of_ruin": 0.0,
+            "kelly_fraction": 0.0,
+        },
+        "initial_capital": req.capital,
+        "final_equity": round(req.capital + total_pnl, 2),
+        "trade_stats": {"sl_moved_to_be": 0, "sl_trailed": 0},
+    }
+    with open(sym_dir / "summary.json", "w", encoding="utf-8") as f:
+        json.dump(summary_data, f, indent=2)
+
+    # 4. Consolidated summary at run root
+    with open(run_dir / "summary.json", "w", encoding="utf-8") as f:
+        consolidated = {
+            "instruments": 1,
+            "period": "Simulator",
+            "candles": len(req.candles),
+            "initial_capital_per_instrument": req.capital,
+            "total_initial_capital": req.capital,
+            "total_final_equity": round(req.capital + total_pnl, 2),
+            "metrics": summary_data["metrics"],
+            "trade_stats": summary_data["trade_stats"],
+        }
+        json.dump(consolidated, f, indent=2)
+
+    return SaveReportResponse(platform="simulator", run_id=run_id)

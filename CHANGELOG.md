@@ -7,6 +7,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Save simulation as report: button in toolbar saves candles, trades, and summary to `logs/simulator/backtest/` with user-provided name
+- View Report button appears after saving — navigates directly to the generated report page
+- Backend `POST /api/simulator/save-report` endpoint creates structured log folder with `candles.json`, `trades.jsonl`, `summary.json`
 - Manual trading mode in Simulator: "Take Trade" button opens floating order panel with Long/Short toggle, SL/TP price inputs, Risk %, auto-calculated lot size and RR ratio
 - Draggable SL/TP price lines on chart during trade setup — drag to adjust, values sync with trade panel
 - Entry/SL/TP horizontal price lines on chart (blue/red/green dashed) for both pending and open trades
@@ -23,9 +26,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Reordered Simulator config: Data Source now appears before Symbol
 - Strategy Settings panel moved to config screen (right column) instead of inline below strategy selector
 - Moved Strategy selector to left column right after Symbol in Simulator config
-- Trading Parameters section hidden when Strategy is Manual (not relevant for manual mode)
+- Trading Parameters section now always visible (including manual mode) — needed for data cache toggle and other settings
 
 ### Fixed
+- Chart price scale now has 10% top/bottom margins — prevents candles stretching to full height on few-candle views (simulator start/reset)
+- Trade panel position now persists across open/close — saved before hiding, restored on reopen
+- SL/TP drag threshold now pixel-based (~10px) instead of price-percentage — prevents accidental drag when clicking far from lines
+- Manual trade exit markers now only appear when simulation reaches the exit bar — reset no longer shows premature exits
 - Simulator playback controls (pause/stop/reset) now reliably stop playback — `play()` clears any orphaned interval before creating new one
 - "Take Trade" button now auto-pauses playback when opened
 - `runSimulation()` stops any active playback before starting new run

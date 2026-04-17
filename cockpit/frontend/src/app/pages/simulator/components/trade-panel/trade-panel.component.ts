@@ -55,7 +55,7 @@ export class TradePanelComponent {
   tpChange = output<number | null>();
 
   // Host element ref for drag (the <app-trade-panel> host)
-  private readonly hostEl = inject(ElementRef<HTMLElement>);
+  readonly hostEl = inject(ElementRef<HTMLElement>);
 
   // Internal state
   dir = signal<TradeDirection>('LONG');
