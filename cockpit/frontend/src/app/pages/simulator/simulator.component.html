@@ -336,6 +336,30 @@
           <span class="bar-counter">{{ currentBar() }}/{{ totalBars() }}</span>
         </div>
 
+        <!-- Pine indicator selector -->
+        <div class="pine-actions">
+          <select
+            class="pine-select"
+            [value]="selectedIndicatorPath() ?? ''"
+            (change)="onIndicatorSelect($any($event.target).value || null)"
+          >
+            <option value="">— Indicator —</option>
+            @for (p of availableIndicators(); track p.path) {
+              <option [value]="p.subfolder ? p.subfolder + '/' + p.filename : p.filename">{{ p.name }}</option>
+            }
+          </select>
+          @if (selectedIndicatorPath() && indicatorInputs().length) {
+            <button class="toggle-btn" [class.active]="indicatorInputPanelOpen()" (click)="toggleIndicatorInputPanel()">
+              <mat-icon>settings</mat-icon>
+            </button>
+          }
+          @if (selectedIndicatorPath()) {
+            <button class="toggle-btn" [class.active]="pineVisible()" (click)="togglePineVisibility()">
+              <mat-icon>{{ pineVisible() ? 'visibility' : 'visibility_off' }}</mat-icon>
+            </button>
+          }
+        </div>
+
         <!-- Save as report -->
         @if (savedReportId()) {
           <a mat-button class="view-report-btn" [routerLink]="['/logs', 'simulator', savedReportId(), 'report']">
@@ -351,23 +375,96 @@
       <!-- Progress bar -->
       <mat-progress-bar mode="determinate" [value]="progress()" class="sim-progress" />
 
-      <!-- Chart -->
-      <div class="chart-wrapper">
-        <div #chartContainer class="chart-container"></div>
+      <!-- Drawing toolbar -->
+      <app-tv-toolbar
+        [activeTool]="activeTool()"
+        [magnetOn]="magnetActive()"
+        [chartLocked]="chartLocked()"
+        (toolSelect)="onToolSelect($event)"
+        (undoClick)="onUndo()"
+        (redoClick)="onRedo()"
+        (magnetToggle)="onMagnetToggle()"
+        (screenshotClick)="onScreenshot()"
+        (resetScaleClick)="onResetScale()"
+        (lockToggle)="onLockToggle()"
+      />
 
-        <!-- Trade panel (floating over chart) -->
-        @if (showTradePanel()) {
-          <app-trade-panel
-            #tradePanel
-            [currentPrice]="simResult()!.candles[currentBar()]?.c ?? 0"
-            [capital]="capital()"
-            [defaultRisk]="riskPct()"
-            [visibleRange]="visiblePriceRange()"
-            (placeTrade)="onPlaceTrade($event)"
-            (cancel)="closeTradePanel()"
-            (slChange)="onSlLineChange($event)"
-            (tpChange)="onTpLineChange($event)"
+      <!-- Main area: chart + objects panel -->
+      <div class="main-area">
+        <div class="chart-wrapper"
+             [class.tool-active]="activeTool()"
+             [style.cursor]="drawingCursor()"
+             (pointerdown)="onCanvasMouseDown($event)"
+             (click)="onCanvasClick($event)"
+             (pointermove)="onCanvasMouseMove($event)"
+             (pointerup)="onCanvasMouseUp()"
+        >
+          <div #chartContainer class="chart-container"></div>
+          <canvas class="drawing-canvas" #drawingCanvas></canvas>
+
+          <!-- Selection floating toolbar -->
+          <app-tv-selection-toolbar
+            [drawing]="selectedDrawing()"
+            [anchorX]="selectionAnchorX()"
+            [anchorY]="selectionAnchorY()"
+            (colorChange)="onSelColorChange($event)"
+            (lineWidthChange)="onSelLineWidthChange($event)"
+            (lineStyleChange)="onSelLineStyleChange($event)"
+            (settingsClick)="onOpenSettings()"
+            (lockClick)="onSelLock()"
+            (visibilityClick)="onSelVisibility()"
+            (deleteClick)="onSelDelete()"
           />
+
+          <!-- Drawing settings modal -->
+          @if (settingsOpen()) {
+            <app-tv-drawing-settings
+              [drawing]="selectedDrawing()"
+              (close)="onCloseSettings()"
+              (lockChange)="onSelLock()"
+              (visibilityChange)="onSelVisibility()"
+              (fieldChange)="onSettingsFieldChange($event)"
+              (nameChange)="onSettingsNameChange($event)"
+            />
+          }
+
+          <!-- Trade panel (floating over chart) -->
+          @if (showTradePanel()) {
+            <app-trade-panel
+              #tradePanel
+              [currentPrice]="simResult()!.candles[currentBar()]?.c ?? 0"
+              [capital]="capital()"
+              [defaultRisk]="riskPct()"
+              [visibleRange]="visiblePriceRange()"
+              (placeTrade)="onPlaceTrade($event)"
+              (cancel)="closeTradePanel()"
+              (slChange)="onSlLineChange($event)"
+              (tpChange)="onTpLineChange($event)"
+            />
+          }
+        </div>
+
+        <!-- Objects panel (right side) -->
+        <app-tv-objects-panel
+          [drawings]="drawings()"
+          [selectedId]="selectedDrawingId()"
+          (selectClick)="onDrawingSelect($event)"
+          (toggleClick)="onDrawingToggle($event)"
+          (toggleAllClick)="onDrawingToggleAll($event)"
+          (deleteClick)="onDrawingDelete($event)"
+          (clearClick)="onClearDrawings()"
+        />
+
+        <!-- Pine input editor panel -->
+        @if (indicatorInputPanelOpen() && indicatorInputs().length) {
+          <div class="pine-input-panel">
+            <app-pine-input-editor
+              [inputs]="indicatorInputs()"
+              [values]="indicatorInputValues()"
+              (valueChange)="onIndicatorInputFieldChange($event)"
+              (resetClick)="onResetIndicatorInputs()"
+            />
+          </div>
         }
       </div>
 

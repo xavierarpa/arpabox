@@ -279,6 +279,12 @@ mat-radio-group {
 
 // ── Chart ───────────────────────────────────────────────
 
+.main-area {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
 .chart-wrapper {
   flex: 1;
   min-height: 300px;
@@ -294,13 +300,95 @@ mat-radio-group {
   height: 100%;
 }
 
+.drawing-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 10;
+}
+
 // Trade panel floating position (top-right of chart, overridden when dragged)
 app-trade-panel {
   position: absolute;
   top: 12px;
   right: 12px;
-  z-index: 10;
+  z-index: 20;
   pointer-events: auto;
+}
+
+// Objects panel (right side) — width controlled by component (200px expanded / 40px collapsed)
+app-tv-objects-panel {
+  flex-shrink: 0;
+  overflow-y: auto;
+}
+
+// Pine input panel
+.pine-input-panel {
+  width: 220px;
+  flex-shrink: 0;
+  border-left: 1px solid var(--ab-border);
+  background: var(--ab-surface);
+  overflow-y: auto;
+  padding: 8px;
+}
+
+// Pine selector in toolbar
+.pine-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+
+  .pine-select {
+    height: 28px;
+    padding: 0 6px;
+    border: 1px solid var(--ab-border);
+    border-radius: 4px;
+    background: var(--ab-bg);
+    color: var(--ab-text);
+    font-size: 0.75rem;
+    cursor: pointer;
+    max-width: 150px;
+
+    &:focus {
+      outline: none;
+      border-color: var(--ab-accent);
+    }
+  }
+
+  .toggle-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--ab-border);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--ab-text-muted);
+    cursor: pointer;
+    transition: all 0.15s;
+
+    mat-icon {
+      font-size: 16px;
+      width: 16px;
+      height: 16px;
+    }
+
+    &:hover {
+      background: var(--ab-surface-hover);
+      color: var(--ab-text);
+    }
+
+    &.active {
+      background: var(--ab-accent);
+      color: #fff;
+      border-color: var(--ab-accent);
+    }
+  }
 }
 
 // ── Take Trade Button ───────────────────────────────────
@@ -531,5 +619,13 @@ app-trade-panel {
 
   .chart-wrapper {
     min-height: 250px;
+  }
+
+  app-tv-objects-panel {
+    display: none;
+  }
+
+  .pine-input-panel {
+    display: none;
   }
 }

@@ -38,6 +38,14 @@ import {
 } from './models/simulator.models';
 import { PineFileInfo, PineDetail, PineInputMeta } from '../pines/models/pine.models';
 import { ChartManager } from '../logs/trade-viewer/services/chart-manager';
+import { DrawingManager } from '../logs/trade-viewer/services/drawing-manager';
+import { PineEvaluatorService } from '../logs/trade-viewer/services/pine-evaluator.service';
+import { DrawingToolType, PineArtifacts, PineInput, RawCandle } from '../logs/trade-viewer/models/trade-viewer.models';
+import { TvToolbarComponent } from '../logs/trade-viewer/components/toolbar.component';
+import { TvObjectsPanelComponent } from '../logs/trade-viewer/components/objects-panel.component';
+import { TvSelectionToolbarComponent } from '../logs/trade-viewer/components/selection-toolbar.component';
+import { TvDrawingSettingsComponent } from '../logs/trade-viewer/components/drawing-settings.component';
+import { PineInputEditorComponent } from '../../shared/components/pine-input-editor/pine-input-editor.component';
 import { TradePanelComponent } from './components/trade-panel/trade-panel.component';
 
 import {
@@ -74,6 +82,11 @@ interface SymbolOption {
     MatSliderModule,
     MatTooltipModule,
     TradePanelComponent,
+    TvToolbarComponent,
+    TvObjectsPanelComponent,
+    TvSelectionToolbarComponent,
+    TvDrawingSettingsComponent,
+    PineInputEditorComponent,
     RouterLink,
   ],
   templateUrl: './simulator.component.html',
@@ -82,10 +95,49 @@ interface SymbolOption {
 export class SimulatorComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly pineEvaluator = inject(PineEvaluatorService);
 
   // Chart
   private chartManager = new ChartManager();
   readonly chartContainer = viewChild<ElementRef<HTMLDivElement>>('chartContainer');
+  readonly drawingCanvas = viewChild<ElementRef<HTMLCanvasElement>>('drawingCanvas');
+
+  // Drawing tools
+  private drawingManager = new DrawingManager();
+  readonly activeTool = this.drawingManager.activeTool;
+  readonly selectedDrawingId = this.drawingManager.selectedId;
+  readonly drawings = this.drawingManager.drawings;
+  readonly magnetActive = this.drawingManager.magnetActive;
+  readonly drawingCursor = this.drawingManager.cursorStyle;
+  readonly chartLocked = signal(false);
+  readonly settingsOpen = signal(false);
+  readonly selectedDrawing = computed(() => {
+    const id = this.selectedDrawingId();
+    return id ? this.drawingManager.getSelectedDrawing() : null;
+  });
+  readonly selectionBounds = computed(() => {
+    const id = this.selectedDrawingId();
+    return id ? this.drawingManager.getDrawingScreenBounds(id) : null;
+  });
+  readonly selectionAnchorX = computed(() => this.selectionBounds()?.x ?? 0);
+  readonly selectionAnchorY = computed(() => this.selectionBounds()?.y ?? 0);
+
+  // Pine indicator overlay
+  readonly pineArtifacts = signal<PineArtifacts | null>(null);
+  readonly pineVisible = signal(true);
+  readonly availableIndicators = signal<PineFileInfo[]>([]);
+  readonly selectedIndicatorPath = signal<string | null>(null);
+  readonly indicatorInputPanelOpen = signal(false);
+  readonly indicatorInputs = signal<PineInput[]>([]);
+  readonly indicatorInputValues = signal<Record<string, unknown>>({});
+  private indicatorJsCache = new Map<string, string>();
+
+  // Keyboard handlers
+  private readonly keydownBound = (e: KeyboardEvent) => this._onKeyDown(e);
+  private readonly keyupBound = (e: KeyboardEvent) => this._onKeyUp(e);
+
+  // Resize observer
+  private resizeObserver: ResizeObserver | null = null;
 
   // Config from backend
   config = signal<SimulatorConfigResponse | null>(null);
@@ -402,8 +454,14 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     });
 
     this.api.getPines().subscribe({
-      next: (pines) => this.pines.set(pines),
+      next: (pines) => {
+        this.pines.set(pines);
+        this.availableIndicators.set(pines.filter(p => p.kind === 'indicator'));
+      },
     });
+
+    document.addEventListener('keydown', this.keydownBound);
+    document.addEventListener('keyup', this.keyupBound);
   }
 
   ngOnDestroy(): void {
@@ -411,23 +469,27 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     this._clearTradeLines();
     this._clearPendingPriceLines();
     this._detachDragListeners();
+    this.drawingManager.detach();
+    this.resizeObserver?.disconnect();
     this.chartManager.destroy();
+    document.removeEventListener('keydown', this.keydownBound);
+    document.removeEventListener('keyup', this.keyupBound);
   }
 
   // ── Navigation ─────────────────────────────────────────
 
   backToConfig(): void {
     this._clearPendingPriceLines();
-    this._detachDragListeners();
-    this.closeTradePanel();
+    this.drawingManager.detach();
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    this.pineArtifacts.set(null);
     this.simResult.set(null);
     this.currentBar.set(0);
     this.chartCandles = [];
     this.chartVolumes = [];
     this.manualTrades.set([]);
     this.manualTradeCounter = 0;
-    this.chartCandles = [];
-    this.chartVolumes = [];
     this.chartManager.destroy();
     this.phase.set('config');
   }
@@ -618,14 +680,38 @@ export class SimulatorComponent implements OnInit, OnDestroy {
 
     setTimeout(() => {
       const el = this.chartContainer()?.nativeElement;
+      const canvas = this.drawingCanvas()?.nativeElement;
       if (!el) return;
 
+      this.drawingManager.detach();
+      this.resizeObserver?.disconnect();
       this.chartManager.destroy();
       this.chartManager = new ChartManager();
       this.chartManager.create(el);
 
+      // Attach drawing manager
+      const chart = this.chartManager.getChart();
+      const series = this.chartManager.getSeries();
+      if (chart && series && canvas) {
+        this.drawingManager.attach(chart, series, canvas, this.chartCandles);
+        this.drawingManager.setTradeIndex(0);
+      }
+
+      // Resize observer
+      this.resizeObserver = new ResizeObserver(entries => {
+        for (const entry of entries) {
+          const { width, height } = entry.contentRect;
+          this.chartManager.resize(width, height);
+          this.drawingManager.resizeCanvas();
+        }
+      });
+      this.resizeObserver.observe(el);
+
       // Show first candle so chart is not empty
       this._updateChartToBar(0);
+
+      // Evaluate pine indicator if selected
+      this._evaluateIndicator();
     });
   }
 
@@ -807,6 +893,12 @@ export class SimulatorComponent implements OnInit, OnDestroy {
         chart.timeScale().scrollToRealTime();
       }
     }
+
+    // Update drawing canvas candles + redraw
+    this.drawingManager.setCandles(this.chartCandles.slice(0, sliceEnd));
+
+    // Re-evaluate pine indicator with progressive candles
+    this._evaluateIndicator();
   }
 
   /** Remove all trade connector line series */
@@ -1263,6 +1355,294 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     if (el) el.style.cursor = '';
     document.removeEventListener('mousemove', this.dragBound.mousemove);
     document.removeEventListener('mouseup', this.dragBound.mouseup);
+  }
+
+  // ── Keyboard ─────────────────────────────────────────────
+
+  private _onKeyDown(e: KeyboardEvent): void {
+    if (this.phase() === 'config' || this.phase() === 'loading') return;
+
+    if (e.key === 'Control') {
+      this.drawingManager.magnetActive.set(true);
+      this.drawingManager.scheduleRedraw();
+      return;
+    }
+
+    const tag = (e.target as HTMLElement).tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+    if (e.ctrlKey && e.shiftKey && e.key === 'Z') {
+      e.preventDefault();
+      this.onRedo();
+      return;
+    }
+    if (e.ctrlKey && e.key === 'z') {
+      e.preventDefault();
+      this.onUndo();
+      return;
+    }
+    if (e.key === 'Delete' && this.selectedDrawingId()) {
+      e.preventDefault();
+      this.onDrawingDelete(this.selectedDrawingId()!);
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (this.settingsOpen()) {
+        this.settingsOpen.set(false);
+      } else if (this.selectedDrawingId()) {
+        this.drawingManager.selectDrawing(null);
+      } else if (this.activeTool()) {
+        this.drawingManager.setTool(null);
+      }
+      return;
+    }
+
+    const toolKeys: Record<string, DrawingToolType> = {
+      '1': 'hline', '2': 'box', '3': 'trendline',
+      '4': 'metric', '5': 'long_op', '6': 'short_op',
+    };
+    if (toolKeys[e.key] && !e.ctrlKey && !e.altKey) {
+      this.onToolSelect(toolKeys[e.key]);
+    }
+  }
+
+  private _onKeyUp(e: KeyboardEvent): void {
+    if (e.key === 'Control') {
+      this.drawingManager.magnetActive.set(false);
+      this.drawingManager.magnetSnap.set(null);
+      this.drawingManager.scheduleRedraw();
+    }
+  }
+
+  // ── Drawing Tools ────────────────────────────────────────
+
+  onToolSelect(tool: DrawingToolType): void {
+    const current = this.activeTool();
+    this.drawingManager.setTool(current === tool ? null : tool);
+  }
+
+  onUndo(): void { this.drawingManager.undo(); }
+  onRedo(): void { this.drawingManager.redo(); }
+  onClearDrawings(): void { this.drawingManager.clearAll(); }
+  onMagnetToggle(): void { this.magnetActive.update(v => !v); }
+  onResetScale(): void { this.chartManager.resetScale(); }
+  onLockToggle(): void {
+    const locked = !this.chartLocked();
+    this.chartLocked.set(locked);
+    this.chartManager.setLocked(locked);
+  }
+
+  onDrawingSelect(id: string): void { this.drawingManager.selectDrawing(id); }
+  onDrawingToggle(id: string): void { this.drawingManager.toggleVisibility(id); }
+  onDrawingToggleAll(visible: boolean): void { this.drawingManager.toggleAllVisibility(visible); }
+  onDrawingDelete(id: string): void { this.drawingManager.deleteDrawing(id); }
+
+  onSelColorChange(color: string): void {
+    const id = this.selectedDrawingId();
+    if (id) this.drawingManager.updateDrawing(id, { style: { color } as any });
+  }
+
+  onSelLineWidthChange(w: number): void {
+    const id = this.selectedDrawingId();
+    if (id) this.drawingManager.updateDrawing(id, { style: { lineWidth: w } as any });
+  }
+
+  onSelLineStyleChange(s: 'solid' | 'dashed' | 'dotted'): void {
+    const id = this.selectedDrawingId();
+    if (id) this.drawingManager.updateDrawing(id, { style: { lineStyle: s } as any });
+  }
+
+  onSelLock(): void {
+    const d = this.selectedDrawing();
+    if (d) this.drawingManager.updateDrawing(d.id, { locked: !d.locked });
+  }
+
+  onSelVisibility(): void {
+    const d = this.selectedDrawing();
+    if (d) this.drawingManager.updateDrawing(d.id, { visible: !d.visible });
+  }
+
+  onSelDelete(): void {
+    const id = this.selectedDrawingId();
+    if (id) this.drawingManager.deleteDrawing(id);
+    this.settingsOpen.set(false);
+  }
+
+  onOpenSettings(): void { this.settingsOpen.set(true); }
+  onCloseSettings(): void { this.settingsOpen.set(false); }
+
+  onSettingsFieldChange(ev: { key: string; value: unknown }): void {
+    const id = this.selectedDrawingId();
+    if (!id) return;
+    const [group, prop] = ev.key.split('.');
+    if (group === 'style') {
+      this.drawingManager.updateDrawing(id, { style: { [prop]: ev.value } as any });
+    } else if (group === 'points') {
+      this.drawingManager.updateDrawing(id, { points: { [prop]: ev.value } as any });
+    }
+  }
+
+  onSettingsNameChange(name: string): void {
+    const id = this.selectedDrawingId();
+    if (id) this.drawingManager.updateDrawing(id, { name });
+  }
+
+  onScreenshot(): void {
+    const url = this.chartManager.screenshot();
+    if (!url) return;
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `simulator_${this.selectedSymbol()}_${this.currentBar()}.png`;
+    link.click();
+  }
+
+  onCanvasMouseDown(event: MouseEvent): void {
+    const coords = this._mouseToChartCoords(event);
+    if (!coords) return;
+    this.drawingManager.handleMouseDown(coords.time, coords.price);
+  }
+
+  onCanvasClick(event: MouseEvent): void {
+    const coords = this._mouseToChartCoords(event);
+    if (!coords) return;
+    this.drawingManager.handleClick(coords.time, coords.price);
+  }
+
+  onCanvasMouseMove(event: MouseEvent): void {
+    const container = this.chartContainer()?.nativeElement;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    const rawX = event.clientX - rect.left;
+    const rawY = event.clientY - rect.top;
+    const time = this.drawingManager.coordToTime(rawX);
+    const price = this.drawingManager.coordToPrice(rawY);
+    if (time == null || price == null) return;
+    this.drawingManager.handleMove(time, price, rawX, rawY);
+  }
+
+  onCanvasMouseUp(): void {
+    this.drawingManager.handleMouseUp();
+  }
+
+  private _mouseToChartCoords(event: MouseEvent): { time: any; price: number } | null {
+    const container = this.chartContainer()?.nativeElement;
+    if (!container) return null;
+    const rect = container.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const time = this.drawingManager.coordToTime(x);
+    const price = this.drawingManager.coordToPrice(y);
+    if (time == null || price == null) return null;
+    return { time, price };
+  }
+
+  // ── Pine Indicator ──────────────────────────────────────
+
+  onIndicatorSelect(path: string | null): void {
+    if (!path) {
+      this.selectedIndicatorPath.set(null);
+      this.indicatorInputs.set([]);
+      this.indicatorInputValues.set({});
+      this.indicatorInputPanelOpen.set(false);
+      this.pineArtifacts.set(null);
+      this.chartManager.setPineArtifacts(null);
+      return;
+    }
+
+    this.selectedIndicatorPath.set(path);
+    const cached = this.indicatorJsCache.get(path);
+    if (cached) {
+      this._initIndicatorFromJs(cached);
+    } else {
+      this.api.getPineJs(path).subscribe({
+        next: js => {
+          this.indicatorJsCache.set(path, js);
+          this._initIndicatorFromJs(js);
+        },
+        error: err => this.errorMsg.set(`Failed to load indicator: ${err.message}`),
+      });
+    }
+  }
+
+  toggleIndicatorInputPanel(): void {
+    this.indicatorInputPanelOpen.update(v => !v);
+  }
+
+  togglePineVisibility(): void {
+    this.pineVisible.update(v => !v);
+    if (this.pineVisible()) {
+      this.chartManager.setPineArtifacts(this.pineArtifacts());
+    } else {
+      this.chartManager.setPineArtifacts(null);
+    }
+  }
+
+  onIndicatorInputFieldChange(ev: { var: string; value: unknown }): void {
+    this.indicatorInputValues.update(prev => ({ ...prev, [ev.var]: ev.value }));
+    this._evaluateIndicator();
+  }
+
+  onResetIndicatorInputs(): void {
+    const inputs = this.indicatorInputs();
+    const defaults: Record<string, unknown> = {};
+    for (const inp of inputs) {
+      defaults[inp.key] = inp.default ?? inp.value;
+    }
+    this.indicatorInputValues.set(defaults);
+    this._evaluateIndicator();
+  }
+
+  private _initIndicatorFromJs(jsText: string): void {
+    try {
+      const settings = this.pineEvaluator.extractSettings(jsText);
+      const inputs: PineInput[] = settings.inputs.map(inp => ({
+        key: (inp['key'] ?? inp['title'] ?? '') as string,
+        var: (inp['key'] ?? inp['title'] ?? '') as string,
+        group: (inp['group'] ?? 'General') as string,
+        title: (inp['title'] ?? inp['key'] ?? '') as string,
+        type: (inp['type'] ?? 'string') as string,
+        value: inp['value'] ?? inp['defval'],
+        default: inp['defval'] ?? inp['value'],
+        min: inp['minval'] as number | undefined,
+        max: inp['maxval'] as number | undefined,
+        step: inp['step'] as number | undefined,
+        tooltip: (inp['tooltip'] ?? '') as string,
+      }));
+      this.indicatorInputs.set(inputs);
+
+      const defaults: Record<string, unknown> = {};
+      for (const inp of inputs) {
+        defaults[inp.key] = inp.value;
+      }
+      this.indicatorInputValues.set(defaults);
+      this._evaluateIndicator();
+    } catch (err) {
+      this.errorMsg.set(`Pine parse error: ${err}`);
+    }
+  }
+
+  private _evaluateIndicator(): void {
+    const path = this.selectedIndicatorPath();
+    if (!path) return;
+    const js = this.indicatorJsCache.get(path);
+    if (!js) return;
+    const result = this.simResult();
+    if (!result) return;
+
+    // Progressive candles up to current bar
+    const sliceEnd = this.currentBar() + 1;
+    const candles: RawCandle[] = result.candles.slice(0, sliceEnd);
+    if (!candles.length) return;
+
+    try {
+      const artifacts = this.pineEvaluator.evaluate(js, candles, this.indicatorInputValues());
+      this.pineArtifacts.set(artifacts);
+      if (this.pineVisible()) {
+        this.chartManager.setPineArtifacts(artifacts);
+      }
+    } catch (err) {
+      this.errorMsg.set(`Pine evaluation error: ${err}`);
+    }
   }
 
   // ── Defaults ────────────────────────────────────────────

@@ -20,6 +20,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Potential loss/profit ($) displayed next to SL/TP fields in trade panel
 - Money amounts shown on SL/TP chart price line titles (e.g. `SL ($100.00)`, `TP (+$200.00)`)
 - Open trades now allow SL/TP editing by dragging price lines on chart
+- Drawing tools in Simulator — reuses Trade Viewer's DrawingManager and toolbar/objects panel components (trend lines, horizontal lines, rectangles, Fibonacci, etc.)
+- Pine indicator overlay in Simulator — select from available Pine indicators, evaluate progressively as simulation advances, toggle visibility and configure inputs via shared PineInputEditor
+- Keyboard shortcuts in Simulator: Ctrl hold for magnet, Ctrl+Z/Ctrl+Shift+Z for undo/redo, Delete for selected drawing, Escape to deselect/cancel, 1-6 for tool selection
+
+### Fixed
+- Objects panel in Simulator no longer keeps 200px width when collapsed — removed parent hardcoded width, component controls own size (40px collapsed / 200px expanded)
 
 ### Changed
 - Removed topbar and footer from cockpit layout — sidebar toggle button moved to top of sidebar, backend status dot moved to bottom of sidebar with tooltip
