@@ -60,6 +60,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `buildDurationData`, `buildMaeMfeData`, `buildMaeMfeScatterData`, `ScatterPoint` exports in `backtest-charts.util.ts` — fixes broken duration/MAE-MFE report sections
 
 ### Fixed
+- Fixed `instrument-table.component.ts` crash when `profitFactor`/`sharpe`/etc. are null from backend — added `?? 0` fallback on all nullable metrics
 - `runner.py` — `AttributeError: 'Trade' object has no attribute 'pnl'`; added `_trade_raw_pnl()` helper for console output and LLM summary
 - `pines.py` — `_detect_kind` and `_extract_name` scanned only first 30 lines; Pine files with long headers (e.g. BoxEngine.pine) showed "Unknown" name and wrong kind. Removed artificial limit
 - `pines.component.scss` — Fixed title/kind-badge overlap in pine cards; added bottom padding to card content

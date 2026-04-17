@@ -134,13 +134,13 @@ export class InstrumentTableComponent {
     const rows: Row[] = Object.entries(data).map(([symbol, s]) => ({
       symbol,
       trades: s.metrics.total_trades,
-      winRate: s.metrics.win_rate * 100,
-      netPnl: s.metrics.net_pnl,
-      profitFactor: s.metrics.profit_factor,
-      sharpe: s.metrics.sharpe_ratio,
-      maxDd: s.metrics.max_drawdown_pct,
-      expectancy: s.metrics.expectancy,
-      riskOfRuin: s.metrics.risk_of_ruin,
+      winRate: (s.metrics.win_rate ?? 0) * 100,
+      netPnl: s.metrics.net_pnl ?? 0,
+      profitFactor: s.metrics.profit_factor ?? 0,
+      sharpe: s.metrics.sharpe_ratio ?? 0,
+      maxDd: s.metrics.max_drawdown_pct ?? 0,
+      expectancy: s.metrics.expectancy ?? 0,
+      riskOfRuin: s.metrics.risk_of_ruin ?? 0,
     }));
     return this.applySorting(rows, sort);
   });
