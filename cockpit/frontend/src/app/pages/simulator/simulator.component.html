@@ -5,392 +5,424 @@
 }
 
 @if (!loading()) {
-  <div class="simulator-layout" [class.has-chart]="hasResult()">
-    <!-- ── LEFT PANEL ─────────────────────────────────────── -->
-    <div class="left-panel">
 
-      <!-- Symbol -->
-      <mat-card class="section-card">
-        <mat-card-header>
-          <mat-icon mat-card-avatar>currency_exchange</mat-icon>
-          <mat-card-title>Symbol</mat-card-title>
-        </mat-card-header>
-        <mat-card-content>
-          @if (selectedSymbol()) {
-            <div class="selected-symbol">
-              <span class="symbol-badge">{{ selectedSymbol() }}</span>
-              <button mat-icon-button (click)="selectSymbol('')" matTooltip="Change symbol">
-                <mat-icon>close</mat-icon>
-              </button>
-            </div>
-          } @else {
-            <mat-form-field appearance="outline" class="full-width">
-              <mat-label>Search symbol</mat-label>
-              <input matInput [value]="symbolSearch()" (input)="symbolSearch.set($any($event.target).value)" />
-              <mat-icon matSuffix>search</mat-icon>
-            </mat-form-field>
-            <div class="symbol-list">
-              @for (entry of symbolGroups() | keyvalue; track entry.key) {
-                <div class="symbol-group">
-                  <div class="group-label">{{ entry.key }}</div>
-                  <div class="symbol-chips">
-                    @for (sym of entry.value; track sym.symbol) {
-                      <button
-                        mat-stroked-button
-                        class="symbol-chip"
-                        (click)="selectSymbol(sym.symbol)"
-                      >
-                        {{ sym.symbol }}
-                      </button>
+  <!-- ═══ CONFIG SCREEN ═══════════════════════════════════ -->
+  @if (phase() === 'config' || phase() === 'loading') {
+    <div class="config-screen">
+      <div class="config-columns">
+        <!-- ── Left column ──────────────────────────────── -->
+        <div class="config-col">
+
+          <!-- Data Source -->
+          <mat-card class="section-card">
+            <mat-card-header>
+              <mat-icon mat-card-avatar>storage</mat-icon>
+              <mat-card-title>Data Source</mat-card-title>
+            </mat-card-header>
+            <mat-card-content>
+              <mat-radio-group [value]="source()" (change)="source.set($event.value); selectSymbol('')">
+                @for (src of availableSources(); track src.id) {
+                  <mat-radio-button [value]="src.id" [disabled]="!src.enabled">
+                    {{ src.label }}
+                  </mat-radio-button>
+                }
+              </mat-radio-group>
+
+              <div class="form-row">
+                <mat-form-field appearance="outline">
+                  <mat-label>Timeframe</mat-label>
+                  <mat-select [value]="period()" (selectionChange)="period.set($event.value)">
+                    @for (tf of timeframes(); track tf) {
+                      <mat-option [value]="tf">{{ tf }}</mat-option>
                     }
-                  </div>
+                  </mat-select>
+                </mat-form-field>
+
+                <mat-form-field appearance="outline">
+                  <mat-label>Candles</mat-label>
+                  <input matInput type="number" [value]="count()" (input)="count.set(+$any($event.target).value)" min="10" max="50000" />
+                </mat-form-field>
+              </div>
+            </mat-card-content>
+          </mat-card>
+
+          <!-- Symbol -->
+          <mat-card class="section-card">
+            <mat-card-header>
+              <mat-icon mat-card-avatar>currency_exchange</mat-icon>
+              <mat-card-title>Symbol</mat-card-title>
+            </mat-card-header>
+            <mat-card-content>
+              @if (selectedSymbol()) {
+                <div class="selected-symbol">
+                  <span class="symbol-badge">{{ selectedSymbol() }}</span>
+                  <button mat-icon-button (click)="selectSymbol('')" matTooltip="Change symbol">
+                    <mat-icon>close</mat-icon>
+                  </button>
+                </div>
+              } @else {
+                <mat-form-field appearance="outline" class="full-width">
+                  <mat-label>Search symbol</mat-label>
+                  <input matInput [value]="symbolSearch()" (input)="symbolSearch.set($any($event.target).value)" />
+                  <mat-icon matSuffix>search</mat-icon>
+                </mat-form-field>
+                <div class="symbol-list">
+                  @for (entry of symbolGroups() | keyvalue; track entry.key) {
+                    <div class="symbol-group">
+                      <div class="group-label">{{ entry.key }}</div>
+                      <div class="symbol-chips">
+                        @for (sym of entry.value; track sym.symbol) {
+                          <button
+                            mat-stroked-button
+                            class="symbol-chip"
+                            (click)="selectSymbol(sym.symbol)"
+                          >
+                            {{ sym.symbol }}
+                          </button>
+                        }
+                      </div>
+                    </div>
+                  }
                 </div>
               }
-            </div>
-          }
-        </mat-card-content>
-      </mat-card>
+            </mat-card-content>
+          </mat-card>
 
-      <!-- Data Source -->
-      <mat-card class="section-card">
-        <mat-card-header>
-          <mat-icon mat-card-avatar>storage</mat-icon>
-          <mat-card-title>Data Source</mat-card-title>
-        </mat-card-header>
-        <mat-card-content>
-          <mat-radio-group [value]="source()" (change)="source.set($event.value); selectSymbol('')">
-            @for (src of availableSources(); track src.id) {
-              <mat-radio-button [value]="src.id" [disabled]="!src.enabled">
-                {{ src.label }}
-              </mat-radio-button>
-            }
-          </mat-radio-group>
+          <!-- Trading Parameters -->
+          <mat-card class="section-card">
+            <mat-card-header>
+              <mat-icon mat-card-avatar>account_balance</mat-icon>
+              <mat-card-title>Trading Parameters</mat-card-title>
+            </mat-card-header>
+            <mat-card-content>
+              <div class="form-row">
+                <mat-form-field appearance="outline">
+                  <mat-label>Capital ($)</mat-label>
+                  <input matInput type="number" [value]="capital()" (input)="capital.set(+$any($event.target).value)" min="100" />
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Risk (%)</mat-label>
+                  <input matInput type="number" [value]="riskPct()" (input)="riskPct.set(+$any($event.target).value)" min="0.1" max="100" step="0.1" />
+                </mat-form-field>
+              </div>
+              <div class="form-row">
+                <mat-form-field appearance="outline">
+                  <mat-label>Max Trades</mat-label>
+                  <input matInput type="number" [value]="maxTrades()" (input)="maxTrades.set(+$any($event.target).value)" min="1" />
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Session</mat-label>
+                  <mat-select [value]="session()" (selectionChange)="session.set($event.value)">
+                    @for (s of sessions(); track s.value) {
+                      <mat-option [value]="s.value">{{ s.label }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+              </div>
+              <mat-slide-toggle [checked]="useCache()" (change)="useCache.set($event.checked)">
+                Use data cache
+              </mat-slide-toggle>
+            </mat-card-content>
+          </mat-card>
+        </div>
 
-          <div class="form-row">
-            <mat-form-field appearance="outline">
-              <mat-label>Timeframe</mat-label>
-              <mat-select [value]="period()" (selectionChange)="period.set($event.value)">
-                @for (tf of timeframes(); track tf) {
-                  <mat-option [value]="tf">{{ tf }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
+        <!-- ── Right column ─────────────────────────────── -->
+        <div class="config-col">
 
-            <mat-form-field appearance="outline">
-              <mat-label>Candles</mat-label>
-              <input matInput type="number" [value]="count()" (input)="count.set(+$any($event.target).value)" min="10" max="50000" />
-            </mat-form-field>
-          </div>
-        </mat-card-content>
-      </mat-card>
+          <!-- Strategy -->
+          <mat-card class="section-card">
+            <mat-card-header>
+              <mat-icon mat-card-avatar>code</mat-icon>
+              <mat-card-title>Strategy</mat-card-title>
+            </mat-card-header>
+            <mat-card-content>
+              <mat-form-field appearance="outline" class="full-width">
+                <mat-label>Strategy (.py)</mat-label>
+                <mat-select [value]="strategy()" (selectionChange)="onStrategyChange($event.value)">
+                  <mat-option value="">— Select —</mat-option>
+                  @for (s of scripts(); track s) {
+                    <mat-option [value]="s">{{ s }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            </mat-card-content>
+          </mat-card>
 
-      <!-- Strategy -->
-      <mat-card class="section-card">
-        <mat-card-header>
-          <mat-icon mat-card-avatar>code</mat-icon>
-          <mat-card-title>Strategy</mat-card-title>
-        </mat-card-header>
-        <mat-card-content>
-          <mat-form-field appearance="outline" class="full-width">
-            <mat-label>Strategy (.py)</mat-label>
-            <mat-select [value]="strategy()" (selectionChange)="onStrategyChange($event.value)">
-              <mat-option value="">— Select —</mat-option>
-              @for (s of scripts(); track s) {
-                <mat-option [value]="s">{{ s }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
-        </mat-card-content>
-      </mat-card>
-
-      <!-- Strategy Settings -->
-      @if (pineInputs().length > 0) {
-        <mat-card class="section-card">
-          <mat-card-header>
-            <mat-icon mat-card-avatar>tune</mat-icon>
-            <mat-card-title>Strategy Settings</mat-card-title>
-          </mat-card-header>
-          <mat-card-content>
-            @for (entry of pineInputGroups() | keyvalue; track entry.key) {
-              <div class="input-group">
-                <div class="group-label">{{ entry.key }}</div>
-                @for (inp of entry.value; track inputTrackFn($index, inp)) {
-                  <div class="input-row">
-                    @switch (inp.type) {
-                      @case ('bool') {
-                        <mat-slide-toggle
-                          [checked]="!!strategyInputs()[inp.key]"
-                          (change)="onInputChange(inp.key, $event.checked)"
-                        >
-                          {{ inp.title }}
-                        </mat-slide-toggle>
-                      }
-                      @case ('int') {
-                        <mat-form-field appearance="outline" class="full-width">
-                          <mat-label>{{ inp.title }}</mat-label>
-                          <input
-                            matInput
-                            type="number"
-                            [value]="strategyInputs()[inp.key]"
-                            (input)="onInputChange(inp.key, +$any($event.target).value)"
-                            [attr.min]="inp.min"
-                            [attr.max]="inp.max"
-                            step="1"
-                          />
-                        </mat-form-field>
-                      }
-                      @case ('float') {
-                        <mat-form-field appearance="outline" class="full-width">
-                          <mat-label>{{ inp.title }}</mat-label>
-                          <input
-                            matInput
-                            type="number"
-                            [value]="strategyInputs()[inp.key]"
-                            (input)="onInputChange(inp.key, +$any($event.target).value)"
-                            [attr.min]="inp.min"
-                            [attr.max]="inp.max"
-                            [attr.step]="inp.step ?? 0.001"
-                          />
-                        </mat-form-field>
-                      }
-                      @case ('string') {
-                        @if (inp.options && inp.options.length > 0) {
-                          <mat-form-field appearance="outline" class="full-width">
-                            <mat-label>{{ inp.title }}</mat-label>
-                            <mat-select
-                              [value]="strategyInputs()[inp.key]"
-                              (selectionChange)="onInputChange(inp.key, $event.value)"
+          <!-- Strategy Settings -->
+          @if (pineInputs().length > 0) {
+            <mat-card class="section-card strategy-settings-card">
+              <mat-card-header>
+                <mat-icon mat-card-avatar>tune</mat-icon>
+                <mat-card-title>Strategy Settings</mat-card-title>
+              </mat-card-header>
+              <mat-card-content>
+                @for (entry of pineInputGroups() | keyvalue; track entry.key) {
+                  <div class="input-group">
+                    <div class="group-label">{{ entry.key }}</div>
+                    @for (inp of entry.value; track inputTrackFn($index, inp)) {
+                      <div class="input-row">
+                        @switch (inp.type) {
+                          @case ('bool') {
+                            <mat-slide-toggle
+                              [checked]="!!strategyInputs()[inp.key]"
+                              (change)="onInputChange(inp.key, $event.checked)"
                             >
-                              @for (opt of inp.options; track opt) {
-                                <mat-option [value]="opt">{{ opt }}</mat-option>
-                              }
-                            </mat-select>
-                          </mat-form-field>
-                        } @else {
-                          <mat-form-field appearance="outline" class="full-width">
-                            <mat-label>{{ inp.title }}</mat-label>
-                            <input
-                              matInput
-                              [value]="strategyInputs()[inp.key]"
-                              (input)="onInputChange(inp.key, $any($event.target).value)"
-                            />
-                          </mat-form-field>
+                              {{ inp.title }}
+                            </mat-slide-toggle>
+                          }
+                          @case ('int') {
+                            <mat-form-field appearance="outline" class="full-width">
+                              <mat-label>{{ inp.title }}</mat-label>
+                              <input
+                                matInput
+                                type="number"
+                                [value]="strategyInputs()[inp.key]"
+                                (input)="onInputChange(inp.key, +$any($event.target).value)"
+                                [attr.min]="inp.min"
+                                [attr.max]="inp.max"
+                                step="1"
+                              />
+                            </mat-form-field>
+                          }
+                          @case ('float') {
+                            <mat-form-field appearance="outline" class="full-width">
+                              <mat-label>{{ inp.title }}</mat-label>
+                              <input
+                                matInput
+                                type="number"
+                                [value]="strategyInputs()[inp.key]"
+                                (input)="onInputChange(inp.key, +$any($event.target).value)"
+                                [attr.min]="inp.min"
+                                [attr.max]="inp.max"
+                                [attr.step]="inp.step ?? 0.001"
+                              />
+                            </mat-form-field>
+                          }
+                          @case ('string') {
+                            @if (inp.options && inp.options.length > 0) {
+                              <mat-form-field appearance="outline" class="full-width">
+                                <mat-label>{{ inp.title }}</mat-label>
+                                <mat-select
+                                  [value]="strategyInputs()[inp.key]"
+                                  (selectionChange)="onInputChange(inp.key, $event.value)"
+                                >
+                                  @for (opt of inp.options; track opt) {
+                                    <mat-option [value]="opt">{{ opt }}</mat-option>
+                                  }
+                                </mat-select>
+                              </mat-form-field>
+                            } @else {
+                              <mat-form-field appearance="outline" class="full-width">
+                                <mat-label>{{ inp.title }}</mat-label>
+                                <input
+                                  matInput
+                                  [value]="strategyInputs()[inp.key]"
+                                  (input)="onInputChange(inp.key, $any($event.target).value)"
+                                />
+                              </mat-form-field>
+                            }
+                          }
+                          @default {
+                            <mat-form-field appearance="outline" class="full-width">
+                              <mat-label>{{ inp.title }}</mat-label>
+                              <input
+                                matInput
+                                [value]="strategyInputs()[inp.key]"
+                                (input)="onInputChange(inp.key, $any($event.target).value)"
+                              />
+                            </mat-form-field>
+                          }
                         }
-                      }
-                      @default {
-                        <mat-form-field appearance="outline" class="full-width">
-                          <mat-label>{{ inp.title }}</mat-label>
-                          <input
-                            matInput
-                            [value]="strategyInputs()[inp.key]"
-                            (input)="onInputChange(inp.key, $any($event.target).value)"
-                          />
-                        </mat-form-field>
-                      }
+                      </div>
                     }
                   </div>
                 }
-              </div>
-            }
-            <button mat-button (click)="resetInputs()" class="reset-btn">
-              <mat-icon>restart_alt</mat-icon>
-              Reset Defaults
-            </button>
-          </mat-card-content>
-        </mat-card>
-      }
+                <button mat-button (click)="resetInputs()" class="reset-btn">
+                  <mat-icon>restart_alt</mat-icon>
+                  Reset Defaults
+                </button>
+              </mat-card-content>
+            </mat-card>
+          }
+        </div>
+      </div>
 
-      <!-- Trading Parameters -->
-      <mat-card class="section-card">
-        <mat-card-header>
-          <mat-icon mat-card-avatar>account_balance</mat-icon>
-          <mat-card-title>Trading Parameters</mat-card-title>
-        </mat-card-header>
-        <mat-card-content>
-          <div class="form-row">
-            <mat-form-field appearance="outline">
-              <mat-label>Capital ($)</mat-label>
-              <input matInput type="number" [value]="capital()" (input)="capital.set(+$any($event.target).value)" min="100" />
-            </mat-form-field>
-            <mat-form-field appearance="outline">
-              <mat-label>Risk (%)</mat-label>
-              <input matInput type="number" [value]="riskPct()" (input)="riskPct.set(+$any($event.target).value)" min="0.1" max="100" step="0.1" />
-            </mat-form-field>
-          </div>
-          <div class="form-row">
-            <mat-form-field appearance="outline">
-              <mat-label>Max Trades</mat-label>
-              <input matInput type="number" [value]="maxTrades()" (input)="maxTrades.set(+$any($event.target).value)" min="1" />
-            </mat-form-field>
-            <mat-form-field appearance="outline">
-              <mat-label>Session</mat-label>
-              <mat-select [value]="session()" (selectionChange)="session.set($event.value)">
-                @for (s of sessions(); track s.value) {
-                  <mat-option [value]="s.value">{{ s.label }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-          </div>
-          <mat-slide-toggle [checked]="useCache()" (change)="useCache.set($event.checked)">
-            Use data cache
-          </mat-slide-toggle>
-        </mat-card-content>
-      </mat-card>
-
-      <!-- Controls / Run -->
-      <mat-card class="section-card controls-card">
-        <mat-card-content>
-          @if (!hasResult()) {
-            <button
-              mat-flat-button
-              color="primary"
-              class="run-btn"
-              (click)="runSimulation()"
-              [disabled]="!canRun()"
-            >
+      <!-- Run button -->
+      <div class="config-actions">
+        <button
+          mat-flat-button
+          color="primary"
+          class="run-btn"
+          (click)="runSimulation()"
+          [disabled]="!canRun()"
+        >
+          @if (phase() === 'loading') {
+            <ng-container>
+              <mat-icon>hourglass_top</mat-icon>
+              Loading...
+            </ng-container>
+          } @else {
+            <ng-container>
               <mat-icon>play_arrow</mat-icon>
               Run Simulation
-            </button>
-          } @else {
-            <!-- Speed slider -->
-            <div class="speed-row">
-              <mat-icon>speed</mat-icon>
-              <span class="speed-label">Speed</span>
-              <mat-slider min="10" max="500" step="10" class="speed-slider">
-                <input matSliderThumb [value]="speed()" (valueChange)="onSpeedChange($event)" />
-              </mat-slider>
-              <span class="speed-value">{{ speed() }}ms</span>
-            </div>
-
-            <!-- Transport controls -->
-            <div class="transport-controls">
-              <button mat-icon-button (click)="stop()" matTooltip="Reset">
-                <mat-icon>stop</mat-icon>
-              </button>
-              <button mat-icon-button (click)="stepBack()" matTooltip="Step back">
-                <mat-icon>skip_previous</mat-icon>
-              </button>
-              @if (isPlaying()) {
-                <button mat-fab color="warn" (click)="pause()" matTooltip="Pause" class="play-btn">
-                  <mat-icon>pause</mat-icon>
-                </button>
-              } @else {
-                <button mat-fab color="primary" (click)="play()" matTooltip="Play" class="play-btn">
-                  <mat-icon>play_arrow</mat-icon>
-                </button>
-              }
-              <button mat-icon-button (click)="stepForward()" matTooltip="Step forward">
-                <mat-icon>skip_next</mat-icon>
-              </button>
-              <button mat-icon-button (click)="runAll()" matTooltip="Run all (instant)">
-                <mat-icon>fast_forward</mat-icon>
-              </button>
-            </div>
-
-            <!-- Progress -->
-            <div class="bar-progress">
-              <span class="bar-label">Bar {{ currentBar() }} / {{ totalBars() }}</span>
-              <mat-progress-bar mode="determinate" [value]="progress()" />
-            </div>
-
-            <!-- Re-run button -->
-            <button mat-button (click)="runSimulation()" class="rerun-btn" [disabled]="!canRun()">
-              <mat-icon>refresh</mat-icon>
-              Re-run
-            </button>
+            </ng-container>
           }
-
-          @if (phase() === 'loading') {
-            <mat-progress-bar mode="indeterminate" class="loading-bar" />
-          }
-
-          @if (errorMsg()) {
-            <div class="error-msg">{{ errorMsg() }}</div>
-          }
-        </mat-card-content>
-      </mat-card>
-    </div>
-
-    <!-- ── RIGHT AREA (Chart + Results + Log) ─────────────── -->
-    @if (hasResult()) {
-      <div class="right-area">
-        <!-- Chart -->
-        <div class="chart-wrapper">
-          <div #chartContainer class="chart-container"></div>
-        </div>
-
-        <!-- Results Bar -->
-        <div class="results-bar">
-          <div class="stat">
-            <span class="stat-label">Trades</span>
-            <span class="stat-value">{{ liveStats().trades }}</span>
-          </div>
-          <div class="stat">
-            <span class="stat-label">Won</span>
-            <span class="stat-value profit">{{ liveStats().won }} ({{ liveStats().winRate }}%)</span>
-          </div>
-          <div class="stat">
-            <span class="stat-label">Lost</span>
-            <span class="stat-value loss">{{ liveStats().lost }}</span>
-          </div>
-          <div class="stat">
-            <span class="stat-label">P/L</span>
-            <span class="stat-value" [class.profit]="liveStats().pnl > 0" [class.loss]="liveStats().pnl < 0">
-              {{ liveStats().pnl > 0 ? '+' : '' }}{{ liveStats().pnl | number:'1.2-2' }}
-            </span>
-          </div>
-          <div class="stat">
-            <span class="stat-label">PF</span>
-            <span class="stat-value">{{ liveStats().pf | number:'1.2-2' }}</span>
-          </div>
-        </div>
-
-        <!-- Trade Log -->
-        @if (visibleTrades().length > 0) {
-          <div class="trade-log">
-            <div class="trade-log-header">
-              <mat-icon>list_alt</mat-icon>
-              <span>Trade Log</span>
-            </div>
-            <div class="trade-log-table">
-              <div class="trade-row header-row">
-                <span class="col-id">#</span>
-                <span class="col-dir">Dir</span>
-                <span class="col-entry">Entry</span>
-                <span class="col-exit">Exit</span>
-                <span class="col-pips">Pips</span>
-                <span class="col-pnl">P/L</span>
-              </div>
-              @for (trade of visibleTrades(); track trade.id) {
-                <div
-                  class="trade-row"
-                  [class.active]="currentTrades().some(t => t.id === trade.id)"
-                  [class.profit]="trade.pnl > 0"
-                  [class.loss]="trade.pnl < 0 && trade.exit_bar !== null"
-                  (click)="goToTrade(trade)"
-                >
-                  <span class="col-id">{{ trade.id }}</span>
-                  <span class="col-dir" [class.long]="trade.dir === 'LONG'" [class.short]="trade.dir === 'SHORT'">
-                    {{ trade.dir }}
-                  </span>
-                  <span class="col-entry mono">{{ trade.entry_price | number:'1.2-5' }}</span>
-                  <span class="col-exit mono">
-                    @if (trade.exit_price !== null) {
-                      {{ trade.exit_price | number:'1.2-5' }}
-                    } @else {
-                      <span class="open-indicator">open</span>
-                    }
-                  </span>
-                  <span class="col-pips mono">{{ trade.pips | number:'1.1-1' }}</span>
-                  <span class="col-pnl mono" [class.profit]="trade.pnl > 0" [class.loss]="trade.pnl < 0">
-                    {{ trade.pnl > 0 ? '+' : '' }}{{ trade.pnl | number:'1.2-2' }}
-                  </span>
-                </div>
-              }
-            </div>
-          </div>
+        </button>
+        @if (phase() === 'loading') {
+          <mat-progress-bar mode="indeterminate" class="loading-bar" />
+        }
+        @if (errorMsg()) {
+          <div class="error-msg">{{ errorMsg() }}</div>
         }
       </div>
-    }
-  </div>
+    </div>
+  }
+
+  <!-- ═══ SIMULATION SCREEN ═══════════════════════════════ -->
+  @if (phase() !== 'config' && phase() !== 'loading') {
+    <div class="sim-screen">
+
+      <!-- Top bar: back + info + controls -->
+      <div class="sim-toolbar">
+        <button mat-icon-button (click)="backToConfig()" matTooltip="Back to config">
+          <mat-icon>arrow_back</mat-icon>
+        </button>
+        <span class="sim-info">
+          <span class="sim-symbol">{{ selectedSymbol() }}</span>
+          <span class="sim-meta">{{ source() | uppercase }} · {{ period() }} · {{ totalBars() }} bars · {{ strategy() }}</span>
+        </span>
+        <div class="sim-controls">
+          <!-- Speed -->
+          <mat-icon class="speed-icon">speed</mat-icon>
+          <mat-slider min="10" max="500" step="10" class="speed-slider">
+            <input matSliderThumb [value]="speed()" (valueChange)="onSpeedChange($event)" />
+          </mat-slider>
+          <span class="speed-value">{{ speed() }}ms</span>
+
+          <!-- Transport -->
+          <button mat-icon-button (click)="stop()" matTooltip="Reset">
+            <mat-icon>stop</mat-icon>
+          </button>
+          <button mat-icon-button (click)="stepBack()" matTooltip="Step back">
+            <mat-icon>skip_previous</mat-icon>
+          </button>
+          @if (isPlaying()) {
+            <button mat-mini-fab color="warn" (click)="pause()" matTooltip="Pause">
+              <mat-icon>pause</mat-icon>
+            </button>
+          } @else {
+            <button mat-mini-fab color="primary" (click)="play()" matTooltip="Play">
+              <mat-icon>play_arrow</mat-icon>
+            </button>
+          }
+          <button mat-icon-button (click)="stepForward()" matTooltip="Step forward">
+            <mat-icon>skip_next</mat-icon>
+          </button>
+          <button mat-icon-button (click)="runAll()" matTooltip="Run all (instant)">
+            <mat-icon>fast_forward</mat-icon>
+          </button>
+
+          <span class="bar-counter">{{ currentBar() }}/{{ totalBars() }}</span>
+        </div>
+      </div>
+
+      <!-- Progress bar -->
+      <mat-progress-bar mode="determinate" [value]="progress()" class="sim-progress" />
+
+      <!-- Chart -->
+      <div class="chart-wrapper">
+        <div #chartContainer class="chart-container"></div>
+      </div>
+
+      <!-- Results bar -->
+      <div class="results-bar">
+        <div class="stat">
+          <span class="stat-label">Trades</span>
+          <span class="stat-value">{{ liveStats().trades }}</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Won</span>
+          <span class="stat-value profit">{{ liveStats().won }} ({{ liveStats().winRate }}%)</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Lost</span>
+          <span class="stat-value loss">{{ liveStats().lost }}</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">P/L</span>
+          <span class="stat-value" [class.profit]="liveStats().pnl > 0" [class.loss]="liveStats().pnl < 0">
+            {{ liveStats().pnl > 0 ? '+' : '' }}{{ liveStats().pnl | number:'1.2-2' }}
+          </span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">PF</span>
+          <span class="stat-value">{{ liveStats().pf | number:'1.2-2' }}</span>
+        </div>
+        <div class="stat action">
+          <button mat-button (click)="runSimulation()" class="rerun-btn" [disabled]="!canRun()">
+            <mat-icon>refresh</mat-icon> Re-run
+          </button>
+        </div>
+      </div>
+
+      <!-- Trade Log -->
+      <div class="trade-log">
+        <div class="trade-log-header">
+          <mat-icon>list_alt</mat-icon>
+          <span>Trade Log</span>
+          <span class="trade-count">{{ visibleTrades().length }} trades</span>
+        </div>
+        @if (visibleTrades().length > 0) {
+          <div class="trade-log-table">
+            <div class="trade-row header-row">
+              <span class="col-id">#</span>
+              <span class="col-dir">Dir</span>
+              <span class="col-entry">Entry</span>
+              <span class="col-exit">Exit</span>
+              <span class="col-mae">MAE</span>
+              <span class="col-mfe">MFE</span>
+              <span class="col-pips">Pips</span>
+              <span class="col-pnl">P/L</span>
+            </div>
+            @for (trade of visibleTrades(); track trade.id) {
+              <div
+                class="trade-row"
+                [class.active]="currentTrades().some(t => t.id === trade.id)"
+                [class.profit]="trade.live_pnl > 0"
+                [class.loss]="trade.live_pnl < 0 && !trade.is_open"
+                [class.open-trade]="trade.is_open"
+                (click)="goToTrade(trade)"
+              >
+                <span class="col-id">{{ trade.id }}</span>
+                <span class="col-dir" [class.long]="trade.dir === 'LONG'" [class.short]="trade.dir === 'SHORT'">
+                  {{ trade.dir }}
+                </span>
+                <span class="col-entry mono">{{ trade.entry_price | number:'1.2-5' }}</span>
+                <span class="col-exit mono">
+                  @if (trade.is_open) {
+                    <span class="live-value" [class.profit]="trade.live_pnl > 0" [class.loss]="trade.live_pnl < 0">
+                      {{ trade.live_exit | number:'1.2-5' }}
+                    </span>
+                  } @else {
+                    {{ trade.live_exit | number:'1.2-5' }}
+                  }
+                </span>
+                <span class="col-mae mono loss">{{ trade.mae | number:'1.2-2' }}R</span>
+                <span class="col-mfe mono profit">{{ trade.mfe | number:'1.2-2' }}R</span>
+                <span class="col-pips mono">{{ trade.live_pips | number:'1.1-1' }}</span>
+                <span class="col-pnl mono" [class.profit]="trade.live_pnl > 0" [class.loss]="trade.live_pnl < 0">
+                  {{ trade.live_pnl > 0 ? '+' : '' }}{{ trade.live_pnl | number:'1.2-2' }}
+                  @if (trade.is_open) {
+                    <span class="open-badge">OPEN</span>
+                  }
+                </span>
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="trade-log-empty">No trades yet — press play to start simulation</div>
+        }
+      </div>
+    </div>
+  }
 }

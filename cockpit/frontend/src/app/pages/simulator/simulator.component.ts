@@ -1,6 +1,7 @@
 import {
   Component,
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   signal,
   computed,
   inject,
@@ -21,7 +22,7 @@ import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSliderModule } from '@angular/material/slider';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { FormsModule } from '@angular/forms';
-import { KeyValuePipe, DecimalPipe } from '@angular/common';
+import { KeyValuePipe, DecimalPipe, UpperCasePipe } from '@angular/common';
 import {
   ApiService,
 } from '../../core/api.service';
@@ -30,13 +31,16 @@ import {
   SimulatorRunResponse,
   SimulatorTrade,
   SimulatorPhase,
+  LiveSimulatorTrade,
 } from './models/simulator.models';
 import { PineFileInfo, PineDetail, PineInputMeta } from '../pines/models/pine.models';
 import { ChartManager } from '../logs/trade-viewer/services/chart-manager';
-import { RawCandle } from '../logs/trade-viewer/models/trade-viewer.models';
+
 import {
   Time,
   SeriesMarker,
+  LineStyle,
+  ISeriesApi,
 } from 'lightweight-charts';
 
 interface SymbolOption {
@@ -52,6 +56,7 @@ interface SymbolOption {
     FormsModule,
     KeyValuePipe,
     DecimalPipe,
+    UpperCasePipe,
     MatCardModule,
     MatIconModule,
     MatButtonModule,
@@ -69,6 +74,7 @@ interface SymbolOption {
 })
 export class SimulatorComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   // Chart
   private chartManager = new ChartManager();
@@ -178,11 +184,53 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     return result.trades.filter(t => t.exit_bar !== null && t.exit_bar <= bar);
   });
 
-  visibleTrades = computed((): SimulatorTrade[] => {
+  visibleTrades = computed((): LiveSimulatorTrade[] => {
     const result = this.simResult();
     if (!result) return [];
     const bar = this.currentBar();
-    return result.trades.filter(t => t.entry_bar <= bar);
+    const candles = result.candles;
+
+    return result.trades
+      .filter(t => t.entry_bar <= bar)
+      .map(t => {
+        const isOpen = t.exit_bar === null || t.exit_bar > bar;
+        const effectiveExitBar = isOpen ? bar : t.exit_bar!;
+        const currentClose = candles[bar]?.c ?? t.entry_price;
+        const isLong = t.dir === 'LONG';
+
+        let live_exit: number | null;
+        let live_pnl: number;
+        let live_pips: number;
+
+        if (isOpen) {
+          live_exit = currentClose;
+          const diff = isLong ? currentClose - t.entry_price : t.entry_price - currentClose;
+          live_pnl = Math.round(diff * 100) / 100;
+          live_pips = Math.round(diff * 10) / 10;
+        } else {
+          live_exit = t.exit_price;
+          live_pnl = t.pnl;
+          live_pips = t.pips;
+        }
+
+        // MFE/MAE computed from candle range [entry_bar, current position]
+        const risk = Math.abs(t.entry_price - t.sl);
+        let mfeRaw = 0, maeRaw = 0;
+        for (let i = t.entry_bar; i <= Math.min(effectiveExitBar, candles.length - 1); i++) {
+          const c = candles[i];
+          if (isLong) {
+            mfeRaw = Math.max(mfeRaw, c.h - t.entry_price);
+            maeRaw = Math.max(maeRaw, t.entry_price - c.l);
+          } else {
+            mfeRaw = Math.max(mfeRaw, t.entry_price - c.l);
+            maeRaw = Math.max(maeRaw, c.h - t.entry_price);
+          }
+        }
+        const mfe = risk > 0 ? Math.round((mfeRaw / risk) * 100) / 100 : 0;
+        const mae = risk > 0 ? Math.round((maeRaw / risk) * 100) / 100 : 0;
+
+        return { ...t, is_open: isOpen, live_exit, live_pnl, live_pips, mfe, mae };
+      });
   });
 
   liveStats = computed(() => {
@@ -215,6 +263,13 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   isPaused = computed(() => this.phase() === 'paused');
   hasResult = computed(() => this.simResult() !== null);
 
+  /** Pre-computed chart candles (full set, converted once) */
+  private chartCandles: { time: Time; open: number; high: number; low: number; close: number }[] = [];
+  private chartVolumes: { time: Time; value: number; color: string }[] = [];
+
+  /** Trade connector line series (entry→exit dashed lines) */
+  private tradeLines: ISeriesApi<'Line'>[] = [];
+
   ngOnInit(): void {
     this.api.getSimulatorConfig().subscribe({
       next: (cfg) => {
@@ -232,7 +287,21 @@ export class SimulatorComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.stopPlayback();
+    this._clearTradeLines();
     this.chartManager.destroy();
+  }
+
+  // ── Navigation ─────────────────────────────────────────
+
+  backToConfig(): void {
+    this.stopPlayback();
+    this._clearTradeLines();
+    this.simResult.set(null);
+    this.currentBar.set(0);
+    this.chartCandles = [];
+    this.chartVolumes = [];
+    this.chartManager.destroy();
+    this.phase.set('config');
   }
 
   // ── Symbol ──────────────────────────────────────────────
@@ -327,10 +396,12 @@ export class SimulatorComponent implements OnInit, OnDestroy {
         this.stopPlayback();
         this.phase.set('done');
         this._updateChartToBar(result.candles.length - 1);
+        this.cdr.markForCheck();
         return;
       }
       this.currentBar.set(next);
       this._updateChartToBar(next);
+      this.cdr.markForCheck();
     }, this.speed());
   }
 
@@ -395,6 +466,17 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   // ── Chart ───────────────────────────────────────────────
 
   private _initChart(result: SimulatorRunResponse): void {
+    // Pre-compute all chart data once
+    this.chartCandles = result.candles.map(c => ({
+      time: this.chartManager.toChartTime(c.t),
+      open: c.o, high: c.h, low: c.l, close: c.c,
+    }));
+    this.chartVolumes = result.candles.map(c => ({
+      time: this.chartManager.toChartTime(c.t),
+      value: c.v,
+      color: c.c >= c.o ? 'rgba(34,197,94,0.35)' : 'rgba(239,68,68,0.35)',
+    }));
+
     setTimeout(() => {
       const el = this.chartContainer()?.nativeElement;
       if (!el) return;
@@ -403,10 +485,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
       this.chartManager = new ChartManager();
       this.chartManager.create(el);
 
-      const rawCandles: RawCandle[] = result.candles.map(c => ({
-        t: c.t, o: c.o, h: c.h, l: c.l, c: c.c, v: c.v,
-      }));
-      this.chartManager.setData(rawCandles);
+      // Show first candle so chart is not empty
       this._updateChartToBar(0);
     });
   }
@@ -415,44 +494,122 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     const result = this.simResult();
     if (!result) return;
 
-    // Build markers for visible trades up to current bar
-    const markers: SeriesMarker<Time>[] = [];
-    for (const trade of result.trades) {
-      if (trade.entry_bar <= barIdx) {
-        const entryCandle = result.candles[trade.entry_bar];
-        if (entryCandle) {
-          const isLong = trade.dir === 'LONG';
-          markers.push({
-            time: this.chartManager['toChartTime'](entryCandle.t),
-            position: isLong ? 'belowBar' : 'aboveBar',
-            shape: isLong ? 'arrowUp' : 'arrowDown',
-            color: isLong ? '#3b82f6' : '#ef4444',
-            text: `#${trade.id}`,
-          });
-        }
-      }
-      if (trade.exit_bar !== null && trade.exit_bar <= barIdx) {
-        const exitCandle = result.candles[trade.exit_bar];
-        if (exitCandle) {
-          const isLong = trade.dir === 'LONG';
-          markers.push({
-            time: this.chartManager['toChartTime'](exitCandle.t),
-            position: isLong ? 'aboveBar' : 'belowBar',
-            shape: 'circle',
-            color: trade.pnl > 0 ? '#22c55e' : '#ef4444',
-            text: `${trade.pnl > 0 ? '+' : ''}${trade.pnl.toFixed(0)}`,
-          });
-        }
-      }
-    }
-
-    // Sort markers by time (required by lightweight-charts)
-    markers.sort((a, b) => (a.time as number) - (b.time as number));
-
     const series = this.chartManager.getSeries();
-    if (series) {
-      (series as unknown as { setMarkers(m: SeriesMarker<Time>[]): void }).setMarkers(markers);
+    if (!series) return;
+
+    // Progressive candles: show only up to current bar
+    const sliceEnd = barIdx + 1;
+    const candleSlice = this.chartCandles.slice(0, sliceEnd);
+    (series as unknown as { setData(d: unknown[]): void }).setData(candleSlice);
+
+    // Progressive volume
+    const volSeries = this.chartManager['volumeSeries'] as { setData(d: unknown[]): void } | null;
+    if (volSeries) {
+      const volSlice = this.chartVolumes.slice(0, sliceEnd);
+      volSeries.setData(volSlice);
+    } else {
+      const chart = this.chartManager.getChart();
+      if (chart && this.chartVolumes.some(v => v.value > 0)) {
+        const vs = (chart as unknown as { addHistogramSeries(o: unknown): { setData(d: unknown[]): void } })
+          .addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: 'volume' });
+        (chart as unknown as { priceScale(id: string): { applyOptions(o: unknown): void } })
+          .priceScale('volume').applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });
+        (this.chartManager as unknown as { volumeSeries: unknown }).volumeSeries = vs;
+        vs.setData(this.chartVolumes.slice(0, sliceEnd));
+      }
     }
+
+    // Clear candle series markers
+    (series as unknown as { setMarkers(m: SeriesMarker<Time>[]): void }).setMarkers([]);
+
+    // Trade lines: entry→exit connectors (TradeViewer style)
+    this._clearTradeLines();
+    const chart = this.chartManager.getChart();
+    if (!chart) return;
+
+    for (const trade of result.trades) {
+      if (trade.entry_bar > barIdx) continue;
+
+      const isLong = trade.dir === 'LONG';
+      const entryCandle = this.chartCandles[trade.entry_bar];
+      if (!entryCandle) continue;
+
+      const isOpen = trade.exit_bar === null || trade.exit_bar > barIdx;
+      const exitBarIdx = isOpen ? barIdx : trade.exit_bar!;
+      const exitCandle = this.chartCandles[exitBarIdx];
+      if (!exitCandle) continue;
+
+      const exitPrice = isOpen
+        ? this.chartCandles[barIdx]?.close ?? trade.entry_price
+        : trade.exit_price!;
+
+      // Ensure strictly ascending time for line series
+      let exitTime = exitCandle.time;
+      if ((exitTime as number) <= (entryCandle.time as number)) {
+        exitTime = ((entryCandle.time as number) + 1) as Time;
+      }
+
+      // White dashed connector line
+      const line = chart.addLineSeries({
+        color: '#ffffff',
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        crosshairMarkerVisible: false,
+        lastValueVisible: false,
+        priceLineVisible: false,
+      });
+      line.setData([
+        { time: entryCandle.time, value: trade.entry_price },
+        { time: exitTime, value: exitPrice },
+      ]);
+
+      // Arrow markers on the line series
+      const entryColor = isLong ? '#3b82f6' : '#ef4444';
+      const exitColor = isLong ? '#ef4444' : '#3b82f6';
+      const markers: SeriesMarker<Time>[] = [
+        {
+          time: entryCandle.time,
+          position: isLong ? 'belowBar' : 'aboveBar',
+          shape: isLong ? 'arrowUp' : 'arrowDown',
+          color: entryColor,
+          text: `#${trade.id}`,
+        },
+      ];
+
+      // Exit arrow only when trade is closed
+      if (!isOpen) {
+        markers.push({
+          time: exitTime,
+          position: isLong ? 'aboveBar' : 'belowBar',
+          shape: isLong ? 'arrowDown' : 'arrowUp',
+          color: exitColor,
+          text: '',
+        });
+      }
+
+      markers.sort((a, b) => (a.time as number) - (b.time as number));
+      line.setMarkers(markers);
+      this.tradeLines.push(line);
+    }
+
+    // Scroll behavior: fit on first bars, scroll on subsequent
+    if (chart) {
+      if (barIdx <= 1) {
+        chart.timeScale().fitContent();
+      } else {
+        chart.timeScale().scrollToRealTime();
+      }
+    }
+  }
+
+  /** Remove all trade connector line series */
+  private _clearTradeLines(): void {
+    const chart = this.chartManager.getChart();
+    if (!chart) return;
+    for (const s of this.tradeLines) {
+      try { chart.removeSeries(s); } catch { /* already removed */ }
+    }
+    this.tradeLines = [];
   }
 
   // ── Defaults ────────────────────────────────────────────

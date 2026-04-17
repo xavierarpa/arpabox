@@ -39,15 +39,6 @@ TOOL_REGISTRY: dict[str, dict] = {
         "needs_subfolder": True,
         "subfolder_choices": ["indicators", "experts"],
     },
-    "pine2ts": {
-        "label": "Pine → TypeScript",
-        "description": "Transpile Pine Script to TypeScript for Angular",
-        "command": ["-m", "pine2ts", "convert"],
-        "needs_file": True,
-        "output_flag": "-o",
-        "output_dir": "scripts/pines/ts",
-        "output_ext": ".ts",
-    },
     "pine2js": {
         "label": "Pine → JavaScript",
         "description": "Transpile Pine Script to JavaScript for browser evaluation",

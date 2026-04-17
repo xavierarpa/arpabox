@@ -318,7 +318,6 @@ export class ToolsComponent {
   readonly tools: ToolDef[] = [
     { id: 'pine2py', name: 'Pine → Python', icon: 'transform', description: 'Transpile Pine Script to Python', category: 'pine', needsFile: true },
     { id: 'pine2mq5', name: 'Pine → MQL5', icon: 'swap_horiz', description: 'Transpile Pine Script to MQL5', category: 'pine', needsFile: true, needsSubfolder: true, subfolderChoices: ['indicators', 'experts'] },
-    { id: 'pine2ts', name: 'Pine → TypeScript', icon: 'javascript', description: 'Transpile Pine Script to TypeScript for Angular', category: 'pine', needsFile: true },
     { id: 'pine2js', name: 'Pine → JavaScript', icon: 'code', description: 'Transpile Pine Script to JavaScript for browser evaluation', category: 'pine', needsFile: true },
     { id: 'pines2pine', name: 'Merge Pine Scripts', icon: 'merge', description: 'Merge sub-indicators into one .pine', category: 'pine', needsFiles: true, needsOutputFile: true },
     { id: 'deploy_mt5', name: 'Deploy to MT5', icon: 'rocket_launch', description: 'Copy indicators and EAs to MetaTrader 5', category: 'maintenance' },

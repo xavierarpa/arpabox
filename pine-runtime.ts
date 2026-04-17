@@ -3,7 +3,7 @@
 // Feature-complete runtime matching pine2py capabilities:
 // Series, ta.*, strategy, drawing artifacts, plotting, barstate, timeframe.
 //
-// Auto-exported by pine2ts. Import in your Angular project:
+// Import in your Angular project:
 //   import { PineRuntime, na, nz } from './pine-runtime';
 
 // ─── Core types ─────────────────────────────────────────────────────────────

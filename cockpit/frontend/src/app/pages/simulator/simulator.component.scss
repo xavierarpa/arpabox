@@ -9,37 +9,134 @@ h1 {
   font-weight: 500;
 }
 
-// ── Layout ──────────────────────────────────────────────
+// ── Config Screen ───────────────────────────────────────
 
-.simulator-layout {
+.config-screen {
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.config-columns {
   display: flex;
   gap: 16px;
-  min-height: calc(100vh - 120px);
-
-  &.has-chart {
-    .left-panel {
-      width: 340px;
-      min-width: 340px;
-      max-width: 340px;
-    }
-  }
 }
 
-.left-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  overflow-y: auto;
-  max-height: calc(100vh - 120px);
-  padding-right: 4px;
-}
-
-.right-area {
+.config-col {
   flex: 1;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.config-actions {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+
+  .run-btn {
+    width: 300px;
+    height: 48px;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .loading-bar {
+    width: 300px;
+  }
+}
+
+// ── Simulation Screen ───────────────────────────────────
+
+.sim-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: calc(100vh - 120px);
+}
+
+.sim-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--ab-surface);
+  border: 1px solid var(--ab-border);
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.sim-info {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1;
   min-width: 0;
+
+  .sim-symbol {
+    font-weight: 600;
+    font-size: 1rem;
+    color: var(--ab-accent);
+  }
+
+  .sim-meta {
+    font-size: 0.8rem;
+    color: var(--ab-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.sim-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+
+  .speed-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    color: var(--ab-text-muted);
+  }
+
+  .speed-slider {
+    width: 100px;
+  }
+
+  .speed-value {
+    font-size: 0.7rem;
+    color: var(--ab-text-muted);
+    font-family: monospace;
+    min-width: 36px;
+    text-align: right;
+  }
+
+  .bar-counter {
+    font-size: 0.75rem;
+    font-family: monospace;
+    color: var(--ab-text-secondary);
+    margin-left: 8px;
+    min-width: 60px;
+    text-align: right;
+  }
+}
+
+.sim-progress {
+  flex-shrink: 0;
+  height: 3px !important;
+}
+
+::ng-deep .sim-progress,
+::ng-deep .loading-bar {
+  .mdc-linear-progress__bar-inner {
+    border-color: #ffffff !important;
+  }
+  .mdc-linear-progress__buffer-bar {
+    background-color: rgba(255, 255, 255, 0.1) !important;
+  }
 }
 
 // ── Section Cards ───────────────────────────────────────
@@ -68,6 +165,13 @@ h1 {
 
   mat-card-content {
     padding: 4px 16px 16px;
+  }
+}
+
+.strategy-settings-card {
+  mat-card-content {
+    max-height: 400px;
+    overflow-y: auto;
   }
 }
 
@@ -161,96 +265,23 @@ mat-radio-group {
   color: var(--ab-text-muted);
 }
 
-// ── Controls ────────────────────────────────────────────
-
-.controls-card {
-  position: sticky;
-  bottom: 0;
-}
-
-.run-btn {
-  width: 100%;
-  height: 48px;
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.speed-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-
-  .speed-label {
-    font-size: 0.8rem;
-    color: var(--ab-text-muted);
-    min-width: 36px;
-  }
-
-  .speed-slider {
-    flex: 1;
-  }
-
-  .speed-value {
-    font-size: 0.75rem;
-    color: var(--ab-text-secondary);
-    min-width: 40px;
-    text-align: right;
-    font-family: monospace;
-  }
-}
-
-.transport-controls {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  margin-bottom: 8px;
-
-  .play-btn {
-    margin: 0 8px;
-  }
-}
-
-.bar-progress {
-  margin-bottom: 8px;
-
-  .bar-label {
-    display: block;
-    font-size: 0.75rem;
-    color: var(--ab-text-muted);
-    margin-bottom: 4px;
-    text-align: center;
-    font-family: monospace;
-  }
-}
-
-.rerun-btn {
-  width: 100%;
-  margin-top: 4px;
-  color: var(--ab-text-muted);
-  font-size: 0.8rem;
-}
-
-.loading-bar {
-  margin-top: 8px;
-}
+// ── Error ───────────────────────────────────────────────
 
 .error-msg {
-  margin-top: 8px;
   padding: 8px 12px;
   background: rgba(239, 68, 68, 0.15);
   border: 1px solid var(--ab-loss);
   border-radius: 6px;
   color: var(--ab-loss);
   font-size: 0.85rem;
+  max-width: 300px;
 }
 
 // ── Chart ───────────────────────────────────────────────
 
 .chart-wrapper {
   flex: 1;
-  min-height: 400px;
+  min-height: 300px;
   border: 1px solid var(--ab-border);
   border-radius: 8px;
   overflow: hidden;
@@ -267,10 +298,12 @@ mat-radio-group {
 .results-bar {
   display: flex;
   gap: 16px;
-  padding: 12px 16px;
+  padding: 8px 16px;
   background: var(--ab-surface);
   border: 1px solid var(--ab-border);
   border-radius: 8px;
+  align-items: center;
+  flex-shrink: 0;
 
   .stat {
     display: flex;
@@ -278,26 +311,30 @@ mat-radio-group {
     align-items: center;
 
     .stat-label {
-      font-size: 0.7rem;
+      font-size: 0.65rem;
       color: var(--ab-text-muted);
       text-transform: uppercase;
       letter-spacing: 0.5px;
     }
 
     .stat-value {
-      font-size: 1.1rem;
+      font-size: 1rem;
       font-weight: 600;
       font-family: monospace;
 
-      &.profit {
-        color: var(--ab-profit);
-      }
+      &.profit { color: var(--ab-profit); }
+      &.loss { color: var(--ab-loss); }
+    }
 
-      &.loss {
-        color: var(--ab-loss);
-      }
+    &.action {
+      margin-left: auto;
     }
   }
+}
+
+.rerun-btn {
+  color: var(--ab-text-muted);
+  font-size: 0.8rem;
 }
 
 // ── Trade Log ───────────────────────────────────────────
@@ -306,15 +343,16 @@ mat-radio-group {
   background: var(--ab-surface);
   border: 1px solid var(--ab-border);
   border-radius: 8px;
-  max-height: 250px;
+  max-height: 200px;
   overflow-y: auto;
+  flex-shrink: 0;
 }
 
 .trade-log-header {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--ab-border);
   font-size: 0.85rem;
   font-weight: 500;
@@ -328,6 +366,20 @@ mat-radio-group {
     width: 18px;
     height: 18px;
   }
+
+  .trade-count {
+    margin-left: auto;
+    font-size: 0.75rem;
+    color: var(--ab-text-muted);
+    font-weight: 400;
+  }
+}
+
+.trade-log-empty {
+  padding: 16px;
+  text-align: center;
+  color: var(--ab-text-muted);
+  font-size: 0.85rem;
 }
 
 .trade-log-table {
@@ -369,29 +421,21 @@ mat-radio-group {
   .col-dir { width: 50px; }
   .col-entry { flex: 1; }
   .col-exit { flex: 1; }
-  .col-pips { width: 60px; text-align: right; }
-  .col-pnl { width: 70px; text-align: right; }
+  .col-mae { width: 55px; text-align: right; }
+  .col-mfe { width: 55px; text-align: right; }
+  .col-pips { width: 55px; text-align: right; }
+  .col-pnl { width: 80px; text-align: right; }
+
+  &.open-trade {
+    background: rgba(59, 130, 246, 0.06);
+  }
 }
 
-.mono {
-  font-family: monospace;
-}
-
-.long {
-  color: var(--ab-accent);
-}
-
-.short {
-  color: var(--ab-loss);
-}
-
-.profit {
-  color: var(--ab-profit);
-}
-
-.loss {
-  color: var(--ab-loss);
-}
+.mono { font-family: monospace; }
+.long { color: var(--ab-accent); }
+.short { color: var(--ab-loss); }
+.profit { color: var(--ab-profit); }
+.loss { color: var(--ab-loss); }
 
 .open-indicator {
   color: var(--ab-accent);
@@ -399,22 +443,30 @@ mat-radio-group {
   font-size: 0.75rem;
 }
 
+.live-value {
+  font-weight: 600;
+}
+
+.open-badge {
+  display: inline-block;
+  font-size: 0.6rem;
+  padding: 0 4px;
+  margin-left: 4px;
+  border-radius: 3px;
+  background: rgba(59, 130, 246, 0.25);
+  color: var(--ab-accent);
+  font-weight: 600;
+  vertical-align: middle;
+}
+
 // ── Responsive ──────────────────────────────────────────
 
 @media (max-width: 1024px) {
-  .simulator-layout {
+  .config-columns {
     flex-direction: column;
-
-    &.has-chart .left-panel {
-      width: 100%;
-      min-width: auto;
-      max-width: none;
-      max-height: none;
-    }
   }
 
   .chart-wrapper {
-    min-height: 300px;
-    height: 400px;
+    min-height: 250px;
   }
 }

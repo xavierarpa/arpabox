@@ -1,20 +1,32 @@
-"""Simulator API — config + run endpoints for bar-by-bar strategy replay."""
+"""Simulator API — direct Python execution, zero disk writes."""
 
 import asyncio
 import json
 import logging
 import os
 import re
-import subprocess
-import sys
+import uuid
 from functools import partial
 from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from ..core.config import get_settings
+
+# ArpaBox core (editable install)
+from arpabox.backtest.candle_cache import CandleCache
+from arpabox.backtest.candle_parser import parse_candles
+from arpabox.backtest.runner import run_pine_strategy
+from arpabox.data.yahoo import (
+    fetch_candles as yahoo_fetch_candles,
+    get_point_value as yahoo_point_value,
+    resample_to_4h,
+    resolve_ticker,
+)
+from arpabox.strategy.types import Candle
 
 router = APIRouter(tags=["simulator"])
 logger = logging.getLogger(__name__)
@@ -32,15 +44,21 @@ TIMEFRAME_MAP: dict[str, str] = {
     "1W": "OneWeek",
 }
 
-SOURCES = {"etoro", "yahoo", "mt5"}
-
-SOURCE_CWD: dict[str, str] = {
-    "etoro": "scripts/platforms/etoro",
-    "yahoo": "scripts/platforms/tradingview",
-    "mt5": "scripts/platforms/metatrader5",
-}
+SOURCES = {"etoro", "yahoo"}
 
 SESSIONS = {"always", "strict", "extended"}
+
+ETORO_BASE_URL = "https://public-api.etoro.com/api/v1"
+
+YAHOO_INTERVAL: dict[str, str] = {
+    "1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m",
+    "1H": "60m", "4H": "60m", "1D": "1d", "1W": "1wk",
+}
+
+BARS_PER_TRADING_DAY: dict[str, float] = {
+    "1m": 390, "5m": 78, "15m": 26, "30m": 13,
+    "1H": 7, "4H": 2, "1D": 1, "1W": 0.2,
+}
 
 SAFE_SYMBOL = re.compile(r"^[\w.\-/]+$")
 SAFE_SCRIPT = re.compile(r"^[\w\-.]+\.py$")
@@ -173,7 +191,6 @@ async def get_simulator_config() -> SimulatorConfigResponse:
     sources = [
         {"id": "etoro", "label": "eToro API", "enabled": True},
         {"id": "yahoo", "label": "Yahoo Finance", "enabled": True},
-        {"id": "mt5", "label": "MetaTrader 5", "enabled": True},
     ]
 
     symbols: dict[str, list[dict[str, str]]] = {
@@ -181,9 +198,6 @@ async def get_simulator_config() -> SimulatorConfigResponse:
             root / "scripts" / "platforms" / "etoro" / "config" / "instruments.json"
         ),
         "yahoo": YAHOO_SYMBOLS,
-        "mt5": _load_instruments(
-            root / "scripts" / "platforms" / "metatrader5" / "config" / "instruments.json"
-        ),
     }
 
     py_dir = root / "scripts" / "pines" / "py"
@@ -222,7 +236,7 @@ async def get_simulator_config() -> SimulatorConfigResponse:
 
 @router.post("/simulator/run")
 async def run_simulator(req: SimulatorRunRequest) -> SimulatorRunResponse:
-    """Run a single-symbol backtest and return bar-by-bar results for replay."""
+    """Fetch candles + run strategy in-process. Zero disk writes."""
     if req.source not in SOURCES:
         raise HTTPException(400, f"Invalid source: {req.source}")
     if not SAFE_SYMBOL.match(req.symbol):
@@ -236,165 +250,229 @@ async def run_simulator(req: SimulatorRunRequest) -> SimulatorRunResponse:
 
     settings = get_settings()
     root = settings.workspace_root
-    cwd = root / SOURCE_CWD.get(req.source, SOURCE_CWD["etoro"])
 
-    period_internal = TIMEFRAME_MAP[req.period]
+    # 1. Fetch candles (no logs written)
+    candles = await _fetch_candles(req, root)
+    if not candles:
+        raise HTTPException(400, "No candle data returned. Check symbol/period.")
 
-    # Build command — single symbol backtest
-    if req.source == "yahoo":
-        cmd = [
-            sys.executable, "-m", "tools.main",
-            "backtest", req.symbol,
-            "--period", req.period,
-            "--count", str(req.count),
-            "--capital", str(req.capital),
-            "--risk-pct", str(req.risk_pct),
-            "--max-trades", str(req.max_trades),
-            "--session", req.session,
-            "--strategy", req.strategy,
-        ]
-    else:
-        cmd = [
-            sys.executable, "-m", "tools",
-            "bot", "backtest",
-            "--period", period_internal,
-            "--symbol", req.symbol,
-            "--count", str(req.count),
-            "--capital", str(req.capital),
-            "--risk-pct", str(req.risk_pct),
-            "--max-trades", str(req.max_trades),
-            "--session", req.session,
-            "--strategy", req.strategy,
-        ]
+    # Ensure ascending time order (eToro API returns descending)
+    candles.sort(key=lambda c: c.timestamp)
 
-    if not req.use_cache:
-        cmd.append("--no-cache")
+    logger.info(
+        "Simulator: %s %s — %d candles, strategy=%s",
+        req.source, req.symbol, len(candles), req.strategy,
+    )
 
-    logger.info("Simulator run: %s (cwd=%s)", " ".join(cmd), cwd)
+    # 2. Resolve point value
+    pv = _get_point_value(req.source, req.symbol, root)
 
-    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
-
+    # 3. Run strategy (sync → executor, no logs written)
+    overrides = req.strategy_inputs if req.strategy_inputs else None
+    loop = asyncio.get_running_loop()
     try:
-        loop = asyncio.get_running_loop()
-        result = await asyncio.wait_for(
+        bt_result = await asyncio.wait_for(
             loop.run_in_executor(
                 None,
                 partial(
-                    subprocess.run,
-                    cmd,
-                    capture_output=True,
-                    cwd=str(cwd),
-                    timeout=300,
-                    env=env,
+                    run_pine_strategy,
+                    candles,
+                    req.capital,
+                    pv,
+                    req.risk_pct,
+                    overrides,
+                    req.strategy,
                 ),
             ),
-            timeout=310,
+            timeout=120,
         )
-    except subprocess.TimeoutExpired:
-        raise HTTPException(504, "Simulation timed out (300s)")
-    except FileNotFoundError:
-        raise HTTPException(500, "Python executable not found")
+    except FileNotFoundError as exc:
+        raise HTTPException(400, f"Strategy file not found: {exc}")
+    except Exception as exc:
+        logger.exception("Strategy execution failed")
+        raise HTTPException(500, f"Strategy error: {exc}")
 
-    if result.returncode != 0:
-        stderr = result.stderr.decode(errors="replace")
-        logger.error("Simulator failed (exit=%d): %s", result.returncode, stderr[:500])
-        raise HTTPException(
-            500,
-            f"Strategy execution failed (exit {result.returncode}): {stderr[:300]}",
+    # 4. Convert to simulator response
+    sim_candles = [
+        SimulatorCandle(
+            t=c.timestamp, o=c.open, h=c.high,
+            l=c.low, c=c.close, v=c.volume,
         )
-
-    # Parse output — find the run directory and read results
-    stdout = result.stdout.decode(errors="replace")
-
-    # Locate backtest output directory from stdout or by finding latest run
-    candles, bars, trades, summary = _parse_backtest_output(
-        root, req.source, req.symbol, stdout
-    )
+        for c in candles
+    ]
+    sim_trades = _convert_trades(bt_result.trades, sim_candles, pv)
+    bars = _build_bars(sim_candles, sim_trades)
+    summary = _build_summary(sim_trades)
 
     return SimulatorRunResponse(
-        candles=candles,
-        bars=bars,
-        trades=trades,
-        summary=summary,
+        candles=sim_candles, bars=bars, trades=sim_trades, summary=summary,
     )
 
 
-def _parse_backtest_output(
-    root: Path,
-    source: str,
-    symbol: str,
-    stdout: str,
-) -> tuple[list[SimulatorCandle], list[SimulatorBar], list[SimulatorTrade], SimulatorSummary]:
-    """Parse backtest results from log files into simulator response format."""
-    platform_map = {"etoro": "etoro", "yahoo": "tradingview", "mt5": "metatrader5"}
-    platform = platform_map.get(source, source)
-    bt_root = root / "logs" / platform / "backtest"
-
-    # Find latest run directory
-    run_dir = _find_latest_run(bt_root)
-    if not run_dir:
-        return [], [], [], SimulatorSummary()
-
-    # Read candles
-    candles: list[SimulatorCandle] = []
-    candle_file = run_dir / symbol / "candles.json"
-    if candle_file.exists():
-        with open(candle_file, encoding="utf-8") as f:
-            raw = json.load(f)
-        for c in raw:
-            candles.append(SimulatorCandle(
-                t=c.get("t", ""),
-                o=c.get("o", 0),
-                h=c.get("h", 0),
-                l=c.get("l", 0),
-                c=c.get("c", 0),
-                v=c.get("v", 0),
-            ))
-
-    # Read trades
-    trades: list[SimulatorTrade] = []
-    trades_file = run_dir / "trades.jsonl"
-    if trades_file.exists():
-        with open(trades_file, encoding="utf-8") as f:
-            for i, line in enumerate(f):
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    t = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if t.get("symbol") != symbol:
-                    continue
-                trades.append(SimulatorTrade(
-                    id=i + 1,
-                    dir=t.get("dir", "LONG"),
-                    entry_bar=_find_bar_index(candles, t.get("t_in", "")),
-                    exit_bar=_find_bar_index(candles, t.get("t_out", "")) if t.get("t_out") else None,
-                    entry_price=t.get("entry", 0),
-                    exit_price=t.get("exit"),
-                    sl=t.get("sl", [{}])[0].get("p", 0) if isinstance(t.get("sl"), list) and t.get("sl") else 0,
-                    pnl=t.get("pnl", 0),
-                    pips=t.get("pips", 0),
-                ))
-
-    # Build per-bar state
-    bars = _build_bars(candles, trades)
-
-    # Build summary
-    summary = _build_summary(trades)
-
-    return candles, bars, trades, summary
+# ── Data fetching (no disk writes) ────────────────────────────
 
 
-def _find_latest_run(bt_root: Path) -> Path | None:
-    """Find the most recently modified backtest run directory."""
-    if not bt_root.is_dir():
-        return None
-    dirs = [d for d in bt_root.iterdir() if d.is_dir()]
-    if not dirs:
-        return None
-    return max(dirs, key=lambda d: d.stat().st_mtime)
+async def _fetch_candles(req: SimulatorRunRequest, root: Path) -> list[Candle]:
+    """Fetch candles from the requested source."""
+    if req.source == "yahoo":
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(
+            None, partial(_fetch_yahoo, req.symbol, req.period, req.count),
+        )
+    if req.source == "etoro":
+        return await _fetch_etoro(req.symbol, req.period, req.count, req.use_cache, root)
+    raise HTTPException(400, f"Source '{req.source}' not supported in simulator")
+
+
+def _fetch_yahoo(symbol: str, period: str, count: int) -> list[Candle]:
+    """Fetch from Yahoo Finance. Handles 4H via 1H resample."""
+    ticker = resolve_ticker(symbol)
+    needs_4h = period == "4H"
+    fetch_count = count * 5 if needs_4h else count
+    yahoo_period = _estimate_yahoo_period(period, fetch_count)
+    interval = YAHOO_INTERVAL.get(period, "1d")
+
+    candles = yahoo_fetch_candles(ticker, period=yahoo_period, interval=interval)
+    if needs_4h:
+        candles = resample_to_4h(candles)
+    return candles[-count:]
+
+
+async def _fetch_etoro(
+    symbol: str, period: str, count: int, use_cache: bool, root: Path,
+) -> list[Candle]:
+    """Fetch from eToro: cache first, then direct API call."""
+    etoro_period = TIMEFRAME_MAP.get(period, "OneHour")
+    cache_dir = root / "logs" / "etoro" / "cache" / "candles"
+
+    # Try cache
+    if use_cache and cache_dir.is_dir():
+        cache = CandleCache(cache_dir)
+        cached = cache.get(symbol, etoro_period, count)
+        if cached:
+            logger.info("Simulator etoro cache hit: %s %s", symbol, etoro_period)
+            return parse_candles(cached)[-count:]
+
+    # Resolve instrument ID
+    iid, _pv = _resolve_etoro_instrument(root, symbol)
+    if not iid:
+        raise HTTPException(
+            400,
+            f"Symbol '{symbol}' not in etoro instruments.json. "
+            "Use Yahoo source or run a backtest first to populate cache.",
+        )
+
+    # Need API keys
+    api_key = os.getenv("ETORO_API_KEY", "")
+    user_key = os.getenv("ETORO_USER_KEY_DEMO", "")
+    if not api_key or not user_key:
+        raise HTTPException(
+            400,
+            "eToro API keys not set (ETORO_API_KEY / ETORO_USER_KEY_DEMO). "
+            "Use Yahoo source or run a backtest first to populate cache.",
+        )
+
+    # Direct API call
+    url = (
+        f"{ETORO_BASE_URL}/market-data/instruments/{iid}"
+        f"/history/candles/desc/{etoro_period}/{count}"
+    )
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.get(url, headers={
+            "x-api-key": api_key,
+            "x-user-key": user_key,
+            "x-request-id": str(uuid.uuid4()),
+        })
+        if resp.status_code != 200:
+            raise HTTPException(502, f"eToro API error {resp.status_code}")
+        data = resp.json()
+
+    # Flatten nested response: {"candles": [{"candles": [...]}]}
+    raw_candles: list[dict[str, Any]] = []
+    for group in data.get("candles", []):
+        raw_candles.extend(group.get("candles", []))
+
+    # Persist to cache for next time
+    if use_cache:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        cache = CandleCache(cache_dir)
+        cache.put(symbol, etoro_period, raw_candles)
+
+    return parse_candles(raw_candles)[-count:]
+
+
+def _estimate_yahoo_period(interval_key: str, count: int) -> str:
+    """Estimate yahoo `period` param from interval key and candle count."""
+    bpd = BARS_PER_TRADING_DAY.get(interval_key, 7)
+    days = count / bpd if bpd > 0 else count * 7
+    days *= 1.5  # buffer for weekends / holidays
+    if days <= 5:
+        return "5d"
+    if days <= 30:
+        return "1mo"
+    if days <= 90:
+        return "3mo"
+    if days <= 180:
+        return "6mo"
+    if days <= 365:
+        return "1y"
+    if days <= 730:
+        return "2y"
+    if days <= 1825:
+        return "5y"
+    return "max"
+
+
+# ── Instrument helpers ────────────────────────────────────────
+
+
+def _resolve_etoro_instrument(root: Path, symbol: str) -> tuple[int | None, float]:
+    """Resolve eToro symbol → (instrument_id, point_value)."""
+    path = root / "scripts" / "platforms" / "etoro" / "config" / "instruments.json"
+    if not path.exists():
+        return None, 1.0
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    for inst in data.get("instruments", []):
+        if inst.get("symbol") == symbol or inst.get("alias") == symbol:
+            return inst.get("instrument_id"), inst.get("point_value", 1.0)
+    return None, 1.0
+
+
+def _get_point_value(source: str, symbol: str, root: Path) -> float:
+    """Get point value for position sizing."""
+    if source == "yahoo":
+        return yahoo_point_value(resolve_ticker(symbol))
+    if source == "etoro":
+        _, pv = _resolve_etoro_instrument(root, symbol)
+        return pv
+    return 1.0
+
+
+def _convert_trades(
+    trades: list[Any],
+    candles: list[SimulatorCandle],
+    point_value: float,
+) -> list[SimulatorTrade]:
+    """Convert BacktestResult.trades → SimulatorTrade list."""
+    result: list[SimulatorTrade] = []
+    for i, t in enumerate(trades):
+        sign = 1.0 if t.direction == "LONG" else -1.0
+        raw_pnl = (t.exit_price - t.entry_price) * sign if t.exit_price else 0.0
+        pips = raw_pnl / point_value if point_value else 0.0
+        result.append(SimulatorTrade(
+            id=i + 1,
+            dir=t.direction,
+            entry_bar=_find_bar_index(candles, t.entry_time),
+            exit_bar=_find_bar_index(candles, t.exit_time) if t.exit_time else None,
+            entry_price=t.entry_price,
+            exit_price=t.exit_price,
+            sl=t.sl[0].p if t.sl else 0.0,
+            tp=t.tp[0].p if t.tp else None,
+            pnl=round(raw_pnl, 2),
+            pips=round(pips, 1),
+        ))
+    return result
 
 
 def _find_bar_index(candles: list[SimulatorCandle], timestamp: str) -> int:

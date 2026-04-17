@@ -76,4 +76,13 @@ export interface SimulatorRunResponse {
   summary: SimulatorSummary;
 }
 
+export interface LiveSimulatorTrade extends SimulatorTrade {
+  is_open: boolean;
+  live_exit: number | null;
+  live_pnl: number;
+  live_pips: number;
+  mfe: number;
+  mae: number;
+}
+
 export type SimulatorPhase = 'config' | 'loading' | 'ready' | 'playing' | 'paused' | 'done';

@@ -6,9 +6,31 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Restructured Simulator into two-screen layout: config screen (two-column with Data Source, Symbol, Trading Params, Strategy, Strategy Settings) and simulation screen (toolbar + chart + results + trade log)
+- Reordered Simulator config: Data Source now appears before Symbol
+- Strategy Settings panel moved to config screen (right column) instead of inline below strategy selector
+- Simulator progress bar styled white instead of default blue
+- Simulator trade markers now match TradeViewer style: white dashed connector lines from entry→exit with directional arrows (no more circles)
+- Simulator trade log shows live P/L for open trades, updating candle-by-candle in real time
+- Added MFE (Max Favorable Excursion) and MAE (Max Adverse Excursion) columns to Simulator trade log, displayed in R multiples
+
+### Fixed
+- Fixed Simulator candles not rendering — eToro API returns descending candles; added `candles.sort(key=lambda c: c.timestamp)` in `simulator.py` to ensure ascending order for lightweight-charts
+- Fixed Simulator chart candles invisible during playback — added `fitContent()` on first bar and `scrollToRealTime()` on subsequent bars
+- Fixed Simulator trade log and stats not updating during playback — added `ChangeDetectorRef.markForCheck()` in `setInterval` to trigger OnPush change detection
+- Trade log always visible in simulation screen with empty state placeholder
+- Chart now renders candles progressively bar-by-bar during playback instead of showing all at once
+- Volume series also updates progressively alongside candles
+
+### Removed
+- Removed `pine2ts` transpiler — unused dead weight (output never consumed by backtest, simulator, or frontend)
+- Removed `scripts/pines/ts/` generated output directory
+- Removed `docs/wizard/ux/tools/PINE2TS_UX.md`
+
 ### Added
 - Simulator UX design document in `docs/wizard/ux/SIMULATOR_UX.md` — bar-by-bar Pine strategy testing playground with live chart, dynamic settings, and trade log
-- Simulator backend API (`cockpit/backend/api/simulator.py`) — GET /simulator/config + POST /simulator/run endpoints with subprocess-based strategy execution
+- Simulator backend API (`cockpit/backend/api/simulator.py`) — GET /simulator/config + POST /simulator/run endpoints with direct Python execution (zero disk writes, no log creation)
 - Simulator frontend page (`cockpit/frontend/src/app/pages/simulator/`) — signal-based Angular component with symbol picker, strategy selector, dynamic Pine input settings, playback controls (play/pause/step/speed), live chart via ChartManager, results bar, and trade log
 - Simulator route and nav item in cockpit frontend
 - Collapsible Objects panel in Trade Viewer — chevron button to hide/expand
@@ -31,6 +53,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Fixed pine `inputInt`/`inputFloat` group detection in `pine-runtime.ts` — transpiled calls pass `minval` before `group`, so the first-string scan now finds the group arg regardless of position
 - Fixed Trade Viewer infinite "Loading chart data..." when `buildChart()` throws — wrapped `next` callback in `try/finally` so `loading.set(false)` always runs
 - Fixed BTC chart crash due to duplicate timestamps on DST transitions — added `deduplicateRawCandles()` in `chart-manager.ts`, also deduplicates Pine plot data and stores deduped candles for Pine evaluation
+- Fixed eToro API 422 in simulator — added missing `x-request-id` header (UUID) to direct httpx call in `simulator.py`
 
 ### Added
 - `GET /backtests/{platform}/{run_id}/instrument-summaries` endpoint in `logs.py` — returns all per-symbol `summary.json` in one call
