@@ -71,7 +71,6 @@
 
   &.two-col {
     grid-template-columns: 1fr 1fr;
-    align-items: start;
 
     @media (max-width: 1024px) {
       grid-template-columns: 1fr;

@@ -15,31 +15,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 - "Toggle all visibility" button in Objects panel header (between clear and download)
 - `DrawingManager.toggleAllVisibility()` method
 
-### Added (Trade Log)
-- TP column — initial take-profit price from `tp[0].p`
-- SL Moves column — number of SL adjustments per trade\n- TP Moves column — number of TP adjustments per trade
-- MAE column (Max Adverse Excursion) — computed from candles during trade window, in R-multiples
-- MFE column (Max Favorable Excursion) — computed from candles during trade window, in R-multiples
-- Risk column — risk in pips
-- R:R column — planned from TP, fallback to realized R:R from exit
-- Entry Date column — shows date (or date+time if intraday)
-- Day of Week column
-- Cumulative R column — running sum of R-multiples
-- Lot Size column — position size based on 1% capital risk
-- Tooltips on every column header explaining what each metric means
-- Column config panel in Trade Log — gear icon to show/hide columns and drag-to-reorder, with Deselect All + Reset buttons, persisted in localStorage
-- Day of Week column — Mon-Fri from `t_in`
-- Cumulative R column — running sum of R-multiples across trades
-- Backend endpoint `GET /logs/backtests/{platform}/{run_id}/all-candles` — returns candles for all symbols in one call
-- `Candle` interface and extended `DerivedTrade` fields in `backtest.models.ts`
-- `getAllCandles()` method in `ApiService`
-
 ### Changed
 - Moved "Clear all drawings" button from toolbar to Objects panel header; styled red (`--ab-loss`)
-- `formatDuration()` now auto-scales: shows top 2 units from y/mo/w/d/h/m/s (e.g. `1y 3mo`, `2w 3d`, `5h 30m`, `45s`)
 
 ### Fixed
-- Fixed report two-col chart grid stretching cards to tallest sibling — added `align-items: start` in `report.component.scss`
 - Fixed Trade Viewer symbol dropdown not reflecting query param selection — `[value]` on `<select>` doesn't re-sync when options appear later; added `[selected]` on each `<option>` for correct initial selection
 - Fixed Trade Viewer always showing first alphabetical symbol (AAPL) instead of intended one — `onSymbolChange` now syncs `?symbol=` query param to URL; initial load already reads it
 - Fixed pine `inputInt`/`inputFloat` group detection in `pine-runtime.ts` — transpiled calls pass `minval` before `group`, so the first-string scan now finds the group arg regardless of position
