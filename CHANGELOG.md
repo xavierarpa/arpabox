@@ -26,6 +26,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Trading Parameters section hidden when Strategy is Manual (not relevant for manual mode)
 
 ### Fixed
+- Simulator playback controls (pause/stop/reset) now reliably stop playback — `play()` clears any orphaned interval before creating new one
+- "Take Trade" button now auto-pauses playback when opened
+- `runSimulation()` stops any active playback before starting new run
 - SL/TP drag now picks nearest line instead of always matching SL first — fixes TP drag becoming SL drag
 - TP chart price line title now refreshes when SL is moved (lot size → TP money recalculation)
 - SL/TP line drag no longer conflicts with chart panning — uses capture phase + stopImmediatePropagation

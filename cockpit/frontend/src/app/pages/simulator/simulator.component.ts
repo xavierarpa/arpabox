@@ -455,6 +455,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   runSimulation(): void {
     if (!this.canRun()) return;
 
+    this.stopPlayback();
     this.phase.set('loading');
     this.errorMsg.set('');
     this.simResult.set(null);
@@ -491,6 +492,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     const result = this.simResult();
     if (!result) return;
 
+    this.stopPlayback();
     this.phase.set('playing');
     this.playTimer = setInterval(() => {
       const next = this.currentBar() + 1;
@@ -789,6 +791,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   // ── Manual Trading ──────────────────────────────────────
 
   openTradePanel(): void {
+    if (this.isPlaying()) this.pause();
     this.showTradePanel.set(true);
     const candles = this.simResult()?.candles;
     if (!candles) return;
