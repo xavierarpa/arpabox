@@ -91,6 +91,11 @@ export type SimulatorPhase = 'config' | 'loading' | 'ready' | 'playing' | 'pause
 
 export type TradeDirection = 'LONG' | 'SHORT';
 
+export interface SlTpMove {
+  bar: number;
+  price: number;
+}
+
 export interface ManualTrade {
   id: number;
   dir: TradeDirection;
@@ -98,6 +103,8 @@ export interface ManualTrade {
   entry_price: number;
   sl: number;
   tp: number | null;
+  sl_history: SlTpMove[];
+  tp_history: SlTpMove[];
   exit_bar: number | null;
   exit_price: number | null;
   pnl: number;

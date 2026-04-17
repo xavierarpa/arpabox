@@ -646,6 +646,18 @@ async def save_report(req: SaveReportRequest) -> SaveReportResponse:
             t_in = req.candles[entry_bar].t if entry_bar < len(req.candles) else ""
             t_out = req.candles[exit_bar].t if exit_bar is not None and exit_bar < len(req.candles) else ""
             reason = t.get("status", t.get("reason", ""))
+            # Build SL/TP arrays from history or fallback to single value
+            sl_history = t.get("sl_history", [])
+            tp_history = t.get("tp_history", [])
+            if sl_history:
+                sl_arr = [{"t": req.candles[m["bar"]].t if m["bar"] < len(req.candles) else t_in, "p": m["price"]} for m in sl_history]
+            else:
+                sl_arr = [{"t": t_in, "p": t.get("sl", 0)}]
+            if tp_history:
+                tp_arr = [{"t": req.candles[m["bar"]].t if m["bar"] < len(req.candles) else t_in, "p": m["price"]} for m in tp_history]
+            else:
+                tp_arr = [{"t": t_in, "p": t["tp"]}] if t.get("tp") is not None else []
+
             log_trade = {
                 "dir": t.get("dir", "LONG"),
                 "entry": t.get("entry_price", 0),
@@ -653,8 +665,8 @@ async def save_report(req: SaveReportRequest) -> SaveReportResponse:
                 "t_in": t_in,
                 "t_out": t_out,
                 "reason": reason,
-                "sl": [{"t": t_in, "p": t.get("sl", 0)}],
-                "tp": [{"t": t_in, "p": t["tp"]}] if t.get("tp") is not None else [],
+                "sl": sl_arr,
+                "tp": tp_arr,
                 "pnl": t.get("pnl", 0),
             }
             f.write(json.dumps(log_trade) + "\n")

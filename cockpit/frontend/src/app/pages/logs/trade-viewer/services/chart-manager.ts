@@ -104,6 +104,19 @@ export class ChartManager {
       borderDownColor: '#ffffff',
       wickUpColor: '#ffffff',
       wickDownColor: '#ffffff',
+      autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } | null } | null) => {
+        const res = original();
+        if (!res?.priceRange) return res;
+        const { minValue, maxValue } = res.priceRange;
+        const range = maxValue - minValue;
+        // When range is very small (few candles), pad to at least 0.3% of price
+        const minRange = (minValue + maxValue) / 2 * 0.003;
+        if (range < minRange) {
+          const mid = (minValue + maxValue) / 2;
+          return { priceRange: { minValue: mid - minRange / 2, maxValue: mid + minRange / 2 } };
+        }
+        return res;
+      },
     });
 
     // Volume histogram — created lazily in setData() only if data has volume

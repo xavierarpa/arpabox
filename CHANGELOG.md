@@ -10,6 +10,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Save simulation as report: button in toolbar saves candles, trades, and summary to `logs/simulator/backtest/` with user-provided name
 - View Report button appears after saving — navigates directly to the generated report page
 - Backend `POST /api/simulator/save-report` endpoint creates structured log folder with `candles.json`, `trades.jsonl`, `summary.json`
+- SL/TP move history tracking: every drag of SL/TP on open trades records `{bar, price}` in `sl_history`/`tp_history` arrays, saved as full SL/TP arrays in `trades.jsonl`
 - Manual trading mode in Simulator: "Take Trade" button opens floating order panel with Long/Short toggle, SL/TP price inputs, Risk %, auto-calculated lot size and RR ratio
 - Draggable SL/TP price lines on chart during trade setup — drag to adjust, values sync with trade panel
 - Entry/SL/TP horizontal price lines on chart (blue/red/green dashed) for both pending and open trades
@@ -33,6 +34,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `buildStatCards` in `backtest-charts.util.ts` now uses `?? 0` for `worst_instrument_drawdown_pct` and `avg_sharpe_ratio` — prevents crash when fields missing
 - `BacktestMetrics` model: `worst_instrument_drawdown_pct` and `avg_sharpe_ratio` now optional — simulator reports don't compute these
 - Chart price scale now has 10% top/bottom margins — prevents candles stretching to full height on few-candle views (simulator start/reset)
+- Chart `autoscaleInfoProvider` enforces minimum visible price range (0.3% of price) — 1-candle start no longer fills 100% chart height
+- Simulator chart time scale now shows minimum 50 bars of logical range — prevents extreme horizontal zoom on first few candles
 - Trade panel position now persists across open/close — saved before hiding, restored on reopen
 - SL/TP drag threshold now pixel-based (~10px) instead of price-percentage — prevents accidental drag when clicking far from lines
 - Manual trade exit markers now only appear when simulation reaches the exit bar — reset no longer shows premature exits

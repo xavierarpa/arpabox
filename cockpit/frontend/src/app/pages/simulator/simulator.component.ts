@@ -343,11 +343,15 @@ export class SimulatorComponent implements OnInit, OnDestroy {
       id: t.id, dir: t.dir, entry_bar: t.entry_bar, exit_bar: t.exit_bar,
       entry_price: t.entry_price, exit_price: t.exit_price,
       sl: t.sl, tp: t.tp, pnl: t.pnl, pips: t.pips, status: t.exit_bar != null ? 'closed' : 'open',
+      sl_history: [{ bar: t.entry_bar, price: t.sl }],
+      tp_history: t.tp != null ? [{ bar: t.entry_bar, price: t.tp }] : [],
     }));
     const manualT = this.manualTrades().map(mt => ({
       id: mt.id, dir: mt.dir, entry_bar: mt.entry_bar, exit_bar: mt.exit_bar,
       entry_price: mt.entry_price, exit_price: mt.exit_price,
       sl: mt.sl, tp: mt.tp, pnl: mt.pnl, pips: mt.pips, status: mt.status,
+      sl_history: mt.sl_history,
+      tp_history: mt.tp_history,
     }));
     return [...stratTrades, ...manualT];
   });
@@ -793,10 +797,12 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     // Update open trade price lines (SL/TP/Entry for active manual trades)
     this._updateOpenTradePriceLines();
 
-    // Scroll behavior: fit on first bars, scroll on subsequent
+    // Scroll behavior: ensure reasonable zoom, then scroll to latest bar
     if (chart) {
-      if (barIdx <= 1) {
-        chart.timeScale().fitContent();
+      const MIN_VISIBLE_BARS = 50;
+      if (sliceEnd < MIN_VISIBLE_BARS) {
+        // Few bars → show a fixed logical range so bars aren't zoomed in too much
+        chart.timeScale().setVisibleLogicalRange({ from: -2, to: MIN_VISIBLE_BARS });
       } else {
         chart.timeScale().scrollToRealTime();
       }
@@ -873,12 +879,14 @@ export class SimulatorComponent implements OnInit, OnDestroy {
 
     this.manualTradeCounter++;
     const trade: ManualTrade = {
-      id: 1000 + this.manualTradeCounter, // Offset to avoid ID collision with strategy trades
+      id: 1000 + this.manualTradeCounter,
       dir: order.dir,
       entry_bar: bar,
       entry_price: candle.c,
       sl: order.sl,
       tp: order.tp,
+      sl_history: [{ bar, price: order.sl }],
+      tp_history: order.tp != null ? [{ bar, price: order.tp }] : [],
       exit_bar: null,
       exit_price: null,
       pnl: 0,
@@ -1232,6 +1240,23 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   }
 
   private _onDragEnd(): void {
+    // Record SL/TP move in history for open trade
+    if (this.draggingTradeId !== null && this.dragging) {
+      const bar = this.currentBar();
+      const field = this.dragging;
+      this.manualTrades.update(trades =>
+        trades.map(t => {
+          if (t.id !== this.draggingTradeId) return t;
+          if (field === 'sl') {
+            return { ...t, sl_history: [...t.sl_history, { bar, price: t.sl }] };
+          } else {
+            return t.tp != null
+              ? { ...t, tp_history: [...t.tp_history, { bar, price: t.tp }] }
+              : t;
+          }
+        }),
+      );
+    }
     this.dragging = null;
     this.draggingTradeId = null;
     const el = this.chartContainer()?.nativeElement;
