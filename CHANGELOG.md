@@ -15,6 +15,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Draggable trade panel header — panel can be repositioned within chart area
 - Potential loss/profit ($) displayed next to SL/TP fields in trade panel
 - Money amounts shown on SL/TP chart price line titles (e.g. `SL ($100.00)`, `TP (+$200.00)`)
+- Open trades now allow SL/TP editing by dragging price lines on chart
 
 ### Changed
 - Removed topbar and footer from cockpit layout — sidebar toggle button moved to top of sidebar, backend status dot moved to bottom of sidebar with tooltip
@@ -25,6 +26,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Trading Parameters section hidden when Strategy is Manual (not relevant for manual mode)
 
 ### Fixed
+- SL/TP drag now picks nearest line instead of always matching SL first — fixes TP drag becoming SL drag
+- TP chart price line title now refreshes when SL is moved (lot size → TP money recalculation)
 - SL/TP line drag no longer conflicts with chart panning — uses capture phase + stopImmediatePropagation
 - SL/TP defaults now based on visible price range (~15%) instead of fixed 0.5%, preventing values outside chart view
 - Wider drag threshold (0.4% vs 0.2%) + ns-resize cursor feedback when dragging SL/TP lines

@@ -356,6 +356,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
 
   /** Drag state */
   private dragging: 'sl' | 'tp' | null = null;
+  private draggingTradeId: number | null = null; // null = pending panel, number = open trade ID
   private dragBound = {
     mousedown: (e: MouseEvent) => this._onDragStart(e),
     mousemove: (e: MouseEvent) => this._onDragMove(e),
@@ -848,7 +849,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     this.manualTrades.update(trades => [...trades, trade]);
     this.showTradePanel.set(false);
     this._clearPendingPriceLines();
-    this._detachDragListeners();
+    // Keep drag listeners alive for open trade SL/TP editing
     this._updateOpenTradePriceLines();
     this._updateChartToBar(bar);
   }
@@ -1024,6 +1025,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
 
     if (!series) return;
     const createPL = series as { createPriceLine(o: unknown): IPriceLine };
+    const hasOpenTrades = this.manualTrades().some(t => t.status === 'open');
     for (const t of this.manualTrades()) {
       if (t.status !== 'open') continue;
       const entry = createPL.createPriceLine({ price: t.entry_price, color: '#3b82f6', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: '' });
@@ -1033,6 +1035,9 @@ export class SimulatorComponent implements OnInit, OnDestroy {
         : null;
       this.openTradeLines.push({ tradeId: t.id, sl, tp, entry });
     }
+
+    // Keep drag listeners alive when open trades exist (for SL/TP editing)
+    if (hasOpenTrades) this._attachDragListeners();
   }
 
   // ── Drag SL/TP Lines ──────────────────────────────────
@@ -1053,7 +1058,6 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   }
 
   private _onDragStart(e: MouseEvent): void {
-    if (!this.showTradePanel()) return;
     const series = this.chartManager.getSeries();
     if (!series) return;
 
@@ -1064,17 +1068,42 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     const price = (series as { coordinateToPrice(y: number): number }).coordinateToPrice(y);
     if (price == null) return;
 
-    const slPrice = this.tradePanelRef()?.slPrice();
-    const tpPrice = this.tradePanelRef()?.tpPrice();
-    const threshold = Math.abs(price) * 0.004; // 0.4% threshold (wider for easier grabbing)
+    const threshold = Math.abs(price) * 0.004;
 
-    if (slPrice != null && Math.abs(price - slPrice) < threshold) {
-      this.dragging = 'sl';
-    } else if (tpPrice != null && Math.abs(price - tpPrice) < threshold) {
-      this.dragging = 'tp';
-    } else {
-      return; // Let chart handle the event normally
+    // Collect all candidate SL/TP targets (pending panel + open trades)
+    const candidates: { type: 'sl' | 'tp'; dist: number; tradeId: number | null }[] = [];
+
+    // Pending panel SL/TP
+    if (this.showTradePanel()) {
+      const slPrice = this.tradePanelRef()?.slPrice();
+      const tpPrice = this.tradePanelRef()?.tpPrice();
+      if (slPrice != null) {
+        const d = Math.abs(price - slPrice);
+        if (d < threshold) candidates.push({ type: 'sl', dist: d, tradeId: null });
+      }
+      if (tpPrice != null) {
+        const d = Math.abs(price - tpPrice);
+        if (d < threshold) candidates.push({ type: 'tp', dist: d, tradeId: null });
+      }
     }
+
+    // Open trade SL/TP
+    for (const t of this.manualTrades()) {
+      if (t.status !== 'open') continue;
+      const dSl = Math.abs(price - t.sl);
+      if (dSl < threshold) candidates.push({ type: 'sl', dist: dSl, tradeId: t.id });
+      if (t.tp !== null) {
+        const dTp = Math.abs(price - t.tp);
+        if (dTp < threshold) candidates.push({ type: 'tp', dist: dTp, tradeId: t.id });
+      }
+    }
+
+    if (candidates.length === 0) return; // Let chart handle event
+
+    // Pick nearest
+    candidates.sort((a, b) => a.dist - b.dist);
+    this.dragging = candidates[0].type;
+    this.draggingTradeId = candidates[0].tradeId;
 
     // Block chart from panning when dragging SL/TP
     e.preventDefault();
@@ -1096,21 +1125,40 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     const price = (series as { coordinateToPrice(y: number): number }).coordinateToPrice(y);
     if (price == null) return;
 
-    const panel = this.tradePanelRef();
-    if (!panel) return;
+    const rounded = Math.round(price * 100000) / 100000;
 
-    if (this.dragging === 'sl') {
-      panel.updateSlFromDrag(Math.round(price * 100000) / 100000);
-      this._setSlPriceLine(price);
-    } else if (this.dragging === 'tp') {
-      panel.updateTpFromDrag(Math.round(price * 100000) / 100000);
-      this._setTpPriceLine(price);
+    if (this.draggingTradeId !== null) {
+      // Dragging an open trade's SL/TP
+      this.manualTrades.update(trades =>
+        trades.map(t => {
+          if (t.id !== this.draggingTradeId) return t;
+          return this.dragging === 'sl'
+            ? { ...t, sl: rounded }
+            : { ...t, tp: rounded };
+        }),
+      );
+      this._updateOpenTradePriceLines();
+    } else {
+      // Dragging pending panel SL/TP
+      const panel = this.tradePanelRef();
+      if (!panel) return;
+
+      if (this.dragging === 'sl') {
+        panel.updateSlFromDrag(rounded);
+        this._setSlPriceLine(price);
+        // TP money depends on lot size which depends on SL distance — refresh TP line title
+        if (panel.tpEnabled()) this._setTpPriceLine(panel.tpPrice());
+      } else if (this.dragging === 'tp') {
+        panel.updateTpFromDrag(rounded);
+        this._setTpPriceLine(price);
+      }
     }
     this.cdr.markForCheck();
   }
 
   private _onDragEnd(): void {
     this.dragging = null;
+    this.draggingTradeId = null;
     const el = this.chartContainer()?.nativeElement;
     if (el) el.style.cursor = '';
     document.removeEventListener('mousemove', this.dragBound.mousemove);
