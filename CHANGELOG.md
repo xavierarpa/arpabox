@@ -7,6 +7,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- Removed topbar and footer from cockpit layout — sidebar toggle button moved to top of sidebar, backend status dot moved to bottom of sidebar with tooltip
 - Restructured Simulator into two-screen layout: config screen (two-column with Data Source, Symbol, Trading Params, Strategy, Strategy Settings) and simulation screen (toolbar + chart + results + trade log)
 - Reordered Simulator config: Data Source now appears before Symbol
 - Strategy Settings panel moved to config screen (right column) instead of inline below strategy selector
