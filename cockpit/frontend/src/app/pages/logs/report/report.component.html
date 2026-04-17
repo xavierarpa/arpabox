@@ -7,11 +7,42 @@
     <p class="subtitle">{{ subtitle() }}</p>
   </div>
   <div class="header-spacer"></div>
+  @if (isSymbolView()) {
+    <a mat-stroked-button [routerLink]="['/logs', platform(), runId(), 'tradeviewer']"
+       [queryParams]="{ symbol: selectedSymbol() }">
+      <mat-icon>candlestick_chart</mat-icon>
+      Trade Viewer ({{ selectedSymbol() }})
+    </a>
+  }
   <a mat-stroked-button [routerLink]="['/logs', platform(), runId(), 'tradeviewer']">
     <mat-icon>candlestick_chart</mat-icon>
     Trade Viewer
   </a>
 </div>
+
+<!-- Symbol chip bar -->
+@if (symbols().length > 1) {
+  <div class="chip-bar">
+    <mat-chip-listbox [value]="selectedSymbol()" hideSingleSelectionIndicator>
+      <mat-chip-option [value]="null" (click)="selectSymbol(null)">
+        All
+      </mat-chip-option>
+      @for (sym of symbols(); track sym) {
+        @if (symbolHasTrades(sym)) {
+          <mat-chip-option [value]="sym" [ngClass]="symbolPnlClass(sym)" (click)="selectSymbol(sym)">
+            {{ sym }}
+          </mat-chip-option>
+        } @else {
+          <span [matTooltip]="'0 trades'">
+            <mat-chip-option [value]="sym" disabled>
+              {{ sym }}
+            </mat-chip-option>
+          </span>
+        }
+      }
+    </mat-chip-listbox>
+  </div>
+}
 
 @if (loading()) {
   <mat-progress-bar mode="indeterminate" />
@@ -28,13 +59,29 @@
   <section class="report-sections">
     <app-stats-overview [stats]="stats()" />
 
+    <!-- Monte Carlo cards — only for symbol view with trades -->
+    @if (currentInstrument(); as inst) {
+      @if (inst.metrics.total_trades > 0 && inst.monte_carlo; as mc) {
+        <app-monte-carlo-cards [monteCarlo]="mc" [initialCapital]="initialCapital()" />
+      }
+    }
+
     <div class="chart-grid wide">
-      <app-equity-curve [trades]="trades()" [initialCapital]="summary()!.total_initial_capital" />
+      <app-equity-curve [trades]="trades()" [initialCapital]="initialCapital()" />
     </div>
 
     <div class="chart-grid wide">
       <app-pnl-per-trade [trades]="trades()" />
     </div>
+
+    <!-- Instrument comparison table — only in aggregate view -->
+    @if (!isSymbolView()) {
+      <div class="chart-grid wide">
+        <app-instrument-table
+          [instrumentSummaries]="instrumentSummaries()"
+          (symbolSelected)="selectSymbol($event)" />
+      </div>
+    }
 
     <div class="chart-grid two-col">
       <app-symbol-pnl [trades]="trades()" />
@@ -44,6 +91,17 @@
     <div class="chart-grid two-col">
       <app-symbol-win-loss [trades]="trades()" />
       <app-r-multiple-chart [trades]="trades()" />
+    </div>
+
+    <!-- MAE / MFE charts -->
+    <div class="chart-grid two-col">
+      <app-mae-mfe-chart [trades]="trades()" />
+      <app-mae-mfe-scatter [trades]="trades()" />
+    </div>
+
+    <!-- Duration chart -->
+    <div class="chart-grid wide">
+      <app-duration-chart [trades]="trades()" />
     </div>
 
     <div class="chart-grid wide">

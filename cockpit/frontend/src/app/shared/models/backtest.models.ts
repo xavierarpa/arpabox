@@ -9,7 +9,6 @@ export interface BacktestSummary {
   total_final_equity: number;
   metrics: BacktestMetrics;
   trade_stats: TradeStats;
-  per_instrument: Record<string, InstrumentSummary>;
 }
 
 export interface BacktestMetrics {
@@ -32,13 +31,77 @@ export interface TradeStats {
   sl_trailed: number;
 }
 
-export interface InstrumentSummary {
-  metrics: InstrumentMetrics;
-  monte_carlo: MonteCarlo;
-  initial_capital: number;
-  final_equity: number;
-  trade_stats: TradeStats;
+export interface SlMove {
+  t: string;
+  p: number;
 }
+
+export interface TpMove {
+  t: string;
+  p: number;
+}
+
+/** Source-only trade from trades.jsonl */
+export interface BacktestTrade {
+  dir: 'LONG' | 'SHORT';
+  entry: number;
+  exit: number;
+  t_in: string;
+  t_out: string;
+  reason: string;
+  sl: SlMove[];
+  tp: TpMove[];
+  symbol: string;
+}
+
+/** Minimal candle for MAE/MFE computation */
+export interface Candle {
+  t: string;
+  o: number;
+  h: number;
+  l: number;
+  c: number;
+}
+
+/** Derived trade fields computed on read */
+export interface DerivedTrade extends BacktestTrade {
+  pnl: number;
+  r_multiple: number;
+  sl_initial: number;
+  sl_final: number;
+  tp_initial: number;
+  sl_count: number;
+  tp_count: number;
+  mae: number;
+  mfe: number;
+  risk_pips: number;
+  rr_ratio: number;
+  entry_date: string;
+  exit_date: string;
+  day_of_week: string;
+  cumulative_r: number;
+  lot_size: number;
+  duration_ms: number;
+}
+
+/** Stat card configuration for the stats overview grid */
+export interface StatConfig {
+  value: string;
+  label: string;
+  tooltip: string;
+  colorClass: 'positive' | 'negative' | 'neutral';
+}
+
+/** Gantt bar data for the timeline chart */
+export interface GanttBar {
+  label: string;
+  entry: string;
+  exit: string;
+  pnl: number;
+  duration: string;
+}
+
+// ── Per-instrument models (from {symbol}/summary.json) ──────────
 
 export interface InstrumentMetrics {
   total_trades: number;
@@ -66,50 +129,10 @@ export interface MonteCarlo {
   median_max_drawdown_pct: number;
 }
 
-export interface SlMove {
-  t: string;
-  p: number;
-}
-
-export interface TpMove {
-  t: string;
-  p: number;
-}
-
-/** Source-only trade from trades.jsonl */
-export interface BacktestTrade {
-  dir: 'LONG' | 'SHORT';
-  entry: number;
-  exit: number;
-  t_in: string;
-  t_out: string;
-  reason: string;
-  sl: SlMove[];
-  tp: TpMove[];
-  symbol: string;
-}
-
-/** Derived trade fields computed on read */
-export interface DerivedTrade extends BacktestTrade {
-  pnl: number;
-  r_multiple: number;
-  sl_initial: number;
-  sl_final: number;
-}
-
-/** Stat card configuration for the stats overview grid */
-export interface StatConfig {
-  value: string;
-  label: string;
-  tooltip: string;
-  colorClass: 'positive' | 'negative' | 'neutral';
-}
-
-/** Gantt bar data for the timeline chart */
-export interface GanttBar {
-  label: string;
-  entry: string;
-  exit: string;
-  pnl: number;
-  duration: string;
+export interface InstrumentSummary {
+  metrics: InstrumentMetrics;
+  monte_carlo: MonteCarlo;
+  initial_capital: number;
+  final_equity: number;
+  trade_stats: TradeStats;
 }

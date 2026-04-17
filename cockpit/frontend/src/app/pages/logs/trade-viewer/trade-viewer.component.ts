@@ -9,7 +9,7 @@ import {
   afterNextRender,
   OnDestroy,
 } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../../core/api.service';
 import { BacktestTrade, DerivedTrade } from '../../../shared/models/backtest.models';
 import { deriveTrades } from '../../../shared/utils/trade-derive.util';
@@ -38,6 +38,7 @@ import { PineFileInfo } from '../../pines/models/pine.models';
 })
 export class TradeViewerComponent implements OnDestroy {
   private route = inject(ActivatedRoute);
+  private router = inject(Router);
   private api = inject(ApiService);
   private pineEvaluator = inject(PineEvaluatorService);
 
@@ -195,12 +196,14 @@ export class TradeViewerComponent implements OnDestroy {
     this.runId.set(params.get('runId') ?? '');
 
     // Load symbols
+    const qpSymbol = this.route.snapshot.queryParamMap.get('symbol');
     this.api.getBacktestSymbols(this.platform(), this.runId()).subscribe({
       next: syms => {
         this.symbols.set(syms);
-        if (syms.length) {
-          this.selectedSymbol.set(syms[0]);
-          this.loadSymbolData(syms[0]);
+        const initial = (qpSymbol && syms.includes(qpSymbol)) ? qpSymbol : syms[0];
+        if (initial) {
+          this.selectedSymbol.set(initial);
+          this.loadSymbolData(initial);
         }
       },
       error: err => this.error.set(`Failed to load symbols: ${err.message}`),
@@ -238,18 +241,23 @@ export class TradeViewerComponent implements OnDestroy {
     this.loading.set(true);
     this.api.getTradeViewerData(this.platform(), this.runId(), symbol).subscribe({
       next: data => {
-        this.rawCandles.set(data.candles);
-        this.pineArtifacts.set(data.pine_artifacts);
-        this.buildChart(data.candles);
+        try {
+          this.rawCandles.set(this.chartManager.deduplicateRawCandles(data.candles));
+          this.pineArtifacts.set(data.pine_artifacts);
+          this.buildChart(data.candles);
 
-        // Auto-restore: if indicator_config saved for this symbol, restore it
-        if (data.indicator_config && !this.selectedPinePath()) {
-          this.restoreIndicator(data.indicator_config.pine, data.indicator_config.inputs);
-        } else if (this.selectedPinePath()) {
-          // Re-evaluate with new candles
-          this.evaluateSelectedPine();
+          // Auto-restore: if indicator_config saved for this symbol, restore it
+          if (data.indicator_config && !this.selectedPinePath()) {
+            this.restoreIndicator(data.indicator_config.pine, data.indicator_config.inputs);
+          } else if (this.selectedPinePath()) {
+            // Re-evaluate with new candles
+            this.evaluateSelectedPine();
+          }
+        } catch (err) {
+          this.error.set(`Failed to render chart for ${symbol}: ${err}`);
+        } finally {
+          this.loading.set(false);
         }
-        this.loading.set(false);
       },
       error: err => {
         this.error.set(`Failed to load data for ${symbol}: ${err.message}`);
@@ -370,6 +378,12 @@ export class TradeViewerComponent implements OnDestroy {
     this.currentTradeIdx.set(-1);
     this.selectedSymbol.set(sym);
     this.loadSymbolData(sym);
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { symbol: sym },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   // ── Drawing tool actions ───────────────────────────────────────
@@ -392,6 +406,7 @@ export class TradeViewerComponent implements OnDestroy {
 
   onDrawingSelect(id: string): void { this.drawingManager.selectDrawing(id); }
   onDrawingToggle(id: string): void { this.drawingManager.toggleVisibility(id); }
+  onDrawingToggleAll(visible: boolean): void { this.drawingManager.toggleAllVisibility(visible); }
   onDrawingDelete(id: string): void { this.drawingManager.deleteDrawing(id); }
 
   // ── Selection toolbar / settings actions ────────────────────────

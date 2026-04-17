@@ -48,7 +48,6 @@ import { DrawingToolType, DRAWING_TOOL_ICONS } from '../models/trade-viewer.mode
           <span class="material-icons">{{ chartLocked() ? 'lock' : 'lock_open' }}</span>
         </button>
         <button class="tool-btn" title="Screenshot" (click)="screenshotClick.emit()"><span class="material-icons">photo_camera</span></button>
-        <button class="tool-btn" title="Clear all drawings" (click)="clearClick.emit()"><span class="material-icons">delete</span></button>
       </div>
     </div>
   `,
@@ -109,7 +108,6 @@ export class TvToolbarComponent {
   redoClick = output<void>();
   magnetToggle = output<void>();
   screenshotClick = output<void>();
-  clearClick = output<void>();
   resetScaleClick = output<void>();
   lockToggle = output<void>();
 

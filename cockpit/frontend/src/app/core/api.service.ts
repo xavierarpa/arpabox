@@ -1,11 +1,16 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { BacktestSummary, BacktestTrade } from '../shared/models/backtest.models';
+import { BacktestSummary, BacktestTrade, Candle, InstrumentSummary } from '../shared/models/backtest.models';
 import { TradeViewerSymbolData, PineArtifacts } from '../pages/logs/trade-viewer/models/trade-viewer.models';
 import { DashboardSummary } from '../pages/dashboard/models/dashboard.models';
 import { AccountConfig, AccountTestResult } from '../pages/accounts/models/account.models';
 import { PineFileInfo, PineDetail, PineInputUpdateRequest } from '../pages/pines/models/pine.models';
+import {
+  SimulatorConfigResponse,
+  SimulatorRunRequest,
+  SimulatorRunResponse,
+} from '../pages/simulator/models/simulator.models';
 
 export interface HealthResponse {
   status: string;
@@ -140,9 +145,21 @@ export class ApiService {
     );
   }
 
+  getAllCandles(platform: string, runId: string): Observable<Record<string, Candle[]>> {
+    return this.http.get<Record<string, Candle[]>>(
+      `${this.base}/logs/backtests/${platform}/${runId}/all-candles`,
+    );
+  }
+
   getBacktestSymbols(platform: string, runId: string): Observable<string[]> {
     return this.http.get<string[]>(
       `${this.base}/logs/backtests/${platform}/${runId}/symbols`,
+    );
+  }
+
+  getInstrumentSummaries(platform: string, runId: string): Observable<Record<string, InstrumentSummary>> {
+    return this.http.get<Record<string, InstrumentSummary>>(
+      `${this.base}/logs/backtests/${platform}/${runId}/instrument-summaries`,
     );
   }
 
@@ -253,5 +270,15 @@ export class ApiService {
   getPineJs(pinePath: string): Observable<string> {
     const encoded = pinePath.split('/').map(encodeURIComponent).join('/');
     return this.http.get(`${this.base}/pines/js/${encoded}`, { responseType: 'text' });
+  }
+
+  // --- Simulator ---
+
+  getSimulatorConfig(): Observable<SimulatorConfigResponse> {
+    return this.http.get<SimulatorConfigResponse>(`${this.base}/simulator/config`);
+  }
+
+  runSimulator(req: SimulatorRunRequest): Observable<SimulatorRunResponse> {
+    return this.http.post<SimulatorRunResponse>(`${this.base}/simulator/run`, req);
   }
 }

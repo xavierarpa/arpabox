@@ -1,0 +1,479 @@
+import {
+  Component,
+  ChangeDetectionStrategy,
+  signal,
+  computed,
+  inject,
+  OnInit,
+  OnDestroy,
+  ElementRef,
+  viewChild,
+} from '@angular/core';
+import { MatCardModule } from '@angular/material/card';
+import { MatIconModule } from '@angular/material/icon';
+import { MatButtonModule } from '@angular/material/button';
+import { MatSelectModule } from '@angular/material/select';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatRadioModule } from '@angular/material/radio';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatSliderModule } from '@angular/material/slider';
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { FormsModule } from '@angular/forms';
+import { KeyValuePipe, DecimalPipe } from '@angular/common';
+import {
+  ApiService,
+} from '../../core/api.service';
+import {
+  SimulatorConfigResponse,
+  SimulatorRunResponse,
+  SimulatorTrade,
+  SimulatorPhase,
+} from './models/simulator.models';
+import { PineFileInfo, PineDetail, PineInputMeta } from '../pines/models/pine.models';
+import { ChartManager } from '../logs/trade-viewer/services/chart-manager';
+import { RawCandle } from '../logs/trade-viewer/models/trade-viewer.models';
+import {
+  Time,
+  SeriesMarker,
+} from 'lightweight-charts';
+
+interface SymbolOption {
+  symbol: string;
+  label: string;
+  group: string;
+}
+
+@Component({
+  selector: 'app-simulator',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    FormsModule,
+    KeyValuePipe,
+    DecimalPipe,
+    MatCardModule,
+    MatIconModule,
+    MatButtonModule,
+    MatSelectModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatRadioModule,
+    MatProgressBarModule,
+    MatSlideToggleModule,
+    MatSliderModule,
+    MatTooltipModule,
+  ],
+  templateUrl: './simulator.component.html',
+  styleUrl: './simulator.component.scss',
+})
+export class SimulatorComponent implements OnInit, OnDestroy {
+  private readonly api = inject(ApiService);
+
+  // Chart
+  private chartManager = new ChartManager();
+  readonly chartContainer = viewChild<ElementRef<HTMLDivElement>>('chartContainer');
+
+  // Config from backend
+  config = signal<SimulatorConfigResponse | null>(null);
+  pines = signal<PineFileInfo[]>([]);
+  pineDetail = signal<PineDetail | null>(null);
+  loading = signal(true);
+
+  // Form state
+  source = signal('etoro');
+  selectedSymbol = signal('');
+  symbolSearch = signal('');
+  strategy = signal('');
+  period = signal('1H');
+  count = signal(1000);
+  capital = signal(10_000);
+  riskPct = signal(1);
+  maxTrades = signal(3);
+  session = signal('always');
+  useCache = signal(true);
+  strategyInputs = signal<Record<string, unknown>>({});
+
+  // Simulation state
+  phase = signal<SimulatorPhase>('config');
+  simResult = signal<SimulatorRunResponse | null>(null);
+  currentBar = signal(0);
+  speed = signal(50); // ms per bar
+  errorMsg = signal('');
+
+  // Replay
+  private playTimer: ReturnType<typeof setInterval> | null = null;
+
+  // Derived
+  availableSources = computed(() => this.config()?.sources ?? []);
+  timeframes = computed(() => this.config()?.timeframes ?? []);
+  sessions = computed(() => this.config()?.sessions ?? []);
+  scripts = computed(() => this.config()?.scripts ?? []);
+
+  symbols = computed((): SymbolOption[] => {
+    const all = this.config()?.symbols ?? {};
+    return all[this.source()] ?? [];
+  });
+
+  filteredSymbols = computed(() => {
+    const search = this.symbolSearch().toLowerCase();
+    const syms = this.symbols();
+    if (!search) return syms;
+    return syms.filter(s =>
+      s.symbol.toLowerCase().includes(search) ||
+      s.label.toLowerCase().includes(search)
+    );
+  });
+
+  symbolGroups = computed(() => {
+    const syms = this.filteredSymbols();
+    const groups = new Map<string, SymbolOption[]>();
+    for (const s of syms) {
+      const group = s.group || 'Other';
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group)!.push(s);
+    }
+    return groups;
+  });
+
+  strategies = computed(() => {
+    return this.pines().filter(p => p.variants['py']);
+  });
+
+  pineInputs = computed((): PineInputMeta[] => {
+    return this.pineDetail()?.inputs ?? [];
+  });
+
+  pineInputGroups = computed(() => {
+    const inputs = this.pineInputs();
+    const groups = new Map<string, PineInputMeta[]>();
+    for (const inp of inputs) {
+      const group = inp.group || 'General';
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group)!.push(inp);
+    }
+    return groups;
+  });
+
+  totalBars = computed(() => this.simResult()?.candles.length ?? 0);
+  progress = computed(() => {
+    const total = this.totalBars();
+    return total > 0 ? Math.round((this.currentBar() / total) * 100) : 0;
+  });
+
+  currentTrades = computed((): SimulatorTrade[] => {
+    const result = this.simResult();
+    if (!result) return [];
+    const bar = this.currentBar();
+    return result.trades.filter(t => {
+      const exitBar = t.exit_bar ?? result.candles.length;
+      return t.entry_bar <= bar && bar < exitBar;
+    });
+  });
+
+  completedTrades = computed((): SimulatorTrade[] => {
+    const result = this.simResult();
+    if (!result) return [];
+    const bar = this.currentBar();
+    return result.trades.filter(t => t.exit_bar !== null && t.exit_bar <= bar);
+  });
+
+  visibleTrades = computed((): SimulatorTrade[] => {
+    const result = this.simResult();
+    if (!result) return [];
+    const bar = this.currentBar();
+    return result.trades.filter(t => t.entry_bar <= bar);
+  });
+
+  liveStats = computed(() => {
+    const trades = this.completedTrades();
+    if (trades.length === 0) {
+      return { trades: 0, won: 0, lost: 0, winRate: 0, pnl: 0, pf: 0, maxDD: 0 };
+    }
+    const won = trades.filter(t => t.pnl > 0);
+    const lost = trades.filter(t => t.pnl <= 0);
+    const totalProfit = won.reduce((s, t) => s + t.pnl, 0);
+    const totalLoss = Math.abs(lost.reduce((s, t) => s + t.pnl, 0));
+    return {
+      trades: trades.length,
+      won: won.length,
+      lost: lost.length,
+      winRate: trades.length > 0 ? Math.round((won.length / trades.length) * 100) : 0,
+      pnl: Math.round(trades.reduce((s, t) => s + t.pnl, 0) * 100) / 100,
+      pf: totalLoss > 0 ? Math.round((totalProfit / totalLoss) * 100) / 100 : 0,
+      maxDD: 0,
+    };
+  });
+
+  canRun = computed(() =>
+    this.selectedSymbol().length > 0 &&
+    this.strategy().length > 0 &&
+    this.phase() !== 'loading'
+  );
+
+  isPlaying = computed(() => this.phase() === 'playing');
+  isPaused = computed(() => this.phase() === 'paused');
+  hasResult = computed(() => this.simResult() !== null);
+
+  ngOnInit(): void {
+    this.api.getSimulatorConfig().subscribe({
+      next: (cfg) => {
+        this.config.set(cfg);
+        this._applyDefaults(cfg);
+        this.loading.set(false);
+      },
+      error: () => this.loading.set(false),
+    });
+
+    this.api.getPines().subscribe({
+      next: (pines) => this.pines.set(pines),
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.stopPlayback();
+    this.chartManager.destroy();
+  }
+
+  // ── Symbol ──────────────────────────────────────────────
+
+  selectSymbol(symbol: string): void {
+    this.selectedSymbol.set(symbol);
+  }
+
+  // ── Strategy ────────────────────────────────────────────
+
+  onStrategyChange(filename: string): void {
+    this.strategy.set(filename);
+    if (!filename) {
+      this.pineDetail.set(null);
+      this.strategyInputs.set({});
+      return;
+    }
+    const pine = this.pines().find(p => p.filename === filename.replace('.py', '.pine'));
+    if (pine) {
+      this.api.getPine(pine.path).subscribe({
+        next: (detail) => {
+          this.pineDetail.set(detail);
+          const defaults: Record<string, unknown> = {};
+          for (const inp of detail.inputs) {
+            defaults[inp.key] = inp.value;
+          }
+          this.strategyInputs.set(defaults);
+        },
+      });
+    }
+  }
+
+  onInputChange(key: string, value: unknown): void {
+    this.strategyInputs.update(prev => ({ ...prev, [key]: value }));
+  }
+
+  resetInputs(): void {
+    const detail = this.pineDetail();
+    if (!detail) return;
+    const defaults: Record<string, unknown> = {};
+    for (const inp of detail.inputs) {
+      defaults[inp.key] = inp.default;
+    }
+    this.strategyInputs.set(defaults);
+  }
+
+  // ── Run ─────────────────────────────────────────────────
+
+  runSimulation(): void {
+    if (!this.canRun()) return;
+
+    this.phase.set('loading');
+    this.errorMsg.set('');
+    this.simResult.set(null);
+    this.currentBar.set(0);
+
+    this.api.runSimulator({
+      source: this.source(),
+      symbol: this.selectedSymbol(),
+      strategy: this.strategy(),
+      period: this.period(),
+      count: this.count(),
+      capital: this.capital(),
+      risk_pct: this.riskPct() / 100,
+      max_trades: this.maxTrades(),
+      session: this.session(),
+      use_cache: this.useCache(),
+      strategy_inputs: this.strategyInputs(),
+    }).subscribe({
+      next: (result) => {
+        this.simResult.set(result);
+        this.phase.set('ready');
+        this._initChart(result);
+      },
+      error: (err) => {
+        this.errorMsg.set(err?.error?.detail ?? 'Simulation failed');
+        this.phase.set('config');
+      },
+    });
+  }
+
+  // ── Playback controls ──────────────────────────────────
+
+  play(): void {
+    const result = this.simResult();
+    if (!result) return;
+
+    this.phase.set('playing');
+    this.playTimer = setInterval(() => {
+      const next = this.currentBar() + 1;
+      if (next >= result.candles.length) {
+        this.stopPlayback();
+        this.phase.set('done');
+        this._updateChartToBar(result.candles.length - 1);
+        return;
+      }
+      this.currentBar.set(next);
+      this._updateChartToBar(next);
+    }, this.speed());
+  }
+
+  pause(): void {
+    this.stopPlayback();
+    this.phase.set('paused');
+  }
+
+  stop(): void {
+    this.stopPlayback();
+    this.currentBar.set(0);
+    this.phase.set('ready');
+    const result = this.simResult();
+    if (result) this._updateChartToBar(0);
+  }
+
+  stepForward(): void {
+    const result = this.simResult();
+    if (!result) return;
+    const next = Math.min(this.currentBar() + 1, result.candles.length - 1);
+    this.currentBar.set(next);
+    this.phase.set('paused');
+    this._updateChartToBar(next);
+  }
+
+  stepBack(): void {
+    const next = Math.max(this.currentBar() - 1, 0);
+    this.currentBar.set(next);
+    this.phase.set('paused');
+    this._updateChartToBar(next);
+  }
+
+  runAll(): void {
+    const result = this.simResult();
+    if (!result) return;
+    this.stopPlayback();
+    this.currentBar.set(result.candles.length - 1);
+    this.phase.set('done');
+    this._updateChartToBar(result.candles.length - 1);
+  }
+
+  onSpeedChange(value: number): void {
+    this.speed.set(value);
+    if (this.playTimer) {
+      this.stopPlayback();
+      this.play();
+    }
+  }
+
+  goToTrade(trade: SimulatorTrade): void {
+    this.currentBar.set(trade.entry_bar);
+    this._updateChartToBar(trade.entry_bar);
+  }
+
+  private stopPlayback(): void {
+    if (this.playTimer) {
+      clearInterval(this.playTimer);
+      this.playTimer = null;
+    }
+  }
+
+  // ── Chart ───────────────────────────────────────────────
+
+  private _initChart(result: SimulatorRunResponse): void {
+    setTimeout(() => {
+      const el = this.chartContainer()?.nativeElement;
+      if (!el) return;
+
+      this.chartManager.destroy();
+      this.chartManager = new ChartManager();
+      this.chartManager.create(el);
+
+      const rawCandles: RawCandle[] = result.candles.map(c => ({
+        t: c.t, o: c.o, h: c.h, l: c.l, c: c.c, v: c.v,
+      }));
+      this.chartManager.setData(rawCandles);
+      this._updateChartToBar(0);
+    });
+  }
+
+  private _updateChartToBar(barIdx: number): void {
+    const result = this.simResult();
+    if (!result) return;
+
+    // Build markers for visible trades up to current bar
+    const markers: SeriesMarker<Time>[] = [];
+    for (const trade of result.trades) {
+      if (trade.entry_bar <= barIdx) {
+        const entryCandle = result.candles[trade.entry_bar];
+        if (entryCandle) {
+          const isLong = trade.dir === 'LONG';
+          markers.push({
+            time: this.chartManager['toChartTime'](entryCandle.t),
+            position: isLong ? 'belowBar' : 'aboveBar',
+            shape: isLong ? 'arrowUp' : 'arrowDown',
+            color: isLong ? '#3b82f6' : '#ef4444',
+            text: `#${trade.id}`,
+          });
+        }
+      }
+      if (trade.exit_bar !== null && trade.exit_bar <= barIdx) {
+        const exitCandle = result.candles[trade.exit_bar];
+        if (exitCandle) {
+          const isLong = trade.dir === 'LONG';
+          markers.push({
+            time: this.chartManager['toChartTime'](exitCandle.t),
+            position: isLong ? 'aboveBar' : 'belowBar',
+            shape: 'circle',
+            color: trade.pnl > 0 ? '#22c55e' : '#ef4444',
+            text: `${trade.pnl > 0 ? '+' : ''}${trade.pnl.toFixed(0)}`,
+          });
+        }
+      }
+    }
+
+    // Sort markers by time (required by lightweight-charts)
+    markers.sort((a, b) => (a.time as number) - (b.time as number));
+
+    const series = this.chartManager.getSeries();
+    if (series) {
+      (series as unknown as { setMarkers(m: SeriesMarker<Time>[]): void }).setMarkers(markers);
+    }
+  }
+
+  // ── Defaults ────────────────────────────────────────────
+
+  private _applyDefaults(cfg: SimulatorConfigResponse): void {
+    const d = cfg.defaults;
+    this.source.set((d['source'] as string) ?? 'etoro');
+    this.period.set((d['period'] as string) ?? '1H');
+    this.count.set((d['count'] as number) ?? 1000);
+    this.capital.set((d['capital'] as number) ?? 10_000);
+    this.riskPct.set(((d['risk_pct'] as number) ?? 0.01) * 100);
+    this.maxTrades.set((d['max_trades'] as number) ?? 3);
+    this.session.set((d['session'] as string) ?? 'always');
+    this.useCache.set((d['use_cache'] as boolean) ?? true);
+  }
+
+  // ── Template helpers ────────────────────────────────────
+
+  protected readonly Math = Math;
+
+  protected inputTrackFn(_: number, inp: PineInputMeta): string {
+    return inp.key;
+  }
+}

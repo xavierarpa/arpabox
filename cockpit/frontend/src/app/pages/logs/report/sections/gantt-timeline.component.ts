@@ -23,7 +23,7 @@ type TimeUnit = 'auto' | 'minute' | 'hour' | 'day' | 'week';
   template: `
     <div class="gantt-card">
       <div class="gantt-header">
-        <h2>Trade Timeline (Gantt)</h2>
+        <h2>Trade Timeline</h2>
         <mat-button-toggle-group [value]="unit()" (change)="unit.set($event.value)" hideSingleSelectionIndicator>
           <mat-button-toggle value="auto">Auto</mat-button-toggle>
           <mat-button-toggle value="hour">Hours</mat-button-toggle>

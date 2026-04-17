@@ -117,12 +117,31 @@ export function buildGanttData(trades: DerivedTrade[]): GanttBar[] {
 }
 
 export function formatDuration(entryTime: string, exitTime: string): string {
-  const diff = new Date(exitTime).getTime() - new Date(entryTime).getTime();
-  const mins = Math.round(diff / 60000);
-  if (mins < 60) return `${mins}m`;
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return `${h}h ${m}m`;
+  const ms = new Date(exitTime).getTime() - new Date(entryTime).getTime();
+  if (ms <= 0) return '0s';
+
+  const totalSec = Math.floor(ms / 1000);
+  const units: [string, number][] = [
+    ['y', 365 * 24 * 3600],
+    ['mo', 30 * 24 * 3600],
+    ['w', 7 * 24 * 3600],
+    ['d', 24 * 3600],
+    ['h', 3600],
+    ['m', 60],
+    ['s', 1],
+  ];
+
+  const parts: string[] = [];
+  let rem = totalSec;
+  for (const [label, secs] of units) {
+    if (rem >= secs) {
+      const count = Math.floor(rem / secs);
+      parts.push(`${count}${label}`);
+      rem %= secs;
+    }
+    if (parts.length === 2) break;
+  }
+  return parts.join(' ') || '0s';
 }
 
 // ── Duration chart ──────────────────────────────────────────────

@@ -9,7 +9,7 @@ import { buildDurationData } from '../../../../shared/utils/backtest-charts.util
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ChartCardComponent],
   template: `
-    <app-chart-card title="Trade Duration (bars)" [config]="config()" />
+    <app-chart-card title="Trade Duration" [config]="config()" />
   `,
 })
 export class DurationChartComponent {

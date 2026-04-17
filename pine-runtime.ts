@@ -1314,36 +1314,39 @@ export class PineRuntime {
     return undefined;
   }
 
-  // ─── Input accessors ──────────────────────────────────────────────
+  // ─── Input accessors (extra Pine kwargs ignored) ───────────────
 
-  inputBool(defval: boolean, title?: string, group?: string): boolean {
+  inputBool(defval: boolean, title?: string, ..._rest: unknown[]): boolean {
+    const group = _rest.find((v): v is string => typeof v === 'string');
     const key = this._inputKey(title, group);
     const v = this._inputs[key];
     return typeof v === 'boolean' ? v : defval;
   }
 
-  inputInt(defval: number, title?: string, group?: string): number {
+  inputInt(defval: number, title?: string, ..._rest: unknown[]): number {
+    const group = _rest.find((v): v is string => typeof v === 'string');
     const key = this._inputKey(title, group);
     const v = this._inputs[key];
     return typeof v === 'number' ? v : defval;
   }
 
-  inputFloat(defval: number, title?: string, group?: string): number {
-    return this.inputInt(defval, title, group);
+  inputFloat(defval: number, title?: string, ..._rest: unknown[]): number {
+    return this.inputInt(defval, title, ..._rest);
   }
 
-  inputString(defval: string, title?: string, group?: string): string {
+  inputString(defval: string, title?: string, ..._rest: unknown[]): string {
+    const group = _rest.find((v): v is string => typeof v === 'string');
     const key = this._inputKey(title, group);
     const v = this._inputs[key];
     return typeof v === 'string' ? v : defval;
   }
 
-  inputColor(defval: string, title?: string, group?: string): string {
-    return this.inputString(defval, title, group);
+  inputColor(defval: string, title?: string, ..._rest: unknown[]): string {
+    return this.inputString(defval, title, ..._rest);
   }
 
-  inputSource(defval: string, title?: string, group?: string): Series<PineFloat> {
-    const src = this.inputString(defval, title, group);
+  inputSource(defval: string, title?: string, ..._rest: unknown[]): Series<PineFloat> {
+    const src = this.inputString(defval, title, ..._rest);
     const map: Record<string, Series<PineFloat>> = {
       open: this.open, high: this.high, low: this.low,
       close: this.close, volume: this.volume,
@@ -1351,8 +1354,8 @@ export class PineRuntime {
     return map[src] ?? this.close;
   }
 
-  inputSession(defval: string, title?: string, group?: string): string {
-    return this.inputString(defval, title, group);
+  inputSession(defval: string, title?: string, ..._rest: unknown[]): string {
+    return this.inputString(defval, title, ..._rest);
   }
 
   setInput(key: string, value: unknown): void {

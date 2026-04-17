@@ -6,7 +6,71 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Simulator UX design document in `docs/wizard/ux/SIMULATOR_UX.md` — bar-by-bar Pine strategy testing playground with live chart, dynamic settings, and trade log
+- Simulator backend API (`cockpit/backend/api/simulator.py`) — GET /simulator/config + POST /simulator/run endpoints with subprocess-based strategy execution
+- Simulator frontend page (`cockpit/frontend/src/app/pages/simulator/`) — signal-based Angular component with symbol picker, strategy selector, dynamic Pine input settings, playback controls (play/pause/step/speed), live chart via ChartManager, results bar, and trade log
+- Simulator route and nav item in cockpit frontend
+- Collapsible Objects panel in Trade Viewer — chevron button to hide/expand
+- "Toggle all visibility" button in Objects panel header (between clear and download)
+- `DrawingManager.toggleAllVisibility()` method
+
+### Added (Trade Log)
+- TP column — initial take-profit price from `tp[0].p`
+- SL Moves column — number of SL adjustments per trade\n- TP Moves column — number of TP adjustments per trade
+- MAE column (Max Adverse Excursion) — computed from candles during trade window, in R-multiples
+- MFE column (Max Favorable Excursion) — computed from candles during trade window, in R-multiples
+- Risk column — risk in pips
+- R:R column — planned from TP, fallback to realized R:R from exit
+- Entry Date column — shows date (or date+time if intraday)
+- Day of Week column
+- Cumulative R column — running sum of R-multiples
+- Lot Size column — position size based on 1% capital risk
+- Tooltips on every column header explaining what each metric means
+- Column config panel in Trade Log — gear icon to show/hide columns and drag-to-reorder, with Deselect All + Reset buttons, persisted in localStorage
+- Day of Week column — Mon-Fri from `t_in`
+- Cumulative R column — running sum of R-multiples across trades
+- Backend endpoint `GET /logs/backtests/{platform}/{run_id}/all-candles` — returns candles for all symbols in one call
+- `Candle` interface and extended `DerivedTrade` fields in `backtest.models.ts`
+- `getAllCandles()` method in `ApiService`
+
+### Changed
+- Moved "Clear all drawings" button from toolbar to Objects panel header; styled red (`--ab-loss`)
+- `formatDuration()` now auto-scales: shows top 2 units from y/mo/w/d/h/m/s (e.g. `1y 3mo`, `2w 3d`, `5h 30m`, `45s`)
+
+### Fixed
+- Fixed report two-col chart grid stretching cards to tallest sibling — added `align-items: start` in `report.component.scss`
+- Fixed Trade Viewer symbol dropdown not reflecting query param selection — `[value]` on `<select>` doesn't re-sync when options appear later; added `[selected]` on each `<option>` for correct initial selection
+- Fixed Trade Viewer always showing first alphabetical symbol (AAPL) instead of intended one — `onSymbolChange` now syncs `?symbol=` query param to URL; initial load already reads it
+- Fixed pine `inputInt`/`inputFloat` group detection in `pine-runtime.ts` — transpiled calls pass `minval` before `group`, so the first-string scan now finds the group arg regardless of position
+- Fixed symbol chip colors not applying — switched from `[class]` to `[ngClass]` + `::ng-deep` for mat-chip text label color (green=profit, red=loss)
+- Fixed disabled chip tooltip — wrapped disabled `mat-chip-option` in `<span matTooltip>` since disabled elements don't fire mouse events
+- Fixed instrument table sorting — `sortState` was plain property, not a signal, so `rows` computed never recomputed on sort click
+- Fixed instrument table dark theme — added `::ng-deep` overrides for mat-table background, header, cell, and border colors
+- Fixed instrument table row clickability — only symbol column is now a clickable link (`<a>` with accent color), removed `clickable-row` from all rows
+- Fixed Monte Carlo cards dark theme — `--ab-card-bg` fallback changed from `#1e1e2e` to `#0a0a0a` matching `--ab-surface`
+- Fixed pine `inputInt`/`inputFloat` group detection in `pine-runtime.ts` — transpiled calls pass `minval` before `group`, so the first-string scan now finds the group arg regardless of position
+- Fixed Trade Viewer infinite "Loading chart data..." when `buildChart()` throws — wrapped `next` callback in `try/finally` so `loading.set(false)` always runs
+- Fixed BTC chart crash due to duplicate timestamps on DST transitions — added `deduplicateRawCandles()` in `chart-manager.ts`, also deduplicates Pine plot data and stores deduped candles for Pine evaluation
+
+### Added
+- `GET /backtests/{platform}/{run_id}/instrument-summaries` endpoint in `logs.py` — returns all per-symbol `summary.json` in one call
+- `InstrumentSummary`, `InstrumentMetrics`, `MonteCarlo` interfaces re-added to `backtest.models.ts` for per-instrument API data
+- `getInstrumentSummaries()` method in `api.service.ts`
+- `InstrumentTableComponent` — sortable comparison table of all instruments with click-to-filter
+- `MonteCarloCardsComponent` — stat cards for MC simulation results (median/P5/P95 equity, P(ruin), median DD)
+- Symbol chip bar in report page — `MatChipListbox` with "All" + per-symbol filtering via `?symbol=` query param
+- MAE/MFE charts and Duration chart wired into report template
+- Per-symbol stat cards with Sharpe, Max DD, Risk of Ruin, Kelly when single symbol selected
+- Per-symbol Trade Viewer link button in report header
+
+### Changed
+- `report.component.ts` — refactored to support symbol filtering, instrument summaries loading, computed filtered trades
+- `report.component.html` — added chip bar, instrument comparison table, MC panel, MAE/MFE/Duration sections, conditional per-symbol views
+
 ### Removed
+- Removed `per_instrument` embedding from consolidated `summary.json` — per-instrument data now only in subfolder files (`report.py`, `logs.py` API, `backtest.models.ts`)
+- Removed orphaned `InstrumentSummary`, `InstrumentMetrics`, `MonteCarlo` interfaces from `backtest.models.ts`
 - Removed deprecated `indicator` field from backtest form, API request model, and command builders — CLIs only accept `--strategy`
 
 ### Added
@@ -21,6 +85,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `pines.py` — `_detect_kind` and `_extract_name` scanned only first 30 lines; Pine files with long headers (e.g. BoxEngine.pine) showed "Unknown" name and wrong kind. Removed artificial limit
 - `pines.component.scss` — Fixed title/kind-badge overlap in pine cards; added bottom padding to card content
 - `tradingview/backtester.py` — same `t.pnl` fix with inline `_raw_pnl()` helper
+- Symbol chips for instruments with 0 trades now disabled with tooltip "0 trades" instead of being selectable
+- Monte Carlo section hidden when selected instrument has 0 trades (was showing meaningless initial_capital echo)
 - `logs.py` — `/backtests/{platform}/{run_id}/summary` fallback now builds full consolidated shape (metrics, trade_stats, per_instrument) matching `BacktestSummary` interface
 - `report.py` — `generate_consolidated_report` no longer reads `t["pnl"]` from trades; computes PnL from source fields (`dir`, `entry`, `exit`, `sl`)
 - `report.component.ts` — subtitle computed uses optional chaining on `s.metrics`/`s.period`

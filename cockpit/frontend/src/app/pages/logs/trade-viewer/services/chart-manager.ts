@@ -146,6 +146,10 @@ export class ChartManager {
 
   /** Set candle + volume data from raw JSON */
   setData(raw: RawCandle[]): void {
+    // Deduplicate: eToro daily data can have duplicate timestamps on DST transitions.
+    // Keep the last candle for each timestamp (more complete data).
+    raw = this.deduplicateRawCandles(raw);
+
     // Detect intraday: more than one candle shares the same date
     this.intraday = this.detectIntraday(raw);
     if (this.chart) {
@@ -186,6 +190,34 @@ export class ChartManager {
       }
       this.volumes = [];
     }
+  }
+
+  /** Remove candles with duplicate timestamps, keeping last occurrence */
+  deduplicateRawCandles(candles: RawCandle[]): RawCandle[] {
+    if (candles.length < 2) return candles;
+    const result: RawCandle[] = [candles[0]];
+    for (let i = 1; i < candles.length; i++) {
+      if (candles[i].t === candles[i - 1].t) {
+        result[result.length - 1] = candles[i]; // replace with later entry
+      } else {
+        result.push(candles[i]);
+      }
+    }
+    return result;
+  }
+
+  /** Remove plot data points with duplicate time values, keeping last occurrence */
+  private deduplicatePlotData(data: { time: Time; value: number }[]): { time: Time; value: number }[] {
+    if (data.length < 2) return data;
+    const result = [data[0]];
+    for (let i = 1; i < data.length; i++) {
+      if (data[i].time === data[i - 1].time) {
+        result[result.length - 1] = data[i];
+      } else {
+        result.push(data[i]);
+      }
+    }
+    return result;
   }
 
   private detectIntraday(candles: RawCandle[]): boolean {
@@ -273,7 +305,9 @@ export class ChartManager {
     const data = plot.data
       .filter(d => d.value != null && !isNaN(d.value))
       .map(d => ({ time: this.toChartTime(d.time), value: d.value }));
-    series.setData(data);
+    // Deduplicate: Pine plots inherit candle timestamps which may have DST dupes
+    const deduped = this.deduplicatePlotData(data);
+    series.setData(deduped);
     this.plotSeries.set(key, series);
   }
 

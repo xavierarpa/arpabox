@@ -227,9 +227,6 @@ def generate_consolidated_report(run_dir: Path, period: str, count: int) -> Path
             "avg_sharpe_ratio": round(avg_sharpe, 2),
         },
         "trade_stats": _aggregate_trade_stats(all_trades, summaries),
-        "per_instrument": {
-            sym: s for sym, s in summaries
-        },
     }
     with open(run_dir / "summary.json", "w") as f:
         json.dump(consolidated_summary, f, indent=2)

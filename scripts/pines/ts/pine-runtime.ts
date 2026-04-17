@@ -1362,14 +1362,14 @@ export class PineRuntime {
   // ─── Input accessors (extra Pine kwargs ignored) ───────────────
 
   inputBool(defval: boolean, title?: string, ..._rest: unknown[]): boolean {
-    const group = typeof _rest[0] === 'string' ? _rest[0] as string : undefined;
+    const group = _rest.find((v): v is string => typeof v === 'string');
     const key = this._inputKey(title, group);
     const v = this._inputs[key];
     return typeof v === 'boolean' ? v : defval;
   }
 
   inputInt(defval: number, title?: string, ..._rest: unknown[]): number {
-    const group = typeof _rest[0] === 'string' ? _rest[0] as string : undefined;
+    const group = _rest.find((v): v is string => typeof v === 'string');
     const key = this._inputKey(title, group);
     const v = this._inputs[key];
     return typeof v === 'number' ? v : defval;
@@ -1380,7 +1380,7 @@ export class PineRuntime {
   }
 
   inputString(defval: string, title?: string, ..._rest: unknown[]): string {
-    const group = typeof _rest[0] === 'string' ? _rest[0] as string : undefined;
+    const group = _rest.find((v): v is string => typeof v === 'string');
     const key = this._inputKey(title, group);
     const v = this._inputs[key];
     return typeof v === 'string' ? v : defval;

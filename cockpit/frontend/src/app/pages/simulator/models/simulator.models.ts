@@ -1,0 +1,79 @@
+export interface SimulatorConfigResponse {
+  sources: { id: string; label: string; enabled: boolean }[];
+  symbols: Record<string, { symbol: string; label: string; group: string }[]>;
+  scripts: string[];
+  timeframes: string[];
+  sessions: { value: string; label: string }[];
+  defaults: Record<string, unknown>;
+}
+
+export interface SimulatorRunRequest {
+  source: string;
+  symbol: string;
+  strategy: string;
+  period: string;
+  count: number;
+  capital: number;
+  risk_pct: number;
+  max_trades: number;
+  session: string;
+  use_cache: boolean;
+  strategy_inputs: Record<string, unknown>;
+}
+
+export interface SimulatorCandle {
+  t: string;
+  o: number;
+  h: number;
+  l: number;
+  c: number;
+  v: number;
+}
+
+export interface SimulatorTrade {
+  id: number;
+  dir: string;
+  entry_bar: number;
+  exit_bar: number | null;
+  entry_price: number;
+  exit_price: number | null;
+  sl: number;
+  tp: number | null;
+  pnl: number;
+  pips: number;
+}
+
+export interface SimulatorBar {
+  index: number;
+  indicators: Record<string, number | null>;
+  signals: SimulatorSignal[];
+  active_trades: number[];
+  equity: number;
+}
+
+export interface SimulatorSignal {
+  type: 'entry' | 'exit';
+  dir: string;
+  price: number;
+  trade_id: number;
+  pnl?: number;
+}
+
+export interface SimulatorSummary {
+  total_trades: number;
+  won: number;
+  lost: number;
+  win_rate: number;
+  pnl: number;
+  profit_factor: number;
+  max_drawdown: number;
+}
+
+export interface SimulatorRunResponse {
+  candles: SimulatorCandle[];
+  bars: SimulatorBar[];
+  trades: SimulatorTrade[];
+  summary: SimulatorSummary;
+}
+
+export type SimulatorPhase = 'config' | 'loading' | 'ready' | 'playing' | 'paused' | 'done';

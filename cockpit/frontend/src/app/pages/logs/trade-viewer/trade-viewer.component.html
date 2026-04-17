@@ -30,7 +30,7 @@
         (change)="onSymbolChange($any($event.target).value)"
       >
         @for (s of symbolStats(); track s.sym) {
-          <option [value]="s.sym">
+          <option [value]="s.sym" [selected]="s.sym === selectedSymbol()">
             {{ s.sym }} ({{ s.count }}) {{ s.totalPnl >= 0 ? '+' : '' }}{{ s.totalPnl.toFixed(2) }}
           </option>
         }
@@ -69,7 +69,6 @@
     (redoClick)="onRedo()"
     (magnetToggle)="onMagnetToggle()"
     (screenshotClick)="onScreenshot()"
-    (clearClick)="onClearDrawings()"
     (resetScaleClick)="onResetScale()"
     (lockToggle)="onLockToggle()"
   />
@@ -159,7 +158,9 @@
       [selectedId]="selectedDrawingId()"
       (selectClick)="onDrawingSelect($event)"
       (toggleClick)="onDrawingToggle($event)"
+      (toggleAllClick)="onDrawingToggleAll($event)"
       (deleteClick)="onDrawingDelete($event)"
+      (clearClick)="onClearDrawings()"
       (exportClick)="onExport()"
     />
 

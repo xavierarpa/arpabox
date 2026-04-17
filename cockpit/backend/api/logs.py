@@ -150,7 +150,6 @@ async def get_backtest_summary(platform: str, run_id: str) -> dict[str, Any]:
             "sl_moved_to_be": total_be,
             "sl_trailed": total_trail,
         },
-        "per_instrument": {sym: s for sym, s in summaries},
     }
 
 
@@ -177,6 +176,44 @@ async def get_backtest_trades(platform: str, run_id: str) -> list[dict[str, Any]
                     trades.append(trade)
     trades.sort(key=lambda t: t.get("t_in", ""))
     return trades
+
+
+@router.get("/backtests/{platform}/{run_id}/all-candles")
+async def get_all_candles(platform: str, run_id: str) -> dict[str, list[dict[str, Any]]]:
+    """Return candles for every symbol in a backtest run, keyed by symbol."""
+    logs_root = _logs_base()
+    run_dir = logs_root / platform / "backtest" / run_id
+    if not run_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Run not found")
+    result: dict[str, list[dict[str, Any]]] = {}
+    for child in sorted(run_dir.iterdir()):
+        if not child.is_dir():
+            continue
+        candles_path = child / "candles.json"
+        if candles_path.exists():
+            with open(candles_path, encoding="utf-8") as f:
+                result[child.name] = json.load(f)
+    return result
+
+
+@router.get("/backtests/{platform}/{run_id}/instrument-summaries")
+async def get_instrument_summaries(platform: str, run_id: str) -> dict[str, Any]:
+    """Return per-instrument summary.json for all symbols in a backtest run."""
+    logs_root = _logs_base()
+    run_dir = logs_root / platform / "backtest" / run_id
+    if not run_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Run not found")
+    result: dict[str, Any] = {}
+    for child in sorted(run_dir.iterdir()):
+        if not child.is_dir():
+            continue
+        sym_summary = child / "summary.json"
+        if sym_summary.exists():
+            with open(sym_summary, encoding="utf-8") as f:
+                result[child.name] = json.load(f)
+    if not result:
+        raise HTTPException(status_code=404, detail="No instrument summaries found")
+    return result
 
 
 @router.get("/backtests/{platform}/{run_id}/tradeviewer/{symbol}")

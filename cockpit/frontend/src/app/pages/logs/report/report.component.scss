@@ -36,6 +36,25 @@
   margin-bottom: 24px;
 }
 
+.chip-bar {
+  margin-bottom: 16px;
+  padding: 8px 0;
+
+  mat-chip-listbox {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  ::ng-deep .chip-positive .mdc-evolution-chip__text-label {
+    color: var(--ab-profit, #22c55e) !important;
+  }
+
+  ::ng-deep .chip-negative .mdc-evolution-chip__text-label {
+    color: var(--ab-loss, #ef4444) !important;
+  }
+}
+
 .report-sections {
   display: flex;
   flex-direction: column;
@@ -52,6 +71,7 @@
 
   &.two-col {
     grid-template-columns: 1fr 1fr;
+    align-items: start;
 
     @media (max-width: 1024px) {
       grid-template-columns: 1fr;

@@ -1,13 +1,54 @@
 <div class="card">
-  <h2>Trade Log</h2>
+  <div class="header">
+    <h2>Trade Log</h2>
+    <button mat-icon-button
+      class="config-btn"
+      matTooltip="Configure columns"
+      (click)="toggleConfig()">
+      <mat-icon>settings</mat-icon>
+    </button>
+  </div>
+
+  @if (configOpen()) {
+    <div class="column-config">
+      <div class="config-header">
+        <span>Columns</span>
+        <div class="config-actions">
+          <button mat-button class="reset-btn preset" (click)="presetXavi()">Default Xavi</button>
+          <button mat-button class="reset-btn" (click)="deselectAll()">Deselect All</button>
+          <button mat-button class="reset-btn" (click)="resetColumns()">Reset</button>
+        </div>
+      </div>
+      <div cdkDropList
+           cdkDropListOrientation="mixed"
+           [cdkDropListAutoScrollDisabled]="true"
+           (cdkDropListDropped)="onColumnDrop($event)"
+           class="config-list">
+        @for (item of configItems(); track item.key) {
+          <div class="config-item" cdkDrag>
+            <mat-icon class="drag-handle" cdkDragHandle>drag_indicator</mat-icon>
+            <label class="config-label">
+              <input type="checkbox"
+                [checked]="item.visible"
+                (change)="toggleColumnVisibility(item.key)" />
+              {{ item.label }}
+            </label>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
   <div class="table-scroll">
     <table>
       <thead>
         <tr>
-          @for (col of columns; track col.key) {
+          @for (col of visibleColumns(); track col.key) {
             <th
               [class.right]="col.align === 'right'"
               [class.center]="col.align === 'center'"
+              [matTooltip]="col.tooltip ?? ''"
+              matTooltipPosition="above"
               (click)="toggleSort(col.key)"
             >
               {{ col.label }}
@@ -21,7 +62,7 @@
       <tbody>
         @for (item of sortedTrades(); track item.index) {
           <tr [class.win]="item.trade.pnl > 0" [class.loss]="item.trade.pnl < 0">
-            @for (col of columns; track col.key) {
+            @for (col of visibleColumns(); track col.key) {
               <td
                 [class.right]="col.align === 'right'"
                 [class.center]="col.align === 'center'"

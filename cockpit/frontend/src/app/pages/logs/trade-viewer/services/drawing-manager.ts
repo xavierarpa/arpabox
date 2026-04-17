@@ -193,6 +193,14 @@ export class DrawingManager {
     if (prev !== id) this.scheduleRedraw();
   }
 
+  toggleAllVisibility(visible: boolean): void {
+    for (const d of this.getCurrentDrawings()) {
+      d.visible = visible;
+    }
+    this.syncDrawingsSignal();
+    this.scheduleRedraw();
+  }
+
   clearAll(): void {
     this.saveUndoSnapshot();
     this.drawingsByTrade.set(this.currentTradeIdx, []);
