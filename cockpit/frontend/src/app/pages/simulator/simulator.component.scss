@@ -322,7 +322,7 @@ app-trade-panel {
 // Objects panel (right side) — width controlled by component (200px expanded / 40px collapsed)
 app-tv-objects-panel {
   flex-shrink: 0;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 // Pine input panel
