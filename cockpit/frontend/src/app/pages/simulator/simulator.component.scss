@@ -12,13 +12,17 @@ h1 {
 // ── Config Screen ───────────────────────────────────────
 
 .config-screen {
-  max-width: 900px;
-  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 120px);
+  min-height: 400px;
 }
 
 .config-columns {
   display: flex;
   gap: 16px;
+  flex: 1;
+  min-height: 0;
 }
 
 .config-col {
@@ -26,6 +30,22 @@ h1 {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+// Let Symbol card expand to fill remaining space in left column
+.card-grow {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+
+  mat-card-content {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
 }
 
 .config-actions {
@@ -169,8 +189,14 @@ h1 {
 }
 
 .strategy-settings-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+
   mat-card-content {
-    max-height: 400px;
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
   }
 }
@@ -193,7 +219,6 @@ h1 {
 }
 
 .symbol-list {
-  max-height: 200px;
   overflow-y: auto;
 }
 
@@ -613,8 +638,20 @@ app-tv-objects-panel {
 // ── Responsive ──────────────────────────────────────────
 
 @media (max-width: 1024px) {
+  .config-screen {
+    height: auto;
+  }
+
   .config-columns {
     flex-direction: column;
+  }
+
+  .config-col {
+    overflow-y: visible;
+  }
+
+  .card-grow {
+    flex: none;
   }
 
   .chart-wrapper {

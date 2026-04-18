@@ -10,7 +10,7 @@
   @if (phase() === 'config' || phase() === 'loading') {
     <div class="config-screen">
       <div class="config-columns">
-        <!-- ── Left column ──────────────────────────────── -->
+        <!-- ── Left column: Strategy + Trading ──────────── -->
         <div class="config-col">
 
           <!-- Data Source -->
@@ -46,49 +46,7 @@
             </mat-card-content>
           </mat-card>
 
-          <!-- Symbol -->
-          <mat-card class="section-card">
-            <mat-card-header>
-              <mat-icon mat-card-avatar>currency_exchange</mat-icon>
-              <mat-card-title>Symbol</mat-card-title>
-            </mat-card-header>
-            <mat-card-content>
-              @if (selectedSymbol()) {
-                <div class="selected-symbol">
-                  <span class="symbol-badge">{{ selectedSymbol() }}</span>
-                  <button mat-icon-button (click)="selectSymbol('')" matTooltip="Change symbol">
-                    <mat-icon>close</mat-icon>
-                  </button>
-                </div>
-              } @else {
-                <mat-form-field appearance="outline" class="full-width">
-                  <mat-label>Search symbol</mat-label>
-                  <input matInput [value]="symbolSearch()" (input)="symbolSearch.set($any($event.target).value)" />
-                  <mat-icon matSuffix>search</mat-icon>
-                </mat-form-field>
-                <div class="symbol-list">
-                  @for (entry of symbolGroups() | keyvalue; track entry.key) {
-                    <div class="symbol-group">
-                      <div class="group-label">{{ entry.key }}</div>
-                      <div class="symbol-chips">
-                        @for (sym of entry.value; track sym.symbol) {
-                          <button
-                            mat-stroked-button
-                            class="symbol-chip"
-                            (click)="selectSymbol(sym.symbol)"
-                          >
-                            {{ sym.symbol }}
-                          </button>
-                        }
-                      </div>
-                    </div>
-                  }
-                </div>
-              }
-            </mat-card-content>
-          </mat-card>
-
-          <!-- Strategy (right after Symbol) -->
+          <!-- Strategy -->
           <mat-card class="section-card">
             <mat-card-header>
               <mat-icon mat-card-avatar>code</mat-icon>
@@ -124,29 +82,27 @@
                   <input matInput type="number" [value]="riskPct()" (input)="riskPct.set(+$any($event.target).value)" min="0.1" max="100" step="0.1" />
                 </mat-form-field>
               </div>
-              <div class="form-row">
-                <mat-form-field appearance="outline">
-                  <mat-label>Max Trades</mat-label>
-                  <input matInput type="number" [value]="maxTrades()" (input)="maxTrades.set(+$any($event.target).value)" min="1" />
-                </mat-form-field>
-                <mat-form-field appearance="outline">
-                  <mat-label>Session</mat-label>
-                  <mat-select [value]="session()" (selectionChange)="session.set($event.value)">
-                    @for (s of sessions(); track s.value) {
-                      <mat-option [value]="s.value">{{ s.label }}</mat-option>
-                    }
-                  </mat-select>
-                </mat-form-field>
-              </div>
+              @if (strategy()) {
+                <div class="form-row">
+                  <mat-form-field appearance="outline">
+                    <mat-label>Max Trades</mat-label>
+                    <input matInput type="number" [value]="maxTrades()" (input)="maxTrades.set(+$any($event.target).value)" min="1" />
+                  </mat-form-field>
+                  <mat-form-field appearance="outline">
+                    <mat-label>Session</mat-label>
+                    <mat-select [value]="session()" (selectionChange)="session.set($event.value)">
+                      @for (s of sessions(); track s.value) {
+                        <mat-option [value]="s.value">{{ s.label }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                </div>
+              }
               <mat-slide-toggle [checked]="useCache()" (change)="useCache.set($event.checked)">
                 Use data cache
               </mat-slide-toggle>
             </mat-card-content>
           </mat-card>
-        </div>
-
-        <!-- ── Right column ─────────────────────────────── -->
-        <div class="config-col">
 
           <!-- Strategy Settings -->
           @if (pineInputs().length > 0) {
@@ -244,6 +200,50 @@
               </mat-card-content>
             </mat-card>
           }
+        </div>
+
+        <!-- ── Right column: Symbol ─────────────────────── -->
+        <div class="config-col">
+          <mat-card class="section-card card-grow">
+            <mat-card-header>
+              <mat-icon mat-card-avatar>currency_exchange</mat-icon>
+              <mat-card-title>Symbol</mat-card-title>
+            </mat-card-header>
+            <mat-card-content>
+              @if (selectedSymbol()) {
+                <div class="selected-symbol">
+                  <span class="symbol-badge">{{ selectedSymbol() }}</span>
+                  <button mat-icon-button (click)="selectSymbol('')" matTooltip="Change symbol">
+                    <mat-icon>close</mat-icon>
+                  </button>
+                </div>
+              } @else {
+                <mat-form-field appearance="outline" class="full-width">
+                  <mat-label>Search symbol</mat-label>
+                  <input matInput [value]="symbolSearch()" (input)="symbolSearch.set($any($event.target).value)" />
+                  <mat-icon matSuffix>search</mat-icon>
+                </mat-form-field>
+                <div class="symbol-list">
+                  @for (entry of symbolGroups() | keyvalue; track entry.key) {
+                    <div class="symbol-group">
+                      <div class="group-label">{{ entry.key }}</div>
+                      <div class="symbol-chips">
+                        @for (sym of entry.value; track sym.symbol) {
+                          <button
+                            mat-stroked-button
+                            class="symbol-chip"
+                            (click)="selectSymbol(sym.symbol)"
+                          >
+                            {{ sym.symbol }}
+                          </button>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+            </mat-card-content>
+          </mat-card>
         </div>
       </div>
 

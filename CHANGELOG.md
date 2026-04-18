@@ -6,6 +6,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Added missing `.js` variant chip in Pines list page — `pines.component.ts` template now shows `.js` badge when JS transpilation exists
+- Added `.js` variant chip styling in both `pines.component.scss` and `pine-detail.component.scss`
+
 ### Added
 - Save simulation as report: button in toolbar saves candles, trades, and summary to `logs/simulator/backtest/` with user-provided name
 - View Report button appears after saving — navigates directly to the generated report page
@@ -28,6 +32,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Objects panel in Simulator no longer keeps 200px width when collapsed — removed parent hardcoded width, component controls own size (40px collapsed / 200px expanded)
 
 ### Changed
+- Redesigned Simulator config screen layout: removed `max-width: 900px`, fills viewport height with 2-column flex (left: Data Source + Strategy + Trading Params + Strategy Settings, right: Symbol), no scroll on desktop, collapses to single column on narrow screens
+- Session and Max Trades fields hidden in Manual strategy mode — only shown when a Pine strategy is selected
 - Removed topbar and footer from cockpit layout — sidebar toggle button moved to top of sidebar, backend status dot moved to bottom of sidebar with tooltip
 - Restructured Simulator into two-screen layout: config screen (two-column with Data Source, Symbol, Trading Params, Strategy, Strategy Settings) and simulation screen (toolbar + chart + results + trade log)
 - Reordered Simulator config: Data Source now appears before Symbol

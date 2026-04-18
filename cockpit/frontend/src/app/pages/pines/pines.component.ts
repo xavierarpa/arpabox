@@ -80,6 +80,9 @@ interface PineGroup {
                   @if (pine.variants['ts']) {
                     <span class="variant-chip ts" matTooltip="TypeScript transpilation available">.ts</span>
                   }
+                  @if (pine.variants['js']) {
+                    <span class="variant-chip js" matTooltip="JavaScript transpilation available">.js</span>
+                  }
                   @if (pine.variants['mq5']) {
                     <span class="variant-chip mq5" matTooltip="MQL5 transpilation available">.mq5</span>
                   }
