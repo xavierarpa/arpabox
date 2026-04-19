@@ -78,14 +78,48 @@ function tomlPath(): string {
   return resolve(getSettings().workspaceRoot, 'arpabox.toml');
 }
 
+function credentialsPath(): string {
+  return resolve(getSettings().workspaceRoot, 'arpabox.credentials.toml');
+}
+
 function readToml(): Record<string, unknown> {
   const p = tomlPath();
   if (!existsSync(p)) throw new Error('arpabox.toml not found');
-  return parseToml(readFileSync(p, 'utf-8')) as Record<string, unknown>;
+  const data = parseToml(readFileSync(p, 'utf-8')) as Record<string, unknown>;
+
+  // Merge credentials from separate file
+  const cp = credentialsPath();
+  if (existsSync(cp)) {
+    const creds = parseToml(readFileSync(cp, 'utf-8')) as Record<string, unknown>;
+    const credsAccounts = (creds.accounts ?? {}) as Record<string, Record<string, string>>;
+    const mainAccounts = (data.accounts ?? {}) as Record<string, Record<string, unknown>>;
+    for (const [id, secrets] of Object.entries(credsAccounts)) {
+      if (mainAccounts[id]) {
+        mainAccounts[id].credentials = secrets;
+      }
+    }
+  }
+
+  return data;
 }
 
 function writeToml(data: Record<string, unknown>): void {
+  // Extract credentials into separate file, strip from main toml
+  const accounts = (data.accounts ?? {}) as Record<string, Record<string, unknown>>;
+  const creds: Record<string, unknown> = { accounts: {} };
+  const credsAccounts = creds.accounts as Record<string, unknown>;
+
+  for (const [id, acct] of Object.entries(accounts)) {
+    if (acct.credentials) {
+      credsAccounts[id] = acct.credentials;
+      delete acct.credentials;
+    }
+  }
+
   writeFileSync(tomlPath(), stringifyToml(data), 'utf-8');
+  if (Object.keys(credsAccounts).length > 0) {
+    writeFileSync(credentialsPath(), stringifyToml(creds), 'utf-8');
+  }
 }
 
 function getAccountsSection(data: Record<string, unknown>): Record<string, Record<string, unknown>> {

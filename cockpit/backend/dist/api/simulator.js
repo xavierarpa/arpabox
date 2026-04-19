@@ -47,16 +47,25 @@ simulator.post('/simulator/run', async (c) => {
         return c.json({ error: `Simulation failed: ${e}` }, 500);
     }
 });
+function deriveDateRange(candles) {
+    const first = candles?.[0]?.t;
+    const last = candles?.[candles.length - 1]?.t;
+    return {
+        ...(typeof first === 'string' ? { date_start: first } : {}),
+        ...(typeof last === 'string' ? { date_end: last } : {}),
+    };
+}
 simulator.post('/simulator/save-report', async (c) => {
     const req = await c.req.json();
-    if (!req.name || !req.data)
-        return c.json({ error: 'name and data required' }, 400);
+    const summary = req.data ?? req.summary;
+    if (!req.name || !summary)
+        return c.json({ error: 'name and summary data required' }, 400);
     const s = getSettings();
     const base = s.arpaboxConfig.logs?.base_dir ?? 'logs';
     const outDir = resolve(s.workspaceRoot, base, 'simulator', 'backtest', req.name);
     mkdirSync(outDir, { recursive: true });
     // Save summary
-    writeFileSync(resolve(outDir, 'summary.json'), JSON.stringify(req.data, null, 2), 'utf-8');
+    writeFileSync(resolve(outDir, 'summary.json'), JSON.stringify({ ...summary, ...deriveDateRange(req.candles) }, null, 2), 'utf-8');
     return c.json({ status: 'saved', path: outDir });
 });
 export default simulator;

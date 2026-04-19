@@ -63,12 +63,24 @@ simulator.post('/simulator/run', async (c) => {
 
 interface SaveReportReq {
   name: string;
-  data: Record<string, unknown>;
+  data?: Record<string, unknown>;
+  summary?: Record<string, unknown>;
+  candles?: Array<{ t?: string }>;
+}
+
+function deriveDateRange(candles: Array<{ t?: string }> | undefined): { date_start?: string; date_end?: string } {
+  const first = candles?.[0]?.t;
+  const last = candles?.[candles.length - 1]?.t;
+  return {
+    ...(typeof first === 'string' ? { date_start: first } : {}),
+    ...(typeof last === 'string' ? { date_end: last } : {}),
+  };
 }
 
 simulator.post('/simulator/save-report', async (c) => {
   const req = await c.req.json<SaveReportReq>();
-  if (!req.name || !req.data) return c.json({ error: 'name and data required' }, 400);
+  const summary = req.data ?? req.summary;
+  if (!req.name || !summary) return c.json({ error: 'name and summary data required' }, 400);
 
   const s = getSettings();
   const base = (s.arpaboxConfig as Record<string, Record<string, string>>).logs?.base_dir ?? 'logs';
@@ -76,7 +88,11 @@ simulator.post('/simulator/save-report', async (c) => {
   mkdirSync(outDir, { recursive: true });
 
   // Save summary
-  writeFileSync(resolve(outDir, 'summary.json'), JSON.stringify(req.data, null, 2), 'utf-8');
+  writeFileSync(
+    resolve(outDir, 'summary.json'),
+    JSON.stringify({ ...summary, ...deriveDateRange(req.candles) }, null, 2),
+    'utf-8',
+  );
   return c.json({ status: 'saved', path: outDir });
 });
 

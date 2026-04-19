@@ -6,12 +6,35 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatDialogModule, MatDialog } from '@angular/material/dialog';
-import { MatChipsModule } from '@angular/material/chips';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { MatChipsModule } from '@angular/material/chips';
 import { ApiService, BacktestRun } from '../../core/api.service';
 import { ConfirmDeleteAllDialogComponent } from './confirm-delete-all-dialog.component';
+
+const PERIOD_MAP: Record<string, string> = {
+  OneMinute: '1m', FiveMinutes: '5m', FifteenMinutes: '15m',
+  ThirtyMinutes: '30m', OneHour: '1h', FourHours: '4h',
+  OneDay: '1d', OneWeek: '1w', Simulator: 'Sim',
+};
+
+function shortPeriod(raw: string | undefined): string {
+  if (!raw) return '';
+  return PERIOD_MAP[raw] ?? raw;
+}
+
+function shortDateRange(start?: string, end?: string): string {
+  if (!start) return '';
+  const fmt = (iso: string) => {
+    const d = new Date(iso);
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  };
+  const s = fmt(start);
+  if (!end) return s;
+  const e = fmt(end);
+  return s === e ? s : `${s} – ${e}`;
+}
 
 @Component({
   selector: 'app-logs',
@@ -19,7 +42,7 @@ import { ConfirmDeleteAllDialogComponent } from './confirm-delete-all-dialog.com
   imports: [
     RouterLink, FormsModule,
     MatCardModule, MatIconModule, MatButtonModule, MatProgressBarModule,
-    MatDialogModule, MatChipsModule, MatFormFieldModule, MatInputModule, MatSelectModule,
+    MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatChipsModule,
   ],
   template: `
     <div class="page-header">
@@ -42,15 +65,32 @@ import { ConfirmDeleteAllDialogComponent } from './confirm-delete-all-dialog.com
       </div>
     }
 
-    <!-- Filters -->
+    <!-- Empty state -->
+    @if (!loading() && runs().length === 0) {
+      <mat-card class="empty-card">
+        <mat-card-content>
+          <div class="empty-state">
+            <mat-icon>science</mat-icon>
+            <p>No backtest runs found.</p>
+            <a mat-flat-button color="primary" routerLink="/backtest">
+              <mat-icon>play_arrow</mat-icon>
+              Run your first backtest
+            </a>
+          </div>
+        </mat-card-content>
+      </mat-card>
+    }
+
+    <!-- Filters toolbar -->
     @if (runs().length > 0) {
-      <div class="filters-row">
-        <mat-form-field appearance="outline" class="filter-search">
-          <mat-label>Search by name</mat-label>
+      <div class="filters-bar">
+        <mat-form-field appearance="outline" class="search-field" subscriptSizing="dynamic">
           <mat-icon matPrefix>search</mat-icon>
-          <input matInput [ngModel]="searchQuery()" (ngModelChange)="searchQuery.set($event)" />
+          <input matInput placeholder="Search by name…"
+            [ngModel]="searchQuery()" (ngModelChange)="searchQuery.set($event)" />
         </mat-form-field>
-        <mat-form-field appearance="outline" class="filter-select">
+
+        <mat-form-field appearance="outline" class="filter-field" subscriptSizing="dynamic">
           <mat-label>Platform</mat-label>
           <mat-select [ngModel]="filterPlatform()" (ngModelChange)="filterPlatform.set($event)">
             <mat-option value="">All</mat-option>
@@ -59,9 +99,10 @@ import { ConfirmDeleteAllDialogComponent } from './confirm-delete-all-dialog.com
             }
           </mat-select>
         </mat-form-field>
-        <mat-form-field appearance="outline" class="filter-select">
+
+        <mat-form-field appearance="outline" class="filter-field" subscriptSizing="dynamic">
           <mat-label>Instrument</mat-label>
-          <mat-select [ngModel]="filterSymbol()" (ngModelChange)="filterSymbol.set($event)">
+          <mat-select [ngModel]="filterInstrument()" (ngModelChange)="filterInstrument.set($event)">
             <mat-option value="">All</mat-option>
             @for (s of availableSymbols(); track s) {
               <mat-option [value]="s">{{ s }}</mat-option>
@@ -69,34 +110,17 @@ import { ConfirmDeleteAllDialogComponent } from './confirm-delete-all-dialog.com
           </mat-select>
         </mat-form-field>
       </div>
-    }
 
-    <!-- Empty state -->
-    @if (!loading() && runs().length === 0) {
-      <mat-card>
-        <mat-card-content>
-          <p class="placeholder">
-            <mat-icon>folder_open</mat-icon>
-            No backtest runs found.
-            <a mat-raised-button color="primary" routerLink="/backtest">
-              <mat-icon>play_arrow</mat-icon>
-              Run your first backtest
-            </a>
-          </p>
-        </mat-card-content>
-      </mat-card>
-    }
-
-    <!-- No results after filtering -->
-    @if (!loading() && runs().length > 0 && filteredRuns().length === 0) {
-      <mat-card>
-        <mat-card-content>
-          <p class="placeholder">
-            <mat-icon>filter_list_off</mat-icon>
-            No runs match the current filters.
-          </p>
-        </mat-card-content>
-      </mat-card>
+      @if (filteredRuns().length === 0) {
+        <mat-card>
+          <mat-card-content>
+            <p class="placeholder">
+              <mat-icon>filter_list_off</mat-icon>
+              No runs match the current filters.
+            </p>
+          </mat-card-content>
+        </mat-card>
+      }
     }
 
     @for (group of groupedRuns(); track group.platform) {
@@ -104,8 +128,7 @@ import { ConfirmDeleteAllDialogComponent } from './confirm-delete-all-dialog.com
         <h2 class="platform-title">{{ group.platform }}</h2>
         <div class="runs-list">
           @for (run of group.runs; track run.id) {
-            <mat-card class="run-card" [class.run-profitable]="(run.summary?.metrics?.net_pnl ?? 0) >= 0"
-                      [class.run-losing]="(run.summary?.metrics?.net_pnl ?? 0) < 0">
+            <mat-card class="run-card">
               <mat-card-header>
                 <mat-icon mat-card-avatar>assessment</mat-icon>
                 @if (editingRun() === run.id) {
@@ -126,7 +149,19 @@ import { ConfirmDeleteAllDialogComponent } from './confirm-delete-all-dialog.com
                     </button>
                   </ng-container>
                 }
-                <mat-card-subtitle>{{ run.summary?.period || run.platform }}</mat-card-subtitle>
+                <mat-card-subtitle>
+                  <span>{{ run.platform }}</span>
+                  @if (run.summary; as s) {
+                    @if (shortPeriod(s.period); as tf) {
+                      <span class="sep">·</span>
+                      <span class="mono">{{ tf }}</span>
+                    }
+                    @if (shortDateRange(s.date_start, s.date_end); as dr) {
+                      <span class="sep">·</span>
+                      <span>{{ dr }}</span>
+                    }
+                  }
+                </mat-card-subtitle>
               </mat-card-header>
               <mat-card-content>
                 @if (run.summary; as s) {
@@ -138,10 +173,10 @@ import { ConfirmDeleteAllDialogComponent } from './confirm-delete-all-dialog.com
                     </span>
                   </div>
                 }
-                @if (run.symbols.length > 0) {
-                  <div class="symbol-chips">
+                @if (run.symbols?.length) {
+                  <div class="instrument-chips">
                     @for (sym of run.symbols; track sym) {
-                      <span class="symbol-chip">{{ sym }}</span>
+                      <span class="instrument-chip">{{ sym }}</span>
                     }
                   </div>
                 }
@@ -173,10 +208,13 @@ import { ConfirmDeleteAllDialogComponent } from './confirm-delete-all-dialog.com
       margin: 0 0 24px;
       h1 { margin: 0; font-size: 24px; font-weight: 600; }
     }
-    .filters-row {
-      display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; align-items: baseline;
-      .filter-search { flex: 1; min-width: 200px; }
-      .filter-select { min-width: 160px; }
+    .empty-card {
+      .empty-state {
+        display: flex; flex-direction: column; align-items: center;
+        gap: 16px; padding: 48px 32px; text-align: center;
+        mat-icon { font-size: 56px; width: 56px; height: 56px; color: var(--ab-inactive); }
+        p { color: var(--ab-text-secondary); margin: 0; font-size: 16px; }
+      }
     }
     .placeholder {
       color: var(--ab-text-secondary);
@@ -187,6 +225,11 @@ import { ConfirmDeleteAllDialogComponent } from './confirm-delete-all-dialog.com
     .error-msg {
       display: flex; align-items: center; gap: 8px;
       color: var(--ab-loss); margin-bottom: 16px;
+    }
+    .filters-bar {
+      display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; align-items: center;
+      .search-field { flex: 1 1 240px; }
+      .filter-field { flex: 0 1 180px; }
     }
     .platform-section {
       margin-bottom: 32px;
@@ -205,10 +248,6 @@ import { ConfirmDeleteAllDialogComponent } from './confirm-delete-all-dialog.com
       gap: 16px;
     }
     .run-card {
-      border-left: 3px solid transparent;
-      &.run-profitable { border-left-color: var(--ab-profit, #4caf50); }
-      &.run-losing { border-left-color: var(--ab-loss, #ef5350); }
-
       mat-icon[mat-card-avatar] {
         font-size: 32px; width: 32px; height: 32px;
         color: var(--ab-accent);
@@ -230,6 +269,11 @@ import { ConfirmDeleteAllDialogComponent } from './confirm-delete-all-dialog.com
         outline: none;
         width: 100%;
       }
+      mat-card-subtitle {
+        display: flex; align-items: center; gap: 4px;
+        .sep { color: var(--ab-text-muted); }
+        .mono { font-family: var(--ab-font-mono); }
+      }
       mat-card-actions {
         display: flex; align-items: center;
         .spacer { flex: 1; }
@@ -247,15 +291,17 @@ import { ConfirmDeleteAllDialogComponent } from './confirm-delete-all-dialog.com
       font-size: 13px;
       color: var(--ab-text-secondary);
     }
-    .symbol-chips {
+    .instrument-chips {
       display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px;
-      .symbol-chip {
+      .instrument-chip {
+        display: inline-block;
         font-size: 11px;
+        font-family: var(--ab-font-mono);
         padding: 2px 8px;
         border-radius: 12px;
         background: rgba(255, 255, 255, 0.08);
         color: var(--ab-text-secondary);
-        font-family: var(--ab-font-mono);
+        border: 1px solid var(--ab-border, rgba(255,255,255,0.12));
       }
     }
   `,
@@ -273,28 +319,30 @@ export class LogsComponent implements OnInit {
   // Filters
   protected searchQuery = signal('');
   protected filterPlatform = signal('');
-  protected filterSymbol = signal('');
+  protected filterInstrument = signal('');
 
-  protected availablePlatforms = computed(() =>
-    [...new Set(this.runs().map(r => r.platform))].sort(),
-  );
+  protected shortPeriod = shortPeriod;
+  protected shortDateRange = shortDateRange;
+
+  protected availablePlatforms = computed(() => {
+    const set = new Set(this.runs().map(r => r.platform));
+    return [...set].sort();
+  });
 
   protected availableSymbols = computed(() => {
-    const syms = new Set<string>();
-    for (const r of this.runs()) {
-      for (const s of r.symbols) syms.add(s);
-    }
-    return [...syms].sort();
+    const set = new Set<string>();
+    for (const r of this.runs()) for (const s of r.symbols ?? []) set.add(s);
+    return [...set].sort();
   });
 
   protected filteredRuns = computed(() => {
     let result = this.runs();
     const q = this.searchQuery().toLowerCase().trim();
     if (q) result = result.filter(r => r.id.toLowerCase().includes(q));
-    const plat = this.filterPlatform();
-    if (plat) result = result.filter(r => r.platform === plat);
-    const sym = this.filterSymbol();
-    if (sym) result = result.filter(r => r.symbols.includes(sym));
+    const p = this.filterPlatform();
+    if (p) result = result.filter(r => r.platform === p);
+    const i = this.filterInstrument();
+    if (i) result = result.filter(r => r.symbols?.includes(i));
     return result;
   });
 

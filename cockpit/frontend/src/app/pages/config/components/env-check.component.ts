@@ -30,7 +30,6 @@ import { ApiService, EnvCheckItem } from '../../../core/api.service';
 
       @if (checked()) {
         <div class="env-grid">
-          <!-- Node.js -->
           <div class="env-row">
             <span class="env-icon" [class]="'status-' + nodeEnv().status">
               {{ statusIcon(nodeEnv().status) }}
@@ -39,30 +38,18 @@ import { ApiService, EnvCheckItem } from '../../../core/api.service';
             <span class="env-detail mono">{{ nodeEnv().detail }}</span>
           </div>
 
-          <!-- Packages -->
-          @for (pkg of packages(); track pkg.name) {
+          @for (account of accounts(); track account.name) {
             <div class="env-row">
-              <span class="env-icon" [class]="'status-' + pkg.status">
-                {{ statusIcon(pkg.status) }}
+              <span class="env-icon" [class]="'status-' + account.status">
+                {{ statusIcon(account.status) }}
               </span>
-              <span class="env-name">{{ pkg.name }}</span>
-              <span class="env-detail mono">{{ pkg.detail }}</span>
-            </div>
-          }
-
-          <!-- Credentials -->
-          @for (cred of credentials(); track cred.name) {
-            <div class="env-row">
-              <span class="env-icon" [class]="'status-' + cred.status">
-                {{ statusIcon(cred.status) }}
-              </span>
-              <span class="env-name">{{ cred.name }}</span>
-              <span class="env-detail mono">{{ cred.detail }}</span>
+              <span class="env-name">{{ account.name }}</span>
+              <span class="env-detail mono">{{ account.detail }}</span>
             </div>
           }
         </div>
       } @else {
-        <p class="hint">Click "Verify" to check Node.js, packages, and credentials.</p>
+        <p class="hint">Click "Verify" to check Node.js, configured accounts, and MT5 terminal path.</p>
       }
     </section>
   `,
@@ -150,8 +137,7 @@ export class EnvCheckComponent {
   protected loading = signal(false);
   protected checked = signal(false);
   protected nodeEnv = signal<EnvCheckItem>({ name: '', status: 'ok', detail: '' });
-  protected packages = signal<EnvCheckItem[]>([]);
-  protected credentials = signal<EnvCheckItem[]>([]);
+  protected accounts = signal<EnvCheckItem[]>([]);
 
   statusIcon(status: string): string {
     switch (status) {
@@ -167,8 +153,7 @@ export class EnvCheckComponent {
     this.api.getEnvCheck().subscribe({
       next: result => {
         this.nodeEnv.set(result.node);
-        this.packages.set(result.packages);
-        this.credentials.set(result.credentials);
+        this.accounts.set(result.accounts);
         this.checked.set(true);
         this.loading.set(false);
       },

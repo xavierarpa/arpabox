@@ -246,11 +246,25 @@ tools.post('/run', async (c) => {
 
 import type { Context } from 'hono';
 
-function getMt5ExePath(terminalPath: string): string | null {
-  // terminal_path points to .../MQL5, exe is at ../../terminal64.exe
-  const terminalDir = resolve(terminalPath, '..'); // <hash> dir
-  const exe = resolve(terminalDir, 'terminal64.exe');
-  return existsSync(exe) ? exe : null;
+function getMt5ExePath(_terminalPath: string): string | null {
+  // MT5 is installed in Program Files, not in the AppData profile folder.
+  // Probe common installation paths; fall back to registry-style conventional location.
+  const candidates = [
+    'C:\\Program Files\\MetaTrader 5\\terminal64.exe',
+    'C:\\Program Files (x86)\\MetaTrader 5\\terminal64.exe',
+    'C:\\MetaTrader 5\\terminal64.exe',
+  ];
+  // Also try the running process path if it's already open
+  try {
+    const out = execSync('wmic process where "name=\'terminal64.exe\'" get ExecutablePath /value 2>nul', { encoding: 'utf-8' });
+    const match = out.match(/ExecutablePath=(.+)/);
+    if (match) candidates.unshift(match[1].trim());
+  } catch { /* ignore */ }
+
+  for (const c of candidates) {
+    if (existsSync(c)) return c;
+  }
+  return null;
 }
 
 function isMt5Running(): boolean {

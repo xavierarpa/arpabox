@@ -4,6 +4,8 @@ export interface BacktestSummary {
   instruments: number;
   period: string;
   candles: number;
+  date_start?: string;
+  date_end?: string;
   initial_capital_per_instrument: number;
   total_initial_capital: number;
   total_final_equity: number;

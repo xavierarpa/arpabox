@@ -54,14 +54,43 @@ function enrichOrders(orders, map) {
 function tomlPath() {
     return resolve(getSettings().workspaceRoot, 'arpabox.toml');
 }
+function credentialsPath() {
+    return resolve(getSettings().workspaceRoot, 'arpabox.credentials.toml');
+}
 function readToml() {
     const p = tomlPath();
     if (!existsSync(p))
         throw new Error('arpabox.toml not found');
-    return parseToml(readFileSync(p, 'utf-8'));
+    const data = parseToml(readFileSync(p, 'utf-8'));
+    // Merge credentials from separate file
+    const cp = credentialsPath();
+    if (existsSync(cp)) {
+        const creds = parseToml(readFileSync(cp, 'utf-8'));
+        const credsAccounts = (creds.accounts ?? {});
+        const mainAccounts = (data.accounts ?? {});
+        for (const [id, secrets] of Object.entries(credsAccounts)) {
+            if (mainAccounts[id]) {
+                mainAccounts[id].credentials = secrets;
+            }
+        }
+    }
+    return data;
 }
 function writeToml(data) {
+    // Extract credentials into separate file, strip from main toml
+    const accounts = (data.accounts ?? {});
+    const creds = { accounts: {} };
+    const credsAccounts = creds.accounts;
+    for (const [id, acct] of Object.entries(accounts)) {
+        if (acct.credentials) {
+            credsAccounts[id] = acct.credentials;
+            delete acct.credentials;
+        }
+    }
     writeFileSync(tomlPath(), stringifyToml(data), 'utf-8');
+    if (Object.keys(credsAccounts).length > 0) {
+        writeFileSync(credentialsPath(), stringifyToml(creds), 'utf-8');
+    }
 }
 function getAccountsSection(data) {
     return (data.accounts ?? {});

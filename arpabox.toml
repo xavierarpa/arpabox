@@ -36,11 +36,14 @@ base_dir = "logs"
 mt5_indicators = "Indicators/ArpaBox"
 mt5_experts = "Experts/ArpaBox"
 
+[accounts.1e644e59]
+platform = "etoro"
+label = "Xavi - Demo"
+environment = "demo"
+enabled = true
+
 [accounts.5fb4796b]
 platform = "etoro"
 label = "Xavi Real (readonly)"
 environment = "real"
 enabled = true
-[accounts.5fb4796b.credentials]
-apiKey = "sdgdskldFPLGfjHn1421dgnlxdGTbngdflg6290bRjslfihsjhSDsdgGHH25hjf"
-userKey = "eyJjaSI6IjYwY2FiYjBiLTU1OTctNDQ4NS04ZjYzLTdlOWUwNTZlMGJiOCIsImVhbiI6IlVucmVnaXN0ZXJlZEFwcGxpY2F0aW9uIiwiZWsiOiJCMEVvdHlNOVVUdlQ3NTN1MVRDSjRqTmVTenNJOE1iandWOElnNnBoTU5aRmpjYm0xaHk1NGRjSHZrb3dVZVlDR1N6WFFLWHMuVENPMkNXN0xKdEYybm9qcEExVldPYUlhb2dtVlZwY3lRUV8ifQ__"

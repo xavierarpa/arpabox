@@ -1,9 +1,10 @@
-# Credenciales y datos sensibles
+# Credentials and sensitive data
 .ignore/
 *.env
 .env.*
 *.pem
 *.key
+arpabox.credentials.toml
 
 # OS
 Thumbs.db

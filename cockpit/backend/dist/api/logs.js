@@ -72,13 +72,13 @@ logs.get('/backtests', (c) => {
             if (!statSync(rDir).isDirectory())
                 continue;
             const summary = readJsonSafe(resolve(rDir, 'summary.json'));
-            const symbols = symbolDirs(rDir).sort();
+            const syms = symbolDirs(rDir).sort();
             runs.push({
                 id: run, platform, path: `${platform}/backtest/${run}`,
                 has_tradeviewer: hasTradeViewer(rDir),
                 has_report: hasReport(rDir),
                 summary: summary ?? null,
-                symbols,
+                symbols: syms,
             });
         }
     }
