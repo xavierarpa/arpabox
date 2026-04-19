@@ -1,12 +1,20 @@
-import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, signal, OnDestroy } from '@angular/core';
+import { Router } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { DecimalPipe } from '@angular/common';
+import { Subscription } from 'rxjs';
 import { ApiService } from '../../core/api.service';
-import { AccountEntry, getPlatformDef } from './models/account.models';
+import { AccountEntry, AccountInfoResponse, getPlatformDef } from './models/account.models';
 import { AccountDialogComponent, AccountDialogData } from './account-dialog/account-dialog.component';
+
+interface AccountSummary {
+  equity: number;
+  unrealizedPnl: number;
+}
 
 @Component({
   selector: 'app-accounts',
@@ -16,6 +24,7 @@ import { AccountDialogComponent, AccountDialogData } from './account-dialog/acco
     MatButtonModule,
     MatProgressSpinnerModule,
     MatTooltipModule,
+    DecimalPipe,
   ],
   template: `
     <div class="page-header">
@@ -49,6 +58,7 @@ import { AccountDialogComponent, AccountDialogData } from './account-dialog/acco
             class="account-row"
             [class.disabled]="!acc.enabled"
             [style.--row-accent]="platformAccent(acc.platform)"
+            (click)="openDetail(acc)"
           >
             <div class="row-left">
               <div class="platform-icon-wrap">
@@ -68,19 +78,33 @@ import { AccountDialogComponent, AccountDialogData } from './account-dialog/acco
             </div>
 
             <div class="row-right">
+              @if (summaries().get(acc.id); as s) {
+                <div class="row-summary">
+                  <div class="summary-item">
+                    <span class="summary-label">Equity</span>
+                    <span class="summary-value">\${{ s.equity | number:'1.2-2' }}</span>
+                  </div>
+                  <div class="summary-item">
+                    <span class="summary-label">P&amp;L</span>
+                    <span class="summary-value" [class.profit]="s.unrealizedPnl > 0" [class.loss]="s.unrealizedPnl < 0">
+                      {{ s.unrealizedPnl >= 0 ? '+' : '' }}\${{ s.unrealizedPnl | number:'1.2-2' }}
+                    </span>
+                  </div>
+                </div>
+              }
               <div class="status-dot-wrap" [matTooltip]="acc.enabled ? 'Enabled' : 'Disabled'">
                 <span class="status-dot" [class.on]="acc.enabled"></span>
               </div>
               <button
                 mat-icon-button
-                (click)="openEdit(acc)"
+                (click)="openEdit(acc); $event.stopPropagation()"
                 matTooltip="Edit"
               >
                 <mat-icon>edit</mat-icon>
               </button>
               <button
                 mat-icon-button
-                (click)="confirmDelete(acc)"
+                (click)="confirmDelete(acc); $event.stopPropagation()"
                 matTooltip="Delete"
               >
                 <mat-icon>delete_outline</mat-icon>
@@ -92,7 +116,7 @@ import { AccountDialogComponent, AccountDialogData } from './account-dialog/acco
     }
   `,
   styles: `
-    :host { display: block; max-width: 720px; }
+    :host { display: block; max-width: 820px; }
 
     .page-header {
       display: flex;
@@ -135,6 +159,7 @@ import { AccountDialogComponent, AccountDialogData } from './account-dialog/acco
       border: 1px solid var(--ab-border);
       background: var(--ab-surface);
       transition: border-color 0.15s, background 0.15s;
+      cursor: pointer;
     }
     .account-row:hover {
       background: var(--ab-surface-hover);
@@ -225,17 +250,49 @@ import { AccountDialogComponent, AccountDialogData } from './account-dialog/acco
       background: var(--ab-profit);
       box-shadow: 0 0 6px var(--ab-profit);
     }
+
+    .row-summary {
+      display: flex;
+      gap: 20px;
+      margin-right: 8px;
+    }
+    .summary-item {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 1px;
+    }
+    .summary-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--ab-text-muted);
+    }
+    .summary-value {
+      font-size: 13px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+    .summary-value.profit { color: var(--ab-profit); }
+    .summary-value.loss { color: var(--ab-loss); }
   `,
 })
-export class AccountsComponent {
+export class AccountsComponent implements OnDestroy {
   private readonly api = inject(ApiService);
   private readonly dialog = inject(MatDialog);
+  private readonly router = inject(Router);
+  private infoSubs: Subscription[] = [];
 
   loading = signal(true);
   accounts = signal<AccountEntry[]>([]);
+  summaries = signal<Map<string, AccountSummary>>(new Map());
 
   constructor() {
     this.loadAccounts();
+  }
+
+  ngOnDestroy(): void {
+    for (const s of this.infoSubs) s.unsubscribe();
   }
 
   platformIcon(id: string): string {
@@ -258,6 +315,10 @@ export class AccountsComponent {
     ref.afterClosed().subscribe(result => {
       if (result) this.loadAccounts();
     });
+  }
+
+  openDetail(account: AccountEntry): void {
+    this.router.navigate(['/accounts', account.id]);
   }
 
   openEdit(account: AccountEntry): void {
@@ -284,11 +345,63 @@ export class AccountsComponent {
       next: data => {
         this.accounts.set(data);
         this.loading.set(false);
+        this.fetchSummaries(data);
       },
       error: () => {
         this.accounts.set([]);
         this.loading.set(false);
       },
     });
+  }
+
+  private fetchSummaries(accs: AccountEntry[]): void {
+    for (const s of this.infoSubs) s.unsubscribe();
+    this.infoSubs = [];
+    const map = new Map<string, AccountSummary>();
+    this.summaries.set(map);
+
+    for (const acc of accs) {
+      if (!acc.enabled) continue;
+      const sub = this.api.getAccountInfo(acc.id).subscribe({
+        next: (info: AccountInfoResponse) => {
+          const cp = info.pnl?.clientPortfolio;
+          if (!cp) return;
+          const summary = this.computeSummary(cp);
+          const updated = new Map(this.summaries());
+          updated.set(acc.id, summary);
+          this.summaries.set(updated);
+        },
+      });
+      this.infoSubs.push(sub);
+    }
+  }
+
+  private computeSummary(cp: AccountInfoResponse['pnl']['clientPortfolio']): AccountSummary {
+    let pending = 0;
+    for (const o of cp.ordersForOpen ?? []) {
+      if ((o.mirrorID ?? 0) === 0) pending += o.amount;
+    }
+    for (const o of cp.orders ?? []) pending += o.amount;
+    const availableCash = cp.credit - pending;
+
+    let invested = 0;
+    for (const pos of cp.positions) invested += pos.amount;
+    for (const m of cp.mirrors ?? []) {
+      for (const pos of m.positions ?? []) invested += pos.amount;
+      invested += (m.availableAmount ?? 0) - (m.closedPositionsNetProfit ?? 0);
+    }
+    for (const o of cp.ordersForOpen ?? []) {
+      if ((o.mirrorID ?? 0) === 0) invested += o.amount + (o.totalExternalCosts ?? 0);
+    }
+    for (const o of cp.orders ?? []) invested += o.amount;
+
+    let unrealizedPnl = 0;
+    for (const pos of cp.positions) unrealizedPnl += pos.unrealizedPnL?.pnL ?? 0;
+    for (const m of cp.mirrors ?? []) {
+      for (const pos of m.positions ?? []) unrealizedPnl += pos.unrealizedPnL?.pnL ?? 0;
+      unrealizedPnl += m.closedPositionsNetProfit ?? 0;
+    }
+
+    return { equity: availableCash + invested + unrealizedPnl, unrealizedPnl };
   }
 }

@@ -208,6 +208,10 @@ export class Parser {
             let typeHint = null;
             if (this.cur().type === TT.KW && TYPE_KWS.has(this.cur().value)) {
                 typeHint = this.advance().value;
+                if (this.match(TT.LBRACKET)) {
+                    this.expect(TT.RBRACKET);
+                    typeHint += '[]';
+                }
             }
             else if (this.cur().type === TT.IDENT &&
                 this.pos + 1 < this.tokens.length &&
@@ -496,7 +500,13 @@ export class Parser {
         let left = this.parseAnd();
         while (this.cur().type === TT.KW && this.cur().value === 'or') {
             this.advance();
+            this.skipNL();
+            const hadIndent = !!this.match(TT.INDENT);
             const right = this.parseAnd();
+            if (hadIndent) {
+                this.skipNL();
+                this.match(TT.DEDENT);
+            }
             left = { kind: 'BinOp', op: 'or', left, right, line: left.line, col: left.col ?? 0 };
         }
         return left;
@@ -505,7 +515,13 @@ export class Parser {
         let left = this.parseNot();
         while (this.cur().type === TT.KW && this.cur().value === 'and') {
             this.advance();
+            this.skipNL();
+            const hadIndent = !!this.match(TT.INDENT);
             const right = this.parseNot();
+            if (hadIndent) {
+                this.skipNL();
+                this.match(TT.DEDENT);
+            }
             left = { kind: 'BinOp', op: 'and', left, right, line: left.line, col: left.col ?? 0 };
         }
         return left;

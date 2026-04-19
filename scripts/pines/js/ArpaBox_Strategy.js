@@ -77,26 +77,23 @@ function isRejectionCandle(rt, dir) {
   }
 }
 
-function updateFibLevels(rt) {
+function updateFibLevels(rt, _top, _bottom, _dir) {
   const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
   const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
   let DIR_UP = rt.state['DIR_UP'];
-  let bx_bottom = rt.state['bx_bottom'];
-  let bx_dir = rt.state['bx_dir'];
-  let bx_top = rt.state['bx_top'];
-  let _h = _sub(bx_top, bx_bottom);
+  let _h = _sub(_top, _bottom);
   let _f50 = null;
   let _f618 = null;
   let _f764 = null;
-  if ((bx_dir === DIR_UP)) {
-    _f50 = _sub(bx_top, _mul(_h, 0.5));
-    _f618 = _sub(bx_top, _mul(_h, 0.618));
-    _f764 = _sub(bx_top, _mul(_h, 0.764));
+  if ((_dir === DIR_UP)) {
+    _f50 = _sub(_top, _mul(_h, 0.5));
+    _f618 = _sub(_top, _mul(_h, 0.618));
+    _f764 = _sub(_top, _mul(_h, 0.764));
   }
    else {
-    _f50 = _add(bx_bottom, _mul(_h, 0.5));
-    _f618 = _add(bx_bottom, _mul(_h, 0.618));
-    _f764 = _add(bx_bottom, _mul(_h, 0.764));
+    _f50 = _add(_bottom, _mul(_h, 0.5));
+    _f618 = _add(_bottom, _mul(_h, 0.618));
+    _f764 = _add(_bottom, _mul(_h, 0.764));
   }
   return [_f50, _f618, _f764];
 }
@@ -142,10 +139,6 @@ function pineMain(rt) {
     rt.state['DIR_DOWN'] = _neg(1);
   }
   let DIR_DOWN = rt.state['DIR_DOWN'];
-  if (rt.state['dailyTrades'] === undefined) {
-    rt.state['dailyTrades'] = 0;
-  }
-  let dailyTrades = rt.state['dailyTrades'];
   if (rt.state['bx_phase'] === undefined) {
     rt.state['bx_phase'] = PHASE_NONE;
   }
@@ -198,38 +191,22 @@ function pineMain(rt) {
     rt.state['bx_locked'] = false;
   }
   let bx_locked = rt.state['bx_locked'];
-  if (rt.state['bx_boxDraw'] === undefined) {
-    rt.state['bx_boxDraw'] = null;
+  if (rt.state['bxBreak'] === undefined) {
+    rt.state['bxBreak'] = 0;
   }
-  let bx_boxDraw = rt.state['bx_boxDraw'];
-  if (rt.state['bx_midLine'] === undefined) {
-    rt.state['bx_midLine'] = null;
+  let bxBreak = rt.state['bxBreak'];
+  if (rt.state['trade_entry'] === undefined) {
+    rt.state['trade_entry'] = null;
   }
-  let bx_midLine = rt.state['bx_midLine'];
-  if (rt.state['bx_fib50'] === undefined) {
-    rt.state['bx_fib50'] = null;
+  let trade_entry = rt.state['trade_entry'];
+  if (rt.state['trade_sl'] === undefined) {
+    rt.state['trade_sl'] = null;
   }
-  let bx_fib50 = rt.state['bx_fib50'];
-  if (rt.state['bx_fib618'] === undefined) {
-    rt.state['bx_fib618'] = null;
+  let trade_sl = rt.state['trade_sl'];
+  if (rt.state['dailyTrades'] === undefined) {
+    rt.state['dailyTrades'] = 0;
   }
-  let bx_fib618 = rt.state['bx_fib618'];
-  if (rt.state['bx_fib764'] === undefined) {
-    rt.state['bx_fib764'] = null;
-  }
-  let bx_fib764 = rt.state['bx_fib764'];
-  if (rt.state['bx_fibLine50'] === undefined) {
-    rt.state['bx_fibLine50'] = null;
-  }
-  let bx_fibLine50 = rt.state['bx_fibLine50'];
-  if (rt.state['bx_fibLine618'] === undefined) {
-    rt.state['bx_fibLine618'] = null;
-  }
-  let bx_fibLine618 = rt.state['bx_fibLine618'];
-  if (rt.state['bx_fibLine764'] === undefined) {
-    rt.state['bx_fibLine764'] = null;
-  }
-  let bx_fibLine764 = rt.state['bx_fibLine764'];
+  let dailyTrades = rt.state['dailyTrades'];
   if (rt.state['sig_pendingA'] === undefined) {
     rt.state['sig_pendingA'] = false;
   }
@@ -258,14 +235,38 @@ function pineMain(rt) {
     rt.state['sig_entry764'] = null;
   }
   let sig_entry764 = rt.state['sig_entry764'];
-  if (rt.state['trade_entry'] === undefined) {
-    rt.state['trade_entry'] = null;
+  if (rt.state['bx_fib50'] === undefined) {
+    rt.state['bx_fib50'] = null;
   }
-  let trade_entry = rt.state['trade_entry'];
-  if (rt.state['trade_sl'] === undefined) {
-    rt.state['trade_sl'] = null;
+  let bx_fib50 = rt.state['bx_fib50'];
+  if (rt.state['bx_fib618'] === undefined) {
+    rt.state['bx_fib618'] = null;
   }
-  let trade_sl = rt.state['trade_sl'];
+  let bx_fib618 = rt.state['bx_fib618'];
+  if (rt.state['bx_fib764'] === undefined) {
+    rt.state['bx_fib764'] = null;
+  }
+  let bx_fib764 = rt.state['bx_fib764'];
+  if (rt.state['bx_boxDraw'] === undefined) {
+    rt.state['bx_boxDraw'] = null;
+  }
+  let bx_boxDraw = rt.state['bx_boxDraw'];
+  if (rt.state['bx_midLine'] === undefined) {
+    rt.state['bx_midLine'] = null;
+  }
+  let bx_midLine = rt.state['bx_midLine'];
+  if (rt.state['bx_fibLine50'] === undefined) {
+    rt.state['bx_fibLine50'] = null;
+  }
+  let bx_fibLine50 = rt.state['bx_fibLine50'];
+  if (rt.state['bx_fibLine618'] === undefined) {
+    rt.state['bx_fibLine618'] = null;
+  }
+  let bx_fibLine618 = rt.state['bx_fibLine618'];
+  if (rt.state['bx_fibLine764'] === undefined) {
+    rt.state['bx_fibLine764'] = null;
+  }
+  let bx_fibLine764 = rt.state['bx_fibLine764'];
 
   let GRP_BOX = '▸ Box Engine';
   rt.state['GRP_BOX'] = GRP_BOX;
@@ -273,14 +274,10 @@ function pineMain(rt) {
   rt.state['i_bxLookback'] = i_bxLookback;
   let i_bxConfirmRatio = rt.inputFloat(0.5, 'Confirm Ratio', /*group*/ GRP_BOX, /*minval*/ 0.1, /*maxval*/ 0.9, /*step*/ 0.05);
   rt.state['i_bxConfirmRatio'] = i_bxConfirmRatio;
-  let GRP_SIG = '▸ Signals';
-  rt.state['GRP_SIG'] = GRP_SIG;
-  let i_sigA = rt.inputBool(true, 'Signal A — 50% Retracement', /*group*/ GRP_SIG, /*tooltip*/ 'Entry when price retraces to 50% of confirmed box with rejection');
-  rt.state['i_sigA'] = i_sigA;
-  let i_sigB = rt.inputBool(true, 'Signal B — Breakout + MA500', /*group*/ GRP_SIG, /*tooltip*/ 'Entry on box extreme breakout + MA500 cross');
-  rt.state['i_sigB'] = i_sigB;
-  let i_fragmented = rt.inputBool(false, 'Fragmented Entries (Fib)', /*group*/ GRP_SIG, /*tooltip*/ 'Splits entry into 3 orders: 0.5, 0.618, 0.764');
-  rt.state['i_fragmented'] = i_fragmented;
+  let XC_GRP_RISK = '▸ Risk Management';
+  rt.state['XC_GRP_RISK'] = XC_GRP_RISK;
+  let i_riskPct = rt.inputFloat(1, 'Risk % per trade', /*group*/ XC_GRP_RISK, /*minval*/ 0.1, /*maxval*/ 5, /*step*/ 0.1);
+  rt.state['i_riskPct'] = i_riskPct;
   let GRP_FIL = '▸ Filters';
   rt.state['GRP_FIL'] = GRP_FIL;
   let i_useMaFilter = rt.inputBool(true, 'MA500 Filter', /*group*/ GRP_FIL);
@@ -293,16 +290,50 @@ function pineMain(rt) {
   rt.state['i_sessionLon'] = i_sessionLon;
   let i_sessionNY = rt.inputSession('1530-1630', 'New York Session', /*group*/ GRP_FIL);
   rt.state['i_sessionNY'] = i_sessionNY;
-  let GRP_RISK = '▸ Risk Management';
-  rt.state['GRP_RISK'] = GRP_RISK;
-  let i_riskPct = rt.inputFloat(1, 'Risk % per trade', /*group*/ GRP_RISK, /*minval*/ 0.1, /*maxval*/ 5, /*step*/ 0.1);
-  rt.state['i_riskPct'] = i_riskPct;
-  let i_useBE = rt.inputBool(true, 'Move SL to Breakeven', /*group*/ GRP_RISK, /*tooltip*/ 'Move SL to entry when P&L > 0');
-  rt.state['i_useBE'] = i_useBE;
-  let i_useTrail = rt.inputBool(true, 'Box Trailing', /*group*/ GRP_RISK, /*tooltip*/ 'Trail SL to extreme of new confirmed box');
-  rt.state['i_useTrail'] = i_useTrail;
-  let i_maxTrades = rt.inputInt(3, 'Max trades/day', /*group*/ GRP_RISK, /*minval*/ 1, /*maxval*/ 10);
+  let FL_GRP_RISK = '▸ Risk Management';
+  rt.state['FL_GRP_RISK'] = FL_GRP_RISK;
+  let i_maxTrades = rt.inputInt(3, 'Max trades/day', /*group*/ FL_GRP_RISK, /*minval*/ 1, /*maxval*/ 10);
   rt.state['i_maxTrades'] = i_maxTrades;
+  let RS_GRP_RISK = '▸ Risk Management';
+  rt.state['RS_GRP_RISK'] = RS_GRP_RISK;
+  let i_useBE = rt.inputBool(true, 'Move SL to Breakeven', /*group*/ RS_GRP_RISK, /*tooltip*/ 'Move SL to entry when P&L > 0');
+  rt.state['i_useBE'] = i_useBE;
+  let i_useTrail = rt.inputBool(true, 'Box Trailing', /*group*/ RS_GRP_RISK, /*tooltip*/ 'Trail SL to extreme of new confirmed box');
+  rt.state['i_useTrail'] = i_useTrail;
+  if ((rt.strategy.position_size !== 0)) {
+    if ((i_useBE && (!isNa(trade_entry)))) {
+      if (((_cmp(rt.strategy.position_size, 0, '>') && _cmp(close, trade_entry, '>')) && _cmp(trade_sl, trade_entry, '<'))) {
+        trade_sl = trade_entry;
+        rt.strategy.exit('SL_BE', /*stop*/ trade_entry);
+      }
+       else if (((_cmp(rt.strategy.position_size, 0, '<') && _cmp(close, trade_entry, '<')) && _cmp(trade_sl, trade_entry, '>'))) {
+        trade_sl = trade_entry;
+        rt.strategy.exit('SL_BE', /*stop*/ trade_entry);
+      }
+    }
+    if ((i_useTrail && (bx_phase === PHASE_CONFIRMED))) {
+      if ((_cmp(rt.strategy.position_size, 0, '>') && _cmp(bx_bottom, trade_sl, '>'))) {
+        trade_sl = bx_bottom;
+        rt.strategy.exit('SL_Trail', /*stop*/ bx_bottom);
+      }
+       else if ((_cmp(rt.strategy.position_size, 0, '<') && _cmp(bx_top, trade_sl, '<'))) {
+        trade_sl = bx_top;
+        rt.strategy.exit('SL_Trail', /*stop*/ bx_top);
+      }
+    }
+  }
+  if ((rt.strategy.position_size === 0)) {
+    trade_entry = null;
+    trade_sl = null;
+  }
+  let GRP_SIG = '▸ Signals';
+  rt.state['GRP_SIG'] = GRP_SIG;
+  let i_sigA = rt.inputBool(true, 'Signal A — 50% Retracement', /*group*/ GRP_SIG, /*tooltip*/ 'Entry when price retraces to 50% of confirmed box with rejection');
+  rt.state['i_sigA'] = i_sigA;
+  let i_sigB = rt.inputBool(true, 'Signal B — Breakout + MA500', /*group*/ GRP_SIG, /*tooltip*/ 'Entry on box extreme breakout + MA500 cross');
+  rt.state['i_sigB'] = i_sigB;
+  let i_fragmented = rt.inputBool(false, 'Fragmented Entries (Fib)', /*group*/ GRP_SIG, /*tooltip*/ 'Splits entry into 3 orders: 0.5, 0.618, 0.764');
+  rt.state['i_fragmented'] = i_fragmented;
   let GRP_VIS = '▸ Visual';
   rt.state['GRP_VIS'] = GRP_VIS;
   let i_showBoxes = rt.inputBool(true, 'Show Boxes', /*group*/ GRP_VIS);
@@ -311,64 +342,44 @@ function pineMain(rt) {
   rt.state['i_showMA'] = i_showMA;
   let i_showFib = rt.inputBool(true, 'Show Fib Levels', /*group*/ GRP_VIS);
   rt.state['i_showFib'] = i_showFib;
-  let ma500 = ta.sma(close, i_maLength);
-  rt.state['ma500'] = ma500;
-  let maFilter = ((!i_useMaFilter) || (_cmp(close, ma500, '>') ? 1 : (_cmp(close, ma500, '<') ? _neg(1) : 0)));
-  rt.state['maFilter'] = maFilter;
-  let maBullish = ((!i_useMaFilter) || _cmp(close, ma500, '>'));
-  rt.state['maBullish'] = maBullish;
-  let maBearish = ((!i_useMaFilter) || _cmp(close, ma500, '<'));
-  rt.state['maBearish'] = maBearish;
-  let inLondon = rt.timeFunc(rt.timeframe.period, i_sessionLon, 'UTC');
-  rt.state['inLondon'] = inLondon;
-  let inNY = rt.timeFunc(rt.timeframe.period, i_sessionNY, 'UTC');
-  rt.state['inNY'] = inNY;
-  let inSession = ((!i_useSession) || (_cmp(inLondon, 0, '>') || _cmp(inNY, 0, '>')));
-  rt.state['inSession'] = inSession;
-  let isNewDay = (rt.taChange(rt.timeFunc('D')) !== 0);
-  rt.state['isNewDay'] = isNewDay;
-  if (isNewDay) {
-    dailyTrades = 0;
-  }
-  let canTrade = _cmp(dailyTrades, i_maxTrades, '<');
-  rt.state['canTrade'] = canTrade;
   if (barstate.isconfirmed) {
+    bxBreak = 0;
     if ((bx_phase === PHASE_NONE)) {
       let bxFoundLow = isSwingLow(rt, i_bxLookback);
       let bxFoundHigh = isSwingHigh(rt, i_bxLookback);
       if ((bxFoundLow && (!bxFoundHigh))) {
-        let aP = rt.seriesGet(low, i_bxLookback);
-        let aI = rt.seriesGet(time, i_bxLookback);
+        let bx_aP = rt.seriesGet(low, i_bxLookback);
+        let bx_aI = rt.seriesGet(time, i_bxLookback);
         bx_phase = PHASE_BUILDING;
         bx_dir = DIR_UP;
-        bx_anchor = aP;
-        bx_startIdx = aI;
+        bx_anchor = bx_aP;
+        bx_startIdx = bx_aI;
         bx_barsSince = 0;
         bx_locked = false;
         bx_retrace = null;
         bx_retraceIdx = null;
-        bx_bottom = aP;
-        bx_top = aP;
-        bx_extreme = aP;
-        bx_extremeIdx = aI;
-        bx_confirmLvl = calcConfirmLevel(rt, aP, aP, DIR_UP, i_bxConfirmRatio);
+        bx_bottom = bx_aP;
+        bx_top = bx_aP;
+        bx_extreme = bx_aP;
+        bx_extremeIdx = bx_aI;
+        bx_confirmLvl = calcConfirmLevel(rt, bx_aP, bx_aP, DIR_UP, i_bxConfirmRatio);
       }
        else if ((bxFoundHigh && (!bxFoundLow))) {
-        let aP = rt.seriesGet(high, i_bxLookback);
-        let aI = rt.seriesGet(time, i_bxLookback);
+        let bx_aP = rt.seriesGet(high, i_bxLookback);
+        let bx_aI = rt.seriesGet(time, i_bxLookback);
         bx_phase = PHASE_BUILDING;
         bx_dir = DIR_DOWN;
-        bx_anchor = aP;
-        bx_startIdx = aI;
+        bx_anchor = bx_aP;
+        bx_startIdx = bx_aI;
         bx_barsSince = 0;
         bx_locked = false;
         bx_retrace = null;
         bx_retraceIdx = null;
-        bx_top = aP;
-        bx_bottom = aP;
-        bx_extreme = aP;
-        bx_extremeIdx = aI;
-        bx_confirmLvl = calcConfirmLevel(rt, aP, aP, DIR_DOWN, i_bxConfirmRatio);
+        bx_top = bx_aP;
+        bx_bottom = bx_aP;
+        bx_extreme = bx_aP;
+        bx_extremeIdx = bx_aI;
+        bx_confirmLvl = calcConfirmLevel(rt, bx_aP, bx_aP, DIR_DOWN, i_bxConfirmRatio);
       }
     }
      else if ((bx_phase === PHASE_BUILDING)) {
@@ -434,47 +445,6 @@ function pineMain(rt) {
           bx_retraceIdx = time;
         }
       }
-      if ((((i_sigA && (rt.strategy.position_size === 0)) && canTrade) && inSession)) {
-        const [f50, f618, f764] = updateFibLevels(rt);
-        bx_fib50 = f50;
-        bx_fib618 = f618;
-        bx_fib764 = f764;
-        if (((bx_dir === DIR_UP) && maBullish)) {
-          let touchedZone = (_cmp(low, f50, '<=') && _cmp(close, f50, '>'));
-          let rejected = (isRejectionCandle(rt, DIR_UP) || (_cmp(close, open, '>') && _cmp(close, f50, '>')));
-          if ((touchedZone && rejected)) {
-            sig_pendingA = true;
-            sig_dir = DIR_UP;
-            if (i_fragmented) {
-              sig_entry = f50;
-              sig_entry618 = f618;
-              sig_entry764 = f764;
-            }
-             else {
-              sig_entry = f50;
-            }
-            sig_sl = bx_bottom;
-          }
-        }
-         else if (((bx_dir === DIR_DOWN) && maBearish)) {
-          let touchedZone = (_cmp(high, f50, '>=') && _cmp(close, f50, '<'));
-          let rejected = (isRejectionCandle(rt, DIR_DOWN) || (_cmp(close, open, '<') && _cmp(close, f50, '<')));
-          if ((touchedZone && rejected)) {
-            sig_pendingA = true;
-            sig_dir = DIR_DOWN;
-            if (i_fragmented) {
-              sig_entry = f50;
-              sig_entry618 = f618;
-              sig_entry764 = f764;
-            }
-             else {
-              sig_entry = f50;
-            }
-            sig_sl = bx_top;
-          }
-        }
-      }
-      let bxBreak = 0;
       if ((bx_dir === DIR_UP)) {
         if (_cmp(close, bx_top, '>')) {
           bxBreak = 1;
@@ -491,51 +461,36 @@ function pineMain(rt) {
           bxBreak = _neg(1);
         }
       }
-      if (((((i_sigB && (bxBreak === 1)) && (rt.strategy.position_size === 0)) && canTrade) && inSession)) {
-        if (((bx_dir === DIR_UP) && maBullish)) {
-          sig_pendingB = true;
-          sig_dir = DIR_UP;
-          sig_entry = close;
-          sig_sl = bx_bottom;
-        }
-         else if (((bx_dir === DIR_DOWN) && maBearish)) {
-          sig_pendingB = true;
-          sig_dir = DIR_DOWN;
-          sig_entry = close;
-          sig_sl = bx_top;
-        }
-      }
       if ((bxBreak !== 0)) {
-        sig_pendingA = false;
         if ((bxBreak === 1)) {
           if ((bx_dir === DIR_UP)) {
-            let rP = nz(bx_retrace, bx_bottom);
-            let rI = nz(bx_retraceIdx, time);
+            let bx_rP = nz(bx_retrace, bx_bottom);
+            let bx_rI = nz(bx_retraceIdx, time);
             bx_phase = PHASE_BUILDING;
             bx_dir = DIR_UP;
-            bx_anchor = rP;
-            bx_startIdx = rI;
+            bx_anchor = bx_rP;
+            bx_startIdx = bx_rI;
             bx_barsSince = 0;
             bx_locked = false;
             bx_retrace = null;
             bx_retraceIdx = null;
-            bx_bottom = rP;
+            bx_bottom = bx_rP;
             bx_top = high;
             bx_extreme = high;
             bx_extremeIdx = time;
           }
            else {
-            let rP = nz(bx_retrace, bx_top);
-            let rI = nz(bx_retraceIdx, time);
+            let bx_rP = nz(bx_retrace, bx_top);
+            let bx_rI = nz(bx_retraceIdx, time);
             bx_phase = PHASE_BUILDING;
             bx_dir = DIR_DOWN;
-            bx_anchor = rP;
-            bx_startIdx = rI;
+            bx_anchor = bx_rP;
+            bx_startIdx = bx_rI;
             bx_barsSince = 0;
             bx_locked = false;
             bx_retrace = null;
             bx_retraceIdx = null;
-            bx_top = rP;
+            bx_top = bx_rP;
             bx_bottom = low;
             bx_extreme = low;
             bx_extremeIdx = time;
@@ -543,11 +498,11 @@ function pineMain(rt) {
         }
          else {
           if ((bx_dir === DIR_UP)) {
-            let eI = nz(bx_extremeIdx, time);
+            let bx_eI = nz(bx_extremeIdx, time);
             bx_phase = PHASE_BUILDING;
             bx_dir = DIR_DOWN;
             bx_anchor = bx_top;
-            bx_startIdx = eI;
+            bx_startIdx = bx_eI;
             bx_barsSince = 0;
             bx_locked = false;
             bx_retrace = null;
@@ -558,11 +513,11 @@ function pineMain(rt) {
             bx_extremeIdx = time;
           }
            else {
-            let eI = nz(bx_extremeIdx, time);
+            let bx_eI = nz(bx_extremeIdx, time);
             bx_phase = PHASE_BUILDING;
             bx_dir = DIR_UP;
             bx_anchor = bx_bottom;
-            bx_startIdx = eI;
+            bx_startIdx = bx_eI;
             bx_barsSince = 0;
             bx_locked = false;
             bx_retrace = null;
@@ -574,41 +529,21 @@ function pineMain(rt) {
           }
         }
         bx_confirmLvl = calcConfirmLevel(rt, bx_top, bx_bottom, bx_dir, i_bxConfirmRatio);
-        if ((!isNa(bx_boxDraw))) {
-          rt.boxSetBgcolor(bx_boxDraw, color.new(color.gray, 80));
-          rt.boxSetBorderColor(bx_boxDraw, color.new(color.gray, 40));
-        }
-        bx_boxDraw = null;
-        bx_midLine = null;
-        rt.lineDelete(bx_fibLine50);
-        rt.lineDelete(bx_fibLine618);
-        rt.lineDelete(bx_fibLine764);
-        bx_fibLine50 = null;
-        bx_fibLine618 = null;
-        bx_fibLine764 = null;
-      }
-    }
-    if ((sig_pendingA && (!isNa(bx_fib764)))) {
-      if (((sig_dir === DIR_UP) && _cmp(close, bx_fib764, '<'))) {
-        sig_pendingA = false;
-      }
-       else if (((sig_dir === DIR_DOWN) && _cmp(close, bx_fib764, '>'))) {
-        sig_pendingA = false;
       }
     }
   }
   if ((sig_pendingA && barstate.isconfirmed)) {
-    let qty = calcQty(rt, sig_entry, sig_sl);
-    if (((!isNa(qty)) && _cmp(qty, 0, '>'))) {
+    let xc_qty = calcQty(rt, sig_entry, sig_sl);
+    if (((!isNa(xc_qty)) && _cmp(xc_qty, 0, '>'))) {
       if ((sig_dir === DIR_UP)) {
         if (i_fragmented) {
-          let qty3 = _div(qty, 3);
-          rt.strategy.entry('SigA_50', rt.strategy.long, /*qty*/ qty3, /*limit*/ sig_entry);
-          rt.strategy.entry('SigA_618', rt.strategy.long, /*qty*/ qty3, /*limit*/ sig_entry618);
-          rt.strategy.entry('SigA_764', rt.strategy.long, /*qty*/ qty3, /*limit*/ sig_entry764);
+          let xc_qty3 = _div(xc_qty, 3);
+          rt.strategy.entry('SigA_50', rt.strategy.long, /*xc_qty*/ xc_qty3, /*limit*/ sig_entry);
+          rt.strategy.entry('SigA_618', rt.strategy.long, /*xc_qty*/ xc_qty3, /*limit*/ sig_entry618);
+          rt.strategy.entry('SigA_764', rt.strategy.long, /*xc_qty*/ xc_qty3, /*limit*/ sig_entry764);
         }
          else {
-          rt.strategy.entry('SigA', rt.strategy.long, /*qty*/ qty);
+          rt.strategy.entry('SigA', rt.strategy.long, /*xc_qty*/ xc_qty);
         }
         trade_entry = sig_entry;
         trade_sl = sig_sl;
@@ -620,13 +555,13 @@ function pineMain(rt) {
       }
        else {
         if (i_fragmented) {
-          let qty3 = _div(qty, 3);
-          rt.strategy.entry('SigA_50', rt.strategy.short, /*qty*/ qty3, /*limit*/ sig_entry);
-          rt.strategy.entry('SigA_618', rt.strategy.short, /*qty*/ qty3, /*limit*/ sig_entry618);
-          rt.strategy.entry('SigA_764', rt.strategy.short, /*qty*/ qty3, /*limit*/ sig_entry764);
+          let xc_qty3 = _div(xc_qty, 3);
+          rt.strategy.entry('SigA_50', rt.strategy.short, /*xc_qty*/ xc_qty3, /*limit*/ sig_entry);
+          rt.strategy.entry('SigA_618', rt.strategy.short, /*xc_qty*/ xc_qty3, /*limit*/ sig_entry618);
+          rt.strategy.entry('SigA_764', rt.strategy.short, /*xc_qty*/ xc_qty3, /*limit*/ sig_entry764);
         }
          else {
-          rt.strategy.entry('SigA', rt.strategy.short, /*qty*/ qty);
+          rt.strategy.entry('SigA', rt.strategy.short, /*xc_qty*/ xc_qty);
         }
         trade_entry = sig_entry;
         trade_sl = sig_sl;
@@ -641,16 +576,16 @@ function pineMain(rt) {
     }
   }
   if ((sig_pendingB && barstate.isconfirmed)) {
-    let qty = calcQty(rt, sig_entry, sig_sl);
-    if (((!isNa(qty)) && _cmp(qty, 0, '>'))) {
+    let xc_qty = calcQty(rt, sig_entry, sig_sl);
+    if (((!isNa(xc_qty)) && _cmp(xc_qty, 0, '>'))) {
       if ((sig_dir === DIR_UP)) {
-        rt.strategy.entry('SigB', rt.strategy.long, /*qty*/ qty);
+        rt.strategy.entry('SigB', rt.strategy.long, /*xc_qty*/ xc_qty);
         trade_entry = sig_entry;
         trade_sl = sig_sl;
         rt.strategy.exit('SL_B', /*from_entry*/ 'SigB', /*stop*/ sig_sl);
       }
        else {
-        rt.strategy.entry('SigB', rt.strategy.short, /*qty*/ qty);
+        rt.strategy.entry('SigB', rt.strategy.short, /*xc_qty*/ xc_qty);
         trade_entry = sig_entry;
         trade_sl = sig_sl;
         rt.strategy.exit('SL_B', /*from_entry*/ 'SigB', /*stop*/ sig_sl);
@@ -659,31 +594,105 @@ function pineMain(rt) {
       sig_pendingB = false;
     }
   }
-  if ((rt.strategy.position_size !== 0)) {
-    if ((i_useBE && (!isNa(trade_entry)))) {
-      if (((_cmp(rt.strategy.position_size, 0, '>') && _cmp(close, trade_entry, '>')) && _cmp(trade_sl, trade_entry, '<'))) {
-        trade_sl = trade_entry;
-        rt.strategy.exit('SL_BE', /*stop*/ trade_entry);
+  let ma500 = ta.sma(close, i_maLength);
+  rt.state['ma500'] = ma500;
+  let maBullish = ((!i_useMaFilter) || _cmp(close, ma500, '>'));
+  rt.state['maBullish'] = maBullish;
+  let maBearish = ((!i_useMaFilter) || _cmp(close, ma500, '<'));
+  rt.state['maBearish'] = maBearish;
+  let inLondon = rt.timeFunc(rt.timeframe.period, i_sessionLon, 'UTC');
+  rt.state['inLondon'] = inLondon;
+  let inNY = rt.timeFunc(rt.timeframe.period, i_sessionNY, 'UTC');
+  rt.state['inNY'] = inNY;
+  let inSession = ((!i_useSession) || (_cmp(inLondon, 0, '>') || _cmp(inNY, 0, '>')));
+  rt.state['inSession'] = inSession;
+  let isNewDay = (rt.taChange(rt.timeFunc('D')) !== 0);
+  rt.state['isNewDay'] = isNewDay;
+  if (isNewDay) {
+    dailyTrades = 0;
+  }
+  let canTrade = _cmp(dailyTrades, i_maxTrades, '<');
+  rt.state['canTrade'] = canTrade;
+  if ((barstate.isconfirmed && (bx_phase === PHASE_CONFIRMED))) {
+    if ((((i_sigA && (rt.strategy.position_size === 0)) && canTrade) && inSession)) {
+      const [f50, f618, f764] = updateFibLevels(rt, bx_top, bx_bottom, bx_dir);
+      bx_fib50 = f50;
+      bx_fib618 = f618;
+      bx_fib764 = f764;
+      if (((bx_dir === DIR_UP) && maBullish)) {
+        let sg_touchedZone = (_cmp(low, f50, '<=') && _cmp(close, f50, '>'));
+        let sg_rejected = (isRejectionCandle(rt, DIR_UP) || (_cmp(close, open, '>') && _cmp(close, f50, '>')));
+        if ((sg_touchedZone && sg_rejected)) {
+          sig_pendingA = true;
+          sig_dir = DIR_UP;
+          if (i_fragmented) {
+            sig_entry = f50;
+            sig_entry618 = f618;
+            sig_entry764 = f764;
+          }
+           else {
+            sig_entry = f50;
+          }
+          sig_sl = bx_bottom;
+        }
       }
-       else if (((_cmp(rt.strategy.position_size, 0, '<') && _cmp(close, trade_entry, '<')) && _cmp(trade_sl, trade_entry, '>'))) {
-        trade_sl = trade_entry;
-        rt.strategy.exit('SL_BE', /*stop*/ trade_entry);
+       else if (((bx_dir === DIR_DOWN) && maBearish)) {
+        let sg_touchedZone = (_cmp(high, f50, '>=') && _cmp(close, f50, '<'));
+        let sg_rejected = (isRejectionCandle(rt, DIR_DOWN) || (_cmp(close, open, '<') && _cmp(close, f50, '<')));
+        if ((sg_touchedZone && sg_rejected)) {
+          sig_pendingA = true;
+          sig_dir = DIR_DOWN;
+          if (i_fragmented) {
+            sig_entry = f50;
+            sig_entry618 = f618;
+            sig_entry764 = f764;
+          }
+           else {
+            sig_entry = f50;
+          }
+          sig_sl = bx_top;
+        }
       }
     }
-    if ((i_useTrail && (bx_phase === PHASE_CONFIRMED))) {
-      if ((_cmp(rt.strategy.position_size, 0, '>') && _cmp(bx_bottom, trade_sl, '>'))) {
-        trade_sl = bx_bottom;
-        rt.strategy.exit('SL_Trail', /*stop*/ bx_bottom);
+    if (((((i_sigB && (bxBreak === 1)) && (rt.strategy.position_size === 0)) && canTrade) && inSession)) {
+      if (((bx_dir === DIR_UP) && maBullish)) {
+        sig_pendingB = true;
+        sig_dir = DIR_UP;
+        sig_entry = close;
+        sig_sl = bx_bottom;
       }
-       else if ((_cmp(rt.strategy.position_size, 0, '<') && _cmp(bx_top, trade_sl, '<'))) {
-        trade_sl = bx_top;
-        rt.strategy.exit('SL_Trail', /*stop*/ bx_top);
+       else if (((bx_dir === DIR_DOWN) && maBearish)) {
+        sig_pendingB = true;
+        sig_dir = DIR_DOWN;
+        sig_entry = close;
+        sig_sl = bx_top;
       }
     }
   }
-  if ((rt.strategy.position_size === 0)) {
-    trade_entry = null;
-    trade_sl = null;
+  if ((barstate.isconfirmed && (bxBreak !== 0))) {
+    sig_pendingA = false;
+  }
+  if (((barstate.isconfirmed && sig_pendingA) && (!isNa(bx_fib764)))) {
+    if (((sig_dir === DIR_UP) && _cmp(close, bx_fib764, '<'))) {
+      sig_pendingA = false;
+    }
+     else if (((sig_dir === DIR_DOWN) && _cmp(close, bx_fib764, '>'))) {
+      sig_pendingA = false;
+    }
+  }
+  if ((bxBreak !== 0)) {
+    if ((!isNa(bx_boxDraw))) {
+      rt.boxSetBgcolor(bx_boxDraw, color.new(color.gray, 80));
+      rt.boxSetBorderColor(bx_boxDraw, color.new(color.gray, 40));
+    }
+    bx_boxDraw = null;
+    bx_midLine = null;
+    rt.lineDelete(bx_fibLine50);
+    rt.lineDelete(bx_fibLine618);
+    rt.lineDelete(bx_fibLine764);
+    bx_fibLine50 = null;
+    bx_fibLine618 = null;
+    bx_fibLine764 = null;
   }
   if ((i_showBoxes && (bx_phase !== PHASE_NONE))) {
     let bxCol = ((bx_phase === PHASE_BUILDING) ? color.new(color.purple, 75) : color.new(color.blue, 70));
@@ -708,7 +717,7 @@ function pineMain(rt) {
     }
   }
   if ((i_showFib && (bx_phase === PHASE_CONFIRMED))) {
-    const [f50, f618, f764] = updateFibLevels(rt);
+    const [f50, f618, f764] = updateFibLevels(rt, bx_top, bx_bottom, bx_dir);
     let fibCol = color.new(color.orange, 40);
     if ((!isNa(bx_fibLine50))) {
       rt.lineSetXy1(bx_fibLine50, bx_startIdx, f50);
@@ -747,7 +756,6 @@ function pineMain(rt) {
   rt.state['PHASE_CONFIRMED'] = PHASE_CONFIRMED;
   rt.state['DIR_UP'] = DIR_UP;
   rt.state['DIR_DOWN'] = DIR_DOWN;
-  rt.state['dailyTrades'] = dailyTrades;
   rt.state['bx_phase'] = bx_phase;
   rt.state['bx_dir'] = bx_dir;
   rt.state['bx_top'] = bx_top;
@@ -761,14 +769,10 @@ function pineMain(rt) {
   rt.state['bx_startIdx'] = bx_startIdx;
   rt.state['bx_barsSince'] = bx_barsSince;
   rt.state['bx_locked'] = bx_locked;
-  rt.state['bx_boxDraw'] = bx_boxDraw;
-  rt.state['bx_midLine'] = bx_midLine;
-  rt.state['bx_fib50'] = bx_fib50;
-  rt.state['bx_fib618'] = bx_fib618;
-  rt.state['bx_fib764'] = bx_fib764;
-  rt.state['bx_fibLine50'] = bx_fibLine50;
-  rt.state['bx_fibLine618'] = bx_fibLine618;
-  rt.state['bx_fibLine764'] = bx_fibLine764;
+  rt.state['bxBreak'] = bxBreak;
+  rt.state['trade_entry'] = trade_entry;
+  rt.state['trade_sl'] = trade_sl;
+  rt.state['dailyTrades'] = dailyTrades;
   rt.state['sig_pendingA'] = sig_pendingA;
   rt.state['sig_pendingB'] = sig_pendingB;
   rt.state['sig_entry'] = sig_entry;
@@ -776,10 +780,16 @@ function pineMain(rt) {
   rt.state['sig_dir'] = sig_dir;
   rt.state['sig_entry618'] = sig_entry618;
   rt.state['sig_entry764'] = sig_entry764;
-  rt.state['trade_entry'] = trade_entry;
-  rt.state['trade_sl'] = trade_sl;
+  rt.state['bx_fib50'] = bx_fib50;
+  rt.state['bx_fib618'] = bx_fib618;
+  rt.state['bx_fib764'] = bx_fib764;
+  rt.state['bx_boxDraw'] = bx_boxDraw;
+  rt.state['bx_midLine'] = bx_midLine;
+  rt.state['bx_fibLine50'] = bx_fibLine50;
+  rt.state['bx_fibLine618'] = bx_fibLine618;
+  rt.state['bx_fibLine764'] = bx_fibLine764;
 }
 
-const PINE_SETTINGS = {"indicator":"Arpa Box Strategy v1","inputs":[{"key":"▸ Box Engine::Swing Lookback","title":"Swing Lookback","group":"▸ Box Engine","type":"int","defval":1,"value":1,"minval":"1","maxval":"20"},{"key":"▸ Box Engine::Confirm Ratio","title":"Confirm Ratio","group":"▸ Box Engine","type":"float","defval":0.5,"value":0.5,"minval":"0.10","maxval":"0.90","step":"0.05"},{"key":"▸ Signals::Signal A — 50% Retracement","title":"Signal A — 50% Retracement","group":"▸ Signals","type":"bool","defval":true,"value":true,"tooltip":"Entry when price retraces to 50% of confirmed box with rejection"},{"key":"▸ Signals::Signal B — Breakout + MA500","title":"Signal B — Breakout + MA500","group":"▸ Signals","type":"bool","defval":true,"value":true,"tooltip":"Entry on box extreme breakout + MA500 cross"},{"key":"▸ Signals::Fragmented Entries (Fib)","title":"Fragmented Entries (Fib)","group":"▸ Signals","type":"bool","defval":false,"value":false},{"key":"▸ Filters::MA500 Filter","title":"MA500 Filter","group":"▸ Filters","type":"bool","defval":true,"value":true},{"key":"▸ Filters::MA Length","title":"MA Length","group":"▸ Filters","type":"int","defval":500,"value":500,"minval":"50"},{"key":"▸ Filters::Session Filter","title":"Session Filter","group":"▸ Filters","type":"bool","defval":false,"value":false,"tooltip":"Only trade during London (09-10 UTC) and NY (15:30-16:30 UTC)"},{"key":"▸ Risk Management::Risk % per trade","title":"Risk % per trade","group":"▸ Risk Management","type":"float","defval":1,"value":1,"minval":"0.1","maxval":"5.0","step":"0.1"},{"key":"▸ Risk Management::Move SL to Breakeven","title":"Move SL to Breakeven","group":"▸ Risk Management","type":"bool","defval":true,"value":true,"tooltip":"Move SL to entry when P&L > 0"},{"key":"▸ Risk Management::Box Trailing","title":"Box Trailing","group":"▸ Risk Management","type":"bool","defval":true,"value":true,"tooltip":"Trail SL to extreme of new confirmed box"},{"key":"▸ Risk Management::Max trades/day","title":"Max trades/day","group":"▸ Risk Management","type":"int","defval":3,"value":3,"minval":"1","maxval":"10"},{"key":"▸ Visual::Show Boxes","title":"Show Boxes","group":"▸ Visual","type":"bool","defval":true,"value":true},{"key":"▸ Visual::Show MA500","title":"Show MA500","group":"▸ Visual","type":"bool","defval":true,"value":true},{"key":"▸ Visual::Show Fib Levels","title":"Show Fib Levels","group":"▸ Visual","type":"bool","defval":true,"value":true}],"styles":[]};
+const PINE_SETTINGS = {"indicator":"ArpaBox Strategy","inputs":[{"key":"▸ Box Engine::Swing Lookback","title":"Swing Lookback","group":"▸ Box Engine","type":"int","defval":1,"value":1,"minval":"1","maxval":"20"},{"key":"▸ Box Engine::Confirm Ratio","title":"Confirm Ratio","group":"▸ Box Engine","type":"float","defval":0.5,"value":0.5,"minval":"0.10","maxval":"0.90","step":"0.05"},{"key":"▸ Risk Management::Risk % per trade","title":"Risk % per trade","group":"▸ Risk Management","type":"float","defval":1,"value":1,"minval":"0.1","maxval":"5.0","step":"0.1"},{"key":"▸ Filters::MA500 Filter","title":"MA500 Filter","group":"▸ Filters","type":"bool","defval":true,"value":true},{"key":"▸ Filters::MA Length","title":"MA Length","group":"▸ Filters","type":"int","defval":500,"value":500,"minval":"50"},{"key":"▸ Filters::Session Filter","title":"Session Filter","group":"▸ Filters","type":"bool","defval":false,"value":false,"tooltip":"Only trade during London (09-10 UTC) and NY (15:30-16:30 UTC)"},{"key":"▸ Risk Management::Max trades/day","title":"Max trades/day","group":"▸ Risk Management","type":"int","defval":3,"value":3,"minval":"1","maxval":"10"},{"key":"▸ Risk Management::Move SL to Breakeven","title":"Move SL to Breakeven","group":"▸ Risk Management","type":"bool","defval":true,"value":true,"tooltip":"Move SL to entry when P&L > 0"},{"key":"▸ Risk Management::Box Trailing","title":"Box Trailing","group":"▸ Risk Management","type":"bool","defval":true,"value":true,"tooltip":"Trail SL to extreme of new confirmed box"},{"key":"▸ Signals::Signal A — 50% Retracement","title":"Signal A — 50% Retracement","group":"▸ Signals","type":"bool","defval":true,"value":true,"tooltip":"Entry when price retraces to 50% of confirmed box with rejection"},{"key":"▸ Signals::Signal B — Breakout + MA500","title":"Signal B — Breakout + MA500","group":"▸ Signals","type":"bool","defval":true,"value":true,"tooltip":"Entry on box extreme breakout + MA500 cross"},{"key":"▸ Signals::Fragmented Entries (Fib)","title":"Fragmented Entries (Fib)","group":"▸ Signals","type":"bool","defval":false,"value":false},{"key":"▸ Visual::Show Boxes","title":"Show Boxes","group":"▸ Visual","type":"bool","defval":true,"value":true},{"key":"▸ Visual::Show MA500","title":"Show MA500","group":"▸ Visual","type":"bool","defval":true,"value":true},{"key":"▸ Visual::Show Fib Levels","title":"Show Fib Levels","group":"▸ Visual","type":"bool","defval":true,"value":true}],"styles":[]};
 
 module.exports = { pineMain, PINE_SETTINGS };

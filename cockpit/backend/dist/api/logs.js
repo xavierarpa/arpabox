@@ -72,11 +72,13 @@ logs.get('/backtests', (c) => {
             if (!statSync(rDir).isDirectory())
                 continue;
             const summary = readJsonSafe(resolve(rDir, 'summary.json'));
+            const symbols = symbolDirs(rDir).sort();
             runs.push({
                 id: run, platform, path: `${platform}/backtest/${run}`,
                 has_tradeviewer: hasTradeViewer(rDir),
                 has_report: hasReport(rDir),
                 summary: summary ?? null,
+                symbols,
             });
         }
     }
@@ -196,6 +198,38 @@ logs.delete('/backtests/:platform/:id/:symbol/indicator', (c) => {
     if (existsSync(cfgPath))
         rmSync(cfgPath);
     return c.json({ status: 'deleted' });
+});
+// ── DELETE /backtests/:platform/:id — delete a single backtest run ──────────
+logs.delete('/backtests/:platform/:id', (c) => {
+    const platform = c.req.param('platform');
+    const runId = c.req.param('id');
+    if (!safeRelPath(platform) || !safeRelPath(runId))
+        return c.json({ error: 'Invalid path' }, 400);
+    const dir = backtestDir(platform, runId);
+    if (!existsSync(dir))
+        return c.json({ error: 'Not found' }, 404);
+    rmSync(dir, { recursive: true, force: true });
+    return c.json({ status: 'deleted' });
+});
+// ── DELETE /backtests — delete all backtest runs ────────────────────────────
+logs.delete('/backtests', (c) => {
+    const root = logsBase();
+    if (!existsSync(root))
+        return c.json({ deleted: 0 });
+    let deleted = 0;
+    for (const platform of readdirSync(root)) {
+        const btDir = resolve(root, platform, 'backtest');
+        if (!existsSync(btDir) || !statSync(btDir).isDirectory())
+            continue;
+        for (const run of readdirSync(btDir)) {
+            const rDir = resolve(btDir, run);
+            if (!statSync(rDir).isDirectory())
+                continue;
+            rmSync(rDir, { recursive: true, force: true });
+            deleted++;
+        }
+    }
+    return c.json({ deleted });
 });
 // ── GET /symbols — unique symbols across all runs ───────────────────────────
 logs.get('/symbols', (c) => {

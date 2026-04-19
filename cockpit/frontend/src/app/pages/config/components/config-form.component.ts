@@ -13,12 +13,14 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatIconModule } from '@angular/material/icon';
 import { MatChipsModule } from '@angular/material/chips';
+import { MatTabsModule } from '@angular/material/tabs';
 
 import {
   ArpaboxConfig,
   BacktestConfig,
   CONFIG_OPTIONS,
 } from '../models/config.models';
+import { EnvCheckComponent } from './env-check.component';
 
 @Component({
   selector: 'app-config-form',
@@ -31,6 +33,8 @@ import {
     MatCheckboxModule,
     MatIconModule,
     MatChipsModule,
+    MatTabsModule,
+    EnvCheckComponent,
   ],
   templateUrl: './config-form.component.html',
   styleUrl: './config-form.component.scss',

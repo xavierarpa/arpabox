@@ -20,7 +20,6 @@ import {
 } from './models/config.models';
 import { ConfigFormComponent } from './components/config-form.component';
 import { ConfigRawEditorComponent } from './components/config-raw-editor.component';
-import { EnvCheckComponent } from './components/env-check.component';
 
 type ViewMode = 'form' | 'raw';
 
@@ -36,7 +35,6 @@ type ViewMode = 'form' | 'raw';
     MatSnackBarModule,
     ConfigFormComponent,
     ConfigRawEditorComponent,
-    EnvCheckComponent,
   ],
   templateUrl: './config.component.html',
   styleUrl: './config.component.scss',

@@ -30,6 +30,71 @@ export interface AccountTestResult {
   detail: string;
 }
 
+/** Position from eToro PnL endpoint */
+export interface EtoroPosition {
+  positionID: number;
+  instrumentID: number;
+  symbolFull?: string;
+  instrumentDisplayName?: string;
+  isBuy: boolean;
+  amount: number;
+  leverage: number;
+  openRate: number;
+  openDateTime: string;
+  units: number;
+  initialAmountInDollars?: number;
+  stopLossRate?: number;
+  takeProfitRate?: number;
+  isTslEnabled?: boolean;
+  totalFees?: number;
+  totalExternalFees?: number;
+  isNoStopLoss?: boolean;
+  isNoTakeProfit?: boolean;
+  unrealizedPnL?: {
+    pnL: number;
+    closeRate?: number;
+    exposureInAccountCurrency?: number;
+  };
+}
+
+/** Order from eToro PnL endpoint */
+export interface EtoroOrder {
+  orderID: number;
+  instrumentID: number;
+  symbolFull?: string;
+  instrumentDisplayName?: string;
+  isBuy: boolean;
+  amount: number;
+  rate: number;
+}
+
+/** The clientPortfolio object inside the PnL response */
+export interface EtoroClientPortfolio {
+  credit: number;
+  positions: EtoroPosition[];
+  orders: EtoroOrder[];
+  stockOrders: EtoroOrder[];
+  entryOrders: EtoroOrder[];
+  ordersForOpen: Array<{ amount: number; mirrorID?: number; totalExternalCosts?: number }>;
+  mirrors: Array<{
+    availableAmount?: number;
+    closedPositionsNetProfit?: number;
+    positions?: EtoroPosition[];
+  }>;
+}
+
+/** Raw PnL payload from eToro — wraps clientPortfolio */
+export interface EtoroPnlData {
+  clientPortfolio: EtoroClientPortfolio;
+}
+
+/** Backend response from GET /accounts/:id/info */
+export interface AccountInfoResponse {
+  environment: string;
+  readonly: boolean;
+  pnl: EtoroPnlData;
+}
+
 export const PLATFORM_DEFS: PlatformDef[] = [
   {
     id: 'etoro',

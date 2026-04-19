@@ -1,4 +1,5 @@
 import { Component, ChangeDetectionStrategy, signal, inject, computed } from '@angular/core';
+import { interval } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
@@ -20,6 +21,7 @@ interface ToolDef {
   needsOutputFile?: boolean;
   needsTarget?: boolean;
   needsSubfolder?: boolean;
+  primaryActionLabel?: string;
   subfolderChoices?: string[];
 }
 
@@ -156,6 +158,17 @@ interface ToolDef {
             }
 
             <!-- Console output -->
+            @if (selectedTool()!.id === 'mt5_terminal') {
+              <div class="mt5-status" [class.running]="mt5Running()" [class.stopped]="!mt5Running()">
+                <strong>Status:</strong>
+                @if (mt5ExeFound()) {
+                  {{ mt5Running() ? 'Running' : 'Stopped' }}
+                } @else {
+                  Executable not found
+                }
+              </div>
+            }
+
             @if (output()) {
               <div class="console">
                 @if (output()!.stdout) {
@@ -182,8 +195,8 @@ interface ToolDef {
               (click)="runTool()"
               [disabled]="running() || !canRun()"
             >
-              <mat-icon>play_arrow</mat-icon>
-              Run
+              <mat-icon>{{ selectedTool()!.id === 'mt5_terminal' && mt5Running() ? 'stop' : 'play_arrow' }}</mat-icon>
+              {{ selectedTool()!.primaryActionLabel ?? 'Run' }}
             </button>
           </mat-card-actions>
         </mat-card>
@@ -298,6 +311,24 @@ interface ToolDef {
       font-size: 12px;
       color: var(--ab-text-secondary);
     }
+
+    .mt5-status {
+      margin-top: 16px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--ab-border);
+      background: color-mix(in srgb, var(--ab-bg) 85%, white 15%);
+    }
+
+    .mt5-status.running {
+      border-color: var(--ab-profit);
+      color: var(--ab-profit);
+    }
+
+    .mt5-status.stopped {
+      border-color: var(--ab-loss);
+      color: var(--ab-loss);
+    }
   `,
 })
 export class ToolsComponent {
@@ -321,12 +352,15 @@ export class ToolsComponent {
   });
   protected running = signal(false);
   protected output = signal<ToolRunResponse | null>(null);
+  protected mt5Running = signal(false);
+  protected mt5ExeFound = signal(false);
 
   readonly tools: ToolDef[] = [
     { id: 'pine2mq5', name: 'Pine → MQL5', icon: 'swap_horiz', description: 'Transpile Pine Script to MQL5', category: 'pine', needsFile: true, needsSubfolder: true, subfolderChoices: ['indicators', 'experts'] },
     { id: 'pine2js', name: 'Pine → JavaScript', icon: 'code', description: 'Transpile Pine Script to JavaScript for browser evaluation', category: 'pine', needsFile: true },
     { id: 'pines2pine', name: 'Merge Pine Scripts', icon: 'merge', description: 'Merge sub-indicators into one .pine', category: 'pine', needsFiles: true, needsOutputFile: true },
     { id: 'deploy_mt5', name: 'Deploy to MT5', icon: 'rocket_launch', description: 'Copy indicators and EAs to MetaTrader 5', category: 'maintenance' },
+    { id: 'mt5_terminal', name: 'MT5 Terminal', icon: 'power_settings_new', description: 'Start or stop the MetaTrader 5 desktop terminal', category: 'maintenance', primaryActionLabel: 'Start MT5' },
     { id: 'clean_logs', name: 'Clean Logs', icon: 'delete_sweep', description: 'Remove old backtest log directories', category: 'maintenance', needsTarget: true },
     { id: 'clean_caches', name: 'Clean Caches', icon: 'cached', description: 'Clear candle data caches', category: 'maintenance', needsTarget: true },
   ];
@@ -352,6 +386,28 @@ export class ToolsComponent {
         this.allMergeOutputs.set(data.outputs);
       });
     }
+    if (tool.id === 'mt5_terminal') {
+      this.refreshMt5Status();
+    }
+  }
+
+  constructor() {
+    interval(5000).subscribe(() => {
+      if (this.selectedTool()?.id === 'mt5_terminal' && !this.running()) {
+        this.refreshMt5Status();
+      }
+    });
+  }
+
+  private refreshMt5Status(): void {
+    this.api.getMt5Status().subscribe(status => {
+      this.mt5Running.set(status.running);
+      this.mt5ExeFound.set(status.exeFound);
+      if (this.selectedTool()?.id === 'mt5_terminal') {
+        const label = status.running ? 'Stop MT5' : 'Start MT5';
+        this.selectedTool.update(tool => tool ? { ...tool, primaryActionLabel: label } : null);
+      }
+    });
   }
 
   protected shortPath(file: string): string {
@@ -394,6 +450,7 @@ export class ToolsComponent {
   protected canRun(): boolean {
     const tool = this.selectedTool();
     if (!tool) return false;
+    if (tool.id === 'mt5_terminal' && !this.mt5ExeFound()) return false;
     if (tool.needsFile && !this.selectedFile()) return false;
     if (tool.needsFiles && this.selectedMergeFiles().length < 2) return false;
     if (tool.needsOutputFile && !this.selectedOutputFile()) return false;
@@ -411,6 +468,9 @@ export class ToolsComponent {
 
     this.api.runTool({
       tool: tool.id,
+      params: tool.id === 'mt5_terminal'
+        ? { action: this.mt5Running() ? 'stop' : 'start' }
+        : undefined,
       file: this.selectedFile() ?? undefined,
       files: tool.needsFiles ? this.selectedMergeFiles() : undefined,
       output_file: this.selectedOutputFile() ?? undefined,
@@ -420,6 +480,7 @@ export class ToolsComponent {
       next: (res) => {
         this.output.set(res);
         this.running.set(false);
+        if (tool.id === 'mt5_terminal') this.refreshMt5Status();
       },
       error: (err: HttpErrorResponse) => {
         const detail = err.status === 0
@@ -428,6 +489,7 @@ export class ToolsComponent {
         const stderr = typeof detail === 'string' ? detail : JSON.stringify(detail);
         this.output.set({ exit_code: -1, stdout: '', stderr });
         this.running.set(false);
+        if (tool.id === 'mt5_terminal') this.refreshMt5Status();
       },
     });
   }

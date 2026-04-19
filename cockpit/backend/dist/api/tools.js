@@ -1,6 +1,7 @@
 /** Tools API — whitelisted tool execution and MT5 deploy. */
 import { Hono } from 'hono';
 import { readdirSync, readFileSync, writeFileSync, existsSync, copyFileSync, mkdirSync, statSync, rmSync } from 'node:fs';
+import { execSync, spawn } from 'node:child_process';
 import { resolve, extname, basename, relative } from 'node:path';
 import { getSettings } from '../config.js';
 import { tokenize, parse as parsePine } from '@arpabox/tools/pine-lib';
@@ -41,13 +42,26 @@ function getToolDefs() {
             category: 'deploy',
             params: [],
         },
+        {
+            id: 'mt5_terminal', label: 'MT5 Terminal', description: 'Launch or stop MetaTrader 5 terminal',
+            category: 'process',
+            params: [{ name: 'action', type: 'string', required: true, description: 'start or stop' }],
+        },
     ];
 }
 // ── Whitelist & Validation ──────────────────────────────────────────────────
 const SAFE_PATH = /^[\w\-.\/\\]+$/;
-const TOOL_IDS = new Set(['clean_logs', 'clean_caches', 'pine2js', 'pine2mq5', 'pines2pine', 'deploy_mt5']);
+const TOOL_IDS = new Set(['clean_logs', 'clean_caches', 'pine2js', 'pine2mq5', 'pines2pine', 'deploy_mt5', 'mt5_terminal']);
 // ── GET / — list tools ──────────────────────────────────────────────────────
 tools.get('/', (c) => c.json(getToolDefs()));
+// ── GET /mt5-status — check if MT5 terminal is running ──────────────────────
+tools.get('/mt5-status', (c) => {
+    const cfg = getSettings().arpaboxConfig;
+    const terminalPath = cfg.mt5?.terminal_path;
+    if (!terminalPath)
+        return c.json({ running: false, exeFound: false });
+    return c.json({ running: isMt5Running(), exeFound: !!getMt5ExePath(terminalPath) });
+});
 // ── GET /pine-files — list .pine files for transpiler inputs ────────────────
 tools.get('/pine-files', (c) => {
     const dir = resolve(getSettings().workspaceRoot, 'scripts/pines/pine');
@@ -120,6 +134,8 @@ tools.post('/run', async (c) => {
     // MT5 Deploy — special handling
     if (toolId === 'deploy_mt5')
         return mt5Deploy(c, s);
+    if (toolId === 'mt5_terminal')
+        return mt5Terminal(c, s, params.action ?? req.params?.action ?? '');
     try {
         switch (toolId) {
             case 'clean_logs': {
@@ -212,6 +228,55 @@ tools.post('/run', async (c) => {
         return c.json({ exit_code: 1, stdout: '', stderr: String(e) });
     }
 });
+function getMt5ExePath(terminalPath) {
+    // terminal_path points to .../MQL5, exe is at ../../terminal64.exe
+    const terminalDir = resolve(terminalPath, '..'); // <hash> dir
+    const exe = resolve(terminalDir, 'terminal64.exe');
+    return existsSync(exe) ? exe : null;
+}
+function isMt5Running() {
+    try {
+        const out = execSync('tasklist /FI "IMAGENAME eq terminal64.exe" /NH', { encoding: 'utf-8' });
+        return out.includes('terminal64.exe');
+    }
+    catch {
+        return false;
+    }
+}
+async function mt5Terminal(c, s, action) {
+    const cfg = s.arpaboxConfig;
+    const terminalPath = cfg.mt5?.terminal_path;
+    if (!terminalPath)
+        return c.json({ error: 'MT5 terminal_path not configured in arpabox.toml' }, 400);
+    if (action === 'status') {
+        const running = isMt5Running();
+        const exe = getMt5ExePath(terminalPath);
+        return c.json({ exit_code: 0, stdout: JSON.stringify({ running, exeFound: !!exe }), stderr: '' });
+    }
+    if (action === 'start') {
+        if (isMt5Running())
+            return c.json({ exit_code: 0, stdout: 'MetaTrader 5 is already running.', stderr: '' });
+        const exe = getMt5ExePath(terminalPath);
+        if (!exe)
+            return c.json({ exit_code: 1, stdout: '', stderr: `terminal64.exe not found near ${terminalPath}` });
+        const child = spawn(exe, [], { detached: true, stdio: 'ignore' });
+        child.unref();
+        return c.json({ exit_code: 0, stdout: 'MetaTrader 5 launched.', stderr: '' });
+    }
+    if (action === 'stop') {
+        if (!isMt5Running())
+            return c.json({ exit_code: 0, stdout: 'MetaTrader 5 is not running.', stderr: '' });
+        try {
+            execSync('taskkill /IM terminal64.exe /F', { encoding: 'utf-8' });
+            return c.json({ exit_code: 0, stdout: 'MetaTrader 5 stopped.', stderr: '' });
+        }
+        catch (e) {
+            return c.json({ exit_code: 1, stdout: '', stderr: `Failed to stop MT5: ${e}` });
+        }
+    }
+    return c.json({ error: 'Invalid action. Use start, stop, or status.' }, 400);
+}
+// ── MT5 Deploy ──────────────────────────────────────────────────────────────
 async function mt5Deploy(c, s) {
     const cfg = s.arpaboxConfig;
     const terminalPath = cfg.mt5?.terminal_path;

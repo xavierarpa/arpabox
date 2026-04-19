@@ -11,6 +11,60 @@ const accounts = new Hono();
 
 const VALID_PLATFORMS = new Set(['etoro', 'mt5']);
 
+// ── eToro Instrument Cache ──────────────────────────────────────────────────
+
+interface InstrumentInfo {
+  symbolFull: string;
+  instrumentDisplayName: string;
+}
+
+let instrumentCache: Map<number, InstrumentInfo> | null = null;
+let instrumentCacheTs = 0;
+const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 h
+
+async function getInstrumentMap(headers: Record<string, string>): Promise<Map<number, InstrumentInfo>> {
+  if (instrumentCache && Date.now() - instrumentCacheTs < CACHE_TTL) return instrumentCache;
+  try {
+    const res = await fetch('https://public-api.etoro.com/api/v1/market-data/instruments', {
+      headers: { ...headers, 'x-request-id': randomUUID() },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) return instrumentCache ?? new Map();
+    const body = (await res.json()) as {
+      instrumentDisplayDatas: { instrumentID: number; symbolFull: string; instrumentDisplayName: string }[];
+    };
+    const map = new Map<number, InstrumentInfo>();
+    for (const i of body.instrumentDisplayDatas) {
+      map.set(i.instrumentID, { symbolFull: i.symbolFull, instrumentDisplayName: i.instrumentDisplayName });
+    }
+    instrumentCache = map;
+    instrumentCacheTs = Date.now();
+    return map;
+  } catch {
+    return instrumentCache ?? new Map();
+  }
+}
+
+function enrichPositions(positions: Array<Record<string, unknown>>, map: Map<number, InstrumentInfo>): void {
+  for (const pos of positions) {
+    const info = map.get(pos.instrumentID as number);
+    if (info) {
+      pos.symbolFull = info.symbolFull;
+      pos.instrumentDisplayName = info.instrumentDisplayName;
+    }
+  }
+}
+
+function enrichOrders(orders: Array<Record<string, unknown>>, map: Map<number, InstrumentInfo>): void {
+  for (const o of orders) {
+    const info = map.get(o.instrumentID as number);
+    if (info) {
+      o.symbolFull = info.symbolFull;
+      o.instrumentDisplayName = info.instrumentDisplayName;
+    }
+  }
+}
+
 interface AccountEntry {
   id: string;
   platform: string;
@@ -122,7 +176,7 @@ accounts.delete('/:id', (c) => {
 
 // ── POST /:id/test ──────────────────────────────────────────────────────────
 
-accounts.post('/:id/test', (c) => {
+accounts.post('/:id/test', async (c) => {
   const id = c.req.param('id');
   const data = readToml();
   const section = getAccountsSection(data);
@@ -135,13 +189,153 @@ accounts.post('/:id/test', (c) => {
 
   if (account.platform === 'etoro') {
     if (!creds.apiKey || !creds.userKey) return c.json({ ok: false, detail: 'Missing API Key or User Key' });
-    return c.json({ ok: true, detail: 'Credentials configured (live test not yet implemented)' });
+    try {
+      const res = await fetch('https://public-api.etoro.com/api/v1/watchlists', {
+        method: 'GET',
+        headers: {
+          'x-request-id': randomUUID(),
+          'x-api-key': creds.apiKey,
+          'x-user-key': creds.userKey,
+        },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (res.ok) {
+        return c.json({ ok: true, detail: `Connected (HTTP ${res.status})` });
+      }
+      const body = await res.text().catch(() => '');
+      return c.json({ ok: false, detail: `eToro API returned ${res.status}: ${body.slice(0, 120)}` });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ ok: false, detail: `Connection failed: ${msg}` });
+    }
   }
+
   if (account.platform === 'mt5') {
     if (!creds.login || !creds.password || !creds.server) return c.json({ ok: false, detail: 'Missing login, password, or server' });
-    return c.json({ ok: true, detail: 'Credentials configured (live test not yet implemented)' });
+    // MT5 bridge test: call FastAPI health endpoint
+    try {
+      const res = await fetch('http://localhost:8001/health', {
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (res.ok) {
+        return c.json({ ok: true, detail: 'MT5 bridge reachable' });
+      }
+      return c.json({ ok: false, detail: `MT5 bridge returned ${res.status}` });
+    } catch {
+      return c.json({ ok: false, detail: 'MT5 bridge not reachable (is it running on port 8001?)' });
+    }
   }
+
   return c.json({ ok: false, detail: 'Unknown platform' });
+});
+
+// ── GET /:id/info — fetch live account info (portfolio, PnL) ────────────────
+
+accounts.get('/:id/info', async (c) => {
+  const id = c.req.param('id');
+  const data = readToml();
+  const section = getAccountsSection(data);
+  if (!section[id]) return c.json({ error: 'Account not found' }, 404);
+
+  const account = toEntry(id, section[id]);
+  const creds = account.credentials;
+
+  if (account.platform === 'etoro') {
+    if (!creds.apiKey || !creds.userKey) {
+      return c.json({ error: 'Missing API Key or User Key' }, 400);
+    }
+    const headers = {
+      'x-request-id': randomUUID(),
+      'x-api-key': creds.apiKey,
+      'x-user-key': creds.userKey,
+    };
+    try {
+      // Fetch PnL data (try demo first — the user key determines environment)
+      const [pnlDemo, pnlReal] = await Promise.allSettled([
+        fetch('https://public-api.etoro.com/api/v1/trading/info/demo/pnl', {
+          headers: { ...headers, 'x-request-id': randomUUID() },
+          signal: AbortSignal.timeout(15_000),
+        }),
+        fetch('https://public-api.etoro.com/api/v1/trading/info/real/pnl', {
+          headers: { ...headers, 'x-request-id': randomUUID() },
+          signal: AbortSignal.timeout(15_000),
+        }),
+      ]);
+
+      let pnlData: unknown = null;
+      let pnlEnv = '';
+
+      // The user key is tied to one environment; the other will 401/403
+      for (const [env, result] of [['demo', pnlDemo], ['real', pnlReal]] as const) {
+        if (result.status === 'fulfilled' && result.value.ok) {
+          pnlData = await result.value.json();
+          pnlEnv = env;
+          break;
+        }
+      }
+
+      if (!pnlData) {
+        return c.json({ error: 'Could not fetch PnL data from eToro' }, 502);
+      }
+
+      // Persist detected environment back to TOML if it differs
+      if (pnlEnv && account.environment !== pnlEnv) {
+        const freshData = readToml();
+        const freshSection = getAccountsSection(freshData);
+        if (freshSection[id]) {
+          freshSection[id].environment = pnlEnv;
+          writeToml(freshData);
+        }
+      }
+
+      // Detect readonly vs readwrite by probing a write endpoint.
+      // POST /watchlists with invalid body: 403 = readonly key, anything else = readwrite.
+      let readonly = false;
+      try {
+        const probeRes = await fetch('https://public-api.etoro.com/api/v1/watchlists', {
+          method: 'POST',
+          headers: {
+            ...headers,
+            'x-request-id': randomUUID(),
+            'Content-Type': 'application/json',
+          },
+          body: '{"name":""}',
+          signal: AbortSignal.timeout(10_000),
+        });
+        readonly = probeRes.status === 403;
+      } catch {
+        // If probe fails, leave as false (unknown → assume readwrite)
+      }
+
+      // Enrich positions & orders with instrument names
+      const pnl = pnlData as Record<string, unknown>;
+      const cp = pnl.clientPortfolio as Record<string, unknown> | undefined;
+      if (cp) {
+        const imap = await getInstrumentMap(headers);
+        if (imap.size > 0) {
+          enrichPositions((cp.positions as Array<Record<string, unknown>>) ?? [], imap);
+          enrichOrders((cp.orders as Array<Record<string, unknown>>) ?? [], imap);
+          enrichOrders((cp.stockOrders as Array<Record<string, unknown>>) ?? [], imap);
+          enrichOrders((cp.entryOrders as Array<Record<string, unknown>>) ?? [], imap);
+          // Also enrich mirror positions
+          for (const m of (cp.mirrors as Array<Record<string, unknown>>) ?? []) {
+            enrichPositions((m.positions as Array<Record<string, unknown>>) ?? [], imap);
+          }
+        }
+      }
+
+      return c.json({ environment: pnlEnv, readonly, pnl: pnlData });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: `eToro API error: ${msg}` }, 502);
+    }
+  }
+
+  if (account.platform === 'mt5') {
+    return c.json({ error: 'MT5 account info not yet implemented' }, 501);
+  }
+
+  return c.json({ error: 'Unknown platform' }, 400);
 });
 
 export default accounts;

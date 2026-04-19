@@ -9,31 +9,45 @@
     },
     {
       "symbol": "SILVER.24-7",
-      "instrument_id": 560,
+      "instrument_id": 783,
       "type": "Commodity",
       "point_value": 1.0,
       "alias": "XAGUSD"
     },
     {
       "symbol": "OIL",
-      "instrument_id": 28,
+      "instrument_id": 17,
       "type": "Commodity",
       "point_value": 1.0,
       "alias": "WTI"
     },
     {
       "symbol": "NATGAS",
-      "instrument_id": null,
+      "instrument_id": 22,
       "type": "Commodity",
       "point_value": 1.0,
       "alias": "NaturalGas"
     },
     {
-      "symbol": "COPPER",
-      "instrument_id": null,
+      "symbol": "COPPER.FUT",
+      "instrument_id": 21,
       "type": "Commodity",
       "point_value": 1.0,
       "alias": "Copper"
+    },
+    {
+      "symbol": "GOLD",
+      "instrument_id": 18,
+      "type": "Commodity",
+      "point_value": 1.0,
+      "alias": "XAUUSD_NonExpiry"
+    },
+    {
+      "symbol": "SILVER",
+      "instrument_id": 19,
+      "type": "Commodity",
+      "point_value": 1.0,
+      "alias": "XAGUSD_NonExpiry"
     },
     {
       "symbol": "BTC",
@@ -43,39 +57,158 @@
       "alias": "BTCUSD"
     },
     {
-      "symbol": "ETHUSD",
-      "instrument_id": null,
+      "symbol": "ETH",
+      "instrument_id": 100001,
       "type": "Crypto",
       "point_value": 1.0,
       "alias": "ETHUSD"
     },
     {
-      "symbol": "SOLUSD",
-      "instrument_id": null,
+      "symbol": "SOL",
+      "instrument_id": 100063,
       "type": "Crypto",
       "point_value": 1.0,
       "alias": "SOLUSD"
     },
     {
-      "symbol": "XRPUSD",
-      "instrument_id": null,
+      "symbol": "XRP",
+      "instrument_id": 100003,
       "type": "Crypto",
       "point_value": 1.0,
       "alias": "XRPUSD"
     },
     {
-      "symbol": "BNBUSD",
-      "instrument_id": null,
+      "symbol": "BNB",
+      "instrument_id": 100030,
       "type": "Crypto",
       "point_value": 1.0,
       "alias": "BNBUSD"
     },
     {
-      "symbol": "ADAUSD",
-      "instrument_id": null,
+      "symbol": "ADA",
+      "instrument_id": 100017,
       "type": "Crypto",
       "point_value": 1.0,
       "alias": "ADAUSD"
+    },
+    {
+      "symbol": "DOGE",
+      "instrument_id": 100043,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "DOGEUSD"
+    },
+    {
+      "symbol": "LINK",
+      "instrument_id": 100040,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "LINKUSD"
+    },
+    {
+      "symbol": "AVAX",
+      "instrument_id": 100085,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "AVAXUSD"
+    },
+    {
+      "symbol": "TON",
+      "instrument_id": 100300,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "TONUSD"
+    },
+    {
+      "symbol": "PEPExM",
+      "instrument_id": 100303,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "PEPEUSD"
+    },
+    {
+      "symbol": "DOT",
+      "instrument_id": 100037,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "DOTUSD"
+    },
+    {
+      "symbol": "POL",
+      "instrument_id": 100056,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "POLUSD"
+    },
+    {
+      "symbol": "NEAR",
+      "instrument_id": 100337,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "NEARUSD"
+    },
+    {
+      "symbol": "SUI",
+      "instrument_id": 100340,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "SUIUSD"
+    },
+    {
+      "symbol": "AAVE",
+      "instrument_id": 100044,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "AAVEUSD"
+    },
+    {
+      "symbol": "UNI",
+      "instrument_id": 100041,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "UNIUSD"
+    },
+    {
+      "symbol": "ATOM",
+      "instrument_id": 100047,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "ATOMUSD"
+    },
+    {
+      "symbol": "LTC",
+      "instrument_id": 100005,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "LTCUSD"
+    },
+    {
+      "symbol": "BCH",
+      "instrument_id": 100002,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "BCHUSD"
+    },
+    {
+      "symbol": "IMX",
+      "instrument_id": 100016,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "IMXUSD"
+    },
+    {
+      "symbol": "FIL",
+      "instrument_id": 100045,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "FILUSD"
+    },
+    {
+      "symbol": "ALGO",
+      "instrument_id": 100046,
+      "type": "Crypto",
+      "point_value": 1.0,
+      "alias": "ALGOUSD"
     },
     {
       "symbol": "EURUSD",
@@ -91,13 +224,13 @@
     },
     {
       "symbol": "USDJPY",
-      "instrument_id": 3,
+      "instrument_id": 5,
       "type": "Forex",
       "point_value": 10.0
     },
     {
       "symbol": "AUDUSD",
-      "instrument_id": 5,
+      "instrument_id": 7,
       "type": "Forex",
       "point_value": 10.0
     },
@@ -115,7 +248,7 @@
     },
     {
       "symbol": "NZDUSD",
-      "instrument_id": 7,
+      "instrument_id": 3,
       "type": "Forex",
       "point_value": 10.0
     },
@@ -128,11 +261,10 @@
     },
     {
       "symbol": "NSDQ100",
-      "instrument_id": null,
+      "instrument_id": 28,
       "type": "Index",
       "point_value": 1.0,
-      "alias": "NAS100",
-      "_todo": "ID was 28 (collision with OIL) \u00e2\u20ac\u201d verify via eToro API"
+      "alias": "NAS100"
     },
     {
       "symbol": "DJ30",
@@ -143,46 +275,46 @@
     },
     {
       "symbol": "AAPL",
-      "instrument_id": 6408,
+      "instrument_id": 1001,
       "type": "Stock",
       "point_value": 1.0
     },
     {
       "symbol": "MSFT",
-      "instrument_id": null,
+      "instrument_id": 1004,
       "type": "Stock",
       "point_value": 1.0
     },
     {
       "symbol": "NVDA",
-      "instrument_id": 6390,
+      "instrument_id": 1137,
       "type": "Stock",
       "point_value": 1.0
     },
     {
       "symbol": "AMZN",
-      "instrument_id": null,
+      "instrument_id": 1005,
       "type": "Stock",
       "point_value": 1.0
     },
     {
       "symbol": "GOOG",
-      "instrument_id": null,
+      "instrument_id": 1002,
       "type": "Stock",
       "point_value": 1.0
     },
     {
       "symbol": "META",
-      "instrument_id": null,
+      "instrument_id": 1003,
       "type": "Stock",
       "point_value": 1.0
     },
     {
       "symbol": "TSLA",
-      "instrument_id": 14507,
+      "instrument_id": 1111,
       "type": "Stock",
       "point_value": 1.0
     }
   ],
-  "_note": "Symbols and IDs from eToro public API (April 2026). Null IDs need resolution via /market-data/search endpoint."
+  "_note": "Symbols and IDs from eToro public API (April 2026). All IDs verified via /market-data/instruments endpoint."
 }

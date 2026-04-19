@@ -1,18 +1,36 @@
-import { Component, ChangeDetectionStrategy, inject, signal, OnInit } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, signal, computed, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatDialogModule, MatDialog } from '@angular/material/dialog';
+import { MatChipsModule } from '@angular/material/chips';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { ApiService, BacktestRun } from '../../core/api.service';
+import { ConfirmDeleteAllDialogComponent } from './confirm-delete-all-dialog.component';
 
 @Component({
   selector: 'app-logs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FormsModule, MatCardModule, MatIconModule, MatButtonModule, MatProgressBarModule],
+  imports: [
+    RouterLink, FormsModule,
+    MatCardModule, MatIconModule, MatButtonModule, MatProgressBarModule,
+    MatDialogModule, MatChipsModule, MatFormFieldModule, MatInputModule, MatSelectModule,
+  ],
   template: `
-    <h1>Logs</h1>
+    <div class="page-header">
+      <h1>Logs</h1>
+      @if (runs().length > 0) {
+        <button mat-raised-button color="warn" (click)="confirmDeleteAll()">
+          <mat-icon>delete_sweep</mat-icon>
+          Delete All
+        </button>
+      }
+    </div>
 
     @if (loading()) {
       <mat-progress-bar mode="indeterminate" />
@@ -24,72 +42,142 @@ import { ApiService, BacktestRun } from '../../core/api.service';
       </div>
     }
 
+    <!-- Filters -->
+    @if (runs().length > 0) {
+      <div class="filters-row">
+        <mat-form-field appearance="outline" class="filter-search">
+          <mat-label>Search by name</mat-label>
+          <mat-icon matPrefix>search</mat-icon>
+          <input matInput [ngModel]="searchQuery()" (ngModelChange)="searchQuery.set($event)" />
+        </mat-form-field>
+        <mat-form-field appearance="outline" class="filter-select">
+          <mat-label>Platform</mat-label>
+          <mat-select [ngModel]="filterPlatform()" (ngModelChange)="filterPlatform.set($event)">
+            <mat-option value="">All</mat-option>
+            @for (p of availablePlatforms(); track p) {
+              <mat-option [value]="p">{{ p }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline" class="filter-select">
+          <mat-label>Instrument</mat-label>
+          <mat-select [ngModel]="filterSymbol()" (ngModelChange)="filterSymbol.set($event)">
+            <mat-option value="">All</mat-option>
+            @for (s of availableSymbols(); track s) {
+              <mat-option [value]="s">{{ s }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </div>
+    }
+
+    <!-- Empty state -->
     @if (!loading() && runs().length === 0) {
       <mat-card>
         <mat-card-content>
           <p class="placeholder">
             <mat-icon>folder_open</mat-icon>
             No backtest runs found.
+            <a mat-raised-button color="primary" routerLink="/backtest">
+              <mat-icon>play_arrow</mat-icon>
+              Run your first backtest
+            </a>
           </p>
         </mat-card-content>
       </mat-card>
     }
 
-    @if (runs().length > 0) {
-      <div class="runs-list">
-        @for (run of runs(); track run.id) {
-          <mat-card class="run-card">
-            <mat-card-header>
-              <mat-icon mat-card-avatar>assessment</mat-icon>
-              @if (editingRun() === run.id) {
-                <input
-                  class="rename-input"
-                  [ngModel]="renameDraft()"
-                  (ngModelChange)="renameDraft.set($event)"
-                  (keydown.enter)="confirmRename(run)"
-                  (keydown.escape)="cancelRename()"
-                  (blur)="confirmRename(run)"
-                  autofocus
-                />
-              } @else {
-                <ng-container matCardTitle>
-                  <span>{{ run.id }}</span>
-                  <button mat-icon-button class="rename-btn" (click)="startRename(run); $event.stopPropagation()">
-                    <mat-icon>edit</mat-icon>
-                  </button>
-                </ng-container>
-              }
-              <mat-card-subtitle>{{ run.platform }}</mat-card-subtitle>
-            </mat-card-header>
-            <mat-card-content>
-              @if (run.summary; as s) {
-                <div class="run-stats">
-                  <span>{{ s.metrics.total_trades }} trades</span>
-                  <span>WR: {{ (s.metrics.win_rate * 100).toFixed(1) }}%</span>
-                  <span [class]="s.metrics.net_pnl >= 0 ? 'text-profit' : 'text-loss'">
-                    P&L: {{ s.metrics.net_pnl >= 0 ? '+' : '' }}{{ s.metrics.net_pnl.toFixed(2) }}
-                  </span>
-                </div>
-              }
-            </mat-card-content>
-            <mat-card-actions>
-              <a mat-button [routerLink]="['/logs', run.platform, run.id, 'report']">
-                <mat-icon>bar_chart</mat-icon>
-                Report
-              </a>
-              <a mat-button [routerLink]="['/logs', run.platform, run.id, 'tradeviewer']">
-                <mat-icon>candlestick_chart</mat-icon>
-                Trade Viewer
-              </a>
-            </mat-card-actions>
-          </mat-card>
-        }
-      </div>
+    <!-- No results after filtering -->
+    @if (!loading() && runs().length > 0 && filteredRuns().length === 0) {
+      <mat-card>
+        <mat-card-content>
+          <p class="placeholder">
+            <mat-icon>filter_list_off</mat-icon>
+            No runs match the current filters.
+          </p>
+        </mat-card-content>
+      </mat-card>
+    }
+
+    @for (group of groupedRuns(); track group.platform) {
+      <section class="platform-section">
+        <h2 class="platform-title">{{ group.platform }}</h2>
+        <div class="runs-list">
+          @for (run of group.runs; track run.id) {
+            <mat-card class="run-card" [class.run-profitable]="(run.summary?.metrics?.net_pnl ?? 0) >= 0"
+                      [class.run-losing]="(run.summary?.metrics?.net_pnl ?? 0) < 0">
+              <mat-card-header>
+                <mat-icon mat-card-avatar>assessment</mat-icon>
+                @if (editingRun() === run.id) {
+                  <input
+                    class="rename-input"
+                    [ngModel]="renameDraft()"
+                    (ngModelChange)="renameDraft.set($event)"
+                    (keydown.enter)="confirmRename(run)"
+                    (keydown.escape)="cancelRename()"
+                    (blur)="confirmRename(run)"
+                    autofocus
+                  />
+                } @else {
+                  <ng-container matCardTitle>
+                    <span>{{ run.id }}</span>
+                    <button mat-icon-button class="rename-btn" (click)="startRename(run); $event.stopPropagation()">
+                      <mat-icon>edit</mat-icon>
+                    </button>
+                  </ng-container>
+                }
+                <mat-card-subtitle>{{ run.summary?.period || run.platform }}</mat-card-subtitle>
+              </mat-card-header>
+              <mat-card-content>
+                @if (run.summary; as s) {
+                  <div class="run-stats">
+                    <span>{{ s.metrics.total_trades }} trades</span>
+                    <span>WR: {{ (s.metrics.win_rate * 100).toFixed(1) }}%</span>
+                    <span [class]="s.metrics.net_pnl >= 0 ? 'text-profit' : 'text-loss'">
+                      P&L: {{ s.metrics.net_pnl >= 0 ? '+' : '' }}{{ s.metrics.net_pnl.toFixed(2) }}
+                    </span>
+                  </div>
+                }
+                @if (run.symbols.length > 0) {
+                  <div class="symbol-chips">
+                    @for (sym of run.symbols; track sym) {
+                      <span class="symbol-chip">{{ sym }}</span>
+                    }
+                  </div>
+                }
+              </mat-card-content>
+              <mat-card-actions>
+                <a mat-button [routerLink]="['/logs', run.platform, run.id, 'report']">
+                  <mat-icon>bar_chart</mat-icon>
+                  Report
+                </a>
+                <a mat-button [routerLink]="['/logs', run.platform, run.id, 'tradeviewer']">
+                  <mat-icon>candlestick_chart</mat-icon>
+                  Trade Viewer
+                </a>
+                <span class="spacer"></span>
+                <button mat-icon-button class="delete-btn" (click)="deleteRun(run)">
+                  <mat-icon>delete</mat-icon>
+                </button>
+              </mat-card-actions>
+            </mat-card>
+          }
+        </div>
+      </section>
     }
   `,
   styles: `
     :host { display: block; }
-    h1 { margin: 0 0 24px; font-size: 24px; font-weight: 600; }
+    .page-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin: 0 0 24px;
+      h1 { margin: 0; font-size: 24px; font-weight: 600; }
+    }
+    .filters-row {
+      display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; align-items: baseline;
+      .filter-search { flex: 1; min-width: 200px; }
+      .filter-select { min-width: 160px; }
+    }
     .placeholder {
       color: var(--ab-text-secondary);
       display: flex; flex-direction: column; align-items: center;
@@ -100,12 +188,27 @@ import { ApiService, BacktestRun } from '../../core/api.service';
       display: flex; align-items: center; gap: 8px;
       color: var(--ab-loss); margin-bottom: 16px;
     }
+    .platform-section {
+      margin-bottom: 32px;
+    }
+    .platform-title {
+      font-size: 18px; font-weight: 500;
+      text-transform: capitalize;
+      margin: 0 0 12px;
+      color: var(--ab-text-secondary);
+      border-bottom: 1px solid var(--ab-border, rgba(255,255,255,0.12));
+      padding-bottom: 6px;
+    }
     .runs-list {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
       gap: 16px;
     }
     .run-card {
+      border-left: 3px solid transparent;
+      &.run-profitable { border-left-color: var(--ab-profit, #4caf50); }
+      &.run-losing { border-left-color: var(--ab-loss, #ef5350); }
+
       mat-icon[mat-card-avatar] {
         font-size: 32px; width: 32px; height: 32px;
         color: var(--ab-accent);
@@ -127,6 +230,16 @@ import { ApiService, BacktestRun } from '../../core/api.service';
         outline: none;
         width: 100%;
       }
+      mat-card-actions {
+        display: flex; align-items: center;
+        .spacer { flex: 1; }
+        .delete-btn {
+          --mdc-icon-button-icon-size: 18px;
+          opacity: 0.4;
+          color: var(--ab-loss, #ef5350);
+          &:hover { opacity: 1; }
+        }
+      }
     }
     .run-stats {
       display: flex; gap: 16px;
@@ -134,16 +247,66 @@ import { ApiService, BacktestRun } from '../../core/api.service';
       font-size: 13px;
       color: var(--ab-text-secondary);
     }
+    .symbol-chips {
+      display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px;
+      .symbol-chip {
+        font-size: 11px;
+        padding: 2px 8px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--ab-text-secondary);
+        font-family: var(--ab-font-mono);
+      }
+    }
   `,
 })
 export class LogsComponent implements OnInit {
   private api = inject(ApiService);
+  private dialog = inject(MatDialog);
 
   protected loading = signal(true);
   protected error = signal<string | null>(null);
   protected runs = signal<BacktestRun[]>([]);
   protected editingRun = signal<string | null>(null);
   protected renameDraft = signal('');
+
+  // Filters
+  protected searchQuery = signal('');
+  protected filterPlatform = signal('');
+  protected filterSymbol = signal('');
+
+  protected availablePlatforms = computed(() =>
+    [...new Set(this.runs().map(r => r.platform))].sort(),
+  );
+
+  protected availableSymbols = computed(() => {
+    const syms = new Set<string>();
+    for (const r of this.runs()) {
+      for (const s of r.symbols) syms.add(s);
+    }
+    return [...syms].sort();
+  });
+
+  protected filteredRuns = computed(() => {
+    let result = this.runs();
+    const q = this.searchQuery().toLowerCase().trim();
+    if (q) result = result.filter(r => r.id.toLowerCase().includes(q));
+    const plat = this.filterPlatform();
+    if (plat) result = result.filter(r => r.platform === plat);
+    const sym = this.filterSymbol();
+    if (sym) result = result.filter(r => r.symbols.includes(sym));
+    return result;
+  });
+
+  protected groupedRuns = computed(() => {
+    const map = new Map<string, BacktestRun[]>();
+    for (const run of this.filteredRuns()) {
+      const list = map.get(run.platform);
+      if (list) list.push(run);
+      else map.set(run.platform, [run]);
+    }
+    return [...map.entries()].map(([platform, runs]) => ({ platform, runs }));
+  });
 
   ngOnInit(): void {
     this.api.getBacktests().subscribe({
@@ -184,6 +347,28 @@ export class LogsComponent implements OnInit {
         this.error.set(err.error?.detail || 'Rename failed');
         this.editingRun.set(null);
       },
+    });
+  }
+
+  protected deleteRun(run: BacktestRun): void {
+    this.api.deleteBacktest(run.platform, run.id).subscribe({
+      next: () => {
+        this.runs.update(rs => rs.filter(r => !(r.id === run.id && r.platform === run.platform)));
+      },
+      error: err => {
+        this.error.set(err.error?.detail || 'Delete failed');
+      },
+    });
+  }
+
+  protected confirmDeleteAll(): void {
+    const ref = this.dialog.open(ConfirmDeleteAllDialogComponent);
+    ref.afterClosed().subscribe(confirmed => {
+      if (!confirmed) return;
+      this.api.deleteAllBacktests().subscribe({
+        next: () => this.runs.set([]),
+        error: err => this.error.set(err.error?.detail || 'Delete all failed'),
+      });
     });
   }
 }

@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { BacktestSummary, BacktestTrade, Candle, InstrumentSummary } from '../shared/models/backtest.models';
 import { TradeViewerSymbolData, PineArtifacts } from '../pages/logs/trade-viewer/models/trade-viewer.models';
 import { DashboardSummary } from '../pages/dashboard/models/dashboard.models';
-import { AccountEntry, AccountTestResult } from '../pages/accounts/models/account.models';
+import { AccountEntry, AccountTestResult, AccountInfoResponse } from '../pages/accounts/models/account.models';
 import { PineFileInfo, PineDetail, PineInputUpdateRequest } from '../pages/pines/models/pine.models';
 import {
   SimulatorConfigResponse,
@@ -46,9 +46,7 @@ export interface EnvCheckItem {
 
 export interface EnvCheckResult {
   node: EnvCheckItem;
-  packages: EnvCheckItem[];
-  connections: EnvCheckItem[];
-  credentials: EnvCheckItem[];
+  accounts: EnvCheckItem[];
 }
 
 export interface BacktestRun {
@@ -58,6 +56,7 @@ export interface BacktestRun {
   has_tradeviewer: boolean;
   has_report: boolean;
   summary: BacktestSummary | null;
+  symbols: string[];
 }
 
 export interface BacktestConfigResponse {
@@ -176,6 +175,16 @@ export class ApiService {
     );
   }
 
+  deleteBacktest(platform: string, runId: string): Observable<{ status: string }> {
+    return this.http.delete<{ status: string }>(
+      `${this.base}/logs/backtests/${platform}/${runId}`,
+    );
+  }
+
+  deleteAllBacktests(): Observable<{ deleted: number }> {
+    return this.http.delete<{ deleted: number }>(`${this.base}/logs/backtests`);
+  }
+
   getIndicatorConfig(platform: string, runId: string, symbol: string): Observable<Record<string, unknown> | null> {
     return this.http.get<Record<string, unknown> | null>(
       `${this.base}/logs/backtests/${platform}/${runId}/${encodeURIComponent(symbol)}/indicator`,
@@ -216,6 +225,10 @@ export class ApiService {
     return this.http.post<ToolRunResponse>(`${this.base}/tools/run`, req);
   }
 
+  getMt5Status(): Observable<{ running: boolean; exeFound: boolean }> {
+    return this.http.get<{ running: boolean; exeFound: boolean }>(`${this.base}/tools/mt5-status`);
+  }
+
   // --- Accounts ---
 
   getAccounts(): Observable<AccountEntry[]> {
@@ -236,6 +249,10 @@ export class ApiService {
 
   testAccount(id: string): Observable<AccountTestResult> {
     return this.http.post<AccountTestResult>(`${this.base}/accounts/${id}/test`, {});
+  }
+
+  getAccountInfo(id: string): Observable<AccountInfoResponse> {
+    return this.http.get<AccountInfoResponse>(`${this.base}/accounts/${id}/info`);
   }
 
   // --- Backtest Config & Run ---

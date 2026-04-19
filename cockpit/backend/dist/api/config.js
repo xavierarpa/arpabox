@@ -47,50 +47,50 @@ config.put('/raw', async (c) => {
     writeFileSync(tomlPath, content, 'utf-8');
     return c.json({ status: 'saved' });
 });
-function checkPackage(name) {
-    try {
-        require.resolve(name);
-        return { name, status: 'ok', detail: 'installed' };
-    }
-    catch {
-        return { name, status: 'error', detail: 'not installed' };
-    }
-}
 config.get('/env-check', (c) => {
-    const { arpaboxConfig } = getSettings();
+    const { workspaceRoot, arpaboxConfig } = getSettings();
     // Node.js version
-    const [major, minor, patch] = process.versions.node.split('.').map(Number);
+    const [major] = process.versions.node.split('.').map(Number);
     const nodeOk = major >= 20;
     const nodeItem = {
         name: 'Node.js',
         status: nodeOk ? 'ok' : 'warn',
         detail: process.versions.node,
     };
-    // Packages
-    const requiredPkgs = ['hono', 'smol-toml', 'typescript'];
-    const packages = requiredPkgs.map(checkPackage);
-    // Credentials
-    const credVars = [
-        ['ARPABOX_ETORO_API_KEY', 'eToro API Key'],
-        ['ARPABOX_ETORO_USER_KEY', 'eToro User Key'],
-    ];
-    const credentials = credVars.map(([envVar, label]) => ({
-        name: label,
-        status: process.env[envVar] ? 'ok' : 'warn',
-        detail: process.env[envVar] ? 'configured' : 'not set',
-    }));
+    // Accounts (from [accounts] in arpabox.toml)
+    const cfg = arpaboxConfig;
+    const accountsSection = (cfg.accounts ?? {});
+    const accountEntries = Object.entries(accountsSection);
+    const accounts = [];
+    for (const [id, raw] of accountEntries) {
+        const platform = raw.platform ?? 'unknown';
+        const label = raw.label || id;
+        const enabled = raw.enabled ?? false;
+        const creds = raw.credentials ?? {};
+        const hasCreds = Object.values(creds).some(v => !!v);
+        accounts.push({
+            name: `${label} (${platform})`,
+            status: enabled && hasCreds ? 'ok' : enabled ? 'warn' : 'error',
+            detail: !enabled ? 'disabled' : hasCreds ? 'configured' : 'missing credentials',
+        });
+    }
+    if (accountEntries.length === 0) {
+        accounts.push({
+            name: 'Accounts',
+            status: 'warn',
+            detail: 'no accounts configured',
+        });
+    }
     // MT5
-    const mt5Path = arpaboxConfig.mt5?.terminal_path ?? '';
-    credentials.push({
+    const mt5Path = cfg.mt5?.terminal_path ?? '';
+    accounts.push({
         name: 'MT5 Terminal',
         status: mt5Path ? 'ok' : 'warn',
         detail: mt5Path || 'not configured',
     });
     return c.json({
         node: nodeItem,
-        packages,
-        connections: [],
-        credentials,
+        accounts,
     });
 });
 export default config;

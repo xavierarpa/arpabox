@@ -1,9 +1,12 @@
+# ArpaBox — Workspace configuration
+# Defaults for the interactive wizard (`arpabox`)
+
 [general]
 default_platform = "etoro"
 
 [backtest]
 source = "etoro"
-symbols = [ "GOLD.24-7" ]
+symbols = []
 period = "1m"
 count = 1000
 range_mode = "count"
@@ -13,8 +16,8 @@ range_end = ""
 capital = 10000
 risk_pct = 0.01
 max_trades = 3
-session = "always"
-use_cache = true
+session = "strict"
+use_cache = false
 
 [mt5]
 terminal_path = "C:/Users/Xavier Arpa/AppData/Roaming/MetaQuotes/Terminal/D0E8209F77C8CF37AD8BF550E51FF075/MQL5"
@@ -22,7 +25,6 @@ terminal_path = "C:/Users/Xavier Arpa/AppData/Roaming/MetaQuotes/Terminal/D0E820
 [pine_tools]
 pines_dir = "scripts/pines/pine"
 sub_indicators_dir = "scripts/pines/pine/subindicators"
-python_output_dir = "legacy/pines/py"
 js_output_dir = "scripts/pines/js"
 mql5_output_dir = "scripts/pines/mq5"
 manifest = "scripts/tools/pines2pine/manifest.json"
@@ -33,3 +35,12 @@ base_dir = "logs"
 [deploy]
 mt5_indicators = "Indicators/ArpaBox"
 mt5_experts = "Experts/ArpaBox"
+
+[accounts.5fb4796b]
+platform = "etoro"
+label = "Xavi Real (readonly)"
+environment = "real"
+enabled = true
+[accounts.5fb4796b.credentials]
+apiKey = "sdgdskldFPLGfjHn1421dgnlxdGTbngdflg6290bRjslfihsjhSDsdgGHH25hjf"
+userKey = "eyJjaSI6IjYwY2FiYjBiLTU1OTctNDQ4NS04ZjYzLTdlOWUwNTZlMGJiOCIsImVhbiI6IlVucmVnaXN0ZXJlZEFwcGxpY2F0aW9uIiwiZWsiOiJCMEVvdHlNOVVUdlQ3NTN1MVRDSjRqTmVTenNJOE1iandWOElnNnBoTU5aRmpjYm0xaHk1NGRjSHZrb3dVZVlDR1N6WFFLWHMuVENPMkNXN0xKdEYybm9qcEExVldPYUlhb2dtVlZwY3lRUV8ifQ__"
