@@ -55,6 +55,64 @@ function calcConfirmLevel(rt, bTop, bBottom, dir, ratio) {
   return ((dir === DIR_UP) ? _sub(bTop, _mul(h, ratio)) : _add(bBottom, _mul(h, ratio)));
 }
 
+function pv_f_addBox(rt, _leftT, pv__top, pv__bot, _brd, _bg) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let pb_bots = rt.state['pb_bots'];
+  let pb_boxes = rt.state['pb_boxes'];
+  let pb_tops = rt.state['pb_tops'];
+  let pv__bx = rt.boxNew(_leftT, pv__top, time, pv__bot, /*border_color*/ _brd, /*bgcolor*/ _bg, /*border_width*/ 1, /*border_style*/ lineStyle.style_solid, /*xloc*/ rt.xloc.bar_time);
+  array.push(pb_boxes, pv__bx);
+  array.push(pb_tops, pv__top);
+  return array.push(pb_bots, pv__bot);
+}
+
+function f_findBreak(rt, _level, _isSupp) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let pv_i_lookback = rt.state['pv_i_lookback'];
+  let _breakK = _neg(1);
+  if (_cmp(pv_i_lookback, 1, '>')) {
+    const _start = _toNum(_sub(pv_i_lookback, 1)), _end = _toNum(0);
+    for (let k = _start; _start <= _end ? k <= _end : k >= _end; k += _start <= _end ? 1 : -1) {
+      let _broken = (_isSupp ? _cmp(rt.seriesGet(low, k), _level, '<') : _cmp(rt.seriesGet(high, k), _level, '>'));
+      if (_broken) {
+        _breakK = k;
+        break;
+      }
+    }
+  }
+  return _breakK;
+}
+
+function f_addAB(rt, _level, _isSupp) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let COL_AB_ACTIVE = rt.state['COL_AB_ACTIVE'];
+  let COL_AB_BROKEN = rt.state['COL_AB_BROKEN'];
+  let ab_levels = rt.state['ab_levels'];
+  let ab_lines = rt.state['ab_lines'];
+  let ab_supp = rt.state['ab_supp'];
+  let pv_i_lookback = rt.state['pv_i_lookback'];
+  let _ln = rt.lineNew(rt.seriesGet(time, pv_i_lookback), _level, time, _level, /*color*/ COL_AB_ACTIVE, /*style*/ lineStyle.style_solid, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
+  let _breakK = f_findBreak(rt, _level, _isSupp);
+  if (_cmp(_breakK, 0, '>=')) {
+    rt.lineSetX2(_ln, rt.seriesGet(time, _breakK));
+    return rt.lineSetColor(_ln, COL_AB_BROKEN);
+  }
+   else {
+    array.push(ab_lines, _ln);
+    array.push(ab_levels, _level);
+    return array.push(ab_supp, _isSupp);
+  }
+}
+
+function pv_f_drawLink(rt, _x1, _y1, _x2, _y2, pv__col) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  return rt.lineNew(_x1, _y1, _x2, _y2, /*color*/ pv__col, /*width*/ 2);
+}
+
 function f_clsHigh(rt, _ph, _ref) {
   const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
   const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
@@ -70,11 +128,6 @@ function f_clsLow(rt, _pl, _ref) {
 function f_colForCls(rt, st__cls) {
   const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
   const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
-  let COL_HH = rt.state['COL_HH'];
-  let COL_HL = rt.state['COL_HL'];
-  let COL_INIT = rt.state['COL_INIT'];
-  let COL_LH = rt.state['COL_LH'];
-  let COL_LL = rt.state['COL_LL'];
   const _sw = st__cls;
   if (_sw === 'HH') {
     return COL_HH;
@@ -199,64 +252,6 @@ function f_isContained(rt, st__top, st__bot) {
   return _hit;
 }
 
-function pv_f_addBox(rt, _leftT, pv__top, pv__bot, _brd, _bg) {
-  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
-  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
-  let pb_bots = rt.state['pb_bots'];
-  let pb_boxes = rt.state['pb_boxes'];
-  let pb_tops = rt.state['pb_tops'];
-  let pv__bx = rt.boxNew(_leftT, pv__top, time, pv__bot, /*border_color*/ _brd, /*bgcolor*/ _bg, /*border_width*/ 1, /*border_style*/ lineStyle.style_solid, /*xloc*/ rt.xloc.bar_time);
-  array.push(pb_boxes, pv__bx);
-  array.push(pb_tops, pv__top);
-  return array.push(pb_bots, pv__bot);
-}
-
-function f_findBreak(rt, _level, _isSupp) {
-  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
-  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
-  let pv_i_lookback = rt.state['pv_i_lookback'];
-  let _breakK = _neg(1);
-  if (_cmp(pv_i_lookback, 1, '>')) {
-    const _start = _toNum(_sub(pv_i_lookback, 1)), _end = _toNum(0);
-    for (let k = _start; _start <= _end ? k <= _end : k >= _end; k += _start <= _end ? 1 : -1) {
-      let _broken = (_isSupp ? _cmp(rt.seriesGet(low, k), _level, '<') : _cmp(rt.seriesGet(high, k), _level, '>'));
-      if (_broken) {
-        _breakK = k;
-        break;
-      }
-    }
-  }
-  return _breakK;
-}
-
-function f_addAB(rt, _level, _isSupp) {
-  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
-  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
-  let COL_AB_ACTIVE = rt.state['COL_AB_ACTIVE'];
-  let COL_AB_BROKEN = rt.state['COL_AB_BROKEN'];
-  let ab_levels = rt.state['ab_levels'];
-  let ab_lines = rt.state['ab_lines'];
-  let ab_supp = rt.state['ab_supp'];
-  let pv_i_lookback = rt.state['pv_i_lookback'];
-  let _ln = rt.lineNew(rt.seriesGet(time, pv_i_lookback), _level, time, _level, /*color*/ COL_AB_ACTIVE, /*style*/ lineStyle.style_solid, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
-  let _breakK = f_findBreak(rt, _level, _isSupp);
-  if (_cmp(_breakK, 0, '>=')) {
-    rt.lineSetX2(_ln, rt.seriesGet(time, _breakK));
-    return rt.lineSetColor(_ln, COL_AB_BROKEN);
-  }
-   else {
-    array.push(ab_lines, _ln);
-    array.push(ab_levels, _level);
-    return array.push(ab_supp, _isSupp);
-  }
-}
-
-function pv_f_drawLink(rt, _x1, _y1, _x2, _y2, pv__col) {
-  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
-  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
-  return rt.lineNew(_x1, _y1, _x2, _y2, /*color*/ pv__col, /*width*/ 2);
-}
-
 function pineMain(rt) {
   const open = rt.open;
   const high = rt.high;
@@ -361,6 +356,94 @@ function pineMain(rt) {
     rt.state['bx_entryRetraced'] = false;
   }
   let bx_entryRetraced = rt.state['bx_entryRetraced'];
+  if (rt.state['ab_lines'] === undefined) {
+    rt.state['ab_lines'] = array.new_line();
+  }
+  let ab_lines = rt.state['ab_lines'];
+  if (rt.state['ab_levels'] === undefined) {
+    rt.state['ab_levels'] = array.new_float();
+  }
+  let ab_levels = rt.state['ab_levels'];
+  if (rt.state['ab_supp'] === undefined) {
+    rt.state['ab_supp'] = array.new_bool();
+  }
+  let ab_supp = rt.state['ab_supp'];
+  if (rt.state['id_h'] === undefined) {
+    rt.state['id_h'] = 0;
+  }
+  let id_h = rt.state['id_h'];
+  if (rt.state['id_l'] === undefined) {
+    rt.state['id_l'] = 0;
+  }
+  let id_l = rt.state['id_l'];
+  if (rt.state['lastH'] === undefined) {
+    rt.state['lastH'] = null;
+  }
+  let lastH = rt.state['lastH'];
+  if (rt.state['lastHB'] === undefined) {
+    rt.state['lastHB'] = null;
+  }
+  let lastHB = rt.state['lastHB'];
+  if (rt.state['lastHT'] === undefined) {
+    rt.state['lastHT'] = null;
+  }
+  let lastHT = rt.state['lastHT'];
+  if (rt.state['lastL'] === undefined) {
+    rt.state['lastL'] = null;
+  }
+  let lastL = rt.state['lastL'];
+  if (rt.state['lastLB'] === undefined) {
+    rt.state['lastLB'] = null;
+  }
+  let lastLB = rt.state['lastLB'];
+  if (rt.state['lastLT'] === undefined) {
+    rt.state['lastLT'] = null;
+  }
+  let lastLT = rt.state['lastLT'];
+  if (rt.state['anchorH'] === undefined) {
+    rt.state['anchorH'] = null;
+  }
+  let anchorH = rt.state['anchorH'];
+  if (rt.state['anchorHB'] === undefined) {
+    rt.state['anchorHB'] = null;
+  }
+  let anchorHB = rt.state['anchorHB'];
+  if (rt.state['anchorHT'] === undefined) {
+    rt.state['anchorHT'] = null;
+  }
+  let anchorHT = rt.state['anchorHT'];
+  if (rt.state['anchorL'] === undefined) {
+    rt.state['anchorL'] = null;
+  }
+  let anchorL = rt.state['anchorL'];
+  if (rt.state['anchorLB'] === undefined) {
+    rt.state['anchorLB'] = null;
+  }
+  let anchorLB = rt.state['anchorLB'];
+  if (rt.state['anchorLT'] === undefined) {
+    rt.state['anchorLT'] = null;
+  }
+  let anchorLT = rt.state['anchorLT'];
+  if (rt.state['deepestL'] === undefined) {
+    rt.state['deepestL'] = null;
+  }
+  let deepestL = rt.state['deepestL'];
+  if (rt.state['highestH'] === undefined) {
+    rt.state['highestH'] = null;
+  }
+  let highestH = rt.state['highestH'];
+  if (rt.state['pb_boxes'] === undefined) {
+    rt.state['pb_boxes'] = array.new_box();
+  }
+  let pb_boxes = rt.state['pb_boxes'];
+  if (rt.state['pb_tops'] === undefined) {
+    rt.state['pb_tops'] = array.new_float();
+  }
+  let pb_tops = rt.state['pb_tops'];
+  if (rt.state['pb_bots'] === undefined) {
+    rt.state['pb_bots'] = array.new_float();
+  }
+  let pb_bots = rt.state['pb_bots'];
   if (rt.state['st_dir'] === undefined) {
     rt.state['st_dir'] = 0;
   }
@@ -461,100 +544,12 @@ function pineMain(rt) {
     rt.state['st_pBox'] = null;
   }
   let st_pBox = rt.state['st_pBox'];
-  if (rt.state['ab_lines'] === undefined) {
-    rt.state['ab_lines'] = array.new_line();
-  }
-  let ab_lines = rt.state['ab_lines'];
-  if (rt.state['ab_levels'] === undefined) {
-    rt.state['ab_levels'] = array.new_float();
-  }
-  let ab_levels = rt.state['ab_levels'];
-  if (rt.state['ab_supp'] === undefined) {
-    rt.state['ab_supp'] = array.new_bool();
-  }
-  let ab_supp = rt.state['ab_supp'];
-  if (rt.state['id_h'] === undefined) {
-    rt.state['id_h'] = 0;
-  }
-  let id_h = rt.state['id_h'];
-  if (rt.state['id_l'] === undefined) {
-    rt.state['id_l'] = 0;
-  }
-  let id_l = rt.state['id_l'];
-  if (rt.state['lastH'] === undefined) {
-    rt.state['lastH'] = null;
-  }
-  let lastH = rt.state['lastH'];
-  if (rt.state['lastHB'] === undefined) {
-    rt.state['lastHB'] = null;
-  }
-  let lastHB = rt.state['lastHB'];
-  if (rt.state['lastHT'] === undefined) {
-    rt.state['lastHT'] = null;
-  }
-  let lastHT = rt.state['lastHT'];
-  if (rt.state['lastL'] === undefined) {
-    rt.state['lastL'] = null;
-  }
-  let lastL = rt.state['lastL'];
-  if (rt.state['lastLB'] === undefined) {
-    rt.state['lastLB'] = null;
-  }
-  let lastLB = rt.state['lastLB'];
-  if (rt.state['lastLT'] === undefined) {
-    rt.state['lastLT'] = null;
-  }
-  let lastLT = rt.state['lastLT'];
-  if (rt.state['anchorH'] === undefined) {
-    rt.state['anchorH'] = null;
-  }
-  let anchorH = rt.state['anchorH'];
-  if (rt.state['anchorHB'] === undefined) {
-    rt.state['anchorHB'] = null;
-  }
-  let anchorHB = rt.state['anchorHB'];
-  if (rt.state['anchorHT'] === undefined) {
-    rt.state['anchorHT'] = null;
-  }
-  let anchorHT = rt.state['anchorHT'];
-  if (rt.state['anchorL'] === undefined) {
-    rt.state['anchorL'] = null;
-  }
-  let anchorL = rt.state['anchorL'];
-  if (rt.state['anchorLB'] === undefined) {
-    rt.state['anchorLB'] = null;
-  }
-  let anchorLB = rt.state['anchorLB'];
-  if (rt.state['anchorLT'] === undefined) {
-    rt.state['anchorLT'] = null;
-  }
-  let anchorLT = rt.state['anchorLT'];
-  if (rt.state['deepestL'] === undefined) {
-    rt.state['deepestL'] = null;
-  }
-  let deepestL = rt.state['deepestL'];
-  if (rt.state['highestH'] === undefined) {
-    rt.state['highestH'] = null;
-  }
-  let highestH = rt.state['highestH'];
-  if (rt.state['pb_boxes'] === undefined) {
-    rt.state['pb_boxes'] = array.new_box();
-  }
-  let pb_boxes = rt.state['pb_boxes'];
-  if (rt.state['pb_tops'] === undefined) {
-    rt.state['pb_tops'] = array.new_float();
-  }
-  let pb_tops = rt.state['pb_tops'];
-  if (rt.state['pb_bots'] === undefined) {
-    rt.state['pb_bots'] = array.new_float();
-  }
-  let pb_bots = rt.state['pb_bots'];
 
   let BX_GRP_BOX = '▸ Box Engine';
   rt.state['BX_GRP_BOX'] = BX_GRP_BOX;
   let i_bxEnabled = rt.inputBool(true, 'Enable', /*group*/ BX_GRP_BOX, /*tooltip*/ _add(_add(_add(_add(_add(_add(_add('Consolidation box engine.\\n\\n', 'Lifecycle:\\n'), '1. BUILDING (purple): A swing was detected and the box is forming. '), 'The extreme can still expand with new candles.\\n\\n'), '2. CONFIRMED (blue): Price retraced enough (Confirm Ratio). '), 'Valid consolidation zone, awaiting breakout.\\n\\n'), '3. BROKEN (gray): A wick exceeded the box edge. '), 'It freezes and a new box starts from the retrace or the extreme.'));
   rt.state['i_bxEnabled'] = i_bxEnabled;
-  let i_bxBarLimit = rt.inputInt(101, 'Bar Limit', /*group*/ BX_GRP_BOX, /*minval*/ 0, /*maxval*/ 100000, /*tooltip*/ _add(_add('Only process the last N bars. Earlier bars are ignored entirely. ', '0 = no limit (process all bars). '), 'Values > 0 = less clutter and faster computation.'));
+  let i_bxBarLimit = rt.inputInt(100, 'Bar Limit', /*group*/ BX_GRP_BOX, /*minval*/ 0, /*maxval*/ 100000, /*tooltip*/ _add(_add('Only process the last N bars. Earlier bars are ignored entirely. ', '0 = no limit (process all bars). '), 'Values > 0 = less clutter and faster computation.'));
   rt.state['i_bxBarLimit'] = i_bxBarLimit;
   let i_bxLookback = rt.inputInt(1, 'Swing Lookback', /*group*/ BX_GRP_BOX, /*minval*/ 1, /*maxval*/ 100, /*tooltip*/ 'Candles on each side for swing high/low detection. 1 = most sensitive');
   rt.state['i_bxLookback'] = i_bxLookback;
@@ -581,6 +576,44 @@ function pineMain(rt) {
   let ma = (maEnabled ? ta.sma(close, maLength) : null);
   rt.state['ma'] = ma;
   rt.plot(ma, 'MA', /*color*/ color.new('#ffffff', 0), /*linewidth*/ 4);
+  let PV_GRP = '▸ Pivot Engine';
+  rt.state['PV_GRP'] = PV_GRP;
+  let pv_i_lookback = rt.inputInt(1, 'Swing Lookback', /*group*/ PV_GRP, /*minval*/ 1, /*tooltip*/ 'Bars on each side to confirm pivot');
+  rt.state['pv_i_lookback'] = pv_i_lookback;
+  let i_showRaw = rt.inputBool(false, 'Show Raw Pivots', /*group*/ PV_GRP, /*tooltip*/ '▲▼ triangles at each detected swing');
+  rt.state['i_showRaw'] = i_showRaw;
+  let COL_RAW = rt.inputColor(color.new(color.yellow, 20), 'Raw Pivots', /*group*/ PV_GRP);
+  rt.state['COL_RAW'] = COL_RAW;
+  let i_showIDs = rt.inputBool(false, 'Show Pivot IDs', /*group*/ PV_GRP, /*tooltip*/ 'Sequential labels H1,H2… / L1,L2…');
+  rt.state['i_showIDs'] = i_showIDs;
+  let i_showAB = rt.inputBool(false, 'Show AB Lines', /*group*/ PV_GRP, /*tooltip*/ 'Horizontal lines from each pivot until price breaks them');
+  rt.state['i_showAB'] = i_showAB;
+  let COL_AB_ACTIVE = rt.inputColor(color.new(color.yellow, 50), 'Active', /*group*/ PV_GRP);
+  rt.state['COL_AB_ACTIVE'] = COL_AB_ACTIVE;
+  let COL_AB_BROKEN = rt.inputColor('#84fd73', 'Broken', /*group*/ PV_GRP);
+  rt.state['COL_AB_BROKEN'] = COL_AB_BROKEN;
+  let i_showLinks = rt.inputBool(false, 'Show Links', /*group*/ PV_GRP, /*tooltip*/ 'Diagonal lines between opposite pivots');
+  rt.state['i_showLinks'] = i_showLinks;
+  let COL_LINK = rt.inputColor(color.new('#ffa600', 20), 'Normal (orange)', /*group*/ PV_GRP);
+  rt.state['COL_LINK'] = COL_LINK;
+  let COL_LINK_INV_H = rt.inputColor(color.new(color.green, 20), 'Inverted H<L (green)', /*group*/ PV_GRP);
+  rt.state['COL_LINK_INV_H'] = COL_LINK_INV_H;
+  let COL_LINK_INV_L = rt.inputColor(color.new(color.red, 20), 'Inverted L>H (red)', /*group*/ PV_GRP);
+  rt.state['COL_LINK_INV_L'] = COL_LINK_INV_L;
+  let COL_LINK_WHITE = rt.inputColor(color.new(color.blue, 20), 'Anchor (blue)', /*group*/ PV_GRP);
+  rt.state['COL_LINK_WHITE'] = COL_LINK_WHITE;
+  let COL_LINK_GRAY = rt.inputColor(color.new(color.gray, 20), 'No record (gray)', /*group*/ PV_GRP);
+  rt.state['COL_LINK_GRAY'] = COL_LINK_GRAY;
+  let pv_i_showBoxes = rt.inputBool(false, 'Show Boxes', /*group*/ PV_GRP, /*tooltip*/ 'Boxes between H↔L pivots');
+  rt.state['pv_i_showBoxes'] = pv_i_showBoxes;
+  let COL_PB_BRD = rt.inputColor(color.new(color.yellow, 30), 'Normal Border', /*group*/ PV_GRP);
+  rt.state['COL_PB_BRD'] = COL_PB_BRD;
+  let COL_PB_BG = rt.inputColor(color.new(color.yellow, 90), 'Normal Fill', /*group*/ PV_GRP);
+  rt.state['COL_PB_BG'] = COL_PB_BG;
+  let COL_PB_BLUE_BRD = rt.inputColor(color.new(color.blue, 30), 'Anchor Border', /*group*/ PV_GRP);
+  rt.state['COL_PB_BLUE_BRD'] = COL_PB_BLUE_BRD;
+  let COL_PB_BLUE_BG = rt.inputColor(color.new(color.blue, 90), 'Anchor Fill', /*group*/ PV_GRP);
+  rt.state['COL_PB_BLUE_BG'] = COL_PB_BLUE_BG;
   let ST_GRP = '▸ Structure Engine';
   rt.state['ST_GRP'] = ST_GRP;
   let st_i_lookback = rt.inputInt(1, 'Swing Lookback', /*group*/ ST_GRP, /*minval*/ 1, /*maxval*/ 50, /*tooltip*/ 'Bars on each side to confirm pivot');
@@ -611,44 +644,6 @@ function pineMain(rt) {
   rt.state['COL_BEAR_BRD'] = COL_BEAR_BRD;
   let COL_BEAR_BG = rt.inputColor(color.new(color.red, 88), 'Bear (HH→LL) Fill', /*group*/ ST_GRP);
   rt.state['COL_BEAR_BG'] = COL_BEAR_BG;
-  let PV_GRP = '▸ Pivot Engine';
-  rt.state['PV_GRP'] = PV_GRP;
-  let pv_i_lookback = rt.inputInt(1, 'Swing Lookback', /*group*/ PV_GRP, /*minval*/ 1, /*tooltip*/ 'Bars on each side to confirm pivot');
-  rt.state['pv_i_lookback'] = pv_i_lookback;
-  let i_showRaw = rt.inputBool(false, 'Show Raw Pivots', /*group*/ PV_GRP, /*tooltip*/ '▲▼ triangles at each detected swing');
-  rt.state['i_showRaw'] = i_showRaw;
-  let COL_RAW = rt.inputColor(color.new(color.yellow, 20), 'Raw Pivots', /*group*/ PV_GRP);
-  rt.state['COL_RAW'] = COL_RAW;
-  let i_showIDs = rt.inputBool(false, 'Show Pivot IDs', /*group*/ PV_GRP, /*tooltip*/ 'Sequential labels H1,H2… / L1,L2…');
-  rt.state['i_showIDs'] = i_showIDs;
-  let i_showAB = rt.inputBool(false, 'Show AB Lines', /*group*/ PV_GRP, /*tooltip*/ 'Horizontal lines from each pivot until price breaks them');
-  rt.state['i_showAB'] = i_showAB;
-  let COL_AB_ACTIVE = rt.inputColor(color.new(color.yellow, 50), 'Active', /*group*/ PV_GRP);
-  rt.state['COL_AB_ACTIVE'] = COL_AB_ACTIVE;
-  let COL_AB_BROKEN = rt.inputColor(color.new('#ffffff', 80), 'Broken', /*group*/ PV_GRP);
-  rt.state['COL_AB_BROKEN'] = COL_AB_BROKEN;
-  let i_showLinks = rt.inputBool(false, 'Show Links', /*group*/ PV_GRP, /*tooltip*/ 'Diagonal lines between opposite pivots');
-  rt.state['i_showLinks'] = i_showLinks;
-  let COL_LINK = rt.inputColor(color.new('#ffa600', 20), 'Normal (orange)', /*group*/ PV_GRP);
-  rt.state['COL_LINK'] = COL_LINK;
-  let COL_LINK_INV_H = rt.inputColor(color.new(color.green, 20), 'Inverted H<L (green)', /*group*/ PV_GRP);
-  rt.state['COL_LINK_INV_H'] = COL_LINK_INV_H;
-  let COL_LINK_INV_L = rt.inputColor(color.new(color.red, 20), 'Inverted L>H (red)', /*group*/ PV_GRP);
-  rt.state['COL_LINK_INV_L'] = COL_LINK_INV_L;
-  let COL_LINK_WHITE = rt.inputColor(color.new(color.blue, 20), 'Anchor (blue)', /*group*/ PV_GRP);
-  rt.state['COL_LINK_WHITE'] = COL_LINK_WHITE;
-  let COL_LINK_GRAY = rt.inputColor(color.new(color.gray, 20), 'No record (gray)', /*group*/ PV_GRP);
-  rt.state['COL_LINK_GRAY'] = COL_LINK_GRAY;
-  let pv_i_showBoxes = rt.inputBool(false, 'Show Boxes', /*group*/ PV_GRP, /*tooltip*/ 'Boxes between H↔L pivots');
-  rt.state['pv_i_showBoxes'] = pv_i_showBoxes;
-  let COL_PB_BRD = rt.inputColor(color.new(color.yellow, 30), 'Normal Border', /*group*/ PV_GRP);
-  rt.state['COL_PB_BRD'] = COL_PB_BRD;
-  let COL_PB_BG = rt.inputColor(color.new(color.yellow, 90), 'Normal Fill', /*group*/ PV_GRP);
-  rt.state['COL_PB_BG'] = COL_PB_BG;
-  let COL_PB_BLUE_BRD = rt.inputColor(color.new(color.blue, 30), 'Anchor Border', /*group*/ PV_GRP);
-  rt.state['COL_PB_BLUE_BRD'] = COL_PB_BLUE_BRD;
-  let COL_PB_BLUE_BG = rt.inputColor(color.new(color.blue, 90), 'Anchor Fill', /*group*/ PV_GRP);
-  rt.state['COL_PB_BLUE_BG'] = COL_PB_BLUE_BG;
   let bx_inRange = ((i_bxBarLimit === 0) || _cmp(bar_index, _sub(last_bar_index, i_bxBarLimit), '>='));
   rt.state['bx_inRange'] = bx_inRange;
   let bx_entrySignalUp = false;
@@ -1026,6 +1021,144 @@ function pineMain(rt) {
       }
     }
   }
+  let pv_ph = ta.pivothigh(high, pv_i_lookback, pv_i_lookback);
+  rt.state['pv_ph'] = pv_ph;
+  let pv_pl = ta.pivotlow(low, pv_i_lookback, pv_i_lookback);
+  rt.state['pv_pl'] = pv_pl;
+  let pv__pivBI = rt.seriesGet(bar_index, pv_i_lookback);
+  rt.state['pv__pivBI'] = pv__pivBI;
+  let pv__pivT = rt.seriesGet(time, pv_i_lookback);
+  rt.state['pv__pivT'] = pv__pivT;
+  if ((barstate.isconfirmed && (!isNa(pv_ph)))) {
+    if ((!isNa(lastL))) {
+      let pv__inverted = _cmp(pv_ph, lastL, '<');
+      let pv__beatsRecord = (isNa(highestH) || _cmp(pv_ph, highestH, '>'));
+      if (i_showLinks) {
+        let pv__col = (pv__inverted ? COL_LINK_INV_H : (pv__beatsRecord ? COL_LINK : COL_LINK_GRAY));
+        pv_f_drawLink(rt, lastLB, lastL, pv__pivBI, pv_ph, pv__col);
+      }
+      if (((pv_i_showBoxes && (!pv__inverted)) && pv__beatsRecord)) {
+        pv_f_addBox(rt, pineMath.min(lastLT, pv__pivT), pv_ph, lastL, COL_PB_BRD, COL_PB_BG);
+      }
+    }
+    if ((isNa(highestH) || _cmp(pv_ph, highestH, '>'))) {
+      highestH = pv_ph;
+    }
+    if ((isNa(lastL) || _cmp(pv_ph, lastL, '>'))) {
+      deepestL = null;
+    }
+    if (((!isNa(anchorL)) && (anchorLB !== lastLB))) {
+      if (i_showLinks) {
+        pv_f_drawLink(rt, anchorLB, anchorL, pv__pivBI, pv_ph, COL_LINK_WHITE);
+      }
+      if ((pv_i_showBoxes && _cmp(pv_ph, anchorL, '>'))) {
+        pv_f_addBox(rt, pineMath.min(anchorLT, pv__pivT), pv_ph, anchorL, COL_PB_BLUE_BRD, COL_PB_BLUE_BG);
+      }
+    }
+    lastH = pv_ph;
+    lastHB = pv__pivBI;
+    lastHT = pv__pivT;
+    if ((isNa(lastL) || _cmp(pv_ph, lastL, '>'))) {
+      anchorH = pv_ph;
+      anchorHB = pv__pivBI;
+      anchorHT = pv__pivT;
+      anchorL = lastL;
+      anchorLB = lastLB;
+      anchorLT = lastLT;
+    }
+  }
+  if ((barstate.isconfirmed && (!isNa(pv_pl)))) {
+    if ((!isNa(lastH))) {
+      let pv__inverted = _cmp(pv_pl, lastH, '>');
+      let pv__beatsRecord = (isNa(deepestL) || _cmp(pv_pl, deepestL, '<'));
+      if (i_showLinks) {
+        let pv__col = (pv__inverted ? COL_LINK_INV_L : (pv__beatsRecord ? COL_LINK : COL_LINK_GRAY));
+        pv_f_drawLink(rt, lastHB, lastH, pv__pivBI, pv_pl, pv__col);
+      }
+      if (((pv_i_showBoxes && (!pv__inverted)) && pv__beatsRecord)) {
+        pv_f_addBox(rt, pineMath.min(lastHT, pv__pivT), lastH, pv_pl, COL_PB_BRD, COL_PB_BG);
+      }
+    }
+    if ((isNa(deepestL) || _cmp(pv_pl, deepestL, '<'))) {
+      deepestL = pv_pl;
+    }
+    if ((isNa(lastH) || _cmp(lastH, pv_pl, '>'))) {
+      highestH = null;
+    }
+    if (((!isNa(anchorH)) && (anchorHB !== lastHB))) {
+      if (i_showLinks) {
+        pv_f_drawLink(rt, anchorHB, anchorH, pv__pivBI, pv_pl, COL_LINK_WHITE);
+      }
+      if ((pv_i_showBoxes && _cmp(anchorH, pv_pl, '>'))) {
+        pv_f_addBox(rt, pineMath.min(anchorHT, pv__pivT), anchorH, pv_pl, COL_PB_BLUE_BRD, COL_PB_BLUE_BG);
+      }
+    }
+    lastL = pv_pl;
+    lastLB = pv__pivBI;
+    lastLT = pv__pivT;
+    if ((isNa(lastH) || _cmp(lastH, pv_pl, '>'))) {
+      anchorL = pv_pl;
+      anchorLB = pv__pivBI;
+      anchorLT = pv__pivT;
+      anchorH = lastH;
+      anchorHB = lastHB;
+      anchorHT = lastHT;
+    }
+  }
+  if (i_showIDs) {
+    let _atr = rt.taAtr(14);
+    let _off = _mul(nz(_atr), 0.1);
+    if ((barstate.isconfirmed && (!isNa(pv_ph)))) {
+      id_h += 1;
+      rt.labelNew(rt.seriesGet(bar_index, pv_i_lookback), _add(pv_ph, _off), _add('H', strTostring(id_h)), /*style*/ labelStyle.style_label_down, /*textcolor*/ COL_RAW, /*color*/ color.new(color.black, 100), /*size*/ rt.size.normal);
+    }
+    if ((barstate.isconfirmed && (!isNa(pv_pl)))) {
+      id_l += 1;
+      rt.labelNew(rt.seriesGet(bar_index, pv_i_lookback), _sub(pv_pl, _off), _add('L', strTostring(id_l)), /*style*/ labelStyle.style_label_up, /*textcolor*/ COL_RAW, /*color*/ color.new(color.black, 100), /*size*/ rt.size.normal);
+    }
+  }
+  if ((barstate.isconfirmed && i_showAB)) {
+    if ((!isNa(pv_ph))) {
+      f_addAB(rt, pv_ph, false);
+    }
+    if ((!isNa(pv_pl))) {
+      f_addAB(rt, pv_pl, true);
+    }
+  }
+  if ((barstate.isconfirmed && i_showAB)) {
+    let _i = _sub(array.size(ab_lines), 1);
+    while (_cmp(_i, 0, '>=')) {
+      let _ln = array.get(ab_lines, _i);
+      let _lv = array.get(ab_levels, _i);
+      let _sp = array.get(ab_supp, _i);
+      rt.lineSetX2(_ln, time);
+      let _broken = (_sp ? _cmp(low, _lv, '<') : _cmp(high, _lv, '>'));
+      if (_broken) {
+        rt.lineSetColor(_ln, COL_AB_BROKEN);
+        array.remove(ab_lines, _i);
+        array.remove(ab_levels, _i);
+        array.remove(ab_supp, _i);
+      }
+      _i -= 1;
+    }
+  }
+  if (barstate.isconfirmed) {
+    let pv__j = _sub(array.size(pb_boxes), 1);
+    while (_cmp(pv__j, 0, '>=')) {
+      let pv__bx = array.get(pb_boxes, pv__j);
+      let pv__top = array.get(pb_tops, pv__j);
+      let pv__bot = array.get(pb_bots, pv__j);
+      rt.boxSetRight(pv__bx, time);
+      if ((_cmp(high, pv__top, '>') || _cmp(low, pv__bot, '<'))) {
+        array.remove(pb_boxes, pv__j);
+        array.remove(pb_tops, pv__j);
+        array.remove(pb_bots, pv__j);
+      }
+      pv__j -= 1;
+    }
+  }
+  rt.plotshape((i_showRaw && (!isNa(pv_ph))), /*title*/ 'PH', /*location*/ rt.location.abovebar, /*style*/ rt.shape.triangledown, /*color*/ COL_RAW, /*size*/ rt.size.tiny, /*offset*/ _neg(pv_i_lookback));
+  rt.plotshape((i_showRaw && (!isNa(pv_pl))), /*title*/ 'PL', /*location*/ rt.location.belowbar, /*style*/ rt.shape.triangleup, /*color*/ COL_RAW, /*size*/ rt.size.tiny, /*offset*/ _neg(pv_i_lookback));
   let st_ph = ta.pivothigh(high, st_i_lookback, st_i_lookback);
   rt.state['st_ph'] = st_ph;
   let st_pl = ta.pivotlow(low, st_i_lookback, st_i_lookback);
@@ -1253,144 +1386,6 @@ function pineMain(rt) {
       st__j -= 1;
     }
   }
-  let pv_ph = ta.pivothigh(high, pv_i_lookback, pv_i_lookback);
-  rt.state['pv_ph'] = pv_ph;
-  let pv_pl = ta.pivotlow(low, pv_i_lookback, pv_i_lookback);
-  rt.state['pv_pl'] = pv_pl;
-  let pv__pivBI = rt.seriesGet(bar_index, pv_i_lookback);
-  rt.state['pv__pivBI'] = pv__pivBI;
-  let pv__pivT = rt.seriesGet(time, pv_i_lookback);
-  rt.state['pv__pivT'] = pv__pivT;
-  if ((barstate.isconfirmed && (!isNa(pv_ph)))) {
-    if ((!isNa(lastL))) {
-      let pv__inverted = _cmp(pv_ph, lastL, '<');
-      let pv__beatsRecord = (isNa(highestH) || _cmp(pv_ph, highestH, '>'));
-      if (i_showLinks) {
-        let pv__col = (pv__inverted ? COL_LINK_INV_H : (pv__beatsRecord ? COL_LINK : COL_LINK_GRAY));
-        pv_f_drawLink(rt, lastLB, lastL, pv__pivBI, pv_ph, pv__col);
-      }
-      if (((pv_i_showBoxes && (!pv__inverted)) && pv__beatsRecord)) {
-        pv_f_addBox(rt, pineMath.min(lastLT, pv__pivT), pv_ph, lastL, COL_PB_BRD, COL_PB_BG);
-      }
-    }
-    if ((isNa(highestH) || _cmp(pv_ph, highestH, '>'))) {
-      highestH = pv_ph;
-    }
-    if ((isNa(lastL) || _cmp(pv_ph, lastL, '>'))) {
-      deepestL = null;
-    }
-    if (((!isNa(anchorL)) && (anchorLB !== lastLB))) {
-      if (i_showLinks) {
-        pv_f_drawLink(rt, anchorLB, anchorL, pv__pivBI, pv_ph, COL_LINK_WHITE);
-      }
-      if ((pv_i_showBoxes && _cmp(pv_ph, anchorL, '>'))) {
-        pv_f_addBox(rt, pineMath.min(anchorLT, pv__pivT), pv_ph, anchorL, COL_PB_BLUE_BRD, COL_PB_BLUE_BG);
-      }
-    }
-    lastH = pv_ph;
-    lastHB = pv__pivBI;
-    lastHT = pv__pivT;
-    if ((isNa(lastL) || _cmp(pv_ph, lastL, '>'))) {
-      anchorH = pv_ph;
-      anchorHB = pv__pivBI;
-      anchorHT = pv__pivT;
-      anchorL = lastL;
-      anchorLB = lastLB;
-      anchorLT = lastLT;
-    }
-  }
-  if ((barstate.isconfirmed && (!isNa(pv_pl)))) {
-    if ((!isNa(lastH))) {
-      let pv__inverted = _cmp(pv_pl, lastH, '>');
-      let pv__beatsRecord = (isNa(deepestL) || _cmp(pv_pl, deepestL, '<'));
-      if (i_showLinks) {
-        let pv__col = (pv__inverted ? COL_LINK_INV_L : (pv__beatsRecord ? COL_LINK : COL_LINK_GRAY));
-        pv_f_drawLink(rt, lastHB, lastH, pv__pivBI, pv_pl, pv__col);
-      }
-      if (((pv_i_showBoxes && (!pv__inverted)) && pv__beatsRecord)) {
-        pv_f_addBox(rt, pineMath.min(lastHT, pv__pivT), lastH, pv_pl, COL_PB_BRD, COL_PB_BG);
-      }
-    }
-    if ((isNa(deepestL) || _cmp(pv_pl, deepestL, '<'))) {
-      deepestL = pv_pl;
-    }
-    if ((isNa(lastH) || _cmp(lastH, pv_pl, '>'))) {
-      highestH = null;
-    }
-    if (((!isNa(anchorH)) && (anchorHB !== lastHB))) {
-      if (i_showLinks) {
-        pv_f_drawLink(rt, anchorHB, anchorH, pv__pivBI, pv_pl, COL_LINK_WHITE);
-      }
-      if ((pv_i_showBoxes && _cmp(anchorH, pv_pl, '>'))) {
-        pv_f_addBox(rt, pineMath.min(anchorHT, pv__pivT), anchorH, pv_pl, COL_PB_BLUE_BRD, COL_PB_BLUE_BG);
-      }
-    }
-    lastL = pv_pl;
-    lastLB = pv__pivBI;
-    lastLT = pv__pivT;
-    if ((isNa(lastH) || _cmp(lastH, pv_pl, '>'))) {
-      anchorL = pv_pl;
-      anchorLB = pv__pivBI;
-      anchorLT = pv__pivT;
-      anchorH = lastH;
-      anchorHB = lastHB;
-      anchorHT = lastHT;
-    }
-  }
-  if (i_showIDs) {
-    let _atr = rt.taAtr(14);
-    let _off = _mul(nz(_atr), 0.1);
-    if ((barstate.isconfirmed && (!isNa(pv_ph)))) {
-      id_h += 1;
-      rt.labelNew(rt.seriesGet(bar_index, pv_i_lookback), _add(pv_ph, _off), _add('H', strTostring(id_h)), /*style*/ labelStyle.style_label_down, /*textcolor*/ COL_RAW, /*color*/ color.new(color.black, 100), /*size*/ rt.size.normal);
-    }
-    if ((barstate.isconfirmed && (!isNa(pv_pl)))) {
-      id_l += 1;
-      rt.labelNew(rt.seriesGet(bar_index, pv_i_lookback), _sub(pv_pl, _off), _add('L', strTostring(id_l)), /*style*/ labelStyle.style_label_up, /*textcolor*/ COL_RAW, /*color*/ color.new(color.black, 100), /*size*/ rt.size.normal);
-    }
-  }
-  if ((barstate.isconfirmed && i_showAB)) {
-    if ((!isNa(pv_ph))) {
-      f_addAB(rt, pv_ph, false);
-    }
-    if ((!isNa(pv_pl))) {
-      f_addAB(rt, pv_pl, true);
-    }
-  }
-  if ((barstate.isconfirmed && i_showAB)) {
-    let _i = _sub(array.size(ab_lines), 1);
-    while (_cmp(_i, 0, '>=')) {
-      let _ln = array.get(ab_lines, _i);
-      let _lv = array.get(ab_levels, _i);
-      let _sp = array.get(ab_supp, _i);
-      rt.lineSetX2(_ln, time);
-      let _broken = (_sp ? _cmp(low, _lv, '<') : _cmp(high, _lv, '>'));
-      if (_broken) {
-        rt.lineSetColor(_ln, COL_AB_BROKEN);
-        array.remove(ab_lines, _i);
-        array.remove(ab_levels, _i);
-        array.remove(ab_supp, _i);
-      }
-      _i -= 1;
-    }
-  }
-  if (barstate.isconfirmed) {
-    let pv__j = _sub(array.size(pb_boxes), 1);
-    while (_cmp(pv__j, 0, '>=')) {
-      let pv__bx = array.get(pb_boxes, pv__j);
-      let pv__top = array.get(pb_tops, pv__j);
-      let pv__bot = array.get(pb_bots, pv__j);
-      rt.boxSetRight(pv__bx, time);
-      if ((_cmp(high, pv__top, '>') || _cmp(low, pv__bot, '<'))) {
-        array.remove(pb_boxes, pv__j);
-        array.remove(pb_tops, pv__j);
-        array.remove(pb_bots, pv__j);
-      }
-      pv__j -= 1;
-    }
-  }
-  rt.plotshape((i_showRaw && (!isNa(pv_ph))), /*title*/ 'PH', /*location*/ rt.location.abovebar, /*style*/ rt.shape.triangledown, /*color*/ COL_RAW, /*size*/ rt.size.tiny, /*offset*/ _neg(pv_i_lookback));
-  rt.plotshape((i_showRaw && (!isNa(pv_pl))), /*title*/ 'PL', /*location*/ rt.location.belowbar, /*style*/ rt.shape.triangleup, /*color*/ COL_RAW, /*size*/ rt.size.tiny, /*offset*/ _neg(pv_i_lookback));
   if ((((i_bxEnabled && bx_inRange) && (bx_phase !== PHASE_NONE)) && (!isNa(bx_boxDraw)))) {
     let bxLiveTop = (((bx_phase === PHASE_BUILDING) && (bx_dir === DIR_UP)) ? pineMath.max(bx_top, high) : bx_top);
     let bxLiveBottom = (((bx_phase === PHASE_BUILDING) && (bx_dir === DIR_DOWN)) ? pineMath.min(bx_bottom, low) : bx_bottom);
@@ -1433,6 +1428,28 @@ function pineMain(rt) {
   rt.state['bx_midLine'] = bx_midLine;
   rt.state['bx_confirmVL'] = bx_confirmVL;
   rt.state['bx_entryRetraced'] = bx_entryRetraced;
+  rt.state['ab_lines'] = ab_lines;
+  rt.state['ab_levels'] = ab_levels;
+  rt.state['ab_supp'] = ab_supp;
+  rt.state['id_h'] = id_h;
+  rt.state['id_l'] = id_l;
+  rt.state['lastH'] = lastH;
+  rt.state['lastHB'] = lastHB;
+  rt.state['lastHT'] = lastHT;
+  rt.state['lastL'] = lastL;
+  rt.state['lastLB'] = lastLB;
+  rt.state['lastLT'] = lastLT;
+  rt.state['anchorH'] = anchorH;
+  rt.state['anchorHB'] = anchorHB;
+  rt.state['anchorHT'] = anchorHT;
+  rt.state['anchorL'] = anchorL;
+  rt.state['anchorLB'] = anchorLB;
+  rt.state['anchorLT'] = anchorLT;
+  rt.state['deepestL'] = deepestL;
+  rt.state['highestH'] = highestH;
+  rt.state['pb_boxes'] = pb_boxes;
+  rt.state['pb_tops'] = pb_tops;
+  rt.state['pb_bots'] = pb_bots;
   rt.state['st_dir'] = st_dir;
   rt.state['st_swH'] = st_swH;
   rt.state['st_swHt'] = st_swHt;
@@ -1458,30 +1475,8 @@ function pineMain(rt) {
   rt.state['st_pBoxTop'] = st_pBoxTop;
   rt.state['st_pBoxBot'] = st_pBoxBot;
   rt.state['st_pBox'] = st_pBox;
-  rt.state['ab_lines'] = ab_lines;
-  rt.state['ab_levels'] = ab_levels;
-  rt.state['ab_supp'] = ab_supp;
-  rt.state['id_h'] = id_h;
-  rt.state['id_l'] = id_l;
-  rt.state['lastH'] = lastH;
-  rt.state['lastHB'] = lastHB;
-  rt.state['lastHT'] = lastHT;
-  rt.state['lastL'] = lastL;
-  rt.state['lastLB'] = lastLB;
-  rt.state['lastLT'] = lastLT;
-  rt.state['anchorH'] = anchorH;
-  rt.state['anchorHB'] = anchorHB;
-  rt.state['anchorHT'] = anchorHT;
-  rt.state['anchorL'] = anchorL;
-  rt.state['anchorLB'] = anchorLB;
-  rt.state['anchorLT'] = anchorLT;
-  rt.state['deepestL'] = deepestL;
-  rt.state['highestH'] = highestH;
-  rt.state['pb_boxes'] = pb_boxes;
-  rt.state['pb_tops'] = pb_tops;
-  rt.state['pb_bots'] = pb_bots;
 }
 
-const PINE_SETTINGS = {"indicator": "ArpaBox Indicator", "inputs": [{"key": "▸ Box Engine::Enable", "var": "i_bxEnabled", "group": "▸ Box Engine", "title": "Enable", "type": "bool", "value": true, "default": true, "tooltip": ""}, {"key": "▸ Box Engine::Bar Limit", "var": "i_bxBarLimit", "group": "▸ Box Engine", "title": "Bar Limit", "type": "int", "value": 101, "default": 101, "min": 0, "max": 100000, "tooltip": ""}, {"key": "▸ Box Engine::Swing Lookback", "var": "i_bxLookback", "group": "▸ Box Engine", "title": "Swing Lookback", "type": "int", "value": 1, "default": 1, "min": 1, "max": 100, "tooltip": "Candles on each side for swing high/low detection. 1 = most sensitive"}, {"key": "▸ Box Engine::Confirm Ratio", "var": "i_bxConfirmRatio", "group": "▸ Box Engine", "title": "Confirm Ratio", "type": "float", "value": 0.5, "default": 0.5, "min": 0, "max": 1, "step": 0.05, "tooltip": "Proportion of the range that price must retrace to confirm (0.50 = 50%)"}, {"key": "▸ Box Engine::Building", "var": "BX_BUILD_COLOR", "group": "▸ Box Engine", "title": "Building", "type": "color", "value": "#0000007F", "default": "#0000007F", "tooltip": "Box under construction: a swing anchor was detected and the extreme can still expand with each new candle"}, {"key": "▸ Box Engine::Confirmed", "var": "BX_CONFIRM_COLOR", "group": "▸ Box Engine", "title": "Confirmed", "type": "color", "value": "#FFFFFF7F", "default": "#FFFFFF7F", "tooltip": "Confirmed box: price retraced at least the Confirm Ratio of the range. Valid consolidation zone, awaiting breakout"}, {"key": "▸ Box Engine::Broken", "var": "BX_BROKEN_COLOR", "group": "▸ Box Engine", "title": "Broken", "type": "color", "value": "#FFFFFF19", "default": "#FFFFFF19", "tooltip": "Broken box: a wick exceeded the top (break up) or pierced the bottom (break down). The box freezes"}, {"key": "▸ Box Engine::Confirm Lines", "var": "BX_CONFIRM_LINE_COLOR", "group": "▸ Box Engine", "title": "Confirm Lines", "type": "color", "value": "#FFFFFFFF", "default": "#FFFFFFFF", "tooltip": "Color for both the confirm ratio line and the vertical confirmation line"}, {"key": "▸ Box Engine::Show Entry Signals", "var": "i_bxShowEntries", "group": "▸ Box Engine", "title": "Show Entry Signals", "type": "bool", "value": true, "default": true, "tooltip": ""}, {"key": "▸ Box Engine::Entry Signal", "var": "BX_ENTRY_COLOR", "group": "▸ Box Engine", "title": "Entry Signal", "type": "color", "value": "#00FF00FF", "default": "#00FF00FF", "tooltip": "Color for entry signal icons"}, {"key": "▸ Moving Average::Enable MA", "var": "maEnabled", "group": "▸ Moving Average", "title": "Enable MA", "type": "bool", "value": true, "default": true, "tooltip": "Toggle the Moving Average overlay on/off"}, {"key": "▸ Moving Average::MA Length", "var": "maLength", "group": "▸ Moving Average", "title": "MA Length", "type": "int", "value": 500, "default": 500, "min": 1, "tooltip": "Number of bars used to calculate the SMA. Default 500 for macro trend filtering"}, {"key": "▸ Structure Engine::Swing Lookback", "var": "st_i_lookback", "group": "▸ Structure Engine", "title": "Swing Lookback", "type": "int", "value": 1, "default": 1, "min": 1, "max": 50, "tooltip": "Bars on each side to confirm pivot"}, {"key": "▸ Structure Engine::Show Links", "var": "i_showLK", "group": "▸ Structure Engine", "title": "Show Links", "type": "bool", "value": false, "default": false}, {"key": "▸ Structure Engine::HH — Bullish breakout", "var": "COL_HH", "group": "▸ Structure Engine", "title": "HH — Bullish breakout", "type": "color", "value": "#00FF00CC", "default": "#00FF00CC"}, {"key": "▸ Structure Engine::HL — Bullish retrace", "var": "COL_HL", "group": "▸ Structure Engine", "title": "HL — Bullish retrace", "type": "color", "value": "#008080CC", "default": "#008080CC"}, {"key": "▸ Structure Engine::LH — Bearish retrace", "var": "COL_LH", "group": "▸ Structure Engine", "title": "LH — Bearish retrace", "type": "color", "value": "#FFA500CC", "default": "#FFA500CC"}, {"key": "▸ Structure Engine::LL — Bearish breakout", "var": "COL_LL", "group": "▸ Structure Engine", "title": "LL — Bearish breakout", "type": "color", "value": "#FF0000CC", "default": "#FF0000CC"}, {"key": "▸ Structure Engine::Initial (no ref)", "var": "COL_INIT", "group": "▸ Structure Engine", "title": "Initial (no ref)", "type": "color", "value": "#80808099", "default": "#80808099"}, {"key": "▸ Structure Engine::Show Labels", "var": "i_showLabels", "group": "▸ Structure Engine", "title": "Show Labels", "type": "bool", "value": false, "default": false}, {"key": "▸ Structure Engine::Show Boxes", "var": "st_i_showBoxes", "group": "▸ Structure Engine", "title": "Show Boxes", "type": "bool", "value": false, "default": false}, {"key": "▸ Structure Engine::Box retrace mode", "var": "i_bxRetrace", "group": "▸ Structure Engine", "title": "Box retrace mode", "type": "string", "value": "Latest", "default": "Latest", "options": ["Latest", "Deepest"], "tooltip": "'Latest' uses the last LL/HH. 'Deepest' uses the most extreme LL/HH of the leg."}, {"key": "▸ Structure Engine::Bull (LL→HH) Border", "var": "COL_BULL_BRD", "group": "▸ Structure Engine", "title": "Bull (LL→HH) Border", "type": "color", "value": "#00FF00B2", "default": "#00FF00B2"}, {"key": "▸ Structure Engine::Bull (LL→HH) Fill", "var": "COL_BULL_BG", "group": "▸ Structure Engine", "title": "Bull (LL→HH) Fill", "type": "color", "value": "#00FF001E", "default": "#00FF001E"}, {"key": "▸ Structure Engine::Bear (HH→LL) Border", "var": "COL_BEAR_BRD", "group": "▸ Structure Engine", "title": "Bear (HH→LL) Border", "type": "color", "value": "#FF0000B2", "default": "#FF0000B2"}, {"key": "▸ Structure Engine::Bear (HH→LL) Fill", "var": "COL_BEAR_BG", "group": "▸ Structure Engine", "title": "Bear (HH→LL) Fill", "type": "color", "value": "#FF00001E", "default": "#FF00001E"}, {"key": "▸ Pivot Engine::Swing Lookback", "var": "pv_i_lookback", "group": "▸ Pivot Engine", "title": "Swing Lookback", "type": "int", "value": 1, "default": 1, "min": 1, "tooltip": "Bars on each side to confirm pivot"}, {"key": "▸ Pivot Engine::Show Raw Pivots", "var": "i_showRaw", "group": "▸ Pivot Engine", "title": "Show Raw Pivots", "type": "bool", "value": false, "default": false, "tooltip": "▲▼ triangles at each detected swing"}, {"key": "▸ Pivot Engine::Raw Pivots", "var": "COL_RAW", "group": "▸ Pivot Engine", "title": "Raw Pivots", "type": "color", "value": "#FFFF00CC", "default": "#FFFF00CC"}, {"key": "▸ Pivot Engine::Show Pivot IDs", "var": "i_showIDs", "group": "▸ Pivot Engine", "title": "Show Pivot IDs", "type": "bool", "value": false, "default": false, "tooltip": "Sequential labels H1,H2… / L1,L2…"}, {"key": "▸ Pivot Engine::Show AB Lines", "var": "i_showAB", "group": "▸ Pivot Engine", "title": "Show AB Lines", "type": "bool", "value": false, "default": false, "tooltip": "Horizontal lines from each pivot until price breaks them"}, {"key": "▸ Pivot Engine::Active", "var": "COL_AB_ACTIVE", "group": "▸ Pivot Engine", "title": "Active", "type": "color", "value": "#FFFF007F", "default": "#FFFF007F"}, {"key": "▸ Pivot Engine::Broken", "var": "COL_AB_BROKEN", "group": "▸ Pivot Engine", "title": "Broken", "type": "color", "value": "#FFFFFF33", "default": "#FFFFFF33"}, {"key": "▸ Pivot Engine::Show Links", "var": "i_showLinks", "group": "▸ Pivot Engine", "title": "Show Links", "type": "bool", "value": false, "default": false, "tooltip": "Diagonal lines between opposite pivots"}, {"key": "▸ Pivot Engine::Normal (orange)", "var": "COL_LINK", "group": "▸ Pivot Engine", "title": "Normal (orange)", "type": "color", "value": "#FFA600CC", "default": "#FFA600CC"}, {"key": "▸ Pivot Engine::Inverted H<L (green)", "var": "COL_LINK_INV_H", "group": "▸ Pivot Engine", "title": "Inverted H<L (green)", "type": "color", "value": "#00FF00CC", "default": "#00FF00CC"}, {"key": "▸ Pivot Engine::Inverted L>H (red)", "var": "COL_LINK_INV_L", "group": "▸ Pivot Engine", "title": "Inverted L>H (red)", "type": "color", "value": "#FF0000CC", "default": "#FF0000CC"}, {"key": "▸ Pivot Engine::Anchor (blue)", "var": "COL_LINK_WHITE", "group": "▸ Pivot Engine", "title": "Anchor (blue)", "type": "color", "value": "#0000FFCC", "default": "#0000FFCC"}, {"key": "▸ Pivot Engine::No record (gray)", "var": "COL_LINK_GRAY", "group": "▸ Pivot Engine", "title": "No record (gray)", "type": "color", "value": "#808080CC", "default": "#808080CC"}, {"key": "▸ Pivot Engine::Show Boxes", "var": "pv_i_showBoxes", "group": "▸ Pivot Engine", "title": "Show Boxes", "type": "bool", "value": false, "default": false, "tooltip": "Boxes between H↔L pivots"}, {"key": "▸ Pivot Engine::Normal Border", "var": "COL_PB_BRD", "group": "▸ Pivot Engine", "title": "Normal Border", "type": "color", "value": "#FFFF00B2", "default": "#FFFF00B2"}, {"key": "▸ Pivot Engine::Normal Fill", "var": "COL_PB_BG", "group": "▸ Pivot Engine", "title": "Normal Fill", "type": "color", "value": "#FFFF0019", "default": "#FFFF0019"}, {"key": "▸ Pivot Engine::Anchor Border", "var": "COL_PB_BLUE_BRD", "group": "▸ Pivot Engine", "title": "Anchor Border", "type": "color", "value": "#0000FFB2", "default": "#0000FFB2"}, {"key": "▸ Pivot Engine::Anchor Fill", "var": "COL_PB_BLUE_BG", "group": "▸ Pivot Engine", "title": "Anchor Fill", "type": "color", "value": "#0000FF19", "default": "#0000FF19"}], "styles": [{"key": "BX_CONFIRM_LINE_STYLE", "name": "Box Confirm Line Style", "type": "string", "value": "solid", "default": "solid"}]};
+const PINE_SETTINGS = {"indicator":"ArpaBox Indicator","inputs":[{"key":"▸ Box Engine::Enable","title":"Enable","group":"▸ Box Engine","type":"bool","defval":true,"value":true},{"key":"▸ Box Engine::Bar Limit","title":"Bar Limit","group":"▸ Box Engine","type":"int","defval":100,"value":100,"minval":"0","maxval":"100000"},{"key":"▸ Box Engine::Swing Lookback","title":"Swing Lookback","group":"▸ Box Engine","type":"int","defval":1,"value":1,"minval":"1","maxval":"100","tooltip":"Candles on each side for swing high/low detection. 1 = most sensitive"},{"key":"▸ Box Engine::Confirm Ratio","title":"Confirm Ratio","group":"▸ Box Engine","type":"float","defval":0.5,"value":0.5,"minval":"0","maxval":"1","step":"0.05","tooltip":"Proportion of the range that price must retrace to confirm (0.50 = 50%)"},{"key":"▸ Box Engine::Building","title":"Building","group":"▸ Box Engine","type":"color","defval":"#000000","value":"#000000","tooltip":"Box under construction: a swing anchor was detected and the extreme can still expand with each new candle"},{"key":"▸ Box Engine::Confirmed","title":"Confirmed","group":"▸ Box Engine","type":"color","defval":"#ffffff","value":"#ffffff"},{"key":"▸ Box Engine::Broken","title":"Broken","group":"▸ Box Engine","type":"color","defval":"#ffffff","value":"#ffffff","tooltip":"Broken box: a wick exceeded the top (break up) or pierced the bottom (break down). The box freezes"},{"key":"▸ Box Engine::Confirm Lines","title":"Confirm Lines","group":"▸ Box Engine","type":"color","defval":"#ffffff","value":"#ffffff","tooltip":"Color for both the confirm ratio line and the vertical confirmation line"},{"key":"▸ Box Engine::Show Entry Signals","title":"Show Entry Signals","group":"▸ Box Engine","type":"bool","defval":true,"value":true},{"key":"▸ Box Engine::Entry Signal","title":"Entry Signal","group":"▸ Box Engine","type":"color","defval":"#00FF00","value":"#00FF00","tooltip":"Color for entry signal icons"},{"key":"▸ Moving Average::Enable MA","title":"Enable MA","group":"▸ Moving Average","type":"bool","defval":true,"value":true,"tooltip":"Toggle the Moving Average overlay on/off"},{"key":"▸ Moving Average::MA Length","title":"MA Length","group":"▸ Moving Average","type":"int","defval":500,"value":500,"minval":"1","tooltip":"Number of bars used to calculate the SMA. Default 500 for macro trend filtering"},{"key":"▸ Pivot Engine::Swing Lookback","title":"Swing Lookback","group":"▸ Pivot Engine","type":"int","defval":1,"value":1,"minval":"1","tooltip":"Bars on each side to confirm pivot"},{"key":"▸ Pivot Engine::Show Raw Pivots","title":"Show Raw Pivots","group":"▸ Pivot Engine","type":"bool","defval":false,"value":false,"tooltip":"▲▼ triangles at each detected swing"},{"key":"▸ Pivot Engine::Raw Pivots","title":"Raw Pivots","group":"▸ Pivot Engine","type":"color","defval":"#FFFF00","value":"#FFFF00"},{"key":"▸ Pivot Engine::Show Pivot IDs","title":"Show Pivot IDs","group":"▸ Pivot Engine","type":"bool","defval":false,"value":false},{"key":"▸ Pivot Engine::Show AB Lines","title":"Show AB Lines","group":"▸ Pivot Engine","type":"bool","defval":false,"value":false,"tooltip":"Horizontal lines from each pivot until price breaks them"},{"key":"▸ Pivot Engine::Active","title":"Active","group":"▸ Pivot Engine","type":"color","defval":"#FFFF00","value":"#FFFF00"},{"key":"▸ Pivot Engine::Broken","title":"Broken","group":"▸ Pivot Engine","type":"color","defval":"#84fd73","value":"#84fd73"},{"key":"▸ Pivot Engine::Show Links","title":"Show Links","group":"▸ Pivot Engine","type":"bool","defval":false,"value":false,"tooltip":"Diagonal lines between opposite pivots"},{"key":"▸ Pivot Engine::Normal (orange)","title":"Normal (orange)","group":"▸ Pivot Engine","type":"color","defval":"#ffa600","value":"#ffa600"},{"key":"▸ Pivot Engine::Inverted H<L (green)","title":"Inverted H<L (green)","group":"▸ Pivot Engine","type":"color","defval":"#00FF00","value":"#00FF00"},{"key":"▸ Pivot Engine::Inverted L>H (red)","title":"Inverted L>H (red)","group":"▸ Pivot Engine","type":"color","defval":"#FF0000","value":"#FF0000"},{"key":"▸ Pivot Engine::Anchor (blue)","title":"Anchor (blue)","group":"▸ Pivot Engine","type":"color","defval":"#0000FF","value":"#0000FF"},{"key":"▸ Pivot Engine::No record (gray)","title":"No record (gray)","group":"▸ Pivot Engine","type":"color","defval":"#808080","value":"#808080"},{"key":"▸ Pivot Engine::Show Boxes","title":"Show Boxes","group":"▸ Pivot Engine","type":"bool","defval":false,"value":false,"tooltip":"Boxes between H↔L pivots"},{"key":"▸ Pivot Engine::Normal Border","title":"Normal Border","group":"▸ Pivot Engine","type":"color","defval":"#FFFF00","value":"#FFFF00"},{"key":"▸ Pivot Engine::Normal Fill","title":"Normal Fill","group":"▸ Pivot Engine","type":"color","defval":"#FFFF00","value":"#FFFF00"},{"key":"▸ Pivot Engine::Anchor Border","title":"Anchor Border","group":"▸ Pivot Engine","type":"color","defval":"#0000FF","value":"#0000FF"},{"key":"▸ Pivot Engine::Anchor Fill","title":"Anchor Fill","group":"▸ Pivot Engine","type":"color","defval":"#0000FF","value":"#0000FF"},{"key":"▸ Structure Engine::Swing Lookback","title":"Swing Lookback","group":"▸ Structure Engine","type":"int","defval":1,"value":1,"minval":"1","maxval":"50","tooltip":"Bars on each side to confirm pivot"},{"key":"▸ Structure Engine::Show Links","title":"Show Links","group":"▸ Structure Engine","type":"bool","defval":false,"value":false},{"key":"▸ Structure Engine::HH — Bullish breakout","title":"HH — Bullish breakout","group":"▸ Structure Engine","type":"color","defval":"#00FF00","value":"#00FF00"},{"key":"▸ Structure Engine::HL — Bullish retrace","title":"HL — Bullish retrace","group":"▸ Structure Engine","type":"color","defval":"#008080","value":"#008080"},{"key":"▸ Structure Engine::LH — Bearish retrace","title":"LH — Bearish retrace","group":"▸ Structure Engine","type":"color","defval":"#FFA500","value":"#FFA500"},{"key":"▸ Structure Engine::LL — Bearish breakout","title":"LL — Bearish breakout","group":"▸ Structure Engine","type":"color","defval":"#FF0000","value":"#FF0000"},{"key":"▸ Structure Engine::Initial (no ref)","title":"Initial (no ref)","group":"▸ Structure Engine","type":"color","defval":"#808080","value":"#808080"},{"key":"▸ Structure Engine::Show Labels","title":"Show Labels","group":"▸ Structure Engine","type":"bool","defval":false,"value":false},{"key":"▸ Structure Engine::Show Boxes","title":"Show Boxes","group":"▸ Structure Engine","type":"bool","defval":false,"value":false},{"key":"▸ Structure Engine::Box retrace mode","title":"Box retrace mode","group":"▸ Structure Engine","type":"string","defval":"Latest","value":"Latest","tooltip":"'Latest' uses the last LL/HH. 'Deepest' uses the most extreme LL/HH of the leg."},{"key":"▸ Structure Engine::Bull (LL→HH) Border","title":"Bull (LL→HH) Border","group":"▸ Structure Engine","type":"color","defval":"#00FF00","value":"#00FF00"},{"key":"▸ Structure Engine::Bull (LL→HH) Fill","title":"Bull (LL→HH) Fill","group":"▸ Structure Engine","type":"color","defval":"#00FF00","value":"#00FF00"},{"key":"▸ Structure Engine::Bear (HH→LL) Border","title":"Bear (HH→LL) Border","group":"▸ Structure Engine","type":"color","defval":"#FF0000","value":"#FF0000"},{"key":"▸ Structure Engine::Bear (HH→LL) Fill","title":"Bear (HH→LL) Fill","group":"▸ Structure Engine","type":"color","defval":"#FF0000","value":"#FF0000"}],"styles":[]};
 
 module.exports = { pineMain, PINE_SETTINGS };

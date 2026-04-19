@@ -13,7 +13,7 @@ The **Simulator** page is a real-time strategy testing playground. The user pick
 | Aspect         | Backtest                          | Simulator                              |
 |----------------|-----------------------------------|----------------------------------------|
 | Execution      | Full run → see results at end     | Bar-by-bar replay with visual feedback |
-| Strategy       | Python `.py` scripts              | Same `.py` scripts, reuses backtest engine |
+| Strategy       | Pine `.js` scripts                | Same `.js` scripts, reuses backtest engine |
 | Settings       | Fixed before run                  | Adjustable → re-runs backend, replays  |
 | Chart          | Post-hoc (TradeViewer)            | Live-updating during replay            |
 | Output         | Summary stats + trade list        | Pre-computed per-bar state replayed visually |
@@ -126,9 +126,9 @@ Single instrument selector (not multi-select like Backtest).
 ```
 
 - Dropdown listing Pine files from `/pines` endpoint
-- Only strategies with `.py` variant are runnable (show warning if missing)
+- Only strategies with `.js` variant are runnable (show warning if missing)
 - Shows kind badge: `strategy` vs `indicator`
-- Reuses same Python scripts as Backtest — no separate engine
+- Reuses same JS scripts as Backtest — no separate engine
 
 ### 4. Strategy Settings
 
@@ -242,10 +242,10 @@ Dynamic form generated from Pine `input()` declarations (already parsed by backe
 }
 ```
 
-Why Python backend, not JS in browser:
-- **Reuse** — same `.py` strategies + execution engine as Backtest
+Why backend evaluation:
+- **Reuse** — same `.js` strategies + execution engine as Backtest
 - **No second engine** — zero duplication, one source of truth
-- **All strategies work** — no JS variant dependency
+- **All strategies work** — transpiled JS via pine2js
 - **Tradeoff** — ~1-2s wait on settings change for backend recompute (acceptable)
 
 ---

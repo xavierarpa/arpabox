@@ -1,0 +1,44 @@
+//@version=5
+library("SwingDetection")
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  ARPABOX LIBRARY — SWING DETECTION                                       ║
+// ║                                                                          ║
+// ║  Pure functions for detecting swing highs and lows (pivots).             ║
+// ║  No state, no side effects, no drawing.                                  ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+
+// @function Detects if the candle `lb` bars back is a swing low.
+//   A swing low = local minimum in a (2*lb + 1) bar window.
+//   Returns true if low[lb] is the lowest low in that window.
+//   Detection happens `lb` bars in the past (needs future bars to confirm).
+// @param lb  Number of bars on each side to compare (lookback).
+// @returns   true if bar[lb] is a swing low.
+export isSwingLow(int lb) =>
+    bool result = false
+    if bar_index >= lb * 2
+        float pivotLow = low[lb]
+        bool isLowest = true
+        for j = 0 to lb * 2
+            if low[j] < pivotLow
+                isLowest := false
+                break
+        result := isLowest
+    result
+
+// @function Detects if the candle `lb` bars back is a swing high.
+//   A swing high = local maximum in a (2*lb + 1) bar window.
+//   Returns true if high[lb] is the highest high in that window.
+// @param lb  Number of bars on each side to compare (lookback).
+// @returns   true if bar[lb] is a swing high.
+export isSwingHigh(int lb) =>
+    bool result = false
+    if bar_index >= lb * 2
+        float pivotHigh = high[lb]
+        bool isHighest = true
+        for j = 0 to lb * 2
+            if high[j] > pivotHigh
+                isHighest := false
+                break
+        result := isHighest
+    result

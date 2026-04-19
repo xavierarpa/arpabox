@@ -1,0 +1,1 @@
+{"version":3,"file":"data-downloader.d.ts","sourceRoot":"","sources":["../../src/backtest/data-downloader.ts"],"names":[],"mappings":"AAAA;;GAEG;AAEH,OAAO,KAAK,EAAE,MAAM,EAAE,MAAM,eAAe,CAAC;AAC5C,OAAO,KAAK,EAAE,eAAe,EAAE,MAAM,sBAAsB,CAAC;AAE5D,wBAAsB,eAAe,CACnC,MAAM,EAAE,eAAe,EACvB,MAAM,EAAE,MAAM,EACd,SAAS,SAAO,EAChB,KAAK,SAAO,GACX,OAAO,CAAC,MAAM,EAAE,CAAC,CAEnB"}

@@ -16,7 +16,7 @@ export interface PineInputMeta {
 export interface PineFileInfo {
   filename: string;
   path: string;
-  kind: 'indicator' | 'strategy';
+  kind: 'indicator' | 'strategy' | 'library';
   name: string;
   input_count: number;
   group_count: number;
@@ -27,7 +27,7 @@ export interface PineFileInfo {
 export interface PineDetail {
   filename: string;
   path: string;
-  kind: 'indicator' | 'strategy';
+  kind: 'indicator' | 'strategy' | 'library';
   name: string;
   source: string;
   inputs: PineInputMeta[];

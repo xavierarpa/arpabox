@@ -1,0 +1,69 @@
+"""Configuration loader — merges .env + parameters.json for MetaTrader 5."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from arpabox.config import (
+    AgentParams,
+    BacktestParams,
+    SessionParams,
+    StrategyParams,
+)
+from arpabox.config_loader import load_platform_config
+
+_ROOT = Path(__file__).resolve().parent.parent
+
+
+@dataclass
+class MT5Keys:
+    account: int | None = None
+    password: str = ""
+    server: str = ""
+    path: str = ""
+
+
+@dataclass
+class AppConfig:
+    keys: MT5Keys = field(default_factory=MT5Keys)
+    strategy: StrategyParams = field(default_factory=StrategyParams)
+    sessions: SessionParams = field(default_factory=SessionParams)
+    agent: AgentParams = field(default_factory=AgentParams)
+    backtest: BacktestParams = field(default_factory=BacktestParams)
+    instruments: list[dict] = field(default_factory=list)
+
+
+def load_config(env_file: Path | None = None) -> AppConfig:
+    """Load .env secrets + config/parameters.json + config/instruments.json."""
+    strat, sess, ag, bt, instruments, extras = load_platform_config(_ROOT, env_file)
+
+    # MT5 credentials from .env
+    raw_account = os.getenv("MT5_ACCOUNT", "")
+    keys = MT5Keys(
+        account=int(raw_account) if raw_account.strip() else None,
+        password=os.getenv("MT5_PASSWORD", ""),
+        server=os.getenv("MT5_SERVER", ""),
+        path=os.getenv("MT5_PATH", ""),
+    )
+
+    # MT5 settings from parameters.json extras (fallback for credentials)
+    mt5_cfg = extras.get("mt5", {})
+    if not keys.account and mt5_cfg.get("account"):
+        keys.account = mt5_cfg["account"]
+    if not keys.password and mt5_cfg.get("password"):
+        keys.password = mt5_cfg["password"]
+    if not keys.server and mt5_cfg.get("server"):
+        keys.server = mt5_cfg["server"]
+    if not keys.path and mt5_cfg.get("path"):
+        keys.path = mt5_cfg["path"]
+
+    return AppConfig(
+        keys=keys,
+        strategy=strat,
+        sessions=sess,
+        agent=ag,
+        backtest=bt,
+        instruments=instruments,
+    )

@@ -22,7 +22,7 @@
 // ║  Each component has its own toggle and configurable colors in Settings.   ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 //@version=5
-indicator("ArpaBox — Pivot Engine", overlay=true, shorttitle="PivotEng",
+indicator("Pivot Engine", overlay=true, shorttitle="PivotEng",
          max_boxes_count=500, max_lines_count=500, max_labels_count=500)
 
 // ── INPUTS ──────────────────────────────────────────────────────────────────
@@ -39,7 +39,7 @@ i_showIDs  = input.bool(false, "Show Pivot IDs", group=GRP,
 i_showAB   = input.bool(false, "Show AB Lines", group=GRP,
      tooltip="Horizontal lines from each pivot until price breaks them")
 COL_AB_ACTIVE = input.color(color.new(color.yellow, 50), "Active",  group=GRP)
-COL_AB_BROKEN = input.color(color.new(#ffffff, 80), "Broken",    group=GRP)
+COL_AB_BROKEN = input.color(#84fd73, "Broken",    group=GRP)
 
 // ── Links ──
 i_showLinks = input.bool(false, "Show Links", group=GRP,

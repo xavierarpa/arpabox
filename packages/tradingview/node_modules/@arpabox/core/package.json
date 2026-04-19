@@ -1,0 +1,31 @@
+{
+  "name": "@arpabox/core",
+  "version": "0.1.0",
+  "description": "ArpaBox shared core — strategy engines, execution base, logging schemas",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./strategy": "./dist/strategy/index.js",
+    "./execution": "./dist/execution/index.js",
+    "./logging": "./dist/logging/index.js",
+    "./backtest": "./dist/backtest/index.js",
+    "./data": "./dist/data/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^25.6.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  },
+  "license": "UNLICENSED"
+}

@@ -1,6 +1,0 @@
-[console_scripts]
-pine2js = pine2js.cli:main
-pine2mq5 = pine2mq5.cli:main
-pine2py = pine2py.cli:main
-pine2ts = pine2ts.cli:main
-pines2pine = pines2pine.cli:main

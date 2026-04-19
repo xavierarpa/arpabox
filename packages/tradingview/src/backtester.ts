@@ -1,0 +1,117 @@
+/**
+ * Backtester — run ArpaBox strategy on historical data and generate reports.
+ */
+
+import { resolve } from 'node:path';
+import { mkdirSync } from 'node:fs';
+import {
+  type BacktestResult,
+  type Metrics,
+  type MonteCarloResult,
+  computeMetrics,
+  monteCarloEquity,
+  generateReport,
+  generateConsolidatedReport,
+  type PineEngineRunFn,
+} from '@arpabox/core';
+import { fetchCandles, fetchCandlesRange, getPointValue, resolveTicker } from './data.js';
+import { loadConfig, type ToolsConfig } from './config.js';
+
+export interface BacktestOutput {
+  result: BacktestResult;
+  metrics: Metrics;
+  monteCarlo: MonteCarloResult;
+  reportDir: string | null;
+}
+
+export async function runBacktest(
+  symbol: string,
+  runPine: PineEngineRunFn,
+  opts: {
+    period?: string;
+    start?: string;
+    end?: string;
+    cfg?: ToolsConfig;
+    outputDir?: string;
+  } = {},
+): Promise<BacktestOutput> {
+  const config = opts.cfg ?? loadConfig();
+  const ticker = resolveTicker(symbol);
+
+  // Fetch candles
+  const candles = opts.start && opts.end
+    ? await fetchCandlesRange(symbol, opts.start, opts.end, '1d')
+    : await fetchCandles(symbol, opts.period ?? '5y', '1d');
+
+  // Run strategy via PineEngine adapter
+  const candleDicts = candles.map((c) => ({
+    o: c.open, h: c.high, l: c.low, c: c.close, v: c.volume, t: c.timestamp,
+  }));
+  const pineResult = runPine(candleDicts);
+
+  const equity = pineResult.equityCurve;
+  const initialCapital = config.backtest.initial_capital ?? 10_000;
+
+  const btResult: BacktestResult = {
+    trades: pineResult.trades as BacktestResult['trades'],
+    equityCurve: equity,
+    initialCapital,
+  };
+
+  const pnls = btResult.trades.map((t) => {
+    const exit = t.exitPrice ?? t.entryPrice;
+    return t.direction === 'LONG' ? exit - t.entryPrice : t.entryPrice - exit;
+  });
+
+  const metrics = computeMetrics(pnls, equity, initialCapital);
+  const monteCarlo = monteCarloEquity(
+    pnls,
+    initialCapital,
+    config.backtest.monte_carlo_iterations ?? 1000,
+  );
+
+  let reportDir: string | null = null;
+  if (opts.outputDir) {
+    reportDir = resolve(opts.outputDir, symbol);
+    mkdirSync(reportDir, { recursive: true });
+    generateReport(btResult, reportDir, config.backtest.monte_carlo_iterations ?? 1000);
+  }
+
+  return { result: btResult, metrics, monteCarlo, reportDir };
+}
+
+export async function backtestComparison(
+  symbols: string[],
+  runPine: PineEngineRunFn,
+  opts: { period?: string; cfg?: ToolsConfig } = {},
+): Promise<string> {
+  const now = new Date();
+  const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+  const runDir = resolve('logs', 'tradingview', 'backtest', stamp);
+  mkdirSync(runDir, { recursive: true });
+
+  const rows: string[] = [];
+  const header = 'Symbol       | Trades | WinRate | NetPnL     | Sharpe | MaxDD   | PF   | Expect | Kelly | MC Med   | MC Ruin';
+  const sep    = '-------------|--------|---------|------------|--------|---------|------|--------|-------|----------|--------';
+  rows.push(header, sep);
+
+  for (const sym of symbols) {
+    try {
+      const { metrics: m, monteCarlo: mc } = await runBacktest(sym, runPine, {
+        ...opts,
+        outputDir: runDir,
+      });
+      rows.push(
+        `${sym.padEnd(13)}| ${String(m.totalTrades).padStart(6)} | ${(m.winRate * 100).toFixed(1).padStart(6)}% | ${m.netPnl.toFixed(2).padStart(10)} | ${m.sharpeRatio.toFixed(2).padStart(6)} | ${(m.maxDrawdownPct * 100).toFixed(1).padStart(5)}% | ${m.profitFactor.toFixed(2).padStart(4)} | ${m.expectancy.toFixed(2).padStart(6)} | ${(m.kellyFraction * 100).toFixed(1).padStart(4)}% | ${mc.medianFinalEquity.toFixed(0).padStart(8)} | ${(mc.probRuin * 100).toFixed(1).padStart(5)}%`,
+      );
+    } catch (err) {
+      rows.push(`${sym.padEnd(13)}| ERROR: ${err}`);
+    }
+  }
+
+  // Consolidated report
+  const period = opts.period ?? '5y';
+  generateConsolidatedReport(runDir, period, symbols.length);
+
+  return rows.join('\n');
+}

@@ -6,7 +6,7 @@
 // ║  Consumed by: Signals, Visual                                            ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 //@version=5
-strategy("ArpaBox Strategy — Filters", overlay=true, shorttitle="Filters Strat")
+strategy("Filters", overlay=true, shorttitle="Filters Strat")
 
 // ── INPUTS ──────────────────────────────────────────────────────────────────
 GRP_FIL = "▸ Filters"

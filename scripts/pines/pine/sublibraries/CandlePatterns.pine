@@ -1,0 +1,65 @@
+//@version=5
+library("CandlePatterns")
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  ARPABOX LIBRARY — CANDLE PATTERNS                                       ║
+// ║                                                                          ║
+// ║  Pure functions for detecting candlestick patterns:                      ║
+// ║  rejection (pin bar), bullish/bearish engulfing.                         ║
+// ║  No state, no side effects, no drawing.                                  ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+
+// ── Constants (local) ───────────────────────────────────────────────────────
+var int DIR_UP   = 1
+var int DIR_DOWN = -1
+
+// @function Detects a rejection candle (pin bar / hammer pattern).
+//   DIR_UP:   Bullish rejection — long lower wick (>50% of range),
+//             small body (<40% of range).
+//   DIR_DOWN: Bearish rejection — long upper wick (>50% of range),
+//             small body (<40% of range).
+// @param dir  Direction: DIR_UP (1) for bullish, DIR_DOWN (-1) for bearish.
+// @returns    true if current bar matches the rejection pattern.
+export isRejectionCandle(int dir) =>
+    float body = math.abs(close - open)
+    float range_hl = high - low
+    if range_hl == 0
+        false
+    else
+        float bodyRatio = body / range_hl
+        if dir == DIR_UP
+            float lowerWick = math.min(open, close) - low
+            lowerWick / range_hl > 0.5 and bodyRatio < 0.4
+        else
+            float upperWick = high - math.max(open, close)
+            upperWick / range_hl > 0.5 and bodyRatio < 0.4
+
+// @function Checks if the current bar is a bullish engulfing pattern.
+//   Body of current bar fully engulfs the body of the previous bar,
+//   and current close > previous close.
+// @returns true if bullish engulfing detected.
+export isBullishEngulfing() =>
+    float curOpen  = open
+    float curClose = close
+    float prevOpen  = open[1]
+    float prevClose = close[1]
+    bool prevBearish = prevClose < prevOpen
+    bool curBullish  = curClose > curOpen
+    bool engulfs     = curOpen <= math.min(prevOpen, prevClose) and
+                       curClose >= math.max(prevOpen, prevClose)
+    prevBearish and curBullish and engulfs
+
+// @function Checks if the current bar is a bearish engulfing pattern.
+//   Body of current bar fully engulfs the body of the previous bar,
+//   and current close < previous close.
+// @returns true if bearish engulfing detected.
+export isBearishEngulfing() =>
+    float curOpen  = open
+    float curClose = close
+    float prevOpen  = open[1]
+    float prevClose = close[1]
+    bool prevBullish = prevClose > prevOpen
+    bool curBearish  = curClose < curOpen
+    bool engulfs     = curOpen >= math.max(prevOpen, prevClose) and
+                       curClose <= math.min(prevOpen, prevClose)
+    prevBullish and curBearish and engulfs

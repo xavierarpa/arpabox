@@ -197,7 +197,7 @@ export class TvObjectsPanelComponent {
   clearClick = output<void>();
   exportClick = output<void>();
 
-  collapsed = signal(false);
+  collapsed = signal(true);
 
   allVisible = computed(() => {
     const d = this.drawings();

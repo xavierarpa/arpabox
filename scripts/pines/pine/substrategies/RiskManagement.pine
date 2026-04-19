@@ -8,7 +8,7 @@
 // ║         bx_phase, bx_top, bx_bottom (BoxEngine)                         ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 //@version=5
-strategy("ArpaBox Strategy — Risk Management", overlay=true, shorttitle="Risk Strat")
+strategy("Risk Management", overlay=true, shorttitle="Risk Strat")
 
 // ── INPUTS ──────────────────────────────────────────────────────────────────
 GRP_RISK = "▸ Risk Management"

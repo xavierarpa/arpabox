@@ -21,17 +21,37 @@
   flex-shrink: 0;
 }
 
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+  flex-shrink: 0;
+}
+
 .sidebar-toggle {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 12px 20px;
+  margin: 0 auto;
   color: var(--ab-text-muted);
   flex-shrink: 0;
+
+  .sidebar-header & {
+    margin: 0;
+    margin-left: 8px;
+  }
 
   &:hover {
     color: var(--ab-text);
   }
+}
+
+.sidebar-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ab-text);
+  white-space: nowrap;
 }
 
 .nav-items {

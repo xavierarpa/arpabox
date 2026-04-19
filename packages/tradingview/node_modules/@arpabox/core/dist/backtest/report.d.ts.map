@@ -1,0 +1,1 @@
+{"version":3,"file":"report.d.ts","sourceRoot":"","sources":["../../src/backtest/report.ts"],"names":[],"mappings":"AAAA,iDAAiD;AAIjD,OAAO,KAAK,EAAE,cAAc,EAAiB,MAAM,YAAY,CAAC;AAiChE,wBAAgB,cAAc,CAC5B,MAAM,EAAE,cAAc,EACtB,SAAS,EAAE,MAAM,EACjB,YAAY,GAAE,MAAe,GAC5B,MAAM,CA2CR;AAMD,wBAAgB,0BAA0B,CACxC,MAAM,EAAE,MAAM,EACd,MAAM,EAAE,MAAM,EACd,KAAK,EAAE,MAAM,GACZ,MAAM,CA+GR"}

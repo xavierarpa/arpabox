@@ -181,10 +181,10 @@
         (change)="update('pine_tools', 'sub_indicators_dir', $any($event.target).value)" />
     </mat-form-field>
     <mat-form-field>
-      <mat-label>Python Output</mat-label>
+      <mat-label>JS Output</mat-label>
       <input matInput
-        [value]="config().pine_tools.python_output_dir"
-        (change)="update('pine_tools', 'python_output_dir', $any($event.target).value)" />
+        [value]="config().pine_tools.js_output_dir"
+        (change)="update('pine_tools', 'js_output_dir', $any($event.target).value)" />
     </mat-form-field>
     <mat-form-field>
       <mat-label>MQL5 Output</mat-label>

@@ -36,7 +36,7 @@ export class App implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private healthSub?: Subscription;
   protected backendConnected = signal(false);
-  protected sidebarCollapsed = signal(false);
+  protected sidebarCollapsed = signal(true);
 
   protected readonly navItems: NavItem[] = [
     { icon: 'dashboard', label: 'Dashboard', route: '/', disabled: false },

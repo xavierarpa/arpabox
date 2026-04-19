@@ -1,0 +1,34 @@
+//@version=5
+library("Filters")
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  ARPABOX LIBRARY — FILTERS                                               ║
+// ║                                                                          ║
+// ║  Pure functions for trade filters: MA trend bias, session windows.       ║
+// ║  No state, no side effects, no drawing.                                  ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+
+// @function Checks if price is above a moving average (bullish bias).
+//   If the filter is disabled (useMa=false), always returns true.
+// @param maValue  The MA value (e.g., ta.sma(close, 500)).
+// @param useMa    Whether the MA filter is active.
+// @returns        true if price is above MA or filter is disabled.
+export isMaBullish(float maValue, bool useMa) =>
+    not useMa or close > maValue
+
+// @function Checks if price is below a moving average (bearish bias).
+//   If the filter is disabled (useMa=false), always returns true.
+// @param maValue  The MA value (e.g., ta.sma(close, 500)).
+// @param useMa    Whether the MA filter is active.
+// @returns        true if price is below MA or filter is disabled.
+export isMaBearish(float maValue, bool useMa) =>
+    not useMa or close < maValue
+
+// @function Checks if the current bar falls within a trading session.
+//   If the filter is disabled (useSession=false), always returns true.
+// @param sessionStr  Session string (e.g., "0900-1000").
+// @param tz          Timezone string (e.g., "UTC").
+// @param useSession  Whether the session filter is active.
+// @returns           true if within session or filter is disabled.
+export inSession(string sessionStr, string tz, bool useSession) =>
+    not useSession or time(timeframe.period, sessionStr, tz) > 0

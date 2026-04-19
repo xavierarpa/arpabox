@@ -1,0 +1,9 @@
+{
+  "_note": "Platform-specific overrides only. Shared defaults live in core/arpabox/defaults/parameters.json.",
+  "mt5": {
+    "account": null,
+    "password": null,
+    "server": null,
+    "path": null
+  }
+}

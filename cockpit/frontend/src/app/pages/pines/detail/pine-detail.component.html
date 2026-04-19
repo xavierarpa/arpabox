@@ -32,7 +32,6 @@
 
     <div class="header-actions">
       <div class="variant-chips">
-        <span class="variant-chip pine">.pine</span>
         @for (ext of variantList(); track ext) {
           <span class="variant-chip" [class]="ext">.{{ ext }}</span>
         }

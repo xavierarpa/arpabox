@@ -1,0 +1,70 @@
+//@version=5
+library("Breakout")
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  ARPABOX LIBRARY — BREAKOUT DETECTION                                    ║
+// ║                                                                          ║
+// ║  Pure functions for detecting breakouts and level breaks,                ║
+// ║  plus box containment checks.                                            ║
+// ║  No state, no side effects, no drawing.                                  ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+
+// ── Constants (local) ───────────────────────────────────────────────────────
+var int DIR_UP   = 1
+var int DIR_DOWN = -1
+
+// @function Detects if price broke out of a box (by wick).
+//   Returns  1 = continuation (break in box direction),
+//           -1 = reversal (break against box direction),
+//            0 = no breakout.
+// @param bTop    Upper edge of the box.
+// @param bBottom Lower edge of the box.
+// @param dir     Box direction: DIR_UP (1) or DIR_DOWN (-1).
+// @returns       Breakout code: 1, -1, or 0.
+export detectBreakout(float bTop, float bBottom, int dir) =>
+    int result = 0
+    if dir == DIR_UP
+        if high > bTop
+            result := 1
+        else if low < bBottom
+            result := -1
+    else
+        if low < bBottom
+            result := 1
+        else if high > bTop
+            result := -1
+    result
+
+// @function Detects if an S/R level was broken within a lookback window.
+//   Iterates from (lookback-1) to 0 bars back.
+//   Support is broken when low < level; resistance when high > level.
+// @param level     The S/R price level.
+// @param isSupport true = support (breaks on low < level),
+//                  false = resistance (breaks on high > level).
+// @param lookback  Number of bars to scan.
+// @returns         Bar offset [k] where break occurred, or -1 if intact.
+export findLevelBreak(float level, bool isSupport, int lookback) =>
+    int breakK = -1
+    if lookback > 1
+        for k = lookback - 1 to 0
+            bool broken = isSupport ? low[k] < level : high[k] > level
+            if broken
+                breakK := k
+                break
+    breakK
+
+// @function Checks if a proposed box is fully contained within any existing
+//   box in the given arrays.
+// @param tops    Array of active box top prices.
+// @param bots    Array of active box bottom prices.
+// @param newTop  Top of the proposed box.
+// @param newBot  Bottom of the proposed box.
+// @returns       true if any existing box encloses the proposed one.
+export isContained(float[] tops, float[] bots, float newTop, float newBot) =>
+    bool hit = false
+    if array.size(tops) > 0
+        for k = 0 to array.size(tops) - 1
+            if array.get(tops, k) >= newTop and array.get(bots, k) <= newBot
+                hit := true
+                break
+    hit

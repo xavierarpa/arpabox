@@ -178,7 +178,7 @@ export class ConfigComponent implements OnInit {
       pine_tools: {
         pines_dir: (pt['pines_dir'] as string) ?? d.pine_tools.pines_dir,
         sub_indicators_dir: (pt['sub_indicators_dir'] as string) ?? d.pine_tools.sub_indicators_dir,
-        python_output_dir: (pt['python_output_dir'] as string) ?? d.pine_tools.python_output_dir,
+        js_output_dir: (pt['js_output_dir'] as string) ?? d.pine_tools.js_output_dir,
         mql5_output_dir: (pt['mql5_output_dir'] as string) ?? d.pine_tools.mql5_output_dir,
         manifest: (pt['manifest'] as string) ?? d.pine_tools.manifest,
       },
@@ -223,7 +223,7 @@ export class ConfigComponent implements OnInit {
       '[pine_tools]',
       `pines_dir = ${q(cfg.pine_tools.pines_dir)}`,
       `sub_indicators_dir = ${q(cfg.pine_tools.sub_indicators_dir)}`,
-      `python_output_dir = ${q(cfg.pine_tools.python_output_dir)}`,
+      `js_output_dir = ${q(cfg.pine_tools.js_output_dir)}`,
       `mql5_output_dir = ${q(cfg.pine_tools.mql5_output_dir)}`,
       `manifest = ${q(cfg.pine_tools.manifest)}`,
       '',

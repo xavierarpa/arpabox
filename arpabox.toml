@@ -25,7 +25,8 @@ terminal_path = "C:/Users/Xavier Arpa/AppData/Roaming/MetaQuotes/Terminal/D0E820
 [pine_tools]
 pines_dir = "scripts/pines/pine"
 sub_indicators_dir = "scripts/pines/pine/subindicators"
-python_output_dir = "scripts/pines/py"
+python_output_dir = "legacy/pines/py"
+js_output_dir = "scripts/pines/js"
 mql5_output_dir = "scripts/pines/mq5"
 manifest = "scripts/tools/pines2pine/manifest.json"
 

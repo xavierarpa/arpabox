@@ -53,8 +53,8 @@ interface PineGroup {
           @for (pine of group.pines; track pine.filename) {
             <mat-card class="pine-card" [routerLink]="pineRoute(pine)" tabindex="0">
               <mat-card-header>
-                <mat-icon mat-card-avatar class="kind-icon" [class.strategy]="pine.kind === 'strategy'">
-                  {{ pine.kind === 'strategy' ? 'trending_up' : 'show_chart' }}
+                <mat-icon mat-card-avatar class="kind-icon" [class.strategy]="pine.kind === 'strategy'" [class.library]="pine.kind === 'library'">
+                  {{ pine.kind === 'strategy' ? 'trending_up' : pine.kind === 'library' ? 'menu_book' : 'show_chart' }}
                 </mat-icon>
                 <mat-card-title>{{ pine.name }}</mat-card-title>
                 <mat-card-subtitle>{{ pine.filename }}</mat-card-subtitle>
@@ -74,22 +74,19 @@ interface PineGroup {
 
                 <div class="variant-chips">
                   <span class="variant-chip pine">.pine</span>
-                  @if (pine.variants['py']) {
-                    <span class="variant-chip py" matTooltip="Python transpilation available">.py</span>
-                  }
-                  @if (pine.variants['ts']) {
+                  @if (pine.variants?.['ts']) {
                     <span class="variant-chip ts" matTooltip="TypeScript transpilation available">.ts</span>
                   }
-                  @if (pine.variants['js']) {
+                  @if (pine.variants?.['js']) {
                     <span class="variant-chip js" matTooltip="JavaScript transpilation available">.js</span>
                   }
-                  @if (pine.variants['mq5']) {
+                  @if (pine.variants?.['mq5']) {
                     <span class="variant-chip mq5" matTooltip="MQL5 transpilation available">.mq5</span>
                   }
                 </div>
               </mat-card-content>
 
-              <div class="kind-badge" [class.strategy]="pine.kind === 'strategy'">
+              <div class="kind-badge" [class.strategy]="pine.kind === 'strategy'" [class.library]="pine.kind === 'library'">
                 {{ pine.kind }}
               </div>
             </mat-card>
@@ -113,30 +110,31 @@ export class PinesComponent implements OnInit {
 
   protected readonly groups = computed<PineGroup[]>(() => {
     const all = this.pines();
-    const map = new Map<string, PineFileInfo[]>();
-    for (const p of all) {
-      const key = p.subfolder || '';
-      if (!map.has(key)) map.set(key, []);
-      map.get(key)!.push(p);
-    }
+    const strategies = all.filter(p => p.kind === 'strategy');
+    const libraries = all.filter(p => p.kind === 'library');
+    const indicators = all.filter(p => p.kind !== 'strategy' && p.kind !== 'library');
+
     const result: PineGroup[] = [];
-    // Root first (no label)
-    if (map.has('')) {
-      result.push({ label: '', pines: map.get('')! });
-      map.delete('');
+
+    if (strategies.length) {
+      result.push({ label: 'Strategies', pines: strategies.sort((a, b) => a.name.localeCompare(b.name)) });
     }
-    // Subfolders sorted alphabetically
-    for (const [key, pines] of [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
-      result.push({ label: key.replace(/([a-z])([A-Z])/g, '$1 $2'), pines });
+    if (indicators.length) {
+      result.push({ label: 'Indicators', pines: indicators.sort((a, b) => a.name.localeCompare(b.name)) });
     }
+    if (libraries.length) {
+      result.push({ label: 'Libraries', pines: libraries.sort((a, b) => a.name.localeCompare(b.name)) });
+    }
+
     return result;
   });
 
   protected pineRoute(pine: PineFileInfo): string[] {
+    const file = pine.filename || pine.path;
     if (pine.subfolder) {
-      return ['/pines', pine.subfolder, pine.filename];
+      return ['/pines', pine.subfolder, file];
     }
-    return ['/pines', pine.filename];
+    return ['/pines', file];
   }
 
   ngOnInit(): void {

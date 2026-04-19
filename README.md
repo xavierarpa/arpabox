@@ -1,6 +1,6 @@
 # ArpaBox
 
-Multi-platform automated trading system. Supports **Etoro**, **MetaTrader 5**, and **TradingView**.
+Multi-platform automated trading system. Supports **eToro**, **MetaTrader 5**, and **TradingView**.
 
 ## Workspace Structure
 
@@ -8,63 +8,72 @@ Multi-platform automated trading system. Supports **Etoro**, **MetaTrader 5**, a
 arpabox/
 ├── arpabox.toml                # Global config — all interfaces read this
 │
+├── packages/                   # TypeScript packages (npm, local file: links)
+│   ├── core/                   #   @arpabox/core — strategy, execution, backtest, logging, data, config
+│   ├── tools/                  #   @arpabox/tools — pine-lib, pine2js, pine2mq5, pines2pine
+│   ├── etoro/                  #   @arpabox/etoro — REST client, WS, execution, backtest
+│   ├── tradingview/            #   @arpabox/tradingview — Yahoo data, analyzer, scanner, backtester
+│   └── metatrader5/            #   @arpabox/metatrader5 — bridge client, order/position managers
+│
+├── cli/                        # @arpabox/cli — Commander + Inquirer interactive wizard
+│
 ├── cockpit/                    # Web interface (Cockpit)
-│   ├── backend/                #   FastAPI — HTTP → subprocess bridge
-│   ├── frontend/               #   Angular — browser UI
-│   └── terminal/               #   (reserved for future xterm.js)
+│   ├── backend/                #   Hono server (Node.js)
+│   └── frontend/               #   Angular 21 SPA
 │
 ├── scripts/
-│   ├── core/arpabox/           # Shared core — strategy, backtest, logging, agent
-│   │   └── wizard/             #   Interactive CLI wizard (questionary)
-│   ├── platforms/              # Platform-specific bots and agents
-│   │   ├── etoro/
-│   │   ├── metatrader5/
-│   │   └── tradingview/
+│   ├── platforms/              # Platform config files + MT5 Python bridge
+│   │   ├── etoro/config/       #   .env, instruments.json, parameters.json
+│   │   ├── metatrader5/        #   config/ + bridge/ (Python micro-service for MT5 SDK)
+│   │   └── tradingview/        #   (config placeholder)
 │   ├── pines/                  # Indicator source files
 │   │   ├── pine/               #   Pine Script (source of truth)
-│   │   ├── mq5/               #   Generated MQL5
-│   │   └── py/                 #   Transpiled Python
-│   └── tools/                  # Standalone CLI tools (pine2py, pine2mq5, etc.)
+│   │   ├── js/                 #   Transpiled JavaScript
+│   │   └── mq5/               #   Generated MQL5
+│   └── tools/                  # Utility scripts (clean-logs.ts, clean-caches.ts)
+│
+├── legacy/                     # Original Python source (read-only reference)
 │
 └── logs/                       # Structured JSON logs by platform/environment
 ```
 
-## Four Interfaces, One Tool Layer
-
-All interfaces call the **same underlying scripts** in `scripts/tools/`:
+## Three Interfaces, One Tool Layer
 
 | Interface | Location | How to run |
 |-----------|----------|------------|
-| **Wizard CLI** | `scripts/core/arpabox/wizard/` | `python -m arpabox` or `arpabox` |
-| **Cockpit Backend** | `cockpit/backend/` | `uvicorn cockpit.backend.main:app` |
-| **Cockpit Frontend** | `cockpit/frontend/` | `npm start` (→ `localhost:4200`) |
-| **Direct CLI** | Terminal | `pine2py`, `pine2mq5`, `pines2pine` |
+| **CLI Wizard** | `cli/` | `arpabox` (interactive menu) |
+| **Cockpit Backend** | `cockpit/backend/` | `npm run dev` (Hono on port 8000) |
+| **Cockpit Frontend** | `cockpit/frontend/` | `npm start` (Angular on port 4200) |
 
 ## Requirements
 
-- Python 3.11+
-- Node.js 18+ (for Cockpit frontend)
+- Node.js 18+
+- (MT5) Python 3.11+ — only for the MT5 bridge micro-service
 - (MT5) MetaTrader 5 terminal on Windows
-- (Etoro) Etoro API keys
+- (eToro) eToro API keys
 
 ## Setup
 
 ```bash
-# 1. Clone and create venv
+# 1. Clone
 git clone https://github.com/your-user/arpabox.git && cd arpabox
-python -m venv .venv && .venv\Scripts\activate   # Windows
 
-# 2. Install packages (editable)
-pip install -e scripts/core      # Core + wizard CLI (`arpabox` command)
-pip install -e scripts/tools     # Pine tools (`pine2py`, `pine2mq5`, `pines2pine`)
-pip install -e cockpit/backend   # Cockpit backend
+# 2. Install packages
+cd packages/core && npm install && npm run build && cd ../..
+cd packages/tools && npm install && npm run build && cd ../..
+cd packages/etoro && npm install && npm run build && cd ../..
+cd packages/tradingview && npm install && npm run build && cd ../..
+cd packages/metatrader5 && npm install && npm run build && cd ../..
 
-# 3. Install frontend
-cd cockpit/frontend && npm install && cd ../..
+# 3. Install CLI
+cd cli && npm install && npm run build && cd ..
 
-# 4. Platform deps (pick one or more)
-pip install -r scripts/platforms/etoro/requirements.txt
-pip install -r scripts/platforms/metatrader5/requirements.txt
+# 4. Install Cockpit
+cd cockpit/backend && npm install && npm run build && cd ../..
+cd cockpit/frontend && npm install && cd ..
+
+# 5. (Optional) MT5 bridge — Python micro-service
+pip install fastapi uvicorn MetaTrader5 numpy
 ```
 
 ### Credentials
@@ -78,50 +87,36 @@ cp scripts/platforms/metatrader5/config/.env.example scripts/platforms/metatrade
 
 ## Usage
 
-### Wizard (interactive terminal menu)
+### CLI Wizard (interactive terminal)
 
 ```bash
 arpabox                    # Full interactive menu
-arpabox backtest --quick   # Quick backtest with arpabox.toml defaults
+arpabox backtest           # Backtest flow
+arpabox tools              # Pine tools, cleanup, deploy
+arpabox cockpit            # Launch backend + frontend
 ```
 
 ### Cockpit (web UI)
 
 ```bash
 # Terminal 1 — Backend
-uvicorn cockpit.backend.main:app --reload --port 8000
+cd cockpit/backend && npm run dev    # Hono on :8000
 
 # Terminal 2 — Frontend
-cd cockpit/frontend && npm start
+cd cockpit/frontend && npm start     # Angular on :4200
 # Open http://localhost:4200
 ```
 
-### Platform CLIs
+### Pine Tools (via CLI or @arpabox/tools)
 
 ```bash
-# Etoro
-cd scripts/platforms/etoro
-python -m tools bot backtest          # Bot (deterministic)
-python -m tools agent backtest        # Agent (with LLM)
+# Via CLI wizard
+arpabox tools
 
-# MetaTrader 5
-cd scripts/platforms/metatrader5
-python -m tools bot backtest
-python -m tools agent backtest
-
-# TradingView
-cd scripts/platforms/tradingview
-python -m tools.main analyze GOLD
-python -m tools.main backtest GOLD --period 5y
-```
-
-### Pine Tools
-
-```bash
-pine2py convert scripts/pines/pine/ArpaBox_Indicator.pine
-pine2mq5 convert scripts/pines/pine/ArpaBox_Indicator.pine
-pines2pine merge
-pines2pine scan
+# Via @arpabox/tools directly (from packages/tools/)
+npx pine2js convert scripts/pines/pine/ArpaBox_Indicator.pine
+npx pine2mq5 convert scripts/pines/pine/ArpaBox_Indicator.pine
+npx pines2pine merge
 ```
 
 ## Configuration
@@ -142,6 +137,10 @@ risk_pct = 0.01
 ```
 
 Per-platform config lives in `scripts/platforms/<platform>/config/`.
+
+## Migration
+
+The project migrated from Python to TypeScript (April 2026). Original Python source preserved in `legacy/`. See [docs/MIGRATION.md](docs/MIGRATION.md) for full details.
 
 ## License
 

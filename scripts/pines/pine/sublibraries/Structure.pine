@@ -1,0 +1,27 @@
+//@version=5
+library("Structure")
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  ARPABOX LIBRARY — STRUCTURE CLASSIFICATION                              ║
+// ║                                                                          ║
+// ║  Pure functions for classifying swing pivots into HH/HL/LH/LL.          ║
+// ║  No state, no side effects, no drawing.                                  ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+
+// @function Classifies a new swing high relative to the previous one.
+//   HH = Higher High (bullish breakout), LH = Lower High (bearish retrace).
+//   Returns "High" if no reference exists (first pivot).
+// @param ph   Price of the new swing high.
+// @param ref  Price of the previous swing high (na if none).
+// @returns    "HH", "LH", or "High".
+export classifyHigh(float ph, float ref) =>
+    na(ref) ? "High" : ph > ref ? "HH" : "LH"
+
+// @function Classifies a new swing low relative to the previous one.
+//   HL = Higher Low (bullish retrace), LL = Lower Low (bearish breakout).
+//   Returns "Low" if no reference exists (first pivot).
+// @param pl   Price of the new swing low.
+// @param ref  Price of the previous swing low (na if none).
+// @returns    "HL", "LL", or "Low".
+export classifyLow(float pl, float ref) =>
+    na(ref) ? "Low" : pl > ref ? "HL" : "LL"

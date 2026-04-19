@@ -1,16 +1,23 @@
 # ArpaBox — Copilot Instructions
 
 ## Project
-ArpaBox is a multi-platform automated trading system (Etoro, MetaTrader 5, TradingView) with a proprietary strategy based on consolidation box detection, bubbles, and market structure.
+ArpaBox is a multi-platform automated trading system (eToro, MetaTrader 5, TradingView) with a proprietary strategy based on consolidation box detection, bubbles, and market structure.
 
 ## Architecture
-- **Shared core** in `scripts/core/arpabox/` — installed as editable package (`pip install -e .`)
-- **Platforms** in `scripts/platforms/{etoro,metatrader5,tradingview}/` — each with its own CLI in `tools/`
-- **Indicators** in `scripts/pines/` — Pine Script, MQL5 and transpiled Python
+- **Shared core** in `packages/core/` (`@arpabox/core`) — strategy, execution, backtest, logging, data, config
+- **Tools** in `packages/tools/` (`@arpabox/tools`) — pine-lib, pine2js, pine2mq5, pines2pine
+- **Platforms** in `packages/{etoro,tradingview,metatrader5}/` — each with platform-specific client, execution, backtest
+- **CLI** in `cli/` (`@arpabox/cli`) — Commander + Inquirer interactive wizard
+- **Cockpit backend** in `cockpit/backend/` — Hono server (Node.js)
+- **Cockpit frontend** in `cockpit/frontend/` — Angular 21 SPA
+- **Indicators** in `scripts/pines/` — Pine Script (source of truth), transpiled JS, generated MQL5
+- **Platform config** in `scripts/platforms/{etoro,metatrader5}/config/` — .env, instruments.json, parameters.json
+- **MT5 bridge** in `scripts/platforms/metatrader5/bridge/` — Python FastAPI micro-service (MT5 SDK requires Python)
 - **Logs** in `logs/` — structured JSONs by platform and environment (backtest/demo/real)
-- **Documentation** in `documentation/` — theory, pseudocode, screenshots
+- **Legacy** in `legacy/` — original Python source (read-only reference)
+- **Documentation** in `docs/` — theory, migration docs, screenshots
 
-## Strategy Engines (`strategy/`)
+## Strategy Engines (`packages/core/src/strategy/`)
 - **BoxEngine** — Detects swings, builds boxes (BUILDING → CONFIRMED → BROKEN), calculates Fibonacci (0.5, 0.618, 0.764)
 - **BubbleEngine** — Micro-boxes with lock-break mechanics for trends
 - **StructureEngine** — ZigZag over pivots (HH/HL/LH/LL), boxes by structural breakouts
@@ -18,17 +25,20 @@ ArpaBox is a multi-platform automated trading system (Etoro, MetaTrader 5, Tradi
 
 ## Code Conventions
 
-### Python
-- Python 3.11+, type hints on all functions
-- Pydantic v2 for config dataclasses
-- httpx for async HTTP
+### TypeScript (primary language)
+- TypeScript 5.7+, ES2022 target, Node16 module resolution
+- Zod for config validation
+- Inter-package linking via `"@arpabox/core": "file:../core"` in package.json
 - Names in English, comments in English
 - `*ManagerBase` classes in `execution/` are abstract; each platform implements them
-- Structured logging: never use `print()`, always use the `logging_arpa/` logger
+
+### Python (MT5 bridge only)
+- Python 3.11+, used only for `scripts/platforms/metatrader5/bridge/`
+- FastAPI + MetaTrader5 SDK
 
 ### MQL5
 - `ArpaBox_` prefix on all files
-- MAGIC_NUMBER = 202604 shared between EA and Python bot
+- MAGIC_NUMBER = 202604 shared between EA and TS bot
 - Use `datetime` and `MqlRates` for candles, not raw arrays
 
 ### Pine Script
@@ -43,6 +53,7 @@ ArpaBox is a multi-platform automated trading system (Etoro, MetaTrader 5, Tradi
 - MA500 as macro trend filter
 
 ## Useful Commands
-- Etoro Backtest: `python -m tools bot backtest --period OneDay --count 1000`
-- TradingView Analysis: `python -m tools.main analyze GOLD BTC`
+- CLI Wizard: `arpabox` (interactive menu)
+- Cockpit: `cd cockpit/backend && npm run dev` + `cd cockpit/frontend && npm start`
+- Pine tools: `arpabox tools` or `npx pine2js convert ...`
 - MT5 Deploy: use the "Deploy to MT5" task in VS Code

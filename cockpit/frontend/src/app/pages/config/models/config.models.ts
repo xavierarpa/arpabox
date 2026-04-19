@@ -29,7 +29,7 @@ export interface Mt5Config {
 export interface PineToolsConfig {
   pines_dir: string;
   sub_indicators_dir: string;
-  python_output_dir: string;
+  js_output_dir: string;
   mql5_output_dir: string;
   manifest: string;
 }
@@ -87,7 +87,7 @@ export const DEFAULT_CONFIG: ArpaboxConfig = {
   pine_tools: {
     pines_dir: 'scripts/pines/pine',
     sub_indicators_dir: 'scripts/pines/pine/subindicators',
-    python_output_dir: 'scripts/pines/py',
+    js_output_dir: 'scripts/pines/js',
     mql5_output_dir: 'scripts/pines/mq5',
     manifest: 'scripts/tools/pines2pine/manifest.json',
   },

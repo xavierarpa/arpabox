@@ -1,0 +1,23 @@
+/**
+ * Backtester — run ArpaBox strategy on historical data and generate reports.
+ */
+import { type BacktestResult, type Metrics, type MonteCarloResult, type PineEngineRunFn } from '@arpabox/core';
+import { type ToolsConfig } from './config.js';
+export interface BacktestOutput {
+    result: BacktestResult;
+    metrics: Metrics;
+    monteCarlo: MonteCarloResult;
+    reportDir: string | null;
+}
+export declare function runBacktest(symbol: string, runPine: PineEngineRunFn, opts?: {
+    period?: string;
+    start?: string;
+    end?: string;
+    cfg?: ToolsConfig;
+    outputDir?: string;
+}): Promise<BacktestOutput>;
+export declare function backtestComparison(symbols: string[], runPine: PineEngineRunFn, opts?: {
+    period?: string;
+    cfg?: ToolsConfig;
+}): Promise<string>;
+//# sourceMappingURL=backtester.d.ts.map

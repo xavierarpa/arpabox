@@ -3,9 +3,14 @@
   <!-- Sidebar -->
   <nav class="sidebar" [style.width]="sidebarWidth()">
     <!-- Toggle -->
-    <button class="sidebar-toggle" mat-icon-button (click)="toggleSidebar()" aria-label="Toggle sidebar">
-      <mat-icon>menu</mat-icon>
-    </button>
+    <div class="sidebar-header">
+      <button class="sidebar-toggle" mat-icon-button (click)="toggleSidebar()" aria-label="Toggle sidebar">
+        <mat-icon>menu</mat-icon>
+      </button>
+      @if (!sidebarCollapsed()) {
+        <span class="sidebar-title">Cockpit</span>
+      }
+    </div>
 
     <!-- Nav items -->
     <div class="nav-items">

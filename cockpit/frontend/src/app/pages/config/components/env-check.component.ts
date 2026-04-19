@@ -30,13 +30,13 @@ import { ApiService, EnvCheckItem } from '../../../core/api.service';
 
       @if (checked()) {
         <div class="env-grid">
-          <!-- Python -->
+          <!-- Node.js -->
           <div class="env-row">
-            <span class="env-icon" [class]="'status-' + python().status">
-              {{ statusIcon(python().status) }}
+            <span class="env-icon" [class]="'status-' + nodeEnv().status">
+              {{ statusIcon(nodeEnv().status) }}
             </span>
-            <span class="env-name">{{ python().name }}</span>
-            <span class="env-detail mono">{{ python().detail }}</span>
+            <span class="env-name">{{ nodeEnv().name }}</span>
+            <span class="env-detail mono">{{ nodeEnv().detail }}</span>
           </div>
 
           <!-- Packages -->
@@ -62,7 +62,7 @@ import { ApiService, EnvCheckItem } from '../../../core/api.service';
           }
         </div>
       } @else {
-        <p class="hint">Click "Verify" to check Python, packages, and credentials.</p>
+        <p class="hint">Click "Verify" to check Node.js, packages, and credentials.</p>
       }
     </section>
   `,
@@ -149,7 +149,7 @@ export class EnvCheckComponent {
 
   protected loading = signal(false);
   protected checked = signal(false);
-  protected python = signal<EnvCheckItem>({ name: '', status: 'ok', detail: '' });
+  protected nodeEnv = signal<EnvCheckItem>({ name: '', status: 'ok', detail: '' });
   protected packages = signal<EnvCheckItem[]>([]);
   protected credentials = signal<EnvCheckItem[]>([]);
 
@@ -166,7 +166,7 @@ export class EnvCheckComponent {
     this.loading.set(true);
     this.api.getEnvCheck().subscribe({
       next: result => {
-        this.python.set(result.python);
+        this.nodeEnv.set(result.node);
         this.packages.set(result.packages);
         this.credentials.set(result.credentials);
         this.checked.set(true);

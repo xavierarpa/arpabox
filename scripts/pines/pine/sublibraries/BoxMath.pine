@@ -1,0 +1,71 @@
+//@version=5
+library("BoxMath")
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  ARPABOX LIBRARY — BOX MATH                                              ║
+// ║                                                                          ║
+// ║  Constants and pure math for the box engine: phases, directions,         ║
+// ║  confirm levels, Fibonacci retracements, midpoint.                       ║
+// ║  No state, no side effects, no drawing.                                  ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+
+// ── Constants ───────────────────────────────────────────────────────────────
+
+// ── Box phases ──
+// @variable No active box — engine is looking for a swing anchor.
+var int PHASE_NONE      = 0
+// @variable Box under construction — edges can still expand with new candles.
+var int PHASE_BUILDING  = 1
+// @variable Box confirmed — consolidation validated, awaiting breakout.
+var int PHASE_CONFIRMED = 2
+
+// ── Directions ──
+// @variable Anchor = swing low (bottom), extreme grows upward.
+var int DIR_UP   = 1
+// @variable Anchor = swing high (top), extreme grows downward.
+var int DIR_DOWN = -1
+
+// ── Functions ───────────────────────────────────────────────────────────────
+
+// @function Calculates the price level that the wick must reach to confirm
+//   a consolidation box.
+//   DIR_UP:   confirmLvl = top - range * ratio  (price must retrace DOWN)
+//   DIR_DOWN: confirmLvl = bottom + range * ratio (price must retrace UP)
+// @param bTop    Upper edge of the box.
+// @param bBottom Lower edge of the box.
+// @param dir     Direction: DIR_UP (1) or DIR_DOWN (-1).
+// @param ratio   Proportion of the range required (0.0–1.0).
+// @returns       The confirm price level.
+export calcConfirmLevel(float bTop, float bBottom, int dir, float ratio) =>
+    float h = bTop - bBottom
+    dir == DIR_UP ? bTop - h * ratio : bBottom + h * ratio
+
+// @function Calculates Fibonacci retracement levels (0.5, 0.618, 0.764)
+//   within a box range.
+//   DIR_UP:   levels measured from top downward (retracement from high).
+//   DIR_DOWN: levels measured from bottom upward (retracement from low).
+// @param bTop    Upper edge of the box.
+// @param bBottom Lower edge of the box.
+// @param dir     Direction: DIR_UP (1) or DIR_DOWN (-1).
+// @returns       [fib50, fib618, fib764] price levels.
+export calcFibLevels(float bTop, float bBottom, int dir) =>
+    float h = bTop - bBottom
+    float f50  = na
+    float f618 = na
+    float f764 = na
+    if dir == DIR_UP
+        f50  := bTop - h * 0.5
+        f618 := bTop - h * 0.618
+        f764 := bTop - h * 0.764
+    else
+        f50  := bBottom + h * 0.5
+        f618 := bBottom + h * 0.618
+        f764 := bBottom + h * 0.764
+    [f50, f618, f764]
+
+// @function Calculates the midpoint of a box range.
+// @param bTop    Upper edge of the box.
+// @param bBottom Lower edge of the box.
+// @returns       Midpoint price = bottom + (top - bottom) * 0.5.
+export calcMidpoint(float bTop, float bBottom) =>
+    bBottom + (bTop - bBottom) * 0.5

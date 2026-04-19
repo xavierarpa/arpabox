@@ -202,7 +202,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   });
 
   strategies = computed(() => {
-    return this.pines().filter(p => p.kind === 'strategy' && p.variants['py']);
+    return this.pines().filter(p => p.kind === 'strategy' && p.variants?.['js']);
   });
 
   pineInputs = computed((): PineInputMeta[] => {
@@ -509,7 +509,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
       this.strategyInputs.set({});
       return;
     }
-    const pine = this.pines().find(p => p.filename === filename.replace('.py', '.pine'));
+    const pine = this.pines().find(p => p.filename === filename.replace('.js', '.pine'));
     if (pine) {
       this.api.getPine(pine.path).subscribe({
         next: (detail) => {

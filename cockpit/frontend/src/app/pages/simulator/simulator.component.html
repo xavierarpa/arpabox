@@ -58,7 +58,7 @@
                 <mat-select [value]="strategy()" (selectionChange)="onStrategyChange($event.value)">
                   <mat-option value="">Manual</mat-option>
                   @for (s of strategies(); track s.filename) {
-                    <mat-option [value]="s.filename.replace('.pine', '.py')">{{ s.name || s.filename }}</mat-option>
+                    <mat-option [value]="s.filename.replace('.pine', '.js')">{{ s.name || s.filename }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>

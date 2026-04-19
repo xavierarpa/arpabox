@@ -6,7 +6,151 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Created `ArpaBox_Library.pine` — shared Pine Script v5 library (assembled output) with pure functions extracted from duplicated code across indicator/strategy submodules
+- Created `sublibraries/` source files for `pines2pine` assembly: `SwingDetection.pine`, `BoxMath.pine`, `CandlePatterns.pine`, `Structure.pine`, `Filters.pine`, `Risk.pine`, `Breakout.pine`
+- Added "Kill servers" option in CLI wizard cockpit menu — kills processes on ports 4200 and 8000
+- Added `legacy-check.instructions.md` — auto-checks `legacy/` Python codebase for context when fixing bugs
+
+### Changed
+- Centered sidebar toggle button when collapsed, added "Cockpit" title next to hamburger when expanded
+- Added `//@version=5` + `library()` declarations to all 7 sublibrary `.pine` files (`BoxMath`, `Breakout`, `CandlePatterns`, `Filters`, `Risk`, `Structure`, `SwingDetection`) — now correctly detected as `kind: 'library'` by Cockpit Pines page
+- Pine parser (`pine-lib`) now recognizes `library()` as `IndicatorDecl` alongside `indicator()` / `strategy()`
+- `pines2pine` merger `findBodyStart()` now skips `library()` header lines
+- Pine parser now handles `export` keyword as transparent modifier — library files with exported functions/constants no longer crash the parser
+
 ### Fixed
+- Fixed `buildSettings()` in `cockpit/backend/src/api/pines.ts` — `PINE_SETTINGS` key now uses `detectKind()` (`strategy`/`library`/`indicator`) instead of always emitting `"indicator"`
+- Fixed Pines page misclassifying `library()` scripts as indicators — `detectKind()` and `extractIndicatorTitle()` now recognize `library()` as third kind. Frontend adds "Libraries" section with purple badge/icon
+- Fixed Pine → JS tool: `generateJS(ast)` called without `settings` → generated JS exported `PINE_SETTINGS` but never declared it → ReferenceError at runtime. Now passes `buildSettings(source)` for proper indicator metadata
+- Fixed Pine → MQ5 tool: `subfolder` param from frontend (`indicators`/`experts`) was ignored → MQ5 files written to flat `mq5/` instead of `mq5/indicators/` or `mq5/experts/`
+- Fixed Pine input color swatches showing black in Cockpit — backend `extractInputs()` now resolves Pine color expressions (`color.red`, `color.new(...)`, `#hex`) to `#RRGGBB` for HTML color input
+- Fixed Pine input "Save Changes" corrupting color values — `replaceInputDefval()` now uses paren-counting instead of `[^,)]+` regex, correctly handles `color.new(color.red, 50)` and writes unquoted hex
+- Fixed Clean Caches tool finding 0 files — backend scanned `logs/{platform}/cache/` + `logs/{platform}/candles/` separately instead of correct path `logs/{platform}/cache/candles/`
+- Added `simulator` platform to Clean Logs targets — backend, frontend dropdown, and standalone script now include `simulator/backtest/`
+- Fixed missing `DIR_UP`/`DIR_DOWN` constants in `sublibraries/CandlePatterns.pine` and `sublibraries/Breakout.pine` — added local `var int` declarations so each sublibrary is self-contained
+- Fixed invalid `export` on constants in `sublibraries/BoxMath.pine` — Pine v5 `export` only works on functions; changed `export PHASE_NONE = 0` etc. to `var int PHASE_NONE = 0`
+- Fixed MT5 Deploy: scanned only root of `mq5/` (empty) instead of `mq5/indicators/` + `mq5/experts/` subdirs; `data_folder` fallback double-nested `MQL5/MQL5`; ignored `[deploy]` config; now reads subdirs and deploys to `Indicators/ArpaBox/` + `Experts/ArpaBox/`
+- Fixed MT5 Deploy response format — returned `{ deployed, errors, total }` but frontend expects `{ exit_code, stdout, stderr }` → showed blank "Exit code:" with no output
+- Fixed broken syntax in `PivotEngine.pine` `COL_AB_BROKEN` — missing `color.new()` wrapper
+- Fixed all Logs API endpoints to use new per-symbol subdirectory layout (`SYMBOL/candles.json`, `SYMBOL/trades.jsonl`, `SYMBOL/summary.json`, `SYMBOL/pine_artifacts.json`, `SYMBOL/indicator_config.json`) instead of old flat structure
+- Fixed `/backtests/:platform/:id/trades` — aggregates trades from all symbol subdirs, injects `symbol` field
+- Fixed `/backtests/:platform/:id/tradeviewer/:symbol` — returns `candles`, `pine_artifacts`, `indicator_config` from symbol subdir
+- Fixed `/backtests/:platform/:id/all-candles`, `/symbols`, `/instrument-summaries` — read from symbol subdirs
+- Fixed indicator config CRUD — reads/writes `SYMBOL/indicator_config.json` instead of `indicator_configs/SYMBOL.json`
+- Fixed Pine evaluator `SyntaxError: unexpected token ':'` — JS compilation endpoint now returns `c.text(js)` instead of `c.json({js, source_path})`
+- Fixed `PINE_SETTINGS` undefined in compiled JS — added `buildSettings()` in `pines.ts` that extracts indicator title + inputs from Pine source, passes to `generateJS()` so codegen emits `const PINE_SETTINGS = {...}`
+- Fixed `pines2pine` merge tool ignoring user-selected source files — backend now passes `req.files[]` to `buildManifestFromFiles()` instead of using output file as manifest input
+
+### Changed
+- Documentation cleanup: rewrote `README.md` to reflect TS monorepo architecture (npm setup, Hono backend, CLI commands, pine2js)
+- Updated `TODO.md` — removed completed items, updated pytest→vitest, added `packages/` file paths
+- Updated `scripts/platforms/etoro/PLATFORM.md` — replaced full Python docs with pointer to `packages/etoro/`
+- Updated `scripts/platforms/tradingview/PLATFORM.md` — replaced full Python docs with pointer to `packages/tradingview/`
+- Updated `scripts/platforms/metatrader5/PLATFORM.md` — replaced full Python docs with pointer to `packages/metatrader5/` + bridge reference
+- Updated `.github/copilot-instructions.md` — architecture now reflects TS packages, Hono backend, CLI, npm commands
+- Updated `docs/frontend/UI_PLAN.md` — replaced all `pine2py`/Python references with `pine2js`/JS equivalents
+- Updated `docs/wizard/ux/SIMULATOR_UX.md` — replaced Python `.py` strategy references with JS `.js`
+
+### Removed
+- Deleted 21 obsolete `.md` files referencing pre-migration Python/FastAPI architecture:
+  - `docs/WORKFLOW.md`, `docs/arpabox_theory/STRATEGY_DESIGN.md`, `docs/arpabox_theory/MATH_REFERENCE.md`
+  - `docs/frontend/PINE_EVALUATION_PLAN.md`, `docs/frontend/PINE_VIEWER_PIPELINE.md`, `docs/frontend/REPORT_UPGRADE_IDEAS.md`
+  - `docs/frontend/REQUIREMENTS.md`, `docs/frontend/ROADMAP.md`, `docs/frontend/TECH_STACK.md`
+  - `docs/wizard/WIZARD_TODO.md`, `docs/wizard/ux/WIZARD_UX.md`, `docs/wizard/ux/BACKTEST_UX.md`
+  - `docs/wizard/ux/OPERATE_UX.md`, `docs/wizard/ux/LOGS_UX.md`, `docs/wizard/ux/TOOLS_UX.md`
+  - `docs/wizard/ux/CONFIG_UX.md`, `docs/wizard/ux/STATUS_UX.md`
+  - `legacy/cockpit-backend/README.md`, `legacy/core/README.md`, `legacy/metatrader5/PLATFORM.md`
+  - `scripts/platforms/etoro/README.md`
+- Removed empty directories: `docs/wizard/ux/tools/`, `scripts/platforms/yahoo/`
+
+### Fixed
+- Fixed `pines.component.ts` crash — `pine.variants` accessed without null guard → `pine.variants?.['js']` etc.
+- Fixed `pine-detail.component.ts` crash — `d.variants` accessed without null guard → `d.variants ?? {}`
+- Fixed `simulator.component.ts` — still referenced `variants['py']` (legacy Python), changed to `variants?.['js']`
+- Fixed `logs.ts` routes — frontend calls `/api/logs/backtests/...` but backend had catch-all `/:path{.+}` routes that didn't map to filesystem correctly; added dedicated `/backtests/:platform/:id/...` routes with proper `{platform}/backtest/{runId}` FS path mapping
+- Fixed `logs.ts` response shape — `GET /backtests` now returns `{ id, platform, path, has_tradeviewer, has_report, summary }` matching frontend `BacktestRun` interface (was returning `date, period, instruments, total_trades...`)
+- Fixed `pines.ts` list response — now returns `{ filename, path, kind, name, input_count, group_count, variants, subfolder }` matching frontend `PineFileInfo` model (was returning `{ path, name, version, title, size, modified, has_js, inputs }`)
+- Fixed `pines.ts` detail response — now returns `PineDetail`-compatible shape with `filename, kind, name, source, inputs, variants`
+- Fixed `tools.ts` request mapping — `POST /run` now accepts frontend format `{ tool, file, files, output_file, subfolder, target }` alongside legacy `{ id, params }` format
+- Fixed `tools.ts` tool ID mismatch — changed `mt5_deploy` → `deploy_mt5` to match frontend tool definitions
+- Fixed `tools.ts` `clean_logs`/`clean_caches` to respect `target` platform param from frontend
+- Fixed `tools.ts` `/pine-merge-files` endpoint — now returns `{ sources, outputs }` shape matching frontend expectation (was returning flat array)
+- Fixed `backtest.ts` `buildCmd()` — added `backtest` subcommand arg for TradingView Commander CLI; removed broken eToro/MT5 paths that called non-existent `backtest()` exports
+- Fixed `backtest.ts` — eToro and MT5 backtest sources now return clear error message instead of spawning commands that call non-existent package exports
+- Fixed `logs.ts` indicator config CRUD — uses per-symbol JSON files under `indicator_configs/` dir matching frontend `GET/POST/DELETE /:symbol/indicator` calls
+- Fixed `logs.ts` rename endpoint — changed from `POST` to `PATCH` and returns `{ id: new_name }` matching frontend expectation
+
+### Changed
+- `cockpit/backend/src/api/tools.ts`: replaced Python subprocess execution with native `@arpabox/tools` TS calls (pine2js, pine2mq5, pines2pine) and direct fs ops (clean_logs, clean_caches)
+- `cockpit/backend/src/api/backtest.ts`: replaced `execFile('python',...)` with `execFile('node',...)`, scan `.js` instead of `.py` for strategy scripts
+- `cockpit/backend/src/api/config.ts`: renamed `python` → `node` in env-check response
+- `cockpit/backend/src/api/pines.ts`: removed `pyDir()` helper and `has_py` field from pine listing
+- `cockpit/frontend` env-check component: renamed `python` signal → `nodeEnv`, updated template and hint text
+- `cockpit/frontend` simulator: `.py` → `.js` in strategy filename mapping (both .ts and .html)
+- `cockpit/frontend` backtest: `Strategy (.py)` → `Strategy (.js)` label
+- `cockpit/frontend` api.service.ts: `python` → `node` in `EnvCheckResult` interface
+
+### Removed
+- `pine2py` tool definition from cockpit frontend tools component
+- `.py` variant chip from pines listing component
+- `&.py` CSS class from `pines.component.scss` and `pine-detail.component.scss`
+- All Python references from cockpit source (`cockpit/**/src/**`)
+
+### Added
+- `@arpabox/tools` linked as local dependency in CLI (`file:../packages/tools`) with typed subpath exports for Node16 resolution
+
+### Fixed
+- Fixed `findWorkspaceRoot()` in `cli/src/config.ts` — falls back to CLI's own location via `import.meta.url` + `realpathSync` when CWD is outside the project tree
+
+### Changed
+- `backtest.ts`: replaced `python -m tools bot backtest` with `node --import tsx` spawning TS platform packages
+- `operate.ts`: replaced `python` spawn with `node` spawn for demo bot
+- Renamed `python_output_dir` → `js_output_dir` across CLI config, cockpit frontend models, config form, and `arpabox.toml`
+- `@arpabox/tools` package.json exports now include explicit `types` conditions for Node16 moduleResolution
+- `arpabox.toml`: `python_output_dir` now points to `legacy/pines/py`, added `js_output_dir = "scripts/pines/js"`
+
+### Removed
+- All `python` spawn references from `cli/src/` — zero remaining
+
+### Added
+- `@arpabox/cli` TypeScript CLI in `cli/` — Commander + Inquirer interactive wizard replacing Python `arpabox.wizard`
+  - `backtest` command with 9-step interactive flow (platform, source, symbols, timeframe, range, engines, sessions, summary, confirm)
+  - `operate` command for demo trading
+  - `cockpit` launcher (backend + frontend)
+  - `logs` browser with summary.json parsing
+  - `tools` submenu (pine transpilers, MT5 deploy, cache/log cleanup)
+- `@arpabox/etoro` TypeScript package in `packages/etoro/` — Phase 5: rate limiter, REST client, WebSocket, instrument cache, order/position managers
+- `@arpabox/tradingview` TypeScript package in `packages/tradingview/` — Phase 6: Yahoo data via REST v8, analyzer, scanner, backtester, CLI
+- `@arpabox/metatrader5` TypeScript package in `packages/metatrader5/` — Phase 7: bridge client, order/position managers, data downloader, config
+- MT5 Python micro-service at `scripts/platforms/metatrader5/bridge/` — FastAPI wrapper around `mt5_client.py` for TS ↔ MT5 SDK communication
+- Legacy copies: `legacy/etoro/`, `legacy/tradingview/`, `legacy/metatrader5/` preserving original Python sources
+- Full migration documentation at `docs/MIGRATION.md` — architecture, package map, build/run instructions, verified state
+
+### Changed
+- Updated `legacy/README.md` with full migration mapping including etoro, tradingview, metatrader5 platforms
+- Updated wizard cockpit launcher in `wizard/cockpit.py` — backend now runs `node dist/index.js` (Hono) instead of `uvicorn backend.main:create_app` (FastAPI)
+
+### Removed
+- `scripts/core/arpabox/` — migrated to `packages/core/` + `cli/`, originals in `legacy/core/`
+- `scripts/platforms/{etoro,tradingview,metatrader5}/tools/` — migrated to `cli/src/commands/`, originals in `legacy/`
+- `scripts/tools/{pine_lib,pine2js,pine2mq5,pine2py,pines2pine}/` — migrated to `packages/tools/` (pine2js used instead of pine2py), originals in `legacy/tools/`
+- `scripts/core/pyproject.toml` and `scripts/tools/pyproject.toml` — replaced by TS package.json files
+- Removed `pine2py` option from CLI tools menu — replaced by `pine2js`/`pine2ts`
+
+### Added
+- `@arpabox/core` TypeScript package in `packages/core/` — Phase 1 of Python→TS migration
+- Strategy types converted to TS: `Trend`, `Direction`, `BoxPhase`, `Candle`, `Box`, `Signal`, `SignalType`, `FragmentedOrder` in `packages/core/src/strategy/`
+- `calculateLotSize()` risk sizing function in `packages/core/src/strategy/risk.ts`
+- `inTradingSession()` session filter in `packages/core/src/strategy/session-filter.ts`
+- Config schemas with Zod validation (`StrategyParams`, `SessionParams`, `AgentParams`, `BacktestParams`) in `packages/core/src/config.ts`
+- `loadParamsAndInstruments()` config loader with core defaults + platform overlay merge
+- `OrderManagerBase` and `PositionManagerBase` abstract classes in `packages/core/src/execution/base.ts`
+- Structured log type interfaces (`AnalysisLog`, `SignalLog`, `OrderLog`, `PositionLog`, `StateLog`, `ErrorLog`) in `packages/core/src/logging/schemas.ts`
+- `legacy/` folder with original Python source files as functional reference — do not modify
+
+### Fixed
+- Fixed `__dirname` not defined in ESM in `cockpit/backend/src/config.ts` — replaced with `fileURLToPath(import.meta.url)` + `dirname()` for Node16 ESM compatibility
 - Added missing `.js` variant chip in Pines list page — `pines.component.ts` template now shows `.js` badge when JS transpilation exists
 - Added `.js` variant chip styling in both `pines.component.scss` and `pine-detail.component.scss`
 

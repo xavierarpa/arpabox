@@ -8,7 +8,7 @@
 // ║  Outputs: trade_entry, trade_sl (for RiskManagement)                    ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 //@version=5
-strategy("ArpaBox Strategy — Execution", overlay=true, shorttitle="Exec Strat")
+strategy("Execution", overlay=true, shorttitle="Exec Strat")
 
 // ── INPUTS ──────────────────────────────────────────────────────────────────
 GRP_RISK = "▸ Risk Management"

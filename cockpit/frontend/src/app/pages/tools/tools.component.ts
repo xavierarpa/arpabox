@@ -97,6 +97,18 @@ interface ToolDef {
               </mat-form-field>
             }
 
+            <!-- Output file selector for merge (select first to filter sources by type) -->
+            @if (selectedTool()!.needsOutputFile) {
+              <mat-form-field appearance="outline" class="full-width">
+                <mat-label>Output .pine to overwrite</mat-label>
+                <mat-select (selectionChange)="onOutputFileChange($event.value)">
+                  @for (file of mergeOutputFiles(); track file) {
+                    <mat-option [value]="file">{{ file }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            }
+
             <!-- Multi-file selector for merge (pines2pine) -->
             @if (selectedTool()!.needsFiles) {
               <div class="merge-section">
@@ -117,18 +129,6 @@ interface ToolDef {
                 </div>
                 <div class="merge-count">{{ selectedMergeFiles().length }} selected</div>
               </div>
-            }
-
-            <!-- Output file selector for merge -->
-            @if (selectedTool()!.needsOutputFile) {
-              <mat-form-field appearance="outline" class="full-width">
-                <mat-label>Output .pine to overwrite</mat-label>
-                <mat-select (selectionChange)="selectedOutputFile.set($event.value)">
-                  @for (file of mergeOutputFiles(); track file) {
-                    <mat-option [value]="file">{{ file }}</mat-option>
-                  }
-                </mat-select>
-              </mat-form-field>
             }
 
             <!-- Subfolder selector (pine2mq5: indicators/experts) -->
@@ -310,13 +310,19 @@ export class ToolsComponent {
   protected selectedMergeFiles = signal<string[]>([]);
   protected selectedOutputFile = signal<string | null>(null);
   protected pineFiles = signal<string[]>([]);
-  protected mergeSourceFiles = signal<string[]>([]);
-  protected mergeOutputFiles = signal<string[]>([]);
+  private allMergeSources = signal<Array<{ file: string; type: string }>>([]);
+  private allMergeOutputs = signal<Array<{ file: string; type: string }>>([]);
+  protected mergeOutputFiles = computed(() => this.allMergeOutputs().map(o => o.file));
+  protected mergeSourceFiles = computed(() => {
+    const sel = this.selectedOutputFile();
+    const outType = this.allMergeOutputs().find(o => o.file === sel)?.type;
+    if (!outType) return this.allMergeSources().map(s => s.file);
+    return this.allMergeSources().filter(s => s.type === outType).map(s => s.file);
+  });
   protected running = signal(false);
   protected output = signal<ToolRunResponse | null>(null);
 
   readonly tools: ToolDef[] = [
-    { id: 'pine2py', name: 'Pine → Python', icon: 'transform', description: 'Transpile Pine Script to Python', category: 'pine', needsFile: true },
     { id: 'pine2mq5', name: 'Pine → MQL5', icon: 'swap_horiz', description: 'Transpile Pine Script to MQL5', category: 'pine', needsFile: true, needsSubfolder: true, subfolderChoices: ['indicators', 'experts'] },
     { id: 'pine2js', name: 'Pine → JavaScript', icon: 'code', description: 'Transpile Pine Script to JavaScript for browser evaluation', category: 'pine', needsFile: true },
     { id: 'pines2pine', name: 'Merge Pine Scripts', icon: 'merge', description: 'Merge sub-indicators into one .pine', category: 'pine', needsFiles: true, needsOutputFile: true },
@@ -325,7 +331,7 @@ export class ToolsComponent {
     { id: 'clean_caches', name: 'Clean Caches', icon: 'cached', description: 'Clear candle data caches', category: 'maintenance', needsTarget: true },
   ];
 
-  readonly cleanLogTargets = ['All', 'etoro', 'tradingview', 'metatrader5'];
+  readonly cleanLogTargets = ['All', 'etoro', 'tradingview', 'metatrader5', 'simulator'];
   readonly cleanCacheTargets = ['All', 'etoro', 'metatrader5'];
 
   protected selectTool(tool: ToolDef): void {
@@ -342,10 +348,8 @@ export class ToolsComponent {
     }
     if (tool.needsFiles) {
       this.api.getMergeFiles().subscribe(data => {
-        this.mergeSourceFiles.set(data.sources);
-        this.mergeOutputFiles.set(data.outputs);
-        // Pre-select all sources like wizard
-        this.selectedMergeFiles.set([...data.sources]);
+        this.allMergeSources.set(data.sources);
+        this.allMergeOutputs.set(data.outputs);
       });
     }
   }
@@ -353,6 +357,12 @@ export class ToolsComponent {
   protected shortPath(file: string): string {
     const prefix = 'scripts/pines/pine/';
     return file.startsWith(prefix) ? file.slice(prefix.length) : file;
+  }
+
+  protected onOutputFileChange(file: string): void {
+    this.selectedOutputFile.set(file);
+    // Pre-select all sources matching the output type
+    this.selectedMergeFiles.set([...this.mergeSourceFiles()]);
   }
 
   protected selectAllMerge(): void {

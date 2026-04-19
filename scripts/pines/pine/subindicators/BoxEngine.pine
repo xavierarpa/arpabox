@@ -106,7 +106,7 @@
 //
 // ════════════════════════════════════════════════════════════════════════════
 //@version=5
-indicator("ArpaBox — Box Engine [Test]", overlay=true, shorttitle="BX Test",
+indicator("Box Engine", overlay=true, shorttitle="BX Test",
          max_boxes_count=500, max_labels_count=500, max_lines_count=500)
 
 // ── OUTPUT ───────────────────────────────────────────────────────────────────

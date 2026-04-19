@@ -4,7 +4,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 //@version=5
-indicator("ArpaBox — MA", overlay=true, shorttitle="MA")
+indicator("MA", overlay=true, shorttitle="MA")
 
 // ─── INPUTS ───
 GRP_BOX = "▸ Moving Average"

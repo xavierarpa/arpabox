@@ -357,11 +357,11 @@ Mirrors the wizard's Tools menu. Grid of tool cards, each opens a sub-view.
 │  ┌─ Pine Script Tools ────────────────────────────────────────┐  │
 │  │                                                             │  │
 │  │  ┌────────────────┐  ┌────────────────┐  ┌──────────────┐  │  │
-│  │  │ 🌲 Merge Pine  │  │ 🐍 Pine → Py   │  │ 📐 Pine → MQ5│  │  │
-│  │  │ pines2pine     │  │ pine2py        │  │ pine2mq5     │  │  │
+│  │  │ 🌲 Merge Pine  │  │ � Pine → JS   │  │ 📐 Pine → MQ5│  │  │
+│  │  │ pines2pine     │  │ pine2js        │  │ pine2mq5     │  │  │
 │  │  │                │  │                │  │              │  │  │
 │  │  │ Merge sub-     │  │ Convert .pine  │  │ Convert .pine│  │  │
-│  │  │ indicators     │  │ to Python      │  │ to MQL5      │  │  │
+│  │  │ indicators     │  │ to JavaScript  │  │ to MQL5      │  │  │
 │  │  │ into one .pine │  │                │  │              │  │  │
 │  │  └────────────────┘  └────────────────┘  └──────────────┘  │  │
 │  └─────────────────────────────────────────────────────────────┘  │
@@ -380,10 +380,10 @@ Mirrors the wizard's Tools menu. Grid of tool cards, each opens a sub-view.
 
 #### Tool Sub-views
 
-Each tool opens a panel/dialog with its specific form. Example for **pine2py**:
+Each tool opens a panel/dialog with its specific form. Example for **pine2js**:
 
 ```
-│  🐍 Pine → Python                                                │
+│  📜 Pine → JavaScript                                            │
 │                                                                  │
 │  Select .pine file:                                              │
 │  ┌────────────────────────────────────────────────────────────┐  │
@@ -393,14 +393,14 @@ Each tool opens a panel/dialog with its specific form. Example for **pine2py**:
 │  │ ( ) BubbleEngine.pine                                      │  │
 │  └────────────────────────────────────────────────────────────┘  │
 │                                                                  │
-│  Output: scripts/pines/py/ArpaBox_Strategy.py                    │
+│  Output: scripts/pines/js/ArpaBox_Strategy.js                    │
 │                                                                  │
 │  [Cancel]                              [▶ Convert]              │
 │                                                                  │
 │  ┌─ Console Output ───────────────────────────────────────────┐  │
 │  │ ▶ Parsing ArpaBox_Strategy.pine...                         │  │
 │  │ ▶ Transpiling 342 lines...                                 │  │
-│  │ ▶ Output: scripts/pines/py/ArpaBox_Strategy.py             │  │
+│  │ ▶ Output: scripts/pines/js/ArpaBox_Strategy.js             │  │
 │  │ ✓ Done!                                                    │  │
 │  └─────────────────────────────────────────────────────────────┘ │
 │                                                                  │
@@ -424,7 +424,7 @@ Example for **pines2pine** (merge):
 │                                                                  │
 │  [Cancel]                              [▶ Merge]                │
 │                                                                  │
-│  Chain: After merge → [☑ Convert to Python] [☐ Convert to MQ5]  │
+│  Chain: After merge → [☑ Convert to JS] [☐ Convert to MQ5]      │
 ```
 
 ---
@@ -462,7 +462,7 @@ Two modes: **Form view** (friendly) and **Raw view** (direct TOML editing). Mirr
 │  ┌─ Pine Tools ───────────────────────────────────────────────┐  │
 │  │ Pines Dir:           [scripts/pines/pine       ]            │  │
 │  │ SubIndicators Dir:   [scripts/pines/pine/sub   ]            │  │
-│  │ Python Output:       [scripts/pines/py         ]            │  │
+│  │ JS Output:          [scripts/pines/js          ]            │  │
 │  │ MQL5 Output:         [scripts/pines/mq5        ]            │  │
 │  └─────────────────────────────────────────────────────────────┘ │
 │                                                                  │
@@ -473,8 +473,8 @@ Two modes: **Form view** (friendly) and **Raw view** (direct TOML editing). Mirr
 │  └─────────────────────────────────────────────────────────────┘ │
 │                                                                  │
 │  ┌─ Environment Check ────────────────────────────────────────┐  │
-│  │ Python:     3.11.9   ✓                                      │  │
-│  │ ArpaBox:    installed (editable) ✓                          │  │
+│  │ Node.js:   v22.x    ✓                                      │  │
+│  │ ArpaBox:   installed ✓                                      │  │
 │  │ eToro API:  env vars set ✓                                  │  │
 │  │ MT5:        not configured ○                                │  │
 │  │ Yahoo:      available ✓                                     │  │
@@ -619,6 +619,6 @@ Account configuration dialog:
 4. **Error states**: Red inline banner for API errors, toast notifications for transient errors
 5. **Empty states**: Helpful message + action ("No backtests yet. Run your first backtest →")
 6. **Tooltips**: On all icons and status indicators
-7. **Chain offers**: After tool execution (e.g., pine2py), offer follow-up actions ("Also convert to MQL5?")
+7. **Chain offers**: After tool execution (e.g., pine2js), offer follow-up actions ("Also convert to MQL5?")
 8. **Pre-fill from config**: All forms pre-populate from `arpabox.toml` defaults
 9. **Keyboard shortcuts**: `Ctrl+1`–`Ctrl+7` = navigate sidebar items, `Esc` = close modal/dialog

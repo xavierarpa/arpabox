@@ -78,7 +78,7 @@ export class PineDetailComponent implements OnInit {
   protected readonly variantList = computed(() => {
     const d = this.detail();
     if (!d) return [];
-    return Object.entries(d.variants)
+    return Object.entries(d.variants ?? {})
       .filter(([, exists]) => exists)
       .map(([ext]) => ext);
   });

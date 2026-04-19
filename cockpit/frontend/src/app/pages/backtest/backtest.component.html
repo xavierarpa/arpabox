@@ -78,7 +78,7 @@
     </mat-card-header>
     <mat-card-content>
       <mat-form-field appearance="outline" class="full-width">
-        <mat-label>Strategy (.py)</mat-label>
+        <mat-label>Strategy (.js)</mat-label>
         <mat-select [value]="strategy()" (selectionChange)="strategy.set($event.value)">
           <mat-option value="">— None —</mat-option>
           @for (s of scripts(); track s) {

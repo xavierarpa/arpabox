@@ -9,7 +9,7 @@
 // ║  Consumed by: Signals, Execution, RiskManagement, Visual                 ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 //@version=5
-strategy("ArpaBox Strategy — Box Engine", overlay=true, shorttitle="BX Strat")
+strategy("Box Engine", overlay=true, shorttitle="BX Strat")
 
 // ── INPUTS ──────────────────────────────────────────────────────────────────
 GRP_BOX = "▸ Box Engine"

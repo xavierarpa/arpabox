@@ -10,7 +10,7 @@
 // ║  Consumed by: Execution, Visual                                          ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 //@version=5
-strategy("ArpaBox Strategy — Signals", overlay=true, shorttitle="Signals Strat")
+strategy("Signals", overlay=true, shorttitle="Signals Strat")
 
 // ── INPUTS ──────────────────────────────────────────────────────────────────
 GRP_SIG = "▸ Signals"

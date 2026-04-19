@@ -45,7 +45,7 @@ export interface EnvCheckItem {
 }
 
 export interface EnvCheckResult {
-  python: EnvCheckItem;
+  node: EnvCheckItem;
   packages: EnvCheckItem[];
   connections: EnvCheckItem[];
   credentials: EnvCheckItem[];
@@ -208,8 +208,8 @@ export class ApiService {
     return this.http.get<string[]>(`${this.base}/tools/pine-files`);
   }
 
-  getMergeFiles(): Observable<{ sources: string[]; outputs: string[] }> {
-    return this.http.get<{ sources: string[]; outputs: string[] }>(`${this.base}/tools/pine-merge-files`);
+  getMergeFiles(): Observable<{ sources: Array<{ file: string; type: string }>; outputs: Array<{ file: string; type: string }> }> {
+    return this.http.get<{ sources: Array<{ file: string; type: string }>; outputs: Array<{ file: string; type: string }> }>(`${this.base}/tools/pine-merge-files`);
   }
 
   runTool(req: ToolRunRequest): Observable<ToolRunResponse> {
