@@ -30,6 +30,7 @@ export interface ToolRunRequest {
   output_file?: string;
   subfolder?: string;
   target?: string;
+  params?: Record<string, string>;
 }
 
 export interface ToolRunResponse {
