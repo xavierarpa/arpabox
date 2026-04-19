@@ -42,8 +42,7 @@ ArpaBox is a multi-platform automated trading system (eToro, MetaTrader 5, Tradi
 - Use `datetime` and `MqlRates` for candles, not raw arrays
 
 ### Pine Script
-- Use `//` for sections and `// ─── SECTION ───` as visual separator
-- Input variables at the top of the script
+- See `.github/instructions/pine.instructions.md` for full conventions
 
 ## Trading
 - Maximum risk 1% of capital per trade

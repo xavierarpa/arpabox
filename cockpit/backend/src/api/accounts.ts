@@ -1,19 +1,22 @@
-/** Accounts API — manage platform account configurations. */
+/** Accounts API — manage platform account configurations (ID-based, multi-account). */
 
 import { Hono } from 'hono';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
 import { getSettings } from '../config.js';
 
 const accounts = new Hono();
 
-const VALID_PLATFORMS = new Set(['etoro', 'mt5', 'tradingview']);
+const VALID_PLATFORMS = new Set(['etoro', 'mt5']);
 
-interface AccountConfig {
-  enabled: boolean;
+interface AccountEntry {
+  id: string;
+  platform: string;
   label: string;
   environment: string;
+  enabled: boolean;
   credentials: Record<string, string>;
 }
 
@@ -31,95 +34,111 @@ function writeToml(data: Record<string, unknown>): void {
   writeFileSync(tomlPath(), stringifyToml(data), 'utf-8');
 }
 
-function validatePlatform(platform: string): string | null {
-  if (!VALID_PLATFORMS.has(platform)) {
-    return `Invalid platform '${platform}'. Valid: ${[...VALID_PLATFORMS].sort().join(', ')}`;
-  }
-  return null;
+function getAccountsSection(data: Record<string, unknown>): Record<string, Record<string, unknown>> {
+  return (data.accounts ?? {}) as Record<string, Record<string, unknown>>;
 }
 
-function defaultAccount(): AccountConfig {
-  return { enabled: false, label: '', environment: 'demo', credentials: {} };
+function toEntry(id: string, raw: Record<string, unknown>): AccountEntry {
+  return {
+    id,
+    platform: (raw.platform as string) ?? '',
+    label: (raw.label as string) ?? '',
+    environment: (raw.environment as string) ?? '',
+    enabled: (raw.enabled as boolean) ?? false,
+    credentials: (raw.credentials as Record<string, string>) ?? {},
+  };
+}
+
+function shortId(): string {
+  return randomUUID().slice(0, 8);
 }
 
 // ── GET / — list all accounts ───────────────────────────────────────────────
 
 accounts.get('/', (c) => {
   const data = readToml();
-  const section = (data.accounts ?? {}) as Record<string, Record<string, unknown>>;
-  const result: Record<string, AccountConfig> = {};
-  for (const platform of VALID_PLATFORMS) {
-    const raw = section[platform] ?? {};
-    result[platform] = { ...defaultAccount(), ...raw } as AccountConfig;
-  }
-  return c.json(result);
+  const section = getAccountsSection(data);
+  const entries: AccountEntry[] = Object.entries(section).map(([id, raw]) => toEntry(id, raw));
+  return c.json(entries);
 });
 
-// ── GET /:platform ──────────────────────────────────────────────────────────
+// ── POST / — create new account ─────────────────────────────────────────────
 
-accounts.get('/:platform', (c) => {
-  const platform = c.req.param('platform');
-  const err = validatePlatform(platform);
-  if (err) return c.json({ error: err }, 400);
-  const data = readToml();
-  const raw = ((data.accounts ?? {}) as Record<string, Record<string, unknown>>)[platform] ?? {};
-  return c.json({ ...defaultAccount(), ...raw });
-});
-
-// ── PUT /:platform ──────────────────────────────────────────────────────────
-
-accounts.put('/:platform', async (c) => {
-  const platform = c.req.param('platform');
-  const err = validatePlatform(platform);
-  if (err) return c.json({ error: err }, 400);
+accounts.post('/', async (c) => {
   const body = await c.req.json<Record<string, unknown>>();
+  const platform = body.platform as string;
+  if (!platform || !VALID_PLATFORMS.has(platform)) {
+    return c.json({ error: `Invalid platform. Valid: ${[...VALID_PLATFORMS].sort().join(', ')}` }, 400);
+  }
+  const id = shortId();
+  const entry: Omit<AccountEntry, 'id'> = {
+    platform,
+    label: (body.label as string) ?? '',
+    environment: (body.environment as string) ?? '',
+    enabled: (body.enabled as boolean) ?? true,
+    credentials: (body.credentials as Record<string, string>) ?? {},
+  };
   const data = readToml();
   if (!data.accounts) data.accounts = {};
-  (data.accounts as Record<string, unknown>)[platform] = body;
+  (data.accounts as Record<string, unknown>)[id] = entry;
+  writeToml(data);
+  return c.json({ id, ...entry }, 201);
+});
+
+// ── PUT /:id — update account ───────────────────────────────────────────────
+
+accounts.put('/:id', async (c) => {
+  const id = c.req.param('id');
+  const data = readToml();
+  const section = getAccountsSection(data);
+  if (!section[id]) return c.json({ error: 'Account not found' }, 404);
+
+  const body = await c.req.json<Record<string, unknown>>();
+  const existing = section[id];
+  const updated = {
+    platform: existing.platform, // platform cannot change
+    label: body.label ?? existing.label,
+    environment: body.environment ?? existing.environment,
+    enabled: body.enabled ?? existing.enabled,
+    credentials: body.credentials ?? existing.credentials,
+  };
+  (data.accounts as Record<string, unknown>)[id] = updated;
   writeToml(data);
   return c.json({ status: 'saved' });
 });
 
-// ── DELETE /:platform ───────────────────────────────────────────────────────
+// ── DELETE /:id ─────────────────────────────────────────────────────────────
 
-accounts.delete('/:platform', (c) => {
-  const platform = c.req.param('platform');
-  const err = validatePlatform(platform);
-  if (err) return c.json({ error: err }, 400);
+accounts.delete('/:id', (c) => {
+  const id = c.req.param('id');
   const data = readToml();
   const section = data.accounts as Record<string, unknown> | undefined;
-  if (section?.[platform]) {
-    delete section[platform];
-    if (!Object.keys(section).length) delete data.accounts;
-    writeToml(data);
-  }
+  if (!section?.[id]) return c.json({ error: 'Account not found' }, 404);
+  delete section[id];
+  if (!Object.keys(section).length) delete data.accounts;
+  writeToml(data);
   return c.json({ status: 'deleted' });
 });
 
-// ── POST /:platform/test ────────────────────────────────────────────────────
+// ── POST /:id/test ──────────────────────────────────────────────────────────
 
-accounts.post('/:platform/test', (c) => {
-  const platform = c.req.param('platform');
-  const err = validatePlatform(platform);
-  if (err) return c.json({ error: err }, 400);
+accounts.post('/:id/test', (c) => {
+  const id = c.req.param('id');
   const data = readToml();
-  const raw = ((data.accounts ?? {}) as Record<string, Record<string, string>>)[platform] ?? {};
-  const account: AccountConfig = { ...defaultAccount(), ...raw } as AccountConfig;
+  const section = getAccountsSection(data);
+  if (!section[id]) return c.json({ error: 'Account not found' }, 404);
 
+  const account = toEntry(id, section[id]);
   if (!account.enabled) return c.json({ ok: false, detail: 'Account not enabled' });
 
-  const creds = account.credentials ?? {};
+  const creds = account.credentials;
 
-  if (platform === 'etoro') {
-    if (!creds.username || !creds.password) return c.json({ ok: false, detail: 'Missing username or password' });
+  if (account.platform === 'etoro') {
+    if (!creds.apiKey || !creds.userKey) return c.json({ ok: false, detail: 'Missing API Key or User Key' });
     return c.json({ ok: true, detail: 'Credentials configured (live test not yet implemented)' });
   }
-  if (platform === 'mt5') {
+  if (account.platform === 'mt5') {
     if (!creds.login || !creds.password || !creds.server) return c.json({ ok: false, detail: 'Missing login, password, or server' });
-    return c.json({ ok: true, detail: 'Credentials configured (live test not yet implemented)' });
-  }
-  if (platform === 'tradingview') {
-    if (!creds.username || !creds.password) return c.json({ ok: false, detail: 'Missing username or password' });
     return c.json({ ok: true, detail: 'Credentials configured (live test not yet implemented)' });
   }
   return c.json({ ok: false, detail: 'Unknown platform' });

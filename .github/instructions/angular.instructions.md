@@ -6,7 +6,7 @@ applyTo: 'cockpit/frontend/**'
 
 # Angular 21 — Cockpit Conventions
 
-> **Version**: Angular 21.x (v21.2.8 current stable, released 2025-11-20)
+> **Version**: Angular 21.x
 > **Docs**: https://angular.dev — NEVER reference angular.io (legacy, redirects)
 > **LLM context**: https://angular.dev/assets/context/best-practices.md
 

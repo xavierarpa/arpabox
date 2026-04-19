@@ -1,149 +1,229 @@
-import { Component, ChangeDetectionStrategy, inject, signal, computed } from '@angular/core';
-import { MatCardModule } from '@angular/material/card';
+import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
-import { MatChipsModule } from '@angular/material/chips';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ApiService } from '../../core/api.service';
-import { AccountConfig, PLATFORM_DEFS, PlatformDef } from './models/account.models';
+import { AccountEntry, getPlatformDef } from './models/account.models';
 import { AccountDialogComponent, AccountDialogData } from './account-dialog/account-dialog.component';
-
-interface PlatformView {
-  def: PlatformDef;
-  config: AccountConfig;
-}
 
 @Component({
   selector: 'app-accounts',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    MatCardModule,
     MatIconModule,
     MatButtonModule,
-    MatChipsModule,
     MatProgressSpinnerModule,
     MatTooltipModule,
   ],
   template: `
-    <h1>Accounts</h1>
+    <div class="page-header">
+      <div>
+        <h1>Accounts</h1>
+        <p class="subtitle">Manage your platform connections</p>
+      </div>
+      <button mat-flat-button color="primary" (click)="openNew()">
+        <mat-icon>add</mat-icon>
+        Add Account
+      </button>
+    </div>
 
     @if (loading()) {
       <div class="loading-state">
-        <mat-spinner diameter="40"></mat-spinner>
+        <mat-spinner diameter="36"></mat-spinner>
+      </div>
+    } @else if (!accounts().length) {
+      <div class="empty-state">
+        <mat-icon class="empty-icon">account_circle</mat-icon>
+        <p>No accounts configured</p>
+        <button mat-stroked-button (click)="openNew()">
+          <mat-icon>add</mat-icon>
+          Add your first account
+        </button>
       </div>
     } @else {
-      <div class="account-grid">
-        @for (pv of platforms(); track pv.def.id) {
-          <mat-card
-            [class.configured]="pv.config.enabled"
-            (click)="openDialog(pv)"
-            class="account-card"
+      <div class="account-list">
+        @for (acc of accounts(); track acc.id) {
+          <div
+            class="account-row"
+            [class.disabled]="!acc.enabled"
+            [style.--row-accent]="platformAccent(acc.platform)"
           >
-            <mat-card-header>
-              <mat-icon mat-card-avatar>{{ pv.def.icon }}</mat-icon>
-              <mat-card-title>{{ pv.def.name }}</mat-card-title>
-              <mat-card-subtitle>
-                @if (pv.config.enabled) {
-                  <span class="status-dot connected"></span>
-                  {{ pv.config.label || 'Connected' }}
-                } @else {
-                  <span class="status-dot disconnected"></span>
-                  Not configured
-                }
-              </mat-card-subtitle>
-            </mat-card-header>
-
-            <mat-card-content>
-              @if (pv.config.enabled) {
-                <div class="config-details">
-                  <mat-chip-set>
-                    <mat-chip [highlighted]="pv.config.environment === 'real'">
-                      {{ pv.config.environment }}
-                    </mat-chip>
-                  </mat-chip-set>
-                  <span class="cred-count">
-                    {{ credentialCount(pv.config) }} credentials set
-                  </span>
+            <div class="row-left">
+              <div class="platform-icon-wrap">
+                <mat-icon>{{ platformIcon(acc.platform) }}</mat-icon>
+              </div>
+              <div class="row-info">
+                <div class="row-label">{{ acc.label || 'Untitled' }}</div>
+                <div class="row-meta">
+                  <span class="platform-tag">{{ platformName(acc.platform) }}</span>
+                  @if (acc.environment) {
+                    <span class="env-badge" [class.real]="acc.environment === 'real'">
+                      {{ acc.environment }}
+                    </span>
+                  }
                 </div>
-              } @else {
-                <p class="hint">Click to configure</p>
-              }
-            </mat-card-content>
+              </div>
+            </div>
 
-            <mat-card-actions>
+            <div class="row-right">
+              <div class="status-dot-wrap" [matTooltip]="acc.enabled ? 'Enabled' : 'Disabled'">
+                <span class="status-dot" [class.on]="acc.enabled"></span>
+              </div>
               <button
-                mat-stroked-button
-                (click)="openDialog(pv); $event.stopPropagation()"
+                mat-icon-button
+                (click)="openEdit(acc)"
+                matTooltip="Edit"
               >
-                <mat-icon>{{ pv.config.enabled ? 'edit' : 'add' }}</mat-icon>
-                {{ pv.config.enabled ? 'Edit' : 'Connect' }}
+                <mat-icon>edit</mat-icon>
               </button>
-            </mat-card-actions>
-          </mat-card>
+              <button
+                mat-icon-button
+                (click)="confirmDelete(acc)"
+                matTooltip="Delete"
+              >
+                <mat-icon>delete_outline</mat-icon>
+              </button>
+            </div>
+          </div>
         }
       </div>
     }
   `,
   styles: `
-    :host { display: block; }
-    h1 { margin: 0 0 24px; font-size: 24px; font-weight: 600; }
+    :host { display: block; max-width: 720px; }
+
+    .page-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 28px;
+    }
+    h1 { margin: 0; font-size: 24px; font-weight: 600; }
+    .subtitle { margin: 4px 0 0; font-size: 13px; color: var(--ab-text-muted); }
 
     .loading-state {
-      display: flex; justify-content: center; padding: 64px 0;
+      display: flex;
+      justify-content: center;
+      padding: 64px 0;
     }
 
-    .account-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-      gap: 20px;
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 64px 0;
+      color: var(--ab-text-muted);
+    }
+    .empty-icon { font-size: 48px; width: 48px; height: 48px; opacity: 0.3; }
+
+    .account-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
 
-    .account-card {
-      cursor: pointer;
-      transition: border-color 0.2s, box-shadow 0.2s;
-      border: 1px solid transparent;
+    .account-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 16px;
+      border-radius: var(--ab-radius-sm);
+      border: 1px solid var(--ab-border);
+      background: var(--ab-surface);
+      transition: border-color 0.15s, background 0.15s;
     }
-    .account-card:hover {
-      border-color: var(--ab-accent, #64b5f6);
-      box-shadow: 0 2px 12px rgba(100, 181, 246, 0.15);
+    .account-row:hover {
+      background: var(--ab-surface-hover);
+      border-color: color-mix(in srgb, var(--row-accent) 35%, transparent);
     }
-    .account-card.configured {
-      border-color: rgba(76, 175, 80, 0.4);
+    .account-row.disabled { opacity: 0.5; }
+
+    .row-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
     }
 
-    mat-icon[mat-card-avatar] {
-      font-size: 32px; width: 32px; height: 32px;
-      color: var(--ab-accent, #64b5f6);
+    .platform-icon-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--row-accent) 12%, transparent);
+      flex-shrink: 0;
+    }
+    .platform-icon-wrap mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+      color: var(--row-accent);
     }
 
-    .status-dot {
+    .row-info { min-width: 0; }
+    .row-label {
+      font-size: 14px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .row-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 2px;
+    }
+    .platform-tag {
+      font-size: 11px;
+      color: var(--ab-text-muted);
+    }
+    .env-badge {
       display: inline-block;
-      width: 8px; height: 8px;
+      padding: 1px 8px;
+      border-radius: 8px;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      background: color-mix(in srgb, var(--row-accent) 15%, transparent);
+      color: var(--row-accent);
+    }
+    .env-badge.real {
+      background: var(--ab-loss-bg);
+      color: var(--ab-loss);
+    }
+
+    .row-right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .status-dot-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
-      margin-right: 6px;
-      vertical-align: middle;
+      background: var(--ab-inactive);
+      transition: background 0.2s, box-shadow 0.2s;
     }
-    .status-dot.connected { background: #4caf50; }
-    .status-dot.disconnected { background: #757575; }
-
-    .config-details {
-      display: flex; align-items: center; gap: 12px;
-      margin-top: 8px;
-    }
-    .cred-count {
-      font-size: 12px; color: rgba(255, 255, 255, 0.5);
-    }
-
-    .hint {
-      color: rgba(255, 255, 255, 0.4);
-      font-size: 13px;
-      margin: 8px 0 0;
-    }
-
-    mat-card-actions {
-      padding: 8px 16px;
+    .status-dot.on {
+      background: var(--ab-profit);
+      box-shadow: 0 0 6px var(--ab-profit);
     }
   `,
 })
@@ -152,48 +232,49 @@ export class AccountsComponent {
   private readonly dialog = inject(MatDialog);
 
   loading = signal(true);
-  accountConfigs = signal<Record<string, AccountConfig>>({});
-
-  platforms = computed<PlatformView[]>(() => {
-    const configs = this.accountConfigs();
-    return PLATFORM_DEFS.map(def => ({
-      def,
-      config: configs[def.id] ?? { enabled: false, label: '', environment: 'demo', credentials: {} },
-    }));
-  });
+  accounts = signal<AccountEntry[]>([]);
 
   constructor() {
     this.loadAccounts();
   }
 
-  credentialCount(config: AccountConfig): number {
-    return Object.values(config.credentials).filter(v => !!v).length;
+  platformIcon(id: string): string {
+    return getPlatformDef(id)?.icon ?? 'help_outline';
   }
 
-  openDialog(pv: PlatformView): void {
-    const dialogData: AccountDialogData = {
-      platform: pv.def,
-      config: { ...pv.config, credentials: { ...pv.config.credentials } },
-    };
+  platformName(id: string): string {
+    return getPlatformDef(id)?.name ?? id;
+  }
 
+  platformAccent(id: string): string {
+    return getPlatformDef(id)?.accent ?? 'var(--ab-accent)';
+  }
+
+  openNew(): void {
     const ref = this.dialog.open(AccountDialogComponent, {
-      data: dialogData,
+      data: { mode: 'create' } satisfies AccountDialogData,
       width: '480px',
-      disableClose: false,
     });
-
     ref.afterClosed().subscribe(result => {
-      if (!result) return;
+      if (result) this.loadAccounts();
+    });
+  }
 
-      if (result.action === 'save') {
-        this.api.saveAccount(pv.def.id, result.config).subscribe({
-          next: () => this.loadAccounts(),
-        });
-      } else if (result.action === 'delete') {
-        this.api.deleteAccount(pv.def.id).subscribe({
-          next: () => this.loadAccounts(),
-        });
-      }
+  openEdit(account: AccountEntry): void {
+    const ref = this.dialog.open(AccountDialogComponent, {
+      data: { mode: 'edit', account: { ...account, credentials: { ...account.credentials } } } satisfies AccountDialogData,
+      width: '480px',
+    });
+    ref.afterClosed().subscribe(result => {
+      if (result) this.loadAccounts();
+    });
+  }
+
+  confirmDelete(account: AccountEntry): void {
+    const label = account.label || 'this account';
+    if (!confirm(`Delete "${label}"?`)) return;
+    this.api.deleteAccount(account.id).subscribe({
+      next: () => this.loadAccounts(),
     });
   }
 
@@ -201,11 +282,11 @@ export class AccountsComponent {
     this.loading.set(true);
     this.api.getAccounts().subscribe({
       next: data => {
-        this.accountConfigs.set(data);
+        this.accounts.set(data);
         this.loading.set(false);
       },
       error: () => {
-        this.accountConfigs.set({});
+        this.accounts.set([]);
         this.loading.set(false);
       },
     });

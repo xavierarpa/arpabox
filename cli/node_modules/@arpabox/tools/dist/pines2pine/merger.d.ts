@@ -8,11 +8,13 @@ export interface EngineConfig {
     prefix: string;
     renames: Record<string, string>;
 }
+export type DeclarationType = 'indicator' | 'strategy' | 'library';
 export interface Manifest {
     output: string;
     engines: EngineConfig[];
     sharedConstants: string[];
     sharedFunctions: string[];
+    declarationType: DeclarationType;
     indicatorName: string;
     shorttitle: string;
     maxBoxesCount: number;
@@ -28,6 +30,8 @@ export interface PineDirectives {
 }
 export declare function parseDirectives(source: string): PineDirectives;
 export declare function extractSymbols(source: string): Record<string, string[]>;
+/** Detect if source uses indicator(), strategy(), or library(). */
+export declare function detectDeclarationType(source: string): DeclarationType;
 export declare function findBodyStart(source: string): number;
 export declare function buildManifestFromFiles(pineFiles: string[], baseDir?: string, output?: string, indicatorName?: string, shorttitle?: string): Manifest;
 export declare function manifestToDict(manifest: Manifest): Record<string, unknown>;

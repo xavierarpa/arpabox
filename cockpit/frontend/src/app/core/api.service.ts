@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { BacktestSummary, BacktestTrade, Candle, InstrumentSummary } from '../shared/models/backtest.models';
 import { TradeViewerSymbolData, PineArtifacts } from '../pages/logs/trade-viewer/models/trade-viewer.models';
 import { DashboardSummary } from '../pages/dashboard/models/dashboard.models';
-import { AccountConfig, AccountTestResult } from '../pages/accounts/models/account.models';
+import { AccountEntry, AccountTestResult } from '../pages/accounts/models/account.models';
 import { PineFileInfo, PineDetail, PineInputUpdateRequest } from '../pages/pines/models/pine.models';
 import {
   SimulatorConfigResponse,
@@ -218,24 +218,24 @@ export class ApiService {
 
   // --- Accounts ---
 
-  getAccounts(): Observable<Record<string, AccountConfig>> {
-    return this.http.get<Record<string, AccountConfig>>(`${this.base}/accounts`);
+  getAccounts(): Observable<AccountEntry[]> {
+    return this.http.get<AccountEntry[]>(`${this.base}/accounts`);
   }
 
-  getAccount(platform: string): Observable<AccountConfig> {
-    return this.http.get<AccountConfig>(`${this.base}/accounts/${platform}`);
+  createAccount(entry: Omit<AccountEntry, 'id'>): Observable<AccountEntry> {
+    return this.http.post<AccountEntry>(`${this.base}/accounts`, entry);
   }
 
-  saveAccount(platform: string, config: Omit<AccountConfig, 'credentials'> & { credentials: Record<string, string> }): Observable<{ status: string }> {
-    return this.http.put<{ status: string }>(`${this.base}/accounts/${platform}`, config);
+  saveAccount(id: string, entry: Partial<AccountEntry>): Observable<{ status: string }> {
+    return this.http.put<{ status: string }>(`${this.base}/accounts/${id}`, entry);
   }
 
-  deleteAccount(platform: string): Observable<{ status: string }> {
-    return this.http.delete<{ status: string }>(`${this.base}/accounts/${platform}`);
+  deleteAccount(id: string): Observable<{ status: string }> {
+    return this.http.delete<{ status: string }>(`${this.base}/accounts/${id}`);
   }
 
-  testAccount(platform: string): Observable<AccountTestResult> {
-    return this.http.post<AccountTestResult>(`${this.base}/accounts/${platform}/test`, {});
+  testAccount(id: string): Observable<AccountTestResult> {
+    return this.http.post<AccountTestResult>(`${this.base}/accounts/${id}/test`, {});
   }
 
   // --- Backtest Config & Run ---

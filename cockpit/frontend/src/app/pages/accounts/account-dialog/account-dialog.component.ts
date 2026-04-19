@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, inject, signal, computed } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -9,12 +9,17 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../../core/api.service';
-import { PlatformDef, AccountConfig, AccountTestResult } from '../models/account.models';
+import {
+  AccountEntry,
+  AccountTestResult,
+  PlatformDef,
+  PLATFORM_DEFS,
+  getPlatformDef,
+} from '../models/account.models';
 
-export interface AccountDialogData {
-  platform: PlatformDef;
-  config: AccountConfig;
-}
+export type AccountDialogData =
+  | { mode: 'create' }
+  | { mode: 'edit'; account: AccountEntry };
 
 @Component({
   selector: 'app-account-dialog',
@@ -31,49 +36,79 @@ export interface AccountDialogData {
     FormsModule,
   ],
   template: `
-    <h2 mat-dialog-title>{{ data.platform.name }}</h2>
+    <h2 mat-dialog-title>{{ isCreate ? 'New Account' : 'Edit Account' }}</h2>
 
     <mat-dialog-content>
-      <div class="form-row">
-        <mat-slide-toggle [(ngModel)]="enabled" color="primary">
-          Enabled
-        </mat-slide-toggle>
-      </div>
+      @if (isCreate) {
+        <mat-form-field appearance="outline" class="full-width">
+          <mat-label>Platform</mat-label>
+          <mat-select [(ngModel)]="selectedPlatformId">
+            @for (p of platformDefs; track p.id) {
+              <mat-option [value]="p.id">{{ p.name }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      } @else {
+        <div class="platform-badge" [style.--dlg-accent]="currentAccent()">
+          <mat-icon>{{ currentIcon() }}</mat-icon>
+          <span>{{ currentPlatformName() }}</span>
+        </div>
+      }
 
       <mat-form-field appearance="outline" class="full-width">
         <mat-label>Label</mat-label>
-        <input matInput [(ngModel)]="label" placeholder="e.g. My Demo Account" />
+        <input matInput [(ngModel)]="label" placeholder="e.g. Xavi - Demo" />
       </mat-form-field>
 
-      <mat-form-field appearance="outline" class="full-width">
-        <mat-label>Environment</mat-label>
-        <mat-select [(ngModel)]="environment">
-          @for (env of data.platform.environments; track env) {
-            <mat-option [value]="env">{{ env }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
+      @if (currentPlatform()) {
+        @if (currentPlatform()!.environments.length) {
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Environment</mat-label>
+            <mat-select [(ngModel)]="environment">
+              @for (env of currentPlatform()!.environments; track env) {
+                <mat-option [value]="env">{{ env }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        }
 
-      @for (field of data.platform.fields; track field.key) {
-        <mat-form-field appearance="outline" class="full-width">
-          <mat-label>{{ field.label }}</mat-label>
-          <input
-            matInput
-            [type]="field.type === 'password' && !passwordVisible()[field.key] ? 'password' : field.type === 'password' ? 'text' : field.type"
-            [placeholder]="field.placeholder ?? ''"
-            [(ngModel)]="credentials[field.key]"
-          />
-          @if (field.type === 'password') {
-            <button
-              mat-icon-button
-              matSuffix
-              type="button"
-              (click)="togglePasswordVisibility(field.key)"
-            >
-              <mat-icon>{{ passwordVisible()[field.key] ? 'visibility_off' : 'visibility' }}</mat-icon>
-            </button>
+        <div class="form-row">
+          <mat-slide-toggle [(ngModel)]="enabled" color="primary">
+            Enabled
+          </mat-slide-toggle>
+        </div>
+
+        <div class="credentials-section">
+          <span class="section-label">Credentials</span>
+          @for (field of currentPlatform()!.fields; track field.key) {
+            <mat-form-field appearance="outline" class="full-width">
+              <mat-label>{{ field.label }}</mat-label>
+              <input
+                matInput
+                [type]="field.type === 'password' && !passwordVisible()[field.key] ? 'password' : field.type === 'password' ? 'text' : field.type"
+                [placeholder]="field.placeholder ?? ''"
+                [(ngModel)]="credentials[field.key]"
+              />
+              @if (field.type === 'password') {
+                <button
+                  mat-icon-button
+                  matSuffix
+                  type="button"
+                  (click)="togglePasswordVisibility(field.key)"
+                >
+                  <mat-icon>{{ passwordVisible()[field.key] ? 'visibility_off' : 'visibility' }}</mat-icon>
+                </button>
+              }
+            </mat-form-field>
           }
-        </mat-form-field>
+        </div>
+      }
+
+      @if (errorMsg()) {
+        <div class="test-result error">
+          <mat-icon>error</mat-icon>
+          <span>{{ errorMsg() }}</span>
+        </div>
       }
 
       @if (testResult()) {
@@ -85,39 +120,89 @@ export interface AccountDialogData {
     </mat-dialog-content>
 
     <mat-dialog-actions align="end">
-      <button mat-button (click)="onDelete()" color="warn" class="delete-btn">
-        <mat-icon>delete</mat-icon> Remove
-      </button>
+      @if (!isCreate) {
+        @if (testing()) {
+          <button mat-stroked-button disabled>
+            <mat-spinner diameter="18"></mat-spinner>
+          </button>
+        } @else {
+          <button mat-stroked-button (click)="onTest()">
+            <mat-icon>wifi_tethering</mat-icon>
+            Test
+          </button>
+        }
+      }
       <span class="spacer"></span>
-      @if (testing()) {
-        <button mat-stroked-button disabled>
+      <button mat-button mat-dialog-close>Cancel</button>
+      @if (saving()) {
+        <button mat-flat-button color="primary" disabled>
           <mat-spinner diameter="18"></mat-spinner>
         </button>
       } @else {
-        <button mat-stroked-button (click)="onTest()">
-          <mat-icon>wifi_tethering</mat-icon>
-          Test
+        <button mat-flat-button color="primary" (click)="onSave()" [disabled]="!canSave()">
+          {{ isCreate ? 'Create' : 'Save' }}
         </button>
       }
-      <button mat-button mat-dialog-close>Cancel</button>
-      <button mat-flat-button color="primary" (click)="onSave()" [disabled]="!canSave()">
-        Save
-      </button>
     </mat-dialog-actions>
   `,
   styles: `
     :host { display: block; min-width: 420px; }
-    mat-dialog-content { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
-    .form-row { margin-bottom: 8px; }
-    .full-width { width: 100%; }
-    .test-result {
-      display: flex; align-items: center; gap: 8px;
-      padding: 8px 12px; border-radius: 8px; font-size: 13px;
+
+    mat-dialog-content {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 12px;
     }
-    .test-result.ok { background: rgba(76, 175, 80, 0.15); color: #4caf50; }
-    .test-result.error { background: rgba(244, 67, 54, 0.15); color: #f44336; }
+    .full-width { width: 100%; }
+
+    .platform-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--dlg-accent, var(--ab-accent)) 12%, transparent);
+      font-size: 13px;
+      font-weight: 500;
+      margin-bottom: 4px;
+      align-self: flex-start;
+    }
+    .platform-badge mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+      color: var(--dlg-accent, var(--ab-accent));
+    }
+
+    .form-row { margin-bottom: 4px; }
+
+    .credentials-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 4px;
+    }
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--ab-text-muted);
+    }
+
+    .test-result {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    .test-result.ok { background: rgba(76, 175, 80, 0.12); color: #4caf50; }
+    .test-result.error { background: rgba(244, 67, 54, 0.12); color: #f44336; }
+
     .spacer { flex: 1; }
-    .delete-btn { margin-right: auto; }
     mat-dialog-actions { gap: 8px; }
     mat-spinner { display: inline-block; }
   `,
@@ -127,71 +212,100 @@ export class AccountDialogComponent {
   private readonly dialogRef = inject(MatDialogRef<AccountDialogComponent>);
   private readonly api = inject(ApiService);
 
-  enabled = this.data.config.enabled;
-  label = this.data.config.label;
-  environment = this.data.config.environment || this.data.platform.environments[0];
-  credentials: Record<string, string> = { ...this.data.config.credentials };
+  readonly isCreate = this.data.mode === 'create';
+  readonly platformDefs = PLATFORM_DEFS;
+
+  // Form state
+  selectedPlatformId = this.isCreate ? PLATFORM_DEFS[0].id : (this.data as { account: AccountEntry }).account.platform;
+  label = this.isCreate ? '' : (this.data as { account: AccountEntry }).account.label;
+  environment = this.isCreate ? 'demo' : (this.data as { account: AccountEntry }).account.environment;
+  enabled = this.isCreate ? true : (this.data as { account: AccountEntry }).account.enabled;
+  credentials: Record<string, string> = this.isCreate ? {} : { ...(this.data as { account: AccountEntry }).account.credentials };
 
   testing = signal(false);
+  saving = signal(false);
   testResult = signal<AccountTestResult | null>(null);
+  errorMsg = signal('');
   passwordVisible = signal<Record<string, boolean>>({});
 
-  canSave = computed(() => {
-    if (!this.enabled) return true; // can save disabled state
-    return this.data.platform.fields
+  currentPlatform(): PlatformDef | undefined {
+    return getPlatformDef(this.selectedPlatformId);
+  }
+
+  currentIcon(): string {
+    return this.currentPlatform()?.icon ?? 'help_outline';
+  }
+
+  currentPlatformName(): string {
+    return this.currentPlatform()?.name ?? '';
+  }
+
+  currentAccent(): string {
+    return this.currentPlatform()?.accent ?? 'var(--ab-accent)';
+  }
+
+  canSave(): boolean {
+    if (!this.selectedPlatformId) return false;
+    if (!this.label?.trim()) return false;
+    const plat = this.currentPlatform();
+    if (!plat) return false;
+    return plat.fields
       .filter(f => f.required)
       .every(f => !!this.credentials[f.key]?.trim());
-  });
+  }
 
   togglePasswordVisibility(key: string): void {
     this.passwordVisible.update(v => ({ ...v, [key]: !v[key] }));
   }
 
   onSave(): void {
-    this.dialogRef.close({
-      action: 'save' as const,
-      config: {
-        enabled: this.enabled,
+    this.saving.set(true);
+    this.errorMsg.set('');
+    if (this.isCreate) {
+      this.api.createAccount({
+        platform: this.selectedPlatformId,
         label: this.label,
         environment: this.environment,
+        enabled: this.enabled,
         credentials: this.credentials,
-      },
-    });
-  }
-
-  onDelete(): void {
-    this.dialogRef.close({ action: 'delete' as const });
+      }).subscribe({
+        next: () => this.dialogRef.close(true),
+        error: (err) => {
+          this.errorMsg.set(err?.error?.error || err?.message || 'Failed to create account');
+          this.saving.set(false);
+        },
+      });
+    } else {
+      const acc = (this.data as { account: AccountEntry }).account;
+      this.api.saveAccount(acc.id, {
+        label: this.label,
+        environment: this.environment,
+        enabled: this.enabled,
+        credentials: this.credentials,
+      }).subscribe({
+        next: () => this.dialogRef.close(true),
+        error: (err) => {
+          this.errorMsg.set(err?.error?.error || err?.message || 'Failed to save account');
+          this.saving.set(false);
+        },
+      });
+    }
   }
 
   onTest(): void {
+    if (this.isCreate) return;
+    const acc = (this.data as { account: AccountEntry }).account;
     this.testing.set(true);
     this.testResult.set(null);
-
-    // Save first, then test
-    this.api
-      .saveAccount(this.data.platform.id, {
-        enabled: this.enabled,
-        label: this.label,
-        environment: this.environment,
-        credentials: this.credentials,
-      })
-      .subscribe({
-        next: () => {
-          this.api.testAccount(this.data.platform.id).subscribe({
-            next: result => {
-              this.testResult.set(result);
-              this.testing.set(false);
-            },
-            error: () => {
-              this.testResult.set({ ok: false, detail: 'Test request failed' });
-              this.testing.set(false);
-            },
-          });
-        },
-        error: () => {
-          this.testResult.set({ ok: false, detail: 'Failed to save before testing' });
-          this.testing.set(false);
-        },
-      });
+    this.api.testAccount(acc.id).subscribe({
+      next: result => {
+        this.testResult.set(result);
+        this.testing.set(false);
+      },
+      error: () => {
+        this.testResult.set({ ok: false, detail: 'Test request failed' });
+        this.testing.set(false);
+      },
+    });
   }
 }

@@ -10,14 +10,18 @@ export interface PlatformDef {
   id: string;
   name: string;
   icon: string;
+  accent: string;
   environments: string[];
   fields: AccountCredentialField[];
 }
 
-export interface AccountConfig {
-  enabled: boolean;
+/** Stored account entry — has an ID and belongs to a platform. */
+export interface AccountEntry {
+  id: string;
+  platform: string;
   label: string;
   environment: string;
+  enabled: boolean;
   credentials: Record<string, string>;
 }
 
@@ -31,16 +35,18 @@ export const PLATFORM_DEFS: PlatformDef[] = [
     id: 'etoro',
     name: 'eToro',
     icon: 'account_balance',
-    environments: ['demo', 'real'],
+    accent: '#26a69a',
+    environments: [],
     fields: [
-      { key: 'username', label: 'Username', type: 'text', required: true, placeholder: 'eToro username' },
-      { key: 'password', label: 'Password', type: 'password', required: true, placeholder: 'eToro password' },
+      { key: 'apiKey', label: 'Public API Key', type: 'password', required: true, placeholder: 'x-api-key' },
+      { key: 'userKey', label: 'User Key', type: 'password', required: true, placeholder: 'x-user-key (environment tied to key)' },
     ],
   },
   {
     id: 'mt5',
     name: 'MetaTrader 5',
     icon: 'show_chart',
+    accent: '#7c4dff',
     environments: ['demo', 'real'],
     fields: [
       { key: 'login', label: 'Login ID', type: 'number', required: true, placeholder: '12345678' },
@@ -48,14 +54,8 @@ export const PLATFORM_DEFS: PlatformDef[] = [
       { key: 'server', label: 'Server', type: 'text', required: true, placeholder: 'MetaQuotes-Demo' },
     ],
   },
-  {
-    id: 'tradingview',
-    name: 'TradingView',
-    icon: 'monitoring',
-    environments: ['demo', 'real'],
-    fields: [
-      { key: 'username', label: 'Username', type: 'text', required: true, placeholder: 'TradingView username' },
-      { key: 'password', label: 'Password', type: 'password', required: true, placeholder: 'TradingView password' },
-    ],
-  },
 ];
+
+export function getPlatformDef(platformId: string): PlatformDef | undefined {
+  return PLATFORM_DEFS.find(p => p.id === platformId);
+}

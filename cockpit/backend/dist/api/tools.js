@@ -6,7 +6,7 @@ import { getSettings } from '../config.js';
 import { tokenize, parse as parsePine } from '@arpabox/tools/pine-lib';
 import { generate as generateJS } from '@arpabox/tools/pine2js';
 import { generate as generateMQ5 } from '@arpabox/tools/pine2mq5';
-import { buildManifestFromFiles, mergeEngines } from '@arpabox/tools/pines2pine';
+import { buildManifestFromFiles, mergeEngines, detectDeclarationType } from '@arpabox/tools/pines2pine';
 import { buildSettings } from './pines.js';
 const tools = new Hono();
 function getToolDefs() {
@@ -81,16 +81,19 @@ tools.get('/pine-merge-files', (c) => {
             if (statSync(full).isDirectory())
                 walk(full, rel);
             else if (extname(item) === '.pine') {
-                // Sub-indicators are sources, top-level pines are outputs
+                const content = readFileSync(full, 'utf-8');
+                const type = detectDeclarationType(content);
                 if (prefix)
-                    sources.push(rel);
+                    sources.push({ file: rel, type });
                 else
-                    outputs.push(rel);
+                    outputs.push({ file: rel, type });
             }
         }
     }
     walk(dir);
-    return c.json({ sources: sources.sort(), outputs: outputs.sort() });
+    sources.sort((a, b) => a.file.localeCompare(b.file));
+    outputs.sort((a, b) => a.file.localeCompare(b.file));
+    return c.json({ sources, outputs });
 });
 tools.post('/run', async (c) => {
     const req = await c.req.json();
