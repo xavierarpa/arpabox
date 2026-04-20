@@ -127,6 +127,30 @@ function toEntry(id, raw) {
 function shortId() {
     return randomUUID().slice(0, 8);
 }
+function clearMt5BridgeMetadata(creds) {
+    const next = { ...creds };
+    delete next.bridgePort;
+    delete next.bridgeAuthToken;
+    return next;
+}
+function hasMt5AutoConnectCredentials(creds) {
+    return !!creds.login && !!creds.server && !!creds.password;
+}
+function mt5ConnectionChanged(existing, next) {
+    return existing.login !== next.login
+        || existing.server !== next.server
+        || existing.password !== next.password;
+}
+async function stopManagedMt5Account(accountId, deletePortable = false) {
+    const tm = getTerminalManager();
+    await tm.remove(accountId, { deletePortable });
+}
+async function autoConnectMt5Account(accountId, creds) {
+    if (!hasMt5AutoConnectCredentials(creds)) {
+        return { ok: false, detail: 'Missing password for automatic MT5 provisioning' };
+    }
+    return autoConnect(accountId, parseInt(creds.login, 10), creds.server, creds.password);
+}
 // ── GET / — list all accounts ───────────────────────────────────────────────
 accounts.get('/', (c) => {
     const data = readToml();
@@ -137,6 +161,15 @@ accounts.get('/', (c) => {
         return e;
     });
     return c.json(entries);
+});
+// ── GET /raw/:id — load a single account with raw credentials ───────────────
+accounts.get('/raw/:id', (c) => {
+    const id = c.req.param('id');
+    const data = readToml();
+    const section = getAccountsSection(data);
+    if (!section[id])
+        return c.json({ error: 'Account not found' }, 404);
+    return c.json(toEntry(id, section[id]));
 });
 // ── POST / — create new account ─────────────────────────────────────────────
 accounts.post('/', async (c) => {
@@ -158,7 +191,17 @@ accounts.post('/', async (c) => {
         data.accounts = {};
     data.accounts[id] = entry;
     writeToml(data);
-    return c.json({ id, ...entry }, 201);
+    let bridge;
+    if (entry.platform === 'mt5' && entry.enabled) {
+        try {
+            bridge = await autoConnectMt5Account(id, entry.credentials);
+        }
+        catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            bridge = { ok: false, detail: `Automatic MT5 connection failed: ${msg}` };
+        }
+    }
+    return c.json({ id, ...entry, bridge }, 201);
 });
 // ── PUT /:id — update account ───────────────────────────────────────────────
 accounts.put('/:id', async (c) => {
@@ -171,24 +214,54 @@ accounts.put('/:id', async (c) => {
     const existing = section[id];
     const existingCreds = existing.credentials ?? {};
     const incomingCreds = body.credentials ?? existingCreds;
+<<<<<<< Updated upstream
+=======
+    const nextCreds = unredactCredentials(incomingCreds, existingCreds);
+    const shouldReconnectMt5 = existing.platform === 'mt5' && mt5ConnectionChanged(existingCreds, nextCreds);
+    const enabled = body.enabled ?? existing.enabled;
+>>>>>>> Stashed changes
     const updated = {
         platform: existing.platform, // platform cannot change
         label: body.label ?? existing.label,
         environment: body.environment ?? existing.environment,
+<<<<<<< Updated upstream
         enabled: body.enabled ?? existing.enabled,
         credentials: unredactCredentials(incomingCreds, existingCreds),
+=======
+        enabled,
+        credentials: existing.platform === 'mt5' && (!enabled || shouldReconnectMt5)
+            ? clearMt5BridgeMetadata(nextCreds)
+            : nextCreds,
+>>>>>>> Stashed changes
     };
+    if (existing.platform === 'mt5' && (!enabled || shouldReconnectMt5)) {
+        await stopManagedMt5Account(id);
+    }
     data.accounts[id] = updated;
     writeToml(data);
-    return c.json({ status: 'saved' });
+    let bridge;
+    if (existing.platform === 'mt5' && enabled) {
+        try {
+            bridge = await autoConnectMt5Account(id, updated.credentials);
+        }
+        catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            bridge = { ok: false, detail: `Automatic MT5 connection failed: ${msg}` };
+        }
+    }
+    return c.json({ status: 'saved', bridge });
 });
 // ── DELETE /:id ─────────────────────────────────────────────────────────────
-accounts.delete('/:id', (c) => {
+accounts.delete('/:id', async (c) => {
     const id = c.req.param('id');
     const data = readToml();
     const section = data.accounts;
     if (!section?.[id])
         return c.json({ error: 'Account not found' }, 404);
+    const account = toEntry(id, section[id]);
+    if (account.platform === 'mt5') {
+        await stopManagedMt5Account(id, true);
+    }
     delete section[id];
     if (!Object.keys(section).length)
         delete data.accounts;

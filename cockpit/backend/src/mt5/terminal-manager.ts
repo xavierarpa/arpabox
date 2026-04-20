@@ -4,7 +4,11 @@
 // The EA embeds an HTTP server, so no Python bridge is needed per-account.
 
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
+<<<<<<< Updated upstream
 import { cp, mkdir, access, readdir, writeFile } from 'node:fs/promises';
+=======
+import { cp, mkdir, access, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+>>>>>>> Stashed changes
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { randomBytes } from 'node:crypto';
@@ -20,6 +24,27 @@ const EA_SOURCE_DIR = join(
   import.meta.dirname ?? '.',
   '..', '..', '..', '..', 'scripts', 'platforms', 'metatrader5', 'bridge', 'mql5',
 );
+<<<<<<< Updated upstream
+=======
+const PROVISION_MARKER = '.arpabox-portable-ready';
+
+function ensureIniKey(content: string, section: string, key: string, value: string): string {
+  const sectionRegex = new RegExp(`(^|\\n)\\[${section}\\]\\n([\\s\\S]*?)(?=\\n\\[|$)`, 'm');
+  const match = content.match(sectionRegex);
+  if (!match) {
+    const suffix = content && !content.endsWith('\n') ? '\n' : '';
+    return `${content}${suffix}[${section}]\n${key}=${value}\n`;
+  }
+
+  const block = match[0];
+  const keyRegex = new RegExp(`^${key}=.*$`, 'm');
+  const updatedBlock = keyRegex.test(block)
+    ? block.replace(keyRegex, `${key}=${value}`)
+    : `${block}${block.endsWith('\n') ? '' : '\n'}${key}=${value}\n`;
+
+  return content.replace(block, updatedBlock);
+}
+>>>>>>> Stashed changes
 
 export class TerminalManager {
   private instances = new Map<string, TerminalInstance>();
@@ -72,7 +97,11 @@ export class TerminalManager {
       this.instances.delete(account.id);
     }
 
+<<<<<<< Updated upstream
     const port = BASE_PORT + this.instances.size;
+=======
+    const port = this.allocatePort();
+>>>>>>> Stashed changes
     const authToken = randomBytes(16).toString('hex');
     const portableDir = join(this.portablesRoot, `mt5_${account.id}`);
 
@@ -146,6 +175,27 @@ export class TerminalManager {
     // Don't kill manual instances — we don't own the process
     if (instance?.manual) return;
 
+<<<<<<< Updated upstream
+=======
+    if (instance?.portableDir) {
+      const terminalExe = join(instance.portableDir, 'terminal64.exe');
+      try {
+        execFileSync('powershell.exe', [
+          '-NoProfile',
+          '-Command',
+          [
+            `$targetExe = ${JSON.stringify(terminalExe)}`,
+            `Get-CimInstance Win32_Process -Filter "Name = 'terminal64.exe'" |`,
+            'Where-Object { $_.ExecutablePath -eq $targetExe } |',
+            'ForEach-Object { Stop-Process -Id $_.ProcessId -Force }',
+          ].join(' '),
+        ], { timeout: 15_000, stdio: 'ignore' });
+      } catch {
+        // Ignore process lookup failures and still clear the manager state.
+      }
+    }
+
+>>>>>>> Stashed changes
     const proc = this.processes.get(accountId);
     if (proc && proc.pid) {
       proc.kill();
@@ -157,6 +207,22 @@ export class TerminalManager {
     this.processes.delete(accountId);
   }
 
+<<<<<<< Updated upstream
+=======
+  async remove(accountId: string, options?: { deletePortable?: boolean }): Promise<void> {
+    const instance = this.instances.get(accountId);
+    if (!instance) return;
+
+    await this.stop(accountId);
+    this.instances.delete(accountId);
+    this.processes.delete(accountId);
+
+    if (options?.deletePortable && instance.portableDir) {
+      await rm(instance.portableDir, { recursive: true, force: true });
+    }
+  }
+
+>>>>>>> Stashed changes
   getInstance(accountId: string): TerminalInstance | undefined {
     return this.instances.get(accountId);
   }
@@ -197,16 +263,52 @@ export class TerminalManager {
     return inst;
   }
 
+<<<<<<< Updated upstream
+=======
+  private allocatePort(): number {
+    const usedPorts = new Set(Array.from(this.instances.values(), (instance) => instance.port));
+    let port = BASE_PORT;
+    while (usedPorts.has(port)) {
+      port += 1;
+    }
+    return port;
+  }
+
+>>>>>>> Stashed changes
   private async setupPortableDir(instance: TerminalInstance): Promise<void> {
     const dir = instance.portableDir;
     await mkdir(dir, { recursive: true });
 
+<<<<<<< Updated upstream
     // Check if terminal files already exist
     try {
       await access(join(dir, 'terminal64.exe'));
       return; // Already provisioned
     } catch { /* not yet copied */ }
 
+=======
+    // Legacy portables built from a minimal directory skeleton never initialize
+    // proper chart windows, so only trust directories we provisioned with the
+    // cloned-data strategy.
+    let alreadyProvisioned = false;
+    try {
+      await access(join(dir, PROVISION_MARKER));
+      alreadyProvisioned = true;
+    } catch { /* not yet copied */ }
+
+    if (alreadyProvisioned) {
+      return;
+    }
+
+    await rm(dir, { recursive: true, force: true });
+    await mkdir(dir, { recursive: true });
+
+    const dataDir = await this.findMt5DataDir();
+    if (!dataDir) {
+      throw new Error('No MT5 data directory found under %APPDATA%/MetaQuotes/Terminal');
+    }
+
+>>>>>>> Stashed changes
     // Copy essential terminal files
     const essentialFiles = ['terminal64.exe', 'metaeditor64.exe', 'metatester64.exe'];
     for (const file of essentialFiles) {
@@ -218,6 +320,7 @@ export class TerminalManager {
       }
     }
 
+<<<<<<< Updated upstream
     // Copy DLLs and other supporting directories
     for (const sub of ['config', 'MQL5']) {
       await mkdir(join(dir, sub), { recursive: true });
@@ -240,6 +343,45 @@ export class TerminalManager {
         '',
       ].join('\n'), 'utf-8');
     }
+=======
+    // Minimal hand-built portable dirs never initialize real chart windows in MT5.
+    // Clone a known-good data dir so Profiles/config/temp are in a state MT5 accepts.
+    for (const sub of ['bases', 'config', 'MQL5', 'temp', 'Tester']) {
+      try {
+        await cp(join(dataDir, sub), join(dir, sub), { recursive: true, force: true });
+      } catch {
+        if (sub === 'config' || sub === 'MQL5') {
+          throw new Error(`Cannot clone MT5 data subdirectory: ${sub}`);
+        }
+      }
+    }
+
+    await mkdir(join(dir, 'config'), { recursive: true });
+    await mkdir(join(dir, 'MQL5'), { recursive: true });
+
+    // Keep the cloned terminal state but force the flags required by the bridge.
+    const terminalIni = join(dir, 'config', 'terminal.ini');
+    let terminalContent = '';
+    try {
+      terminalContent = await readFile(terminalIni, 'utf-8');
+    } catch { /* create below */ }
+    terminalContent = ensureIniKey(terminalContent, 'Options', 'ExpertsEnable', '1');
+    await writeFile(terminalIni, terminalContent, 'utf-8');
+
+    const commonIni = join(dir, 'config', 'common.ini');
+    let commonContent = '';
+    try {
+      commonContent = await readFile(commonIni, 'utf-8');
+    } catch { /* create below */ }
+    commonContent = ensureIniKey(commonContent, 'Experts', 'AllowDllImport', '1');
+    commonContent = ensureIniKey(commonContent, 'Experts', 'Enabled', '1');
+    commonContent = ensureIniKey(commonContent, 'Experts', 'Account', '1');
+    commonContent = ensureIniKey(commonContent, 'Experts', 'Profile', '1');
+    commonContent = ensureIniKey(commonContent, 'Experts', 'Chart', '0');
+    await writeFile(commonIni, commonContent, 'utf-8');
+
+    await writeFile(join(dir, PROVISION_MARKER), 'ok\n', 'utf-8');
+>>>>>>> Stashed changes
   }
 
   private async deployEA(instance: TerminalInstance): Promise<void> {
@@ -303,6 +445,7 @@ export class TerminalManager {
   }
 
   /** Find the MQL5/Include folder in the MT5 data directory (%APPDATA%/MetaQuotes/Terminal/<hash>/). */
+<<<<<<< Updated upstream
   private async findMt5DataInclude(): Promise<string | null> {
     const terminalRoot = join(homedir(), 'AppData', 'Roaming', 'MetaQuotes', 'Terminal');
     try {
@@ -316,6 +459,49 @@ export class TerminalManager {
         } catch { /* not this one */ }
       }
     } catch { /* no terminal folder */ }
+=======
+  private async findMt5DataDir(): Promise<string | null> {
+    const terminalRoot = join(homedir(), 'AppData', 'Roaming', 'MetaQuotes', 'Terminal');
+    try {
+      const entries = await readdir(terminalRoot, { withFileTypes: true });
+      const candidates: Array<{ dir: string; mtimeMs: number }> = [];
+
+      for (const entry of entries) {
+        if (!entry.isDirectory() || entry.name === 'Common' || entry.name === 'Community' || entry.name === 'Help') {
+          continue;
+        }
+
+        const dir = join(terminalRoot, entry.name);
+        const commonIni = join(dir, 'config', 'common.ini');
+        const chartsDir = join(dir, 'MQL5', 'Profiles', 'Charts');
+
+        try {
+          await access(commonIni);
+          await access(chartsDir);
+          const { mtimeMs } = await stat(commonIni);
+          candidates.push({ dir, mtimeMs });
+        } catch {
+          // Not a usable MT5 data dir.
+        }
+      }
+
+      candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
+      return candidates[0]?.dir ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async findMt5DataInclude(): Promise<string | null> {
+    const dataDir = await this.findMt5DataDir();
+    if (!dataDir) return null;
+
+    const candidate = join(dataDir, 'MQL5', 'Include');
+    try {
+      await access(join(candidate, 'Trade'));
+      return candidate;
+    } catch { /* missing include tree */ }
+>>>>>>> Stashed changes
     return null;
   }
 

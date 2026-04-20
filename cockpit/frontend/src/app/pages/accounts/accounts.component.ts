@@ -88,6 +88,12 @@ interface AccountSummary {
                   @if (acc.platform === 'mt5' && acc.credentials['login']) {
                     <span class="meta-detail">#{{ acc.credentials['login'] }}</span>
                   }
+<<<<<<< Updated upstream
+=======
+                  @if (acc.platform === 'mt5' && acc.credentials['bridgePort']) {
+                    <span class="bridge-port">EA port {{ acc.credentials['bridgePort'] }}</span>
+                  }
+>>>>>>> Stashed changes
                   @if (acc.platform === 'mt5') {
                     @if (summaries().get(acc.id)) {
                       <span class="bridge-badge connected">bridge connected</span>
@@ -138,12 +144,13 @@ interface AccountSummary {
     }
   `,
   styles: `
-    :host { display: block; max-width: 820px; }
+    :host { display: block; width: 100%; max-width: none; }
 
     .page-header {
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
+      gap: 16px;
       margin-bottom: 28px;
     }
     h1 { margin: 0; font-size: 24px; font-weight: 600; }
@@ -193,6 +200,7 @@ interface AccountSummary {
       display: flex;
       align-items: center;
       gap: 12px;
+      flex: 1;
       min-width: 0;
     }
 
@@ -224,6 +232,7 @@ interface AccountSummary {
     .row-meta {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 8px;
       margin-top: 2px;
     }
@@ -271,6 +280,15 @@ interface AccountSummary {
       opacity: 0.7;
     }
 
+<<<<<<< Updated upstream
+=======
+    .bridge-port {
+      font-size: 11px;
+      color: color-mix(in srgb, var(--ab-text-muted) 86%, transparent);
+      letter-spacing: 0.2px;
+    }
+
+>>>>>>> Stashed changes
     .bridge-badge {
       display: inline-block;
       padding: 1px 8px;
@@ -386,12 +404,31 @@ export class AccountsComponent implements OnDestroy {
   }
 
   openEdit(account: AccountEntry): void {
-    const ref = this.dialog.open(AccountDialogComponent, {
-      data: { mode: 'edit', account: { ...account, credentials: { ...account.credentials } } } satisfies AccountDialogData,
-      width: '480px',
-    });
-    ref.afterClosed().subscribe(result => {
-      if (result) this.loadAccounts();
+    this.api.getAccount(account.id).subscribe({
+      next: fullAccount => {
+        const ref = this.dialog.open(AccountDialogComponent, {
+          data: {
+            mode: 'edit',
+            account: { ...fullAccount, credentials: { ...fullAccount.credentials } },
+          } satisfies AccountDialogData,
+          width: '560px',
+        });
+        ref.afterClosed().subscribe(result => {
+          if (result) this.loadAccounts();
+        });
+      },
+      error: () => {
+        const ref = this.dialog.open(AccountDialogComponent, {
+          data: {
+            mode: 'edit',
+            account: { ...account, credentials: { ...account.credentials } },
+          } satisfies AccountDialogData,
+          width: '560px',
+        });
+        ref.afterClosed().subscribe(result => {
+          if (result) this.loadAccounts();
+        });
+      },
     });
   }
 

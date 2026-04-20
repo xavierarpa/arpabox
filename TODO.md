@@ -34,3 +34,4 @@
   Each item should display the action name (e.g. `XAUUSD`) with the trade count and total P&L
   result (e.g. `XAUUSD (5 trades, +32.50)`). Selecting an action should filter the trade list
   to show only trades for that symbol/action. The trade dropdown then shows the filtered trades.
+sfd
