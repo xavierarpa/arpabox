@@ -8,13 +8,14 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { DecimalPipe } from '@angular/common';
 import { Subscription } from 'rxjs';
 import { ApiService } from '../../core/api.service';
-import { AccountEntry, AccountInfoResponse, getPlatformDef } from './models/account.models';
+import { AccountEntry, AccountInfoResponse, EtoroClientPortfolio, getPlatformDef } from './models/account.models';
 import { AccountDialogComponent, AccountDialogData } from './account-dialog/account-dialog.component';
 
 interface AccountSummary {
   equity: number;
   unrealizedPnl: number;
   isReadonly: boolean;
+  environment: string;
 }
 
 @Component({
@@ -69,9 +70,9 @@ interface AccountSummary {
                 <div class="row-label">{{ acc.label || 'Untitled' }}</div>
                 <div class="row-meta">
                   <span class="platform-tag">{{ platformName(acc.platform) }}</span>
-                  @if (acc.environment) {
-                    <span class="env-badge" [class.real]="acc.environment === 'real'">
-                      {{ acc.environment }}
+                  @if (acc.environment || summaries().get(acc.id)?.environment; as env) {
+                    <span class="env-badge" [class.real]="env === 'real'">
+                      {{ env }}
                     </span>
                   }
                   @if (summaries().get(acc.id); as s) {
@@ -80,6 +81,12 @@ interface AccountSummary {
                     } @else {
                       <span class="access-badge readwrite">read-write</span>
                     }
+                  }
+                  @if (acc.platform === 'mt5' && acc.credentials['server']) {
+                    <span class="meta-detail">{{ acc.credentials['server'] }}</span>
+                  }
+                  @if (acc.platform === 'mt5' && acc.credentials['login']) {
+                    <span class="meta-detail">#{{ acc.credentials['login'] }}</span>
                   }
                 </div>
               </div>
@@ -251,6 +258,12 @@ interface AccountSummary {
       color: var(--ab-profit);
     }
 
+    .meta-detail {
+      font-size: 11px;
+      color: var(--ab-text-muted);
+      opacity: 0.7;
+    }
+
     .row-right {
       display: flex;
       align-items: center;
@@ -390,19 +403,33 @@ export class AccountsComponent implements OnDestroy {
       if (!acc.enabled) continue;
       const sub = this.api.getAccountInfo(acc.id).subscribe({
         next: (info: AccountInfoResponse) => {
-          const cp = info.pnl?.clientPortfolio;
-          if (!cp) return;
-          const summary = this.computeSummary(cp, info.readonly ?? false);
-          const updated = new Map(this.summaries());
-          updated.set(acc.id, summary);
-          this.summaries.set(updated);
+          let summary: AccountSummary | null = null;
+
+          if ('accountInfo' in info && info.platform === 'mt5') {
+            const ai = info.accountInfo;
+            summary = {
+              equity: ai.equity,
+              unrealizedPnl: ai.equity - ai.balance,
+              isReadonly: info.readonly ?? false,
+              environment: info.environment ?? '',
+            };
+          } else if ('pnl' in info) {
+            const cp = info.pnl?.clientPortfolio;
+            if (cp) summary = this.computeEtoroSummary(cp, info.readonly ?? false, info.environment ?? '');
+          }
+
+          if (summary) {
+            const updated = new Map(this.summaries());
+            updated.set(acc.id, summary);
+            this.summaries.set(updated);
+          }
         },
       });
       this.infoSubs.push(sub);
     }
   }
 
-  private computeSummary(cp: AccountInfoResponse['pnl']['clientPortfolio'], isReadonly: boolean): AccountSummary {
+  private computeEtoroSummary(cp: EtoroClientPortfolio, isReadonly: boolean, environment: string): AccountSummary {
     let pending = 0;
     for (const o of cp.ordersForOpen ?? []) {
       if ((o.mirrorID ?? 0) === 0) pending += o.amount;
@@ -428,6 +455,6 @@ export class AccountsComponent implements OnDestroy {
       unrealizedPnl += m.closedPositionsNetProfit ?? 0;
     }
 
-    return { equity: availableCash + invested + unrealizedPnl, unrealizedPnl, isReadonly };
+    return { equity: availableCash + invested + unrealizedPnl, unrealizedPnl, isReadonly, environment };
   }
 }

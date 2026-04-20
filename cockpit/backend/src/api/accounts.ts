@@ -11,6 +11,34 @@ const accounts = new Hono();
 
 const VALID_PLATFORMS = new Set(['etoro', 'mt5']);
 
+const MT5_BRIDGE_URL = 'http://localhost:8510';
+
+// ── MT5 Bridge Helpers ──────────────────────────────────────────────────────
+
+async function mt5BridgeCall<T = unknown>(path: string, opts: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${MT5_BRIDGE_URL}${path}`, {
+    ...opts,
+    headers: { 'Content-Type': 'application/json', ...opts.headers },
+    signal: opts.signal ?? AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`MT5 bridge ${path} returned ${res.status}: ${text.slice(0, 200)}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+async function mt5Login(creds: Record<string, string>): Promise<void> {
+  await mt5BridgeCall('/api/login', {
+    method: 'POST',
+    body: JSON.stringify({
+      account: Number(creds.login),
+      password: creds.password,
+      server: creds.server,
+    }),
+  });
+}
+
 // ── eToro Instrument Cache ──────────────────────────────────────────────────
 
 interface InstrumentInfo {
@@ -246,17 +274,22 @@ accounts.post('/:id/test', async (c) => {
 
   if (account.platform === 'mt5') {
     if (!creds.login || !creds.password || !creds.server) return c.json({ ok: false, detail: 'Missing login, password, or server' });
-    // MT5 bridge test: call FastAPI health endpoint
     try {
-      const res = await fetch('http://localhost:8001/health', {
-        signal: AbortSignal.timeout(5_000),
-      });
-      if (res.ok) {
-        return c.json({ ok: true, detail: 'MT5 bridge reachable' });
+      // Health check first
+      await mt5BridgeCall('/api/health');
+      // Attempt actual login with credentials
+      await mt5Login(creds);
+      // Verify by fetching account info
+      const info = await mt5BridgeCall<Record<string, unknown>>('/api/account-info');
+      const login = info.login ?? creds.login;
+      const server = info.server ?? creds.server;
+      return c.json({ ok: true, detail: `Connected: account ${login} on ${server}` });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('fetch failed') || msg.includes('ECONNREFUSED')) {
+        return c.json({ ok: false, detail: `MT5 bridge not reachable at ${MT5_BRIDGE_URL}` });
       }
-      return c.json({ ok: false, detail: `MT5 bridge returned ${res.status}` });
-    } catch {
-      return c.json({ ok: false, detail: 'MT5 bridge not reachable (is it running on port 8001?)' });
+      return c.json({ ok: false, detail: `MT5 login failed: ${msg}` });
     }
   }
 
@@ -366,7 +399,92 @@ accounts.get('/:id/info', async (c) => {
   }
 
   if (account.platform === 'mt5') {
-    return c.json({ error: 'MT5 account info not yet implemented' }, 501);
+    if (!creds.login || !creds.password || !creds.server) {
+      return c.json({ error: 'Missing MT5 credentials (login, password, server)' }, 400);
+    }
+    try {
+      // Login to the correct account (only one session at a time)
+      await mt5Login(creds);
+
+      // Fetch account info, positions, and orders in parallel
+      const [accountInfo, positions, orders] = await Promise.all([
+        mt5BridgeCall<Record<string, unknown>>('/api/account-info'),
+        mt5BridgeCall<Array<Record<string, unknown>>>('/api/positions'),
+        mt5BridgeCall<Array<Record<string, unknown>>>('/api/orders'),
+      ]);
+
+      // Detect environment from server name
+      const serverName = (accountInfo.server as string) ?? creds.server;
+      const detectedEnv = /demo/i.test(serverName) ? 'demo' : 'real';
+
+      // Persist detected environment if it differs
+      if (account.environment !== detectedEnv) {
+        const freshData = readToml();
+        const freshSection = getAccountsSection(freshData);
+        if (freshSection[id]) {
+          freshSection[id].environment = detectedEnv;
+          writeToml(freshData);
+        }
+      }
+
+      // trade_allowed = false means investor (read-only) password
+      const readonly = !(accountInfo.trade_allowed ?? true);
+
+      return c.json({
+        platform: 'mt5',
+        environment: detectedEnv,
+        readonly,
+        accountInfo: {
+          login: accountInfo.login,
+          balance: accountInfo.balance,
+          equity: accountInfo.equity,
+          margin: accountInfo.margin,
+          marginFree: accountInfo.margin_free,
+          marginLevel: accountInfo.margin_level,
+          currency: accountInfo.currency,
+          server: accountInfo.server,
+          leverage: accountInfo.leverage,
+          tradeAllowed: accountInfo.trade_allowed,
+        },
+        positions: (positions ?? []).map((p) => ({
+          ticket: p.ticket,
+          symbol: p.symbol,
+          type: p.type,          // 0 = BUY, 1 = SELL
+          volume: p.volume,
+          priceOpen: p.price_open,
+          priceCurrent: p.price_current,
+          sl: p.sl,
+          tp: p.tp,
+          profit: p.profit,
+          swap: p.swap,
+          commission: p.commission ?? 0,
+          magic: p.magic,
+          comment: p.comment,
+          time: p.time,
+          timeUpdate: p.time_update,
+        })),
+        orders: (orders ?? []).map((o) => ({
+          ticket: o.ticket,
+          symbol: o.symbol,
+          type: o.type,
+          volumeInitial: o.volume_initial,
+          volumeCurrent: o.volume_current,
+          priceOpen: o.price_open,
+          priceCurrent: o.price_current,
+          sl: o.sl,
+          tp: o.tp,
+          magic: o.magic,
+          comment: o.comment,
+          time: o.time_setup,
+        })),
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('fetch failed') || msg.includes('ECONNREFUSED')) {
+        return c.json({ error: `MT5 bridge not reachable at ${MT5_BRIDGE_URL}` }, 502);
+      }
+      return c.json({ error: `MT5 error: ${msg}` }, 502);
+    }
   }
 
   return c.json({ error: 'Unknown platform' }, 400);

@@ -86,6 +86,7 @@ export class ReportComponent implements OnInit {
   protected selectedSymbol = signal<string | null>(null);
 
   protected isSymbolView = computed(() => this.selectedSymbol() !== null);
+  protected hasMultipleInstruments = computed(() => Object.keys(this.instrumentSummaries()).length > 1);
 
   protected symbolHasTrades(sym: string): boolean {
     return (this.instrumentSummaries()[sym]?.metrics?.total_trades ?? 0) > 0;

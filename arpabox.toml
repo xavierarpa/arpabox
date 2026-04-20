@@ -45,8 +45,14 @@ label = "Xavi Real (read)"
 environment = "real"
 enabled = true
 
-[accounts.addd0b61]
+[accounts.c5c370ab]
 platform = "mt5"
-label = "aa"
+label = "Xavi MT5 - Demo MetaQuotes"
+environment = "demo"
+enabled = true
+
+[accounts.274ac072]
+platform = "mt5"
+label = "Xavi MT5 - Demo FTMO"
 environment = "demo"
 enabled = true

@@ -74,8 +74,8 @@
       <app-pnl-per-trade [trades]="trades()" />
     </div>
 
-    <!-- Instrument comparison table — only in aggregate view -->
-    @if (!isSymbolView()) {
+    <!-- Instrument comparison table — only when multiple instruments -->
+    @if (!isSymbolView() && hasMultipleInstruments()) {
       <div class="chart-grid wide">
         <app-instrument-table
           [instrumentSummaries]="instrumentSummaries()"

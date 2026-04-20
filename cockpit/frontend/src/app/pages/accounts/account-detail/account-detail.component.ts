@@ -10,8 +10,13 @@ import { forkJoin, Subscription } from 'rxjs';
 import { ApiService } from '../../../core/api.service';
 import {
   AccountEntry,
+  AccountInfoResponse,
   EtoroClientPortfolio,
   EtoroPosition,
+  MT5AccountInfo,
+  MT5InfoResponse,
+  MT5Position,
+  MT5Order,
   getPlatformDef,
 } from '../models/account.models';
 
@@ -68,13 +73,22 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   isReadonly = signal(false);
   portfolio = signal<EtoroClientPortfolio | null>(null);
 
+  // MT5-specific state
+  mt5AccountInfo = signal<MT5AccountInfo | null>(null);
+  mt5Positions = signal<MT5Position[]>([]);
+  mt5Orders = signal<MT5Order[]>([]);
+
+  /** Which platform is this account? */
+  isMT5 = computed(() => this.account()?.platform === 'mt5');
+
   platformDef = computed(() => {
     const acc = this.account();
     return acc ? getPlatformDef(acc.platform) : undefined;
   });
 
-  /** Available Cash = credit - pending order amounts */
+  /** Available Cash = credit - pending order amounts (eToro) or marginFree (MT5) */
   availableCash = computed(() => {
+    if (this.isMT5()) return this.mt5AccountInfo()?.marginFree ?? null;
     const p = this.portfolio();
     if (!p) return null;
     let pending = 0;
@@ -87,8 +101,9 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     return p.credit - pending;
   });
 
-  /** Total Invested */
+  /** Total Invested (eToro) or margin used (MT5) */
   totalInvested = computed(() => {
+    if (this.isMT5()) return this.mt5AccountInfo()?.margin ?? null;
     const p = this.portfolio();
     if (!p) return null;
     let total = 0;
@@ -108,6 +123,11 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
   /** Unrealized PnL */
   unrealizedPnl = computed(() => {
+    if (this.isMT5()) {
+      const info = this.mt5AccountInfo();
+      if (!info) return null;
+      return info.equity - info.balance;
+    }
     const p = this.portfolio();
     if (!p) return null;
     let total = 0;
@@ -119,8 +139,9 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     return total;
   });
 
-  /** Equity = available cash + invested + unrealized */
+  /** Equity = available cash + invested + unrealized (eToro) or direct equity (MT5) */
   equity = computed(() => {
+    if (this.isMT5()) return this.mt5AccountInfo()?.equity ?? null;
     const cash = this.availableCash();
     const invested = this.totalInvested();
     const unreal = this.unrealizedPnl();
@@ -144,10 +165,24 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     return [...p.orders, ...p.stockOrders, ...p.entryOrders];
   });
 
-  hasPositions = computed(() => this.positions().length > 0);
+  hasPositions = computed(() => this.isMT5() ? this.mt5Positions().length > 0 : this.positions().length > 0);
 
   // ── Side Distribution ───────────────────────────────────────────────────
   sideDistribution = computed(() => {
+    if (this.isMT5()) {
+      const pos = this.mt5Positions();
+      let longAmt = 0, shortAmt = 0, longCount = 0, shortCount = 0;
+      for (const p of pos) {
+        const notional = p.volume * p.priceOpen;
+        if (p.type === 0) { longAmt += notional; longCount++; }
+        else { shortAmt += notional; shortCount++; }
+      }
+      const total = longAmt + shortAmt;
+      return {
+        long: { amount: longAmt, pct: total ? longAmt / total * 100 : 0, count: longCount },
+        short: { amount: shortAmt, pct: total ? shortAmt / total * 100 : 0, count: shortCount },
+      };
+    }
     const pos = this.positions();
     let longAmt = 0, shortAmt = 0, longCount = 0, shortCount = 0;
     for (const p of pos) {
@@ -163,6 +198,22 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
   // ── Risk Overview ───────────────────────────────────────────────────────
   riskOverview = computed(() => {
+    if (this.isMT5()) {
+      const pos = this.mt5Positions();
+      let noSL = 0, totalMaxLoss = 0;
+      for (const p of pos) {
+        const hasSL = p.sl > 0;
+        if (!hasSL) { noSL++; totalMaxLoss += p.volume * p.priceOpen; continue; }
+        const dist = Math.abs(p.priceOpen - p.sl);
+        totalMaxLoss += dist * p.volume;
+      }
+      const eq = this.equity();
+      return {
+        positionsWithoutSL: noSL,
+        totalMaxLoss,
+        maxLossPctOfEquity: eq ? totalMaxLoss / eq * 100 : 0,
+      };
+    }
     const pos = this.positions();
     let noSL = 0, totalMaxLoss = 0;
     for (const p of pos) {
@@ -196,6 +247,20 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     { key: 'fees', label: 'Fees', align: 'right', getValue: p => (p.totalFees ?? 0) + (p.totalExternalFees ?? 0) },
   ];
 
+  readonly mt5PosColumns: { key: string; label: string; align?: 'right' | 'center'; getValue: (p: MT5Position) => number | string }[] = [
+    { key: 'symbol', label: 'Symbol', getValue: p => p.symbol },
+    { key: 'side', label: 'Side', align: 'center', getValue: p => p.type === 0 ? 'BUY' : 'SELL' },
+    { key: 'volume', label: 'Volume', align: 'right', getValue: p => p.volume },
+    { key: 'priceOpen', label: 'Open', align: 'right', getValue: p => p.priceOpen },
+    { key: 'priceCurrent', label: 'Current', align: 'right', getValue: p => p.priceCurrent },
+    { key: 'sl', label: 'SL', align: 'right', getValue: p => p.sl },
+    { key: 'tp', label: 'TP', align: 'right', getValue: p => p.tp },
+    { key: 'profit', label: 'Profit', align: 'right', getValue: p => p.profit },
+    { key: 'swap', label: 'Swap', align: 'right', getValue: p => p.swap },
+    { key: 'commission', label: 'Comm.', align: 'right', getValue: p => p.commission },
+    { key: 'time', label: 'Opened', getValue: p => p.time },
+  ];
+
   sortKey = signal<SortKey>('pnl');
   sortDir = signal<SortDir>('desc');
 
@@ -204,6 +269,22 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     const key = this.sortKey();
     const dir = this.sortDir();
     const col = this.posColumns.find(c => c.key === key);
+    if (!col) return list;
+
+    return [...list].sort((a, b) => {
+      const va = col.getValue(a);
+      const vb = col.getValue(b);
+      const d = dir === 'asc' ? 1 : -1;
+      if (typeof va === 'string' && typeof vb === 'string') return d * va.localeCompare(vb);
+      return d * ((va as number) - (vb as number));
+    });
+  });
+
+  sortedMt5Positions = computed(() => {
+    const list = this.mt5Positions();
+    const key = this.sortKey();
+    const dir = this.sortDir();
+    const col = this.mt5PosColumns.find(c => c.key === key);
     if (!col) return list;
 
     return [...list].sort((a, b) => {
@@ -258,6 +339,13 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     return pos.stopLossRate < pos.openRate ? 'profit' : '';
   }
 
+  /** MT5: SL is 'in profit' when it protects gains. */
+  mt5SlInProfit(pos: MT5Position): boolean {
+    if (!pos.sl) return false;
+    if (pos.type === 0) return pos.sl > pos.priceOpen; // BUY: SL above open
+    return pos.sl < pos.priceOpen; // SELL: SL below open
+  }
+
   onRefreshIntervalChange(value: number): void {
     this.refreshInterval.set(value);
     this.startRefreshTimer();
@@ -296,11 +384,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
           return;
         }
         this.account.set(acc);
-        this.pnlEnv.set(info.environment);
-        this.isReadonly.set(info.readonly ?? false);
-        this.portfolio.set(info.pnl.clientPortfolio);
-        this.lastUpdated.set(new Date());
-        this.updateLastUpdatedText();
+        this.applyInfo(info);
         this.loading.set(false);
       },
       error: (err) => {
@@ -315,14 +399,31 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     if (!this.accountId) return;
     this.refreshSub?.unsubscribe();
     this.refreshSub = this.api.getAccountInfo(this.accountId).subscribe({
-      next: (info) => {
-        this.pnlEnv.set(info.environment);
-        this.isReadonly.set(info.readonly ?? false);
-        this.portfolio.set(info.pnl.clientPortfolio);
-        this.lastUpdated.set(new Date());
-        this.updateLastUpdatedText();
-      },
+      next: (info) => this.applyInfo(info),
       // Silently ignore refresh errors — stale data stays visible
     });
+  }
+
+  private applyInfo(info: AccountInfoResponse): void {
+    this.pnlEnv.set(info.environment);
+    this.isReadonly.set(info.readonly ?? false);
+
+    if ('accountInfo' in info && info.platform === 'mt5') {
+      // MT5 response
+      this.mt5AccountInfo.set(info.accountInfo);
+      this.mt5Positions.set(info.positions ?? []);
+      this.mt5Orders.set(info.orders ?? []);
+      this.portfolio.set(null);
+    } else {
+      // eToro response
+      const etoro = info as { pnl: { clientPortfolio: EtoroClientPortfolio } };
+      this.portfolio.set(etoro.pnl.clientPortfolio);
+      this.mt5AccountInfo.set(null);
+      this.mt5Positions.set([]);
+      this.mt5Orders.set([]);
+    }
+
+    this.lastUpdated.set(new Date());
+    this.updateLastUpdatedText();
   }
 }

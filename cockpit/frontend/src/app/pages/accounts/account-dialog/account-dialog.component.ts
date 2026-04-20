@@ -218,7 +218,7 @@ export class AccountDialogComponent {
   // Form state
   selectedPlatformId = this.isCreate ? PLATFORM_DEFS[0].id : (this.data as { account: AccountEntry }).account.platform;
   label = this.isCreate ? '' : (this.data as { account: AccountEntry }).account.label;
-  environment = this.isCreate ? 'demo' : (this.data as { account: AccountEntry }).account.environment;
+  environment = this.isCreate ? '' : (this.data as { account: AccountEntry }).account.environment;
   enabled = this.isCreate ? true : (this.data as { account: AccountEntry }).account.enabled;
   credentials: Record<string, string> = this.isCreate ? {} : { ...(this.data as { account: AccountEntry }).account.credentials };
 

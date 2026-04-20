@@ -88,12 +88,75 @@ export interface EtoroPnlData {
   clientPortfolio: EtoroClientPortfolio;
 }
 
-/** Backend response from GET /accounts/:id/info */
-export interface AccountInfoResponse {
+/** MT5 position from the bridge */
+export interface MT5Position {
+  ticket: number;
+  symbol: string;
+  type: number;            // 0 = BUY, 1 = SELL
+  volume: number;
+  priceOpen: number;
+  priceCurrent: number;
+  sl: number;
+  tp: number;
+  profit: number;
+  swap: number;
+  commission: number;
+  magic: number;
+  comment: string;
+  time: number;
+  timeUpdate: number;
+}
+
+/** MT5 pending order from the bridge */
+export interface MT5Order {
+  ticket: number;
+  symbol: string;
+  type: number;
+  volumeInitial: number;
+  volumeCurrent: number;
+  priceOpen: number;
+  priceCurrent: number;
+  sl: number;
+  tp: number;
+  magic: number;
+  comment: string;
+  time: number;
+}
+
+/** MT5 account info from the bridge */
+export interface MT5AccountInfo {
+  login: number;
+  balance: number;
+  equity: number;
+  margin: number;
+  marginFree: number;
+  marginLevel: number;
+  currency: string;
+  server: string;
+  leverage: number;
+  tradeAllowed: boolean;
+}
+
+/** Backend response from GET /accounts/:id/info — eToro variant */
+export interface EtoroInfoResponse {
+  platform?: 'etoro';
   environment: string;
   readonly: boolean;
   pnl: EtoroPnlData;
 }
+
+/** Backend response from GET /accounts/:id/info — MT5 variant */
+export interface MT5InfoResponse {
+  platform: 'mt5';
+  environment: string;
+  readonly: boolean;
+  accountInfo: MT5AccountInfo;
+  positions: MT5Position[];
+  orders: MT5Order[];
+}
+
+/** Union type for GET /accounts/:id/info */
+export type AccountInfoResponse = EtoroInfoResponse | MT5InfoResponse;
 
 export const PLATFORM_DEFS: PlatformDef[] = [
   {
@@ -112,7 +175,7 @@ export const PLATFORM_DEFS: PlatformDef[] = [
     name: 'MetaTrader 5',
     icon: 'show_chart',
     accent: '#7c4dff',
-    environments: ['demo', 'real'],
+    environments: [],
     fields: [
       { key: 'login', label: 'Login ID', type: 'number', required: true, placeholder: '12345678' },
       { key: 'password', label: 'Password', type: 'password', required: true, placeholder: 'MT5 password' },
