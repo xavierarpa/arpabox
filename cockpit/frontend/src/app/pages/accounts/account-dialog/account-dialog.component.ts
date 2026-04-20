@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, inject, signal } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, signal, OnInit } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -20,6 +20,8 @@ import {
 export type AccountDialogData =
   | { mode: 'create' }
   | { mode: 'edit'; account: AccountEntry };
+
+const REDACTED_MASK = '••••••••';
 
 @Component({
   selector: 'app-account-dialog',
@@ -80,6 +82,12 @@ export type AccountDialogData =
 
         <div class="credentials-section">
           <span class="section-label">Credentials</span>
+          @if (loadingCredentials()) {
+            <div class="credentials-loading">
+              <mat-spinner diameter="18"></mat-spinner>
+              <span>Loading stored credentials…</span>
+            </div>
+          }
           @for (field of currentPlatform()!.fields; track field.key) {
             <mat-form-field appearance="outline" class="full-width">
               <mat-label>{{ field.label }}</mat-label>
@@ -94,12 +102,18 @@ export type AccountDialogData =
                   mat-icon-button
                   matSuffix
                   type="button"
+                  [disabled]="loadingCredentials()"
                   (click)="togglePasswordVisibility(field.key)"
                 >
                   <mat-icon>{{ passwordVisible()[field.key] ? 'visibility_off' : 'visibility' }}</mat-icon>
                 </button>
               }
             </mat-form-field>
+          }
+          @if (selectedPlatformId === 'mt5') {
+            <div class="field-note">
+              MT5 password is only needed for automatic terminal provisioning. Bridge EA Port and Bridge Auth Token are optional when you connect to an externally configured EA; managed terminals fill them automatically.
+            </div>
           }
         </div>
       }
@@ -146,7 +160,7 @@ export type AccountDialogData =
     </mat-dialog-actions>
   `,
   styles: `
-    :host { display: block; min-width: 420px; }
+    :host { display: block; min-width: 520px; max-width: 100%; }
 
     mat-dialog-content {
       display: flex;
@@ -191,6 +205,20 @@ export type AccountDialogData =
       color: var(--ab-text-muted);
     }
 
+    .field-note {
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--ab-text-muted);
+    }
+
+    .credentials-loading {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--ab-text-muted);
+    }
+
     .test-result {
       display: flex;
       align-items: center;
@@ -207,7 +235,7 @@ export type AccountDialogData =
     mat-spinner { display: inline-block; }
   `,
 })
-export class AccountDialogComponent {
+export class AccountDialogComponent implements OnInit {
   readonly data = inject<AccountDialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject(MatDialogRef<AccountDialogComponent>);
   private readonly api = inject(ApiService);
@@ -224,9 +252,16 @@ export class AccountDialogComponent {
 
   testing = signal(false);
   saving = signal(false);
+  loadingCredentials = signal(false);
   testResult = signal<AccountTestResult | null>(null);
   errorMsg = signal('');
   passwordVisible = signal<Record<string, boolean>>({});
+
+  ngOnInit(): void {
+    if (!this.isCreate && this.hasRedactedCredentials()) {
+      this.loadRawCredentials();
+    }
+  }
 
   currentPlatform(): PlatformDef | undefined {
     return getPlatformDef(this.selectedPlatformId);
@@ -256,6 +291,31 @@ export class AccountDialogComponent {
 
   togglePasswordVisibility(key: string): void {
     this.passwordVisible.update(v => ({ ...v, [key]: !v[key] }));
+  }
+
+  private hasRedactedCredentials(): boolean {
+    return Object.values(this.credentials).some(value => value === REDACTED_MASK);
+  }
+
+  private loadRawCredentials(): void {
+    if (this.loadingCredentials()) return;
+
+    const acc = (this.data as { account: AccountEntry }).account;
+    this.loadingCredentials.set(true);
+    this.api.getAccount(acc.id).subscribe({
+      next: fullAccount => {
+        this.selectedPlatformId = fullAccount.platform;
+        this.label = fullAccount.label;
+        this.environment = fullAccount.environment;
+        this.enabled = fullAccount.enabled;
+        this.credentials = { ...fullAccount.credentials };
+        this.loadingCredentials.set(false);
+      },
+      error: (err) => {
+        this.errorMsg.set(err?.error?.error || err?.message || 'Failed to load stored credentials');
+        this.loadingCredentials.set(false);
+      },
+    });
   }
 
   onSave(): void {

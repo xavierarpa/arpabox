@@ -236,6 +236,10 @@ export class ApiService {
     return this.http.get<AccountEntry[]>(`${this.base}/accounts`);
   }
 
+  getAccount(id: string): Observable<AccountEntry> {
+    return this.http.get<AccountEntry>(`${this.base}/accounts/raw/${id}`);
+  }
+
   createAccount(entry: Omit<AccountEntry, 'id'>): Observable<AccountEntry> {
     return this.http.post<AccountEntry>(`${this.base}/accounts`, entry);
   }
