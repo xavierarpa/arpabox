@@ -18,6 +18,15 @@
 - [ ] Configure GitHub Actions: lint + tests on each push/PR
 - [ ] Automate MT5 deploy in CI (or at least validate compilation)
 
+## MT5 Bridge EA (see `docs/MT5_BRIDGE_EA_PLAN.md`)
+- [ ] Write `ArpaBox_Bridge.mq5` — HTTP server EA (`scripts/platforms/metatrader5/bridge/mql5/`)
+- [ ] Vendor `JAson.mqh`, write `SocketLib.mqh`, `HttpLib.mqh`, `BridgeEndpoints.mqh`
+- [ ] Verify MetaEditor64 CLI compilation with custom include paths
+- [ ] Build `terminal-manager.ts` — auto-provision portable MT5 instances (`cockpit/backend/src/mt5/`)
+- [ ] Refactor `accounts.ts` to route per-account via bridge port instead of sequential `mt5Login()`
+- [ ] Add mutex to legacy Python bridge as fallback (`legacy/metatrader5/bridge/mt5_service.py`)
+- [ ] Cockpit UI: terminal status badges, auto-provision on account create
+
 ## Future Improvements
 - [ ] Telegram/Discord alerts when signals are detected or positions are opened
 - [ ] Automated walk-forward optimization with backtest data
