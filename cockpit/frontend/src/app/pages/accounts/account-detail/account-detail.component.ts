@@ -5,6 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { forkJoin, Subscription } from 'rxjs';
 import { ApiService } from '../../../core/api.service';
 import {
@@ -34,6 +35,7 @@ interface PosColumn {
     MatTooltipModule,
     DecimalPipe,
     DatePipe,
+    FormsModule,
   ],
   templateUrl: './account-detail.component.html',
   styleUrl: './account-detail.component.scss',
@@ -47,8 +49,17 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   private refreshSub: Subscription | null = null;
   private accountId = '';
 
-  /** Refresh interval in milliseconds (30 s). */
-  private static readonly REFRESH_MS = 30_000;
+  readonly refreshOptions = [
+    { label: '5s', value: 5_000 },
+    { label: '10s', value: 10_000 },
+    { label: '30s', value: 30_000 },
+    { label: '60s', value: 60_000 },
+    { label: 'Off', value: 0 },
+  ];
+  refreshInterval = signal(30_000);
+  lastUpdated = signal<Date | null>(null);
+  lastUpdatedText = signal('');
+  private tickTimer: ReturnType<typeof setInterval> | null = null;
 
   loading = signal(true);
   error = signal('');
@@ -135,6 +146,39 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
   hasPositions = computed(() => this.positions().length > 0);
 
+  // ── Side Distribution ───────────────────────────────────────────────────
+  sideDistribution = computed(() => {
+    const pos = this.positions();
+    let longAmt = 0, shortAmt = 0, longCount = 0, shortCount = 0;
+    for (const p of pos) {
+      if (p.isBuy) { longAmt += p.amount; longCount++; }
+      else { shortAmt += p.amount; shortCount++; }
+    }
+    const total = longAmt + shortAmt;
+    return {
+      long: { amount: longAmt, pct: total ? longAmt / total * 100 : 0, count: longCount },
+      short: { amount: shortAmt, pct: total ? shortAmt / total * 100 : 0, count: shortCount },
+    };
+  });
+
+  // ── Risk Overview ───────────────────────────────────────────────────────
+  riskOverview = computed(() => {
+    const pos = this.positions();
+    let noSL = 0, totalMaxLoss = 0;
+    for (const p of pos) {
+      const hasSL = !p.isNoStopLoss && (p.stopLossRate ?? 0) > 0;
+      if (!hasSL) { noSL++; totalMaxLoss += p.amount; continue; }
+      const dist = Math.abs(p.openRate - p.stopLossRate!) / p.openRate;
+      totalMaxLoss += p.amount * dist * p.leverage;
+    }
+    const eq = this.equity();
+    return {
+      positionsWithoutSL: noSL,
+      totalMaxLoss,
+      maxLossPctOfEquity: eq ? totalMaxLoss / eq * 100 : 0,
+    };
+  });
+
   // ── Sorting ─────────────────────────────────────────────────────────────
   readonly posColumns: PosColumn[] = [
     { key: 'symbol', label: 'Instrument', getValue: p => p.symbolFull || p.instrumentDisplayName || String(p.instrumentID) },
@@ -188,11 +232,13 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     }
     this.accountId = id;
     this.loadData(id);
-    this.refreshTimer = setInterval(() => this.refreshData(), AccountDetailComponent.REFRESH_MS);
+    this.startRefreshTimer();
+    this.tickTimer = setInterval(() => this.updateLastUpdatedText(), 1_000);
   }
 
   ngOnDestroy(): void {
     if (this.refreshTimer) clearInterval(this.refreshTimer);
+    if (this.tickTimer) clearInterval(this.tickTimer);
     this.refreshSub?.unsubscribe();
   }
 
@@ -203,6 +249,35 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   pnlClass(value: number | null): string {
     if (value == null || value === 0) return '';
     return value > 0 ? 'profit' : 'loss';
+  }
+
+  /** SL is 'in profit' when it protects gains (above open for BUY, below open for SELL). */
+  slClass(pos: EtoroPosition): string {
+    if (pos.isNoStopLoss || !pos.stopLossRate) return '';
+    if (pos.isBuy) return pos.stopLossRate > pos.openRate ? 'profit' : '';
+    return pos.stopLossRate < pos.openRate ? 'profit' : '';
+  }
+
+  onRefreshIntervalChange(value: number): void {
+    this.refreshInterval.set(value);
+    this.startRefreshTimer();
+  }
+
+  private startRefreshTimer(): void {
+    if (this.refreshTimer) clearInterval(this.refreshTimer);
+    const ms = this.refreshInterval();
+    if (ms > 0) {
+      this.refreshTimer = setInterval(() => this.refreshData(), ms);
+    }
+  }
+
+  private updateLastUpdatedText(): void {
+    const d = this.lastUpdated();
+    if (!d) return;
+    const sec = Math.floor((Date.now() - d.getTime()) / 1000);
+    if (sec < 5) this.lastUpdatedText.set('just now');
+    else if (sec < 60) this.lastUpdatedText.set(`${sec}s ago`);
+    else this.lastUpdatedText.set(`${Math.floor(sec / 60)}m ago`);
   }
 
   private loadData(id: string): void {
@@ -224,6 +299,8 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         this.pnlEnv.set(info.environment);
         this.isReadonly.set(info.readonly ?? false);
         this.portfolio.set(info.pnl.clientPortfolio);
+        this.lastUpdated.set(new Date());
+        this.updateLastUpdatedText();
         this.loading.set(false);
       },
       error: (err) => {
@@ -242,6 +319,8 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         this.pnlEnv.set(info.environment);
         this.isReadonly.set(info.readonly ?? false);
         this.portfolio.set(info.pnl.clientPortfolio);
+        this.lastUpdated.set(new Date());
+        this.updateLastUpdatedText();
       },
       // Silently ignore refresh errors — stale data stays visible
     });

@@ -47,18 +47,32 @@
       }
     </div>
 
-    <!-- Backend status -->
-    <div class="sidebar-status">
-      <span
-        class="status-dot"
-        [class.connected]="backendConnected()"
-        [class.disconnected]="!backendConnected()"
-        [matTooltip]="sidebarCollapsed() ? 'Backend: ' + (backendConnected() ? 'Connected' : 'Disconnected') : ''"
-        matTooltipPosition="right"
-      ></span>
-      @if (!sidebarCollapsed()) {
-        <span class="status-label">Backend: {{ backendConnected() ? 'Connected' : 'Disconnected' }}</span>
-      }
+    <!-- Status indicators -->
+    <div class="sidebar-statuses">
+      <div class="sidebar-status">
+        <span
+          class="status-dot"
+          [class.connected]="backendConnected()"
+          [class.disconnected]="!backendConnected()"
+          [matTooltip]="sidebarCollapsed() ? 'Backend: ' + (backendConnected() ? 'Connected' : 'Disconnected') : ''"
+          matTooltipPosition="right"
+        ></span>
+        @if (!sidebarCollapsed()) {
+          <span class="status-label">Backend: {{ backendConnected() ? 'Connected' : 'Disconnected' }}</span>
+        }
+      </div>
+      <div class="sidebar-status">
+        <span
+          class="status-dot diamond"
+          [class.connected]="mt5Running()"
+          [class.disconnected]="!mt5Running()"
+          [matTooltip]="sidebarCollapsed() ? 'MT5: ' + (mt5Running() ? 'Running' : 'Stopped') : ''"
+          matTooltipPosition="right"
+        ></span>
+        @if (!sidebarCollapsed()) {
+          <span class="status-label">MT5: {{ mt5Running() ? 'Running' : 'Stopped' }}</span>
+        }
+      </div>
     </div>
   </nav>
 

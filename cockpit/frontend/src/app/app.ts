@@ -35,7 +35,9 @@ interface NavItem {
 export class App implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private healthSub?: Subscription;
+  private mt5Sub?: Subscription;
   protected backendConnected = signal(false);
+  protected mt5Running = signal(false);
   protected sidebarCollapsed = signal(true);
 
   protected readonly navItems: NavItem[] = [
@@ -62,10 +64,19 @@ export class App implements OnInit, OnDestroy {
         catchError(() => of(false)),
       )),
     ).subscribe(ok => this.backendConnected.set(ok));
+
+    this.mt5Sub = interval(10_000).pipe(
+      startWith(0),
+      switchMap(() => this.api.getMt5Status().pipe(
+        map(s => s.running),
+        catchError(() => of(false)),
+      )),
+    ).subscribe(running => this.mt5Running.set(running));
   }
 
   ngOnDestroy(): void {
     this.healthSub?.unsubscribe();
+    this.mt5Sub?.unsubscribe();
   }
 
   protected toggleSidebar(): void {

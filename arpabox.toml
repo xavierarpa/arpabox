@@ -1,6 +1,3 @@
-# ArpaBox — Workspace configuration
-# Defaults for the interactive wizard (`arpabox`)
-
 [general]
 default_platform = "etoro"
 
@@ -44,6 +41,12 @@ enabled = true
 
 [accounts.5fb4796b]
 platform = "etoro"
-label = "Xavi Real (readonly)"
+label = "Xavi Real (read)"
 environment = "real"
+enabled = true
+
+[accounts.addd0b61]
+platform = "mt5"
+label = "aa"
+environment = "demo"
 enabled = true

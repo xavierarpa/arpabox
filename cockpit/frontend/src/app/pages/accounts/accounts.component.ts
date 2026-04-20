@@ -14,6 +14,7 @@ import { AccountDialogComponent, AccountDialogData } from './account-dialog/acco
 interface AccountSummary {
   equity: number;
   unrealizedPnl: number;
+  isReadonly: boolean;
 }
 
 @Component({
@@ -72,6 +73,13 @@ interface AccountSummary {
                     <span class="env-badge" [class.real]="acc.environment === 'real'">
                       {{ acc.environment }}
                     </span>
+                  }
+                  @if (summaries().get(acc.id); as s) {
+                    @if (s.isReadonly) {
+                      <span class="access-badge readonly">read-only</span>
+                    } @else {
+                      <span class="access-badge readwrite">read-write</span>
+                    }
                   }
                 </div>
               </div>
@@ -225,6 +233,24 @@ interface AccountSummary {
       color: var(--ab-loss);
     }
 
+    .access-badge {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 8px;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .access-badge.readonly {
+      background: color-mix(in srgb, var(--ab-text-muted) 15%, transparent);
+      color: var(--ab-text-muted);
+    }
+    .access-badge.readwrite {
+      background: color-mix(in srgb, var(--ab-profit) 15%, transparent);
+      color: var(--ab-profit);
+    }
+
     .row-right {
       display: flex;
       align-items: center;
@@ -366,7 +392,7 @@ export class AccountsComponent implements OnDestroy {
         next: (info: AccountInfoResponse) => {
           const cp = info.pnl?.clientPortfolio;
           if (!cp) return;
-          const summary = this.computeSummary(cp);
+          const summary = this.computeSummary(cp, info.readonly ?? false);
           const updated = new Map(this.summaries());
           updated.set(acc.id, summary);
           this.summaries.set(updated);
@@ -376,7 +402,7 @@ export class AccountsComponent implements OnDestroy {
     }
   }
 
-  private computeSummary(cp: AccountInfoResponse['pnl']['clientPortfolio']): AccountSummary {
+  private computeSummary(cp: AccountInfoResponse['pnl']['clientPortfolio'], isReadonly: boolean): AccountSummary {
     let pending = 0;
     for (const o of cp.ordersForOpen ?? []) {
       if ((o.mirrorID ?? 0) === 0) pending += o.amount;
@@ -402,6 +428,6 @@ export class AccountsComponent implements OnDestroy {
       unrealizedPnl += m.closedPositionsNetProfit ?? 0;
     }
 
-    return { equity: availableCash + invested + unrealizedPnl, unrealizedPnl };
+    return { equity: availableCash + invested + unrealizedPnl, unrealizedPnl, isReadonly };
   }
 }

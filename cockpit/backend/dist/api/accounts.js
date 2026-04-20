@@ -323,4 +323,167 @@ accounts.get('/:id/info', async (c) => {
     }
     return c.json({ error: 'Unknown platform' }, 400);
 });
+accounts.get('/:id/report', async (c) => {
+    const id = c.req.param('id');
+    const data = readToml();
+    const section = getAccountsSection(data);
+    if (!section[id])
+        return c.json({ error: 'Account not found' }, 404);
+    const account = toEntry(id, section[id]);
+    const creds = account.credentials;
+    if (account.platform !== 'etoro') {
+        return c.json({ error: 'Reports only supported for eToro accounts' }, 400);
+    }
+    if (!creds.apiKey || !creds.userKey) {
+        return c.json({ error: 'Missing API Key or User Key' }, 400);
+    }
+    const headers = {
+        'x-request-id': randomUUID(),
+        'x-api-key': creds.apiKey,
+        'x-user-key': creds.userKey,
+    };
+    try {
+        // Fetch PnL data
+        const [pnlDemo, pnlReal] = await Promise.allSettled([
+            fetch('https://public-api.etoro.com/api/v1/trading/info/demo/pnl', {
+                headers: { ...headers, 'x-request-id': randomUUID() },
+                signal: AbortSignal.timeout(15_000),
+            }),
+            fetch('https://public-api.etoro.com/api/v1/trading/info/real/pnl', {
+                headers: { ...headers, 'x-request-id': randomUUID() },
+                signal: AbortSignal.timeout(15_000),
+            }),
+        ]);
+        let pnlData = null;
+        let pnlEnv = '';
+        for (const [env, result] of [['demo', pnlDemo], ['real', pnlReal]]) {
+            if (result.status === 'fulfilled' && result.value.ok) {
+                pnlData = (await result.value.json());
+                pnlEnv = env;
+                break;
+            }
+        }
+        if (!pnlData)
+            return c.json({ error: 'Could not fetch PnL data from eToro' }, 502);
+        const cp = pnlData.clientPortfolio;
+        if (!cp)
+            return c.json({ error: 'No portfolio data' }, 502);
+        // Enrich instruments
+        const imap = await getInstrumentMap(headers);
+        const rawPositions = cp.positions ?? [];
+        enrichPositions(rawPositions, imap);
+        // Also include mirror positions
+        for (const m of cp.mirrors ?? []) {
+            const mirrorPos = m.positions ?? [];
+            enrichPositions(mirrorPos, imap);
+            rawPositions.push(...mirrorPos);
+        }
+        // Build normalized positions
+        const positions = rawPositions.map((p) => {
+            const amount = p.amount ?? 0;
+            const pnl = (p.unrealizedPnL?.pnL) ?? 0;
+            const openRate = p.openRate ?? 0;
+            const closeRate = (p.unrealizedPnL?.closeRate) ?? openRate;
+            const isBuy = p.isBuy;
+            const sl = p.stopLossRate ?? 0;
+            const noSL = p.isNoStopLoss;
+            const hasSL = !noSL && sl > 0;
+            const units = p.units ?? 0;
+            const slDistance = hasSL ? Math.abs(openRate - sl) : 0;
+            const maxLoss = hasSL ? slDistance * units : amount; // no SL = could lose full amount
+            return {
+                instrumentID: p.instrumentID ?? 0,
+                symbolFull: p.symbolFull || p.instrumentDisplayName || `#${p.instrumentID}`,
+                isBuy,
+                amount,
+                units,
+                leverage: p.leverage ?? 1,
+                openRate,
+                pnl,
+                pnlPct: amount ? (pnl / amount) * 100 : 0,
+                fees: (p.totalFees ?? 0) + (p.totalExternalFees ?? 0),
+                hasSL,
+                slDistance,
+                maxLoss,
+                openDateTime: p.openDateTime ?? '',
+            };
+        });
+        // Credit & computed values
+        const credit = cp.credit ?? 0;
+        let pendingOrders = 0;
+        for (const o of cp.ordersForOpen ?? []) {
+            if ((o.mirrorID ?? 0) === 0)
+                pendingOrders += o.amount ?? 0;
+        }
+        for (const o of cp.orders ?? []) {
+            pendingOrders += o.amount ?? 0;
+        }
+        const availableCash = credit - pendingOrders;
+        const totalInvested = positions.reduce((s, p) => s + p.amount, 0);
+        const unrealizedPnl = positions.reduce((s, p) => s + p.pnl, 0);
+        const equity = availableCash + totalInvested + unrealizedPnl;
+        const totalFees = positions.reduce((s, p) => s + p.fees, 0);
+        // Exposure breakdown by symbol
+        const bySymbol = new Map();
+        for (const p of positions) {
+            const key = p.symbolFull;
+            const cur = bySymbol.get(key) ?? { amount: 0, pnl: 0, count: 0, units: 0 };
+            cur.amount += p.amount;
+            cur.pnl += p.pnl;
+            cur.count += 1;
+            cur.units += p.units;
+            bySymbol.set(key, cur);
+        }
+        const exposure = [...bySymbol.entries()]
+            .map(([symbol, d]) => ({
+            symbol,
+            invested: d.amount,
+            pnl: d.pnl,
+            positions: d.count,
+            units: d.units,
+            weightPct: totalInvested ? (d.amount / totalInvested) * 100 : 0,
+        }))
+            .sort((a, b) => b.invested - a.invested);
+        // Side distribution
+        const longAmount = positions.filter(p => p.isBuy).reduce((s, p) => s + p.amount, 0);
+        const shortAmount = positions.filter(p => !p.isBuy).reduce((s, p) => s + p.amount, 0);
+        // Risk overview
+        const withoutSL = positions.filter(p => !p.hasSL).length;
+        const totalMaxLoss = positions.reduce((s, p) => s + p.maxLoss, 0);
+        // Top winners and losers
+        const sorted = [...positions].sort((a, b) => b.pnl - a.pnl);
+        const topWinners = sorted.slice(0, 5).filter(p => p.pnl > 0);
+        const topLosers = sorted.slice(-5).filter(p => p.pnl < 0).reverse();
+        return c.json({
+            generatedAt: new Date().toISOString(),
+            environment: pnlEnv,
+            account: { id, label: account.label, platform: account.platform },
+            summary: {
+                equity,
+                availableCash,
+                totalInvested,
+                unrealizedPnl,
+                totalFees,
+                positionCount: positions.length,
+            },
+            exposure,
+            sideDistribution: {
+                long: { amount: longAmount, pct: totalInvested ? (longAmount / totalInvested) * 100 : 0, count: positions.filter(p => p.isBuy).length },
+                short: { amount: shortAmount, pct: totalInvested ? (shortAmount / totalInvested) * 100 : 0, count: positions.filter(p => !p.isBuy).length },
+            },
+            risk: {
+                positionsWithoutSL: withoutSL,
+                totalMaxLoss,
+                maxLossPctOfEquity: equity ? (totalMaxLoss / equity) * 100 : 0,
+            },
+            topWinners,
+            topLosers,
+            positions,
+        });
+    }
+    catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return c.json({ error: `Report generation failed: ${msg}` }, 502);
+    }
+});
 export default accounts;

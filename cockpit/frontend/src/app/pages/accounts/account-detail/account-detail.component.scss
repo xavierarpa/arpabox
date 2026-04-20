@@ -216,6 +216,37 @@ h1 {
   }
 }
 
+// ── Refresh Controls ────────────────────────────────────────────────────────
+.refresh-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.last-updated {
+  font-size: 11px;
+  color: var(--ab-text-muted);
+  white-space: nowrap;
+}
+
+.refresh-select {
+  appearance: none;
+  padding: 4px 24px 4px 8px;
+  border: 1px solid var(--ab-border);
+  border-radius: var(--ab-radius-sm);
+  background: var(--ab-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23666'/%3E%3C/svg%3E") no-repeat right 8px center;
+  font-size: 12px;
+  font-family: var(--ab-font-mono);
+  color: var(--ab-text);
+  cursor: pointer;
+
+  &:focus {
+    outline: none;
+    border-color: var(--ab-accent);
+  }
+}
+
 .positions-count {
   display: inline-flex;
   align-items: center;
@@ -308,6 +339,14 @@ h1 {
     font-weight: 600;
     font-size: 11px;
   }
+
+  td.profit {
+    color: var(--ab-profit);
+  }
+
+  td.loss {
+    color: var(--ab-loss);
+  }
 }
 
 .positions-table {
@@ -378,4 +417,109 @@ h1 {
 
 .loss {
   color: var(--ab-loss);
+}
+
+// ── Analysis Grid (Side Distribution + Risk Overview) ───────────────────────
+.analysis-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 28px;
+
+  @media (max-width: 700px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.analysis-card {
+  padding: 18px 16px;
+  border-radius: var(--ab-radius-sm);
+  border: 1px solid var(--ab-border);
+  background: var(--ab-surface);
+
+  h3 {
+    margin: 0 0 14px;
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--ab-text-muted);
+  }
+}
+
+.side-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.side-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.side-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.side-label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+
+  &.buy { color: var(--ab-profit); }
+  &.sell { color: var(--ab-loss); }
+}
+
+.side-value {
+  font-size: 14px;
+  font-weight: 600;
+  font-family: var(--ab-font-mono);
+}
+
+.side-meta {
+  font-size: 11px;
+  color: var(--ab-text-muted);
+}
+
+.side-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ab-border);
+  overflow: hidden;
+}
+
+.side-fill {
+  height: 100%;
+  border-radius: 2px;
+  transition: width 0.3s ease;
+
+  &.long { background: var(--ab-profit); }
+  &.short { background: var(--ab-loss); }
+}
+
+.risk-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.risk-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.risk-label {
+  font-size: 13px;
+  color: var(--ab-text-secondary);
+}
+
+.risk-value {
+  font-size: 14px;
+  font-weight: 600;
+  font-family: var(--ab-font-mono);
 }

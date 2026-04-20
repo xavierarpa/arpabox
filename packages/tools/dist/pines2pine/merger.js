@@ -518,8 +518,7 @@ export function buildManifestFromFiles(pineFiles, baseDir, output, indicatorName
         // Use first file's declaration type as the merged output type
         if (engines.length === 0) {
             const detected = detectDeclarationType(source);
-            if (!existingMeta)
-                declType = detected;
+            declType = detected;
         }
         const name = deriveName(basename(filePath));
         let prefix = directives.prefix ?? derivePrefix(basename(filePath));

@@ -41,7 +41,7 @@
   <div class="balance-grid">
     <div class="balance-card">
       <div class="card-label">Equity</div>
-      <div class="card-value" [class]="pnlClass(equity())">
+      <div class="card-value" [class.profit]="(equity() ?? 0) > 0" [class.loss]="(equity() ?? 0) < 0">
         ${{ equity() | number:'1.2-2' }}
       </div>
     </div>
@@ -59,13 +59,60 @@
     </div>
     <div class="balance-card">
       <div class="card-label">Unrealized P&amp;L</div>
-      <div class="card-value" [class]="pnlClass(unrealizedPnl())">
+      <div class="card-value" [class.profit]="(unrealizedPnl() ?? 0) > 0" [class.loss]="(unrealizedPnl() ?? 0) < 0">
         @if (unrealizedPnl() !== null) {
           {{ unrealizedPnl()! >= 0 ? '+' : '' }}${{ unrealizedPnl() | number:'1.2-2' }}
         }
       </div>
     </div>
   </div>
+
+  <!-- Side Distribution & Risk Overview -->
+  @if (hasPositions()) {
+    <div class="analysis-grid">
+      <!-- Side Distribution -->
+      <div class="analysis-card">
+        <h3>Side Distribution</h3>
+        <div class="side-grid">
+          <div class="side-card">
+            <div class="side-header">
+              <span class="side-label buy">Long</span>
+              <span class="side-value">${{ sideDistribution().long.amount | number:'1.2-2' }}</span>
+            </div>
+            <div class="side-meta">{{ sideDistribution().long.pct | number:'1.1-1' }}% &middot; {{ sideDistribution().long.count }} positions</div>
+            <div class="side-bar"><div class="side-fill long" [style.width.%]="sideDistribution().long.pct"></div></div>
+          </div>
+          <div class="side-card">
+            <div class="side-header">
+              <span class="side-label sell">Short</span>
+              <span class="side-value">${{ sideDistribution().short.amount | number:'1.2-2' }}</span>
+            </div>
+            <div class="side-meta">{{ sideDistribution().short.pct | number:'1.1-1' }}% &middot; {{ sideDistribution().short.count }} positions</div>
+            <div class="side-bar"><div class="side-fill short" [style.width.%]="sideDistribution().short.pct"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Risk Overview -->
+      <div class="analysis-card">
+        <h3>Risk Overview</h3>
+        <div class="risk-grid">
+          <div class="risk-item">
+            <span class="risk-label">Positions without SL</span>
+            <span class="risk-value" [class.loss]="riskOverview().positionsWithoutSL > 0">{{ riskOverview().positionsWithoutSL }}</span>
+          </div>
+          <div class="risk-item">
+            <span class="risk-label">Max potential loss</span>
+            <span class="risk-value loss">${{ riskOverview().totalMaxLoss | number:'1.2-2' }}</span>
+          </div>
+          <div class="risk-item">
+            <span class="risk-label">Max loss % of equity</span>
+            <span class="risk-value" [class.loss]="riskOverview().maxLossPctOfEquity > 5">{{ riskOverview().maxLossPctOfEquity | number:'1.2-2' }}%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
 
   <!-- Open Positions -->
   <section class="section">
@@ -74,6 +121,18 @@
       @if (hasPositions()) {
         <span class="positions-count">{{ positions().length }}</span>
       }
+      <div class="refresh-controls">
+        @if (lastUpdatedText(); as ts) {
+          <span class="last-updated" matTooltip="Last data refresh">{{ ts }}</span>
+        }
+        <select class="refresh-select"
+                [ngModel]="refreshInterval()"
+                (ngModelChange)="onRefreshIntervalChange($event)">
+          @for (opt of refreshOptions; track opt.value) {
+            <option [ngValue]="opt.value">{{ opt.label }}</option>
+          }
+        </select>
+      </div>
     </div>
     @if (hasPositions()) {
       <div class="table-scroll">
@@ -108,7 +167,7 @@
                     {{ cr | number:'1.2-5' }}
                   } @else { — }
                 </td>
-                <td class="right mono">
+                <td class="right mono" [class.profit]="slClass(pos) === 'profit'">
                   @if (!pos.isNoStopLoss && pos.stopLossRate) {
                     {{ pos.stopLossRate | number:'1.2-5' }}
                   } @else { — }
@@ -118,12 +177,12 @@
                     {{ pos.takeProfitRate | number:'1.2-5' }}
                   } @else { — }
                 </td>
-                <td class="right mono" [class]="pnlClass(pos.unrealizedPnL?.pnL ?? null)">
+                <td class="right mono" [class.profit]="(pos.unrealizedPnL?.pnL ?? 0) > 0" [class.loss]="(pos.unrealizedPnL?.pnL ?? 0) < 0">
                   @if (pos.unrealizedPnL?.pnL != null) {
                     {{ pos.unrealizedPnL!.pnL >= 0 ? '+' : '' }}${{ pos.unrealizedPnL!.pnL | number:'1.2-2' }}
                   } @else { — }
                 </td>
-                <td class="right mono" [class]="pnlClass(pos.unrealizedPnL?.pnL ?? null)">
+                <td class="right mono" [class.profit]="(pos.unrealizedPnL?.pnL ?? 0) > 0" [class.loss]="(pos.unrealizedPnL?.pnL ?? 0) < 0">
                   @if (pos.unrealizedPnL?.pnL != null && pos.amount) {
                     {{ (pos.unrealizedPnL!.pnL / pos.amount * 100) >= 0 ? '+' : '' }}{{ pos.unrealizedPnL!.pnL / pos.amount * 100 | number:'1.2-2' }}%
                   } @else { — }
