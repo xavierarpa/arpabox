@@ -5,31 +5,26 @@ import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
 import { getSettings } from '../config.js';
+import { getTerminalManager } from '../mt5/manager-singleton.js';
+import { bridgeCall, autoConnect } from '../mt5/index.js';
 const accounts = new Hono();
 const VALID_PLATFORMS = new Set(['etoro', 'mt5']);
-const MT5_BRIDGE_URL = 'http://localhost:8510';
-// ── MT5 Bridge Helpers ──────────────────────────────────────────────────────
-async function mt5BridgeCall(path, opts = {}) {
-    const res = await fetch(`${MT5_BRIDGE_URL}${path}`, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...opts.headers },
-        signal: opts.signal ?? AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        throw new Error(`MT5 bridge ${path} returned ${res.status}: ${text.slice(0, 200)}`);
+/** Credential keys whose values must never leave the backend in list/detail responses. */
+const SENSITIVE_KEYS = new Set(['password', 'apiKey', 'userKey', 'bridgeAuthToken']);
+const MASK = '••••••••';
+function redactCredentials(creds) {
+    const out = {};
+    for (const [k, v] of Object.entries(creds)) {
+        out[k] = SENSITIVE_KEYS.has(k) && v ? MASK : v;
     }
-    return res.json();
+    return out;
 }
-async function mt5Login(creds) {
-    await mt5BridgeCall('/api/login', {
-        method: 'POST',
-        body: JSON.stringify({
-            account: Number(creds.login),
-            password: creds.password,
-            server: creds.server,
-        }),
-    });
+function unredactCredentials(incoming, existing) {
+    const out = {};
+    for (const [k, v] of Object.entries(incoming)) {
+        out[k] = v === MASK ? (existing[k] ?? '') : v;
+    }
+    return out;
 }
 let instrumentCache = null;
 let instrumentCacheTs = 0;
@@ -136,7 +131,11 @@ function shortId() {
 accounts.get('/', (c) => {
     const data = readToml();
     const section = getAccountsSection(data);
-    const entries = Object.entries(section).map(([id, raw]) => toEntry(id, raw));
+    const entries = Object.entries(section).map(([id, raw]) => {
+        const e = toEntry(id, raw);
+        e.credentials = redactCredentials(e.credentials);
+        return e;
+    });
     return c.json(entries);
 });
 // ── POST / — create new account ─────────────────────────────────────────────
@@ -170,12 +169,14 @@ accounts.put('/:id', async (c) => {
         return c.json({ error: 'Account not found' }, 404);
     const body = await c.req.json();
     const existing = section[id];
+    const existingCreds = existing.credentials ?? {};
+    const incomingCreds = body.credentials ?? existingCreds;
     const updated = {
         platform: existing.platform, // platform cannot change
         label: body.label ?? existing.label,
         environment: body.environment ?? existing.environment,
         enabled: body.enabled ?? existing.enabled,
-        credentials: body.credentials ?? existing.credentials,
+        credentials: unredactCredentials(incomingCreds, existingCreds),
     };
     data.accounts[id] = updated;
     writeToml(data);
@@ -230,25 +231,17 @@ accounts.post('/:id/test', async (c) => {
         }
     }
     if (account.platform === 'mt5') {
-        if (!creds.login || !creds.password || !creds.server)
-            return c.json({ ok: false, detail: 'Missing login, password, or server' });
+        if (!creds.login || !creds.server)
+            return c.json({ ok: false, detail: 'Missing login or server' });
         try {
-            // Health check first
-            await mt5BridgeCall('/api/health');
-            // Attempt actual login with credentials
-            await mt5Login(creds);
-            // Verify by fetching account info
-            const info = await mt5BridgeCall('/api/account-info');
-            const login = info.login ?? creds.login;
-            const server = info.server ?? creds.server;
-            return c.json({ ok: true, detail: `Connected: account ${login} on ${server}` });
+            const result = await autoConnect(id, parseInt(creds.login, 10), creds.server, creds.password);
+            if (!result.ok)
+                return c.json({ ok: false, detail: result.detail });
+            return c.json({ ok: true, detail: `Connected (${result.method}): port ${result.port}` });
         }
         catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
-            if (msg.includes('fetch failed') || msg.includes('ECONNREFUSED')) {
-                return c.json({ ok: false, detail: `MT5 bridge not reachable at ${MT5_BRIDGE_URL}` });
-            }
-            return c.json({ ok: false, detail: `MT5 login failed: ${msg}` });
+            return c.json({ ok: false, detail: `MT5 bridge error: ${msg}` });
         }
     }
     return c.json({ ok: false, detail: 'Unknown platform' });
@@ -348,17 +341,25 @@ accounts.get('/:id/info', async (c) => {
         }
     }
     if (account.platform === 'mt5') {
-        if (!creds.login || !creds.password || !creds.server) {
-            return c.json({ error: 'Missing MT5 credentials (login, password, server)' }, 400);
+        if (!creds.login || !creds.server) {
+            return c.json({ error: 'Missing MT5 credentials (login, server)' }, 400);
         }
         try {
-            // Login to the correct account (only one session at a time)
-            await mt5Login(creds);
-            // Fetch account info, positions, and orders in parallel
+            // Auto-connect: detect running EA or provision a portable terminal
+            const connectResult = await autoConnect(id, parseInt(creds.login, 10), creds.server, creds.password);
+            if (!connectResult.ok) {
+                return c.json({ error: connectResult.detail }, 503);
+            }
+            const tm = getTerminalManager();
+            const instance = tm.getInstance(id);
+            if (!instance || (instance.status !== 'running' && instance.status !== 'unhealthy')) {
+                return c.json({ error: 'Terminal not running after auto-connect.' }, 503);
+            }
+            // Fetch account info, positions, and orders in parallel via EA bridge
             const [accountInfo, positions, orders] = await Promise.all([
-                mt5BridgeCall('/api/account-info'),
-                mt5BridgeCall('/api/positions'),
-                mt5BridgeCall('/api/orders'),
+                bridgeCall(instance, '/api/account-info'),
+                bridgeCall(instance, '/api/positions'),
+                bridgeCall(instance, '/api/orders'),
             ]);
             // Detect environment from server name
             const serverName = accountInfo.server ?? creds.server;
@@ -373,7 +374,7 @@ accounts.get('/:id/info', async (c) => {
                 }
             }
             // trade_allowed = false means investor (read-only) password
-            const readonly = !(accountInfo.trade_allowed ?? true);
+            const readonly = !accountInfo.trade_allowed;
             return c.json({
                 platform: 'mt5',
                 environment: detectedEnv,
@@ -383,7 +384,7 @@ accounts.get('/:id/info', async (c) => {
                     balance: accountInfo.balance,
                     equity: accountInfo.equity,
                     margin: accountInfo.margin,
-                    marginFree: accountInfo.margin_free,
+                    marginFree: accountInfo.free_margin,
                     marginLevel: accountInfo.margin_level,
                     currency: accountInfo.currency,
                     server: accountInfo.server,
@@ -393,19 +394,18 @@ accounts.get('/:id/info', async (c) => {
                 positions: (positions ?? []).map((p) => ({
                     ticket: p.ticket,
                     symbol: p.symbol,
-                    type: p.type, // 0 = BUY, 1 = SELL
+                    type: p.type,
                     volume: p.volume,
-                    priceOpen: p.price_open,
-                    priceCurrent: p.price_current,
+                    priceOpen: p.open_price,
+                    priceCurrent: p.current_price,
                     sl: p.sl,
                     tp: p.tp,
                     profit: p.profit,
                     swap: p.swap,
-                    commission: p.commission ?? 0,
+                    commission: 0,
                     magic: p.magic,
                     comment: p.comment,
-                    time: p.time,
-                    timeUpdate: p.time_update,
+                    time: p.open_time,
                 })),
                 orders: (orders ?? []).map((o) => ({
                     ticket: o.ticket,
@@ -413,8 +413,7 @@ accounts.get('/:id/info', async (c) => {
                     type: o.type,
                     volumeInitial: o.volume_initial,
                     volumeCurrent: o.volume_current,
-                    priceOpen: o.price_open,
-                    priceCurrent: o.price_current,
+                    priceOpen: o.open_price,
                     sl: o.sl,
                     tp: o.tp,
                     magic: o.magic,
@@ -425,10 +424,7 @@ accounts.get('/:id/info', async (c) => {
         }
         catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
-            if (msg.includes('fetch failed') || msg.includes('ECONNREFUSED')) {
-                return c.json({ error: `MT5 bridge not reachable at ${MT5_BRIDGE_URL}` }, 502);
-            }
-            return c.json({ error: `MT5 error: ${msg}` }, 502);
+            return c.json({ error: `MT5 bridge error: ${msg}` }, 502);
         }
     }
     return c.json({ error: 'Unknown platform' }, 400);

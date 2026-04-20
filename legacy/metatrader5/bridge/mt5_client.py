@@ -52,6 +52,7 @@ class MT5Client:
         self._server = server
         self._path = path
         self._initialized = False
+        self._lock = asyncio.Lock()
 
     # -- lifecycle -------------------------------------------------------
 
@@ -61,7 +62,8 @@ class MT5Client:
         if self._path:
             kwargs["path"] = self._path
 
-        ok = await asyncio.to_thread(mt5.initialize, **kwargs)
+        async with self._lock:
+            ok = await asyncio.to_thread(mt5.initialize, **kwargs)
         if not ok:
             err = mt5.last_error()
             raise RuntimeError(f"MT5 initialize failed: {err}")
@@ -75,7 +77,8 @@ class MT5Client:
 
         if self._account is None:
             # Already logged in via terminal default account
-            info = await asyncio.to_thread(mt5.account_info)
+            async with self._lock:
+                info = await asyncio.to_thread(mt5.account_info)
             if info is None:
                 raise RuntimeError("No account info — set account/password/server in config")
             print(f"[MT5] Using default account: {info.login} on {info.server}")
@@ -87,7 +90,8 @@ class MT5Client:
         if self._server:
             kwargs["server"] = self._server
 
-        ok = await asyncio.to_thread(mt5.login, **kwargs)
+        async with self._lock:
+            ok = await asyncio.to_thread(mt5.login, **kwargs)
         if not ok:
             err = mt5.last_error()
             raise RuntimeError(f"MT5 login failed: {err}")
@@ -96,7 +100,8 @@ class MT5Client:
     async def close(self) -> None:
         """Shut down the MT5 connection."""
         if self._initialized:
-            await asyncio.to_thread(mt5.shutdown)
+            async with self._lock:
+                await asyncio.to_thread(mt5.shutdown)
             self._initialized = False
 
     # -- market data -----------------------------------------------------
@@ -114,9 +119,10 @@ class MT5Client:
         if tf is None:
             raise ValueError(f"Unknown interval: {interval}. Use one of {list(TIMEFRAME_MAP)}")
 
-        rates = await asyncio.to_thread(
-            mt5.copy_rates_from_pos, symbol, tf, 0, count,
-        )
+        async with self._lock:
+            rates = await asyncio.to_thread(
+                mt5.copy_rates_from_pos, symbol, tf, 0, count,
+            )
         if rates is None or len(rates) == 0:
             err = mt5.last_error()
             raise RuntimeError(f"copy_rates_from_pos failed for {symbol}: {err}")
@@ -135,14 +141,16 @@ class MT5Client:
 
     async def get_symbol_info(self, symbol: str) -> dict[str, Any] | None:
         """Get symbol info (point, digits, trade sizes, etc.)."""
-        info = await asyncio.to_thread(mt5.symbol_info, symbol)
+        async with self._lock:
+            info = await asyncio.to_thread(mt5.symbol_info, symbol)
         if info is None:
             return None
         return info._asdict()
 
     async def get_tick(self, symbol: str) -> dict[str, Any] | None:
         """Get latest tick (bid/ask)."""
-        tick = await asyncio.to_thread(mt5.symbol_info_tick, symbol)
+        async with self._lock:
+            tick = await asyncio.to_thread(mt5.symbol_info_tick, symbol)
         if tick is None:
             return None
         return tick._asdict()
@@ -158,6 +166,11 @@ class MT5Client:
                   volume, type, price, sl, tp, deviation, magic, comment,
                   type_time, type_filling).
         """
+        async with self._lock:
+            return await self._order_send_unlocked(request)
+
+    async def _order_send_unlocked(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Inner order_send without lock — caller must hold self._lock."""
         result = await asyncio.to_thread(mt5.order_send, request)
         if result is None:
             err = mt5.last_error()
@@ -172,7 +185,8 @@ class MT5Client:
 
     async def order_check(self, request: dict[str, Any]) -> dict[str, Any]:
         """Check if an order would be accepted."""
-        result = await asyncio.to_thread(mt5.order_check, request)
+        async with self._lock:
+            result = await asyncio.to_thread(mt5.order_check, request)
         if result is None:
             err = mt5.last_error()
             raise RuntimeError(f"order_check failed: {err}")
@@ -180,10 +194,11 @@ class MT5Client:
 
     async def positions_get(self, symbol: str | None = None) -> list[dict[str, Any]]:
         """Get open positions, optionally filtered by symbol."""
-        if symbol:
-            positions = await asyncio.to_thread(mt5.positions_get, symbol=symbol)
-        else:
-            positions = await asyncio.to_thread(mt5.positions_get)
+        async with self._lock:
+            if symbol:
+                positions = await asyncio.to_thread(mt5.positions_get, symbol=symbol)
+            else:
+                positions = await asyncio.to_thread(mt5.positions_get)
 
         if positions is None:
             return []
@@ -191,10 +206,11 @@ class MT5Client:
 
     async def orders_get(self, symbol: str | None = None) -> list[dict[str, Any]]:
         """Get active pending orders."""
-        if symbol:
-            orders = await asyncio.to_thread(mt5.orders_get, symbol=symbol)
-        else:
-            orders = await asyncio.to_thread(mt5.orders_get)
+        async with self._lock:
+            if symbol:
+                orders = await asyncio.to_thread(mt5.orders_get, symbol=symbol)
+            else:
+                orders = await asyncio.to_thread(mt5.orders_get)
 
         if orders is None:
             return []
@@ -203,30 +219,30 @@ class MT5Client:
     async def close_position(self, ticket: int, symbol: str, volume: float,
                              position_type: int) -> dict[str, Any]:
         """Close an open position by sending an opposite order."""
-        # Determine opposite order type
-        if position_type == mt5.ORDER_TYPE_BUY:
-            close_type = mt5.ORDER_TYPE_SELL
-            tick = await self.get_tick(symbol)
-            price = tick["bid"] if tick else 0.0
-        else:
-            close_type = mt5.ORDER_TYPE_BUY
-            tick = await self.get_tick(symbol)
-            price = tick["ask"] if tick else 0.0
+        async with self._lock:
+            if position_type == mt5.ORDER_TYPE_BUY:
+                close_type = mt5.ORDER_TYPE_SELL
+                tick = await asyncio.to_thread(mt5.symbol_info_tick, symbol)
+                price = tick.bid if tick else 0.0
+            else:
+                close_type = mt5.ORDER_TYPE_BUY
+                tick = await asyncio.to_thread(mt5.symbol_info_tick, symbol)
+                price = tick.ask if tick else 0.0
 
-        request = {
-            "action": mt5.TRADE_ACTION_DEAL,
-            "symbol": symbol,
-            "volume": volume,
-            "type": close_type,
-            "position": ticket,
-            "price": price,
-            "deviation": 20,
-            "magic": 202604,
-            "comment": "ArpaBox close",
-            "type_time": mt5.ORDER_TIME_GTC,
-            "type_filling": mt5.ORDER_FILLING_IOC,
-        }
-        return await self.order_send(request)
+            request = {
+                "action": mt5.TRADE_ACTION_DEAL,
+                "symbol": symbol,
+                "volume": volume,
+                "type": close_type,
+                "position": ticket,
+                "price": price,
+                "deviation": 20,
+                "magic": 202604,
+                "comment": "ArpaBox close",
+                "type_time": mt5.ORDER_TIME_GTC,
+                "type_filling": mt5.ORDER_FILLING_IOC,
+            }
+            return await self._order_send_unlocked(request)
 
     async def modify_sl(self, ticket: int, symbol: str, new_sl: float,
                         tp: float = 0.0) -> dict[str, Any]:
@@ -238,7 +254,8 @@ class MT5Client:
             "sl": new_sl,
             "tp": tp,
         }
-        return await self.order_send(request)
+        async with self._lock:
+            return await self._order_send_unlocked(request)
 
     async def cancel_order(self, ticket: int) -> dict[str, Any]:
         """Cancel a pending order."""
@@ -246,11 +263,13 @@ class MT5Client:
             "action": mt5.TRADE_ACTION_REMOVE,
             "order": ticket,
         }
-        return await self.order_send(request)
+        async with self._lock:
+            return await self._order_send_unlocked(request)
 
     async def get_account_info(self) -> dict[str, Any]:
         """Get account info (balance, equity, margin, etc.)."""
-        info = await asyncio.to_thread(mt5.account_info)
+        async with self._lock:
+            info = await asyncio.to_thread(mt5.account_info)
         if info is None:
             raise RuntimeError("Could not get account info")
         return info._asdict()

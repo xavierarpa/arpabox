@@ -178,8 +178,10 @@ export const PLATFORM_DEFS: PlatformDef[] = [
     environments: [],
     fields: [
       { key: 'login', label: 'Login ID', type: 'number', required: true, placeholder: '12345678' },
-      { key: 'password', label: 'Password', type: 'password', required: true, placeholder: 'MT5 password' },
+      { key: 'password', label: 'Password', type: 'password', required: false, placeholder: 'MT5 password (only for auto-provision)' },
       { key: 'server', label: 'Server', type: 'text', required: true, placeholder: 'MetaQuotes-Demo' },
+      { key: 'bridgePort', label: 'Bridge EA Port', type: 'number', required: false, placeholder: '8890 (port from EA inputs)' },
+      { key: 'bridgeAuthToken', label: 'Bridge Auth Token', type: 'password', required: false, placeholder: 'Auth token from EA inputs (optional)' },
     ],
   },
 ];

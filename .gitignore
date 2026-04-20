@@ -15,13 +15,20 @@ Desktop.ini
 __pycache__/
 *.pyc
 
-# Editores
+# Editors
 .vscode/
 *.swp
 *.swo
 *~
 
-# Logs de usuario (centralizados en logs/)
+# Local user runtime data
+.mt5-portables/
+
+# Local build caches
+cockpit/frontend/.angular/
+*.tsbuildinfo
+
+# User logs (centralized in logs/)
 logs/**
 !logs/**/
 !logs/**/.gitkeep

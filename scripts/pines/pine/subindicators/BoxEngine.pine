@@ -149,13 +149,13 @@ i_bxConfirmRatio = input.float(0.50,   "Confirm Ratio",   group=GRP_BOX, minval=
 // Each phase has its own color for instant visual identification.
 // The confirm lines (yellow solid) show the exact level
 // that the wick must reach for confirmation and the moment it happens.
-BX_BUILD_COLOR   = input.color(color.new(#000000, 50), "Building",   group=GRP_BOX,
+BX_BUILD_COLOR   = input.color(color.new(#9d00ff, 50), "Building",   group=GRP_BOX,
      tooltip="Box under construction: a swing anchor was detected and the extreme can still expand with each new candle")
-BX_CONFIRM_COLOR = input.color(color.new(#ffffff, 50), "Confirmed",  group=GRP_BOX,
+BX_CONFIRM_COLOR = input.color(color.new(#0084ff, 50), "Confirmed",  group=GRP_BOX,
      tooltip="Confirmed box: price retraced at least the Confirm Ratio of the range. Valid consolidation zone, awaiting breakout")
 BX_BROKEN_COLOR  = input.color(color.new(#ffffff, 90), "Broken",     group=GRP_BOX,
      tooltip="Broken box: a wick exceeded the top (break up) or pierced the bottom (break down). The box freezes")
-BX_CONFIRM_LINE_COLOR = input.color(color.new(#ffffff, 0), "Confirm Lines",   group=GRP_BOX,
+BX_CONFIRM_LINE_COLOR = input.color(color.new(#fff700, 0), "Confirm Lines",   group=GRP_BOX,
      tooltip="Color for both the confirm ratio line and the vertical confirmation line")
 var string BX_CONFIRM_LINE_STYLE = line.style_solid
 // ── Entry Signals ──
@@ -231,6 +231,8 @@ var box   bx_boxDraw     = na           // Graphic reference: box rectangle
 var line  bx_midLine     = na           // Graphic reference: confirm ratio line (yellow)
 var line  bx_confirmVL   = na           // Graphic reference: vertical confirmation line
 var bool  bx_entryRetraced = false      // true = price touched confirmLvl since last entry signal
+var float bx_lastEntryDepth = na       // Retrace depth when last entry was accepted (progressive filter)
+var float bx_bestRetrace    = na       // Deepest retrace since last accepted entry (running tracker)
 
 // ── BAR LIMIT GUARD ─────────────────────────────────────────────────────────
 // 0 = no limit (all bars processed).  > 0 = only last N bars.
@@ -505,6 +507,8 @@ if barstate.isconfirmed
                     bx_retrace    := na
                     bx_retraceIdx := na
                     bx_entryRetraced := false
+                    bx_lastEntryDepth := na
+                    bx_bestRetrace := na
                     bx_top        := bx_top
                     bx_bottom     := low
                     bx_extreme    := close
@@ -520,6 +524,8 @@ if barstate.isconfirmed
                     bx_retrace    := na
                     bx_retraceIdx := na
                     bx_entryRetraced := false
+                    bx_lastEntryDepth := na
+                    bx_bestRetrace := na
                     bx_bottom     := bx_bottom
                     bx_top        := high
                     bx_extreme    := close
@@ -545,12 +551,15 @@ if barstate.isconfirmed
                         bx_phase := PHASE_CONFIRMED
                         bx_confirmVL := line.new(time, bx_bottom, time, bx_top, color=BX_CONFIRM_LINE_COLOR, style=BX_CONFIRM_LINE_STYLE, width=1, xloc=xloc.bar_time)
                         bx_entryRetraced := true
+                        bx_lastEntryDepth := na
                         if bx_dir == DIR_UP
                             bx_retrace    := low
                             bx_retraceIdx := time
+                            bx_bestRetrace := low
                         else
                             bx_retrace    := high
                             bx_retraceIdx := time
+                            bx_bestRetrace := high
 
             // Draw box
             if bx_phase != PHASE_NONE
@@ -603,23 +612,30 @@ if barstate.isconfirmed
                     bx_retrace    := high
                     bx_retraceIdx := time
 
-            // ── Entry Signals ──────────────────────────────────────
+            // ── Entry Signals (progressive depth filter) ───────────
             // After confirmation, detect retrace-to-confirmLvl then
-            // break back in the trend direction.
-            // DIR_UP:  low <= confirmLvl → retraced; high > high[1] → entry
-            // DIR_DOWN: high >= confirmLvl → retraced; low < low[1] → entry
+            // break back in the trend direction.  Each successive
+            // entry requires a deeper retrace than the previous one.
             if i_bxShowEntries
                 if bx_dir == DIR_UP
+                    if na(bx_bestRetrace) or low < bx_bestRetrace
+                        bx_bestRetrace := low
                     if low <= bx_confirmLvl
                         bx_entryRetraced := true
                     if bx_entryRetraced and high > high[1]
-                        bx_entrySignalUp := true
+                        if na(bx_lastEntryDepth) or bx_bestRetrace < bx_lastEntryDepth
+                            bx_entrySignalUp := true
+                            bx_lastEntryDepth := bx_bestRetrace
                         bx_entryRetraced := false
                 else
+                    if na(bx_bestRetrace) or high > bx_bestRetrace
+                        bx_bestRetrace := high
                     if high >= bx_confirmLvl
                         bx_entryRetraced := true
                     if bx_entryRetraced and low < low[1]
-                        bx_entrySignalDn := true
+                        if na(bx_lastEntryDepth) or bx_bestRetrace > bx_lastEntryDepth
+                            bx_entrySignalDn := true
+                            bx_lastEntryDepth := bx_bestRetrace
                         bx_entryRetraced := false
 
             // ── STEP 7: Detect breakout ─────────────────────────────
@@ -699,6 +715,8 @@ if barstate.isconfirmed
                         bx_retrace    := na
                         bx_retraceIdx := na
                         bx_entryRetraced := false
+                        bx_lastEntryDepth := na
+                        bx_bestRetrace := na
                         bx_bottom     := rP
                         bx_top        := high
                         bx_extreme    := close
@@ -715,6 +733,8 @@ if barstate.isconfirmed
                         bx_retrace    := na
                         bx_retraceIdx := na
                         bx_entryRetraced := false
+                        bx_lastEntryDepth := na
+                        bx_bestRetrace := na
                         bx_top        := rP
                         bx_bottom     := low
                         bx_extreme    := close
@@ -732,6 +752,8 @@ if barstate.isconfirmed
                         bx_retrace    := na
                         bx_retraceIdx := na
                         bx_entryRetraced := false
+                        bx_lastEntryDepth := na
+                        bx_bestRetrace := na
                         bx_top        := bx_top
                         bx_bottom     := low
                         bx_extreme    := close
@@ -747,6 +769,8 @@ if barstate.isconfirmed
                         bx_retrace    := na
                         bx_retraceIdx := na
                         bx_entryRetraced := false
+                        bx_lastEntryDepth := na
+                        bx_bestRetrace := na
                         bx_bottom     := bx_bottom
                         bx_top        := high
                         bx_extreme    := close

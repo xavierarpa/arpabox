@@ -88,6 +88,13 @@ interface AccountSummary {
                   @if (acc.platform === 'mt5' && acc.credentials['login']) {
                     <span class="meta-detail">#{{ acc.credentials['login'] }}</span>
                   }
+                  @if (acc.platform === 'mt5') {
+                    @if (summaries().get(acc.id)) {
+                      <span class="bridge-badge connected">bridge connected</span>
+                    } @else if (acc.enabled) {
+                      <span class="bridge-badge disconnected">bridge offline</span>
+                    }
+                  }
                 </div>
               </div>
             </div>
@@ -264,6 +271,24 @@ interface AccountSummary {
       opacity: 0.7;
     }
 
+    .bridge-badge {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 8px;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .bridge-badge.connected {
+      background: color-mix(in srgb, var(--ab-profit) 15%, transparent);
+      color: var(--ab-profit);
+    }
+    .bridge-badge.disconnected {
+      background: color-mix(in srgb, var(--ab-loss) 15%, transparent);
+      color: var(--ab-loss);
+    }
+
     .row-right {
       display: flex;
       align-items: center;
@@ -424,6 +449,7 @@ export class AccountsComponent implements OnDestroy {
             this.summaries.set(updated);
           }
         },
+        error: () => { /* account info unavailable — row just won't show summary */ },
       });
       this.infoSubs.push(sub);
     }

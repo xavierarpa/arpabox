@@ -13,6 +13,8 @@ import backtest from './api/backtest.js';
 import pines from './api/pines.js';
 import simulator from './api/simulator.js';
 import tools from './api/tools.js';
+import mt5 from './api/mt5.js';
+import { shutdownTerminalManager, autoRegisterMt5Accounts } from './mt5/index.js';
 const app = new Hono();
 const settings = getSettings();
 // ── CORS ────────────────────────────────────────────────────────────────────
@@ -27,6 +29,7 @@ app.route('/api', backtest); // /api/backtest/*
 app.route('/api/pines', pines);
 app.route('/api', simulator); // /api/simulator/*
 app.route('/api/tools', tools);
+app.route('/api/mt5', mt5);
 // ── Static — serve Angular dist ─────────────────────────────────────────────
 app.use('/*', serveStatic({ root: '../frontend/dist/frontend/browser' }));
 // ── Fallback → index.html (Angular SPA) ─────────────────────────────────────
@@ -35,3 +38,13 @@ app.get('*', serveStatic({ root: '../frontend/dist/frontend/browser', path: 'ind
 const port = settings.port;
 console.log(`ArpaBox Cockpit → http://localhost:${port}`);
 serve({ fetch: app.fetch, port });
+// Auto-register MT5 accounts with configured bridge ports
+autoRegisterMt5Accounts().catch((err) => console.error('[MT5] Auto-register failed:', err));
+process.on('SIGINT', async () => {
+    await shutdownTerminalManager();
+    process.exit(0);
+});
+process.on('SIGTERM', async () => {
+    await shutdownTerminalManager();
+    process.exit(0);
+});

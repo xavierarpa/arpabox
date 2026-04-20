@@ -1,0 +1,23 @@
+; bridge.ini.template — MT5 terminal configuration for ArpaBox Bridge EA
+; Placeholders: {{LOGIN}}, {{PASSWORD}}, {{SERVER}}, {{SYMBOL}}, {{PERIOD}}
+;
+; Usage: TerminalManager replaces placeholders and writes to
+;        <portable-dir>/config/bridge.ini
+; Launch: terminal64.exe /portable /config:config\bridge.ini
+
+[Common]
+Login={{LOGIN}}
+Password={{PASSWORD}}
+Server={{SERVER}}
+ProxyEnable=0
+
+[Experts]
+AllowLiveTrading=1
+AllowDllImport=1
+Enabled=1
+
+[StartUp]
+Expert=ArpaBox\ArpaBox_Bridge
+ExpertParameters=bridge.set
+Symbol={{SYMBOL}}
+Period={{PERIOD}}

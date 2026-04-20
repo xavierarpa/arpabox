@@ -1,0 +1,114 @@
+//+------------------------------------------------------------------+
+//| ArpaBox_Bridge.mq5 — HTTP Bridge EA for ArpaBox                  |
+//| Embeds an HTTP server inside MT5 terminal, exposing account data, |
+//| positions, and orders via REST API. One instance per account.     |
+//+------------------------------------------------------------------+
+#property copyright "ArpaBox"
+#property version   "1.00"
+#property strict
+
+#include <ArpaBox/SocketServer.mqh>
+#include <ArpaBox/HttpLib.mqh>
+#include <ArpaBox/BridgeEndpoints.mqh>
+
+// --- Inputs ---
+input int    InpHttpPort  = 8890;  // HTTP server port
+input string InpAuthToken = "";    // Auth token (empty = no auth)
+input int    InpTimerMs   = 50;    // Timer interval (ms)
+
+// --- Globals ---
+#define RECV_BUFFER_SIZE 4096
+
+CSocketServer g_server;
+SOCKET64      g_clients[];
+
+//+------------------------------------------------------------------+
+//| Expert initialization                                            |
+//+------------------------------------------------------------------+
+int OnInit() {
+    // Initialize Winsock
+    char wsaData[];
+    ArrayResize(wsaData, sizeof(WSAData));
+    int res = WSAStartup(MAKEWORD(2, 2), wsaData);
+    if (res != 0) {
+        Print("[Bridge] WSAStartup failed: ", res);
+        return INIT_FAILED;
+    }
+
+    // Create server socket
+    if (!g_server.CreateServer(InpHttpPort)) {
+        Print("[Bridge] Failed to start HTTP server on port ", InpHttpPort);
+        WSACleanup();
+        return INIT_FAILED;
+    }
+
+    EventSetMillisecondTimer(InpTimerMs);
+    Print("[Bridge] ArpaBox Bridge EA started — port ", InpHttpPort,
+          ", login ", AccountInfoInteger(ACCOUNT_LOGIN),
+          ", server ", AccountInfoString(ACCOUNT_SERVER));
+    return INIT_SUCCEEDED;
+}
+
+//+------------------------------------------------------------------+
+//| Expert deinitialization                                          |
+//+------------------------------------------------------------------+
+void OnDeinit(const int reason) {
+    EventKillTimer();
+
+    // Close all client sockets
+    for (int i = 0; i < ArraySize(g_clients); i++) {
+        if (g_clients[i] != INVALID_SOCKET64)
+            closesocket(g_clients[i]);
+    }
+    ArrayResize(g_clients, 0);
+
+    // Close server
+    g_server.Close();
+    WSACleanup();
+    Print("[Bridge] ArpaBox Bridge EA stopped");
+}
+
+//+------------------------------------------------------------------+
+//| Timer — accept connections and process requests                  |
+//+------------------------------------------------------------------+
+void OnTimer() {
+    if (!g_server.IsValid()) return;
+
+    // Accept new client connections
+    SOCKET64 newSock = g_server.AcceptClient();
+    while (newSock != INVALID_SOCKET64) {
+        int n = ArraySize(g_clients);
+        ArrayResize(g_clients, n + 1);
+        g_clients[n] = newSock;
+        newSock = g_server.AcceptClient();
+    }
+
+    // Process each client: read request → handle → respond → close
+    for (int i = ArraySize(g_clients) - 1; i >= 0; i--) {
+        SOCKET64 sock = g_clients[i];
+
+        char buf[RECV_BUFFER_SIZE];
+        int received = recv(sock, buf, ArraySize(buf), 0);
+
+        if (received > 0) {
+            string raw = CharArrayToString(buf, 0, received);
+            HttpRequest req = ParseHttpRequest(raw);
+
+            if (!HandleRoute(sock, req, InpAuthToken)) {
+                // No route matched → 404
+                string errBody = "{\"error\":\"not found\",\"path\":\"" + JsonEscape(req.path) + "\"}";
+                SendJsonResponse(sock, 404, errBody);
+            }
+
+            // Close client after response (HTTP/1.0 style, simple and safe)
+            closesocket(sock);
+            ArrayRemove(g_clients, i);
+
+        } else if (received == 0 || (received < 0 && WSAGetLastError() != WSAEWOULDBLOCK)) {
+            // Client disconnected or error (not just "would block")
+            closesocket(sock);
+            ArrayRemove(g_clients, i);
+        }
+        // received < 0 && WSAEWOULDBLOCK → no data yet, keep socket open
+    }
+}
