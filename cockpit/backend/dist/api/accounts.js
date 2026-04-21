@@ -422,11 +422,17 @@ accounts.get('/:id/info', async (c) => {
                 return c.json({ error: 'Terminal not running after auto-connect.' }, 503);
             }
             // Fetch account info, positions, and orders in parallel via EA bridge
-            const [accountInfo, positions, orders] = await Promise.all([
+            const historyFrom = Math.floor(Date.now() / 1000) - (30 * 24 * 60 * 60);
+            const [accountInfo, positions, orders, deals] = await Promise.all([
                 bridgeCall(instance, '/api/account-info'),
                 bridgeCall(instance, '/api/positions'),
                 bridgeCall(instance, '/api/orders'),
+                bridgeCall(instance, `/api/history/deals?from=${historyFrom}`),
             ]);
+            const closedDeals = (deals ?? [])
+                .filter((deal) => deal.entry === 'out' || deal.entry === 'inout')
+                .sort((left, right) => right.time - left.time)
+                .slice(0, 100);
             // Detect environment from server name
             const serverName = accountInfo.server ?? creds.server;
             const detectedEnv = /demo/i.test(serverName) ? 'demo' : 'real';
@@ -485,6 +491,21 @@ accounts.get('/:id/info', async (c) => {
                     magic: o.magic,
                     comment: o.comment,
                     time: o.time_setup,
+                })),
+                closedDeals: closedDeals.map((deal) => ({
+                    ticket: deal.ticket,
+                    symbol: deal.symbol,
+                    type: deal.type,
+                    entry: deal.entry,
+                    volume: deal.volume,
+                    price: deal.price,
+                    profit: deal.profit,
+                    swap: deal.swap,
+                    commission: deal.commission,
+                    net: deal.profit + deal.swap + deal.commission,
+                    magic: deal.magic,
+                    comment: deal.comment,
+                    time: deal.time,
                 })),
             });
         }

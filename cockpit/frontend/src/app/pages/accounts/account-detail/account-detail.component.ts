@@ -17,6 +17,7 @@ import {
   MT5InfoResponse,
   MT5Position,
   MT5Order,
+  MT5ClosedDeal,
   getPlatformDef,
 } from '../models/account.models';
 
@@ -77,6 +78,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   mt5AccountInfo = signal<MT5AccountInfo | null>(null);
   mt5Positions = signal<MT5Position[]>([]);
   mt5Orders = signal<MT5Order[]>([]);
+  mt5ClosedDeals = signal<MT5ClosedDeal[]>([]);
   closingTicket = signal<number | null>(null);
   closingAll = signal(false);
 
@@ -263,6 +265,18 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     { key: 'time', label: 'Opened', getValue: p => p.time },
   ];
 
+  readonly mt5ClosedDealColumns: { key: string; label: string; align?: 'right' | 'center'; getValue: (d: MT5ClosedDeal) => number | string }[] = [
+    { key: 'symbol', label: 'Symbol', getValue: d => d.symbol },
+    { key: 'type', label: 'Side', align: 'center', getValue: d => d.type === 'buy' ? 'BUY' : d.type === 'sell' ? 'SELL' : d.type },
+    { key: 'volume', label: 'Volume', align: 'right', getValue: d => d.volume },
+    { key: 'price', label: 'Close', align: 'right', getValue: d => d.price },
+    { key: 'profit', label: 'Profit', align: 'right', getValue: d => d.profit },
+    { key: 'swap', label: 'Swap', align: 'right', getValue: d => d.swap },
+    { key: 'commission', label: 'Comm.', align: 'right', getValue: d => d.commission },
+    { key: 'net', label: 'Net', align: 'right', getValue: d => d.net },
+    { key: 'time', label: 'Closed', getValue: d => d.time },
+  ];
+
   sortKey = signal<SortKey>('pnl');
   sortDir = signal<SortDir>('desc');
 
@@ -287,6 +301,22 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     const key = this.sortKey();
     const dir = this.sortDir();
     const col = this.mt5PosColumns.find(c => c.key === key);
+    if (!col) return list;
+
+    return [...list].sort((a, b) => {
+      const va = col.getValue(a);
+      const vb = col.getValue(b);
+      const d = dir === 'asc' ? 1 : -1;
+      if (typeof va === 'string' && typeof vb === 'string') return d * va.localeCompare(vb);
+      return d * ((va as number) - (vb as number));
+    });
+  });
+
+  sortedMt5ClosedDeals = computed(() => {
+    const list = this.mt5ClosedDeals();
+    const key = this.sortKey();
+    const dir = this.sortDir();
+    const col = this.mt5ClosedDealColumns.find(c => c.key === key);
     if (!col) return list;
 
     return [...list].sort((a, b) => {
@@ -434,6 +464,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       this.mt5AccountInfo.set(info.accountInfo);
       this.mt5Positions.set(info.positions ?? []);
       this.mt5Orders.set(info.orders ?? []);
+      this.mt5ClosedDeals.set((info as MT5InfoResponse).closedDeals ?? []);
       this.portfolio.set(null);
     } else {
       // eToro response
@@ -442,6 +473,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       this.mt5AccountInfo.set(null);
       this.mt5Positions.set([]);
       this.mt5Orders.set([]);
+      this.mt5ClosedDeals.set([]);
     }
 
     this.lastUpdated.set(new Date());

@@ -10,6 +10,21 @@ import { getTerminalManager } from '../mt5/manager-singleton.js';
 import { bridgeCall, bridgePost, autoConnect } from '../mt5/index.js';
 import type { AccountInfoResponse, PositionResponse, OrderResponse } from '../mt5/types.js';
 
+interface Mt5DealHistoryResponse {
+  ticket: number;
+  symbol: string;
+  type: 'buy' | 'sell' | 'other';
+  entry: 'in' | 'out' | 'inout' | 'other';
+  volume: number;
+  price: number;
+  profit: number;
+  swap: number;
+  commission: number;
+  magic: number;
+  comment: string;
+  time: number;
+}
+
 const accounts = new Hono();
 
 const VALID_PLATFORMS = new Set(['etoro', 'mt5']);
@@ -498,11 +513,18 @@ accounts.get('/:id/info', async (c) => {
       }
 
       // Fetch account info, positions, and orders in parallel via EA bridge
-      const [accountInfo, positions, orders] = await Promise.all([
+      const historyFrom = Math.floor(Date.now() / 1000) - (30 * 24 * 60 * 60);
+      const [accountInfo, positions, orders, deals] = await Promise.all([
         bridgeCall<AccountInfoResponse>(instance, '/api/account-info'),
         bridgeCall<PositionResponse[]>(instance, '/api/positions'),
         bridgeCall<OrderResponse[]>(instance, '/api/orders'),
+        bridgeCall<Mt5DealHistoryResponse[]>(instance, `/api/history/deals?from=${historyFrom}`),
       ]);
+
+      const closedDeals = (deals ?? [])
+        .filter((deal) => deal.entry === 'out' || deal.entry === 'inout')
+        .sort((left, right) => right.time - left.time)
+        .slice(0, 100);
 
       // Detect environment from server name
       const serverName = accountInfo.server ?? creds.server;
@@ -565,6 +587,21 @@ accounts.get('/:id/info', async (c) => {
           magic: o.magic,
           comment: o.comment,
           time: o.time_setup,
+        })),
+        closedDeals: closedDeals.map((deal) => ({
+          ticket: deal.ticket,
+          symbol: deal.symbol,
+          type: deal.type,
+          entry: deal.entry,
+          volume: deal.volume,
+          price: deal.price,
+          profit: deal.profit,
+          swap: deal.swap,
+          commission: deal.commission,
+          net: deal.profit + deal.swap + deal.commission,
+          magic: deal.magic,
+          comment: deal.comment,
+          time: deal.time,
         })),
       });
     } catch (err: unknown) {

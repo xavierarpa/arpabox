@@ -123,6 +123,22 @@ export interface MT5Order {
   time: number;
 }
 
+export interface MT5ClosedDeal {
+  ticket: number;
+  symbol: string;
+  type: 'buy' | 'sell' | 'other';
+  entry: 'in' | 'out' | 'inout' | 'other';
+  volume: number;
+  price: number;
+  profit: number;
+  swap: number;
+  commission: number;
+  net: number;
+  magic: number;
+  comment: string;
+  time: number;
+}
+
 /** MT5 account info from the bridge */
 export interface MT5AccountInfo {
   login: number;
@@ -153,6 +169,7 @@ export interface MT5InfoResponse {
   accountInfo: MT5AccountInfo;
   positions: MT5Position[];
   orders: MT5Order[];
+  closedDeals: MT5ClosedDeal[];
 }
 
 /** Union type for GET /accounts/:id/info */

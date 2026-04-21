@@ -339,4 +339,63 @@
       }
     </section>
   }
+
+  @if (isMT5()) {
+    <section class="section">
+      <div class="section-header">
+        <h2>Recent Closed Trades</h2>
+        @if (mt5ClosedDeals().length) {
+          <span class="positions-count">{{ mt5ClosedDeals().length }}</span>
+        }
+      </div>
+      @if (mt5ClosedDeals().length) {
+        <div class="table-scroll">
+          <table class="pos-table">
+            <thead>
+              <tr>
+                @for (col of mt5ClosedDealColumns; track col.key) {
+                  <th [class.right]="col.align === 'right'"
+                      [class.center]="col.align === 'center'"
+                      (click)="toggleSort(col.key)">
+                    {{ col.label }}
+                    @if (sortKey() === col.key) {
+                      <mat-icon class="sort-icon">{{ sortDir() === 'asc' ? 'arrow_upward' : 'arrow_downward' }}</mat-icon>
+                    }
+                  </th>
+                }
+                <th>Comment</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (deal of sortedMt5ClosedDeals(); track deal.ticket + '-' + deal.time) {
+                <tr>
+                  <td class="mono">{{ deal.symbol }}</td>
+                  <td class="center" [class.buy]="deal.type === 'buy'" [class.sell]="deal.type === 'sell'">
+                    {{ deal.type === 'buy' ? 'BUY' : deal.type === 'sell' ? 'SELL' : deal.type.toUpperCase() }}
+                  </td>
+                  <td class="right">{{ deal.volume | number:'1.2-2' }}</td>
+                  <td class="right mono">{{ deal.price | number:'1.2-5' }}</td>
+                  <td class="right mono" [class.profit]="deal.profit > 0" [class.loss]="deal.profit < 0">
+                    {{ deal.profit >= 0 ? '+' : '' }}${{ deal.profit | number:'1.2-2' }}
+                  </td>
+                  <td class="right">${{ deal.swap | number:'1.2-2' }}</td>
+                  <td class="right">${{ deal.commission | number:'1.2-2' }}</td>
+                  <td class="right mono" [class.profit]="deal.net > 0" [class.loss]="deal.net < 0">
+                    {{ deal.net >= 0 ? '+' : '' }}${{ deal.net | number:'1.2-2' }}
+                  </td>
+                  <td>{{ deal.time * 1000 | date:'dd/MM/yy HH:mm' }}</td>
+                  <td class="comment-cell" [matTooltip]="deal.comment || ''">{{ deal.comment || '—' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <div class="empty-section">
+          <mat-icon>history</mat-icon>
+          <p>No closed trades in the last 30 days</p>
+        </div>
+      }
+    </section>
+  }
 }
