@@ -260,6 +260,14 @@ export class ApiService {
     return this.http.get<AccountInfoResponse>(`${this.base}/accounts/${id}/info`);
   }
 
+  closeMt5Position(id: string, ticket: number): Observable<{ ok: boolean }> {
+    return this.http.post<{ ok: boolean }>(`${this.base}/accounts/${id}/close-position`, { ticket });
+  }
+
+  closeMt5AllPositions(id: string): Observable<{ ok: boolean; failed?: number }> {
+    return this.http.post<{ ok: boolean; failed?: number }>(`${this.base}/accounts/${id}/close-all`, {});
+  }
+
   // --- Backtest Config & Run ---
 
   getBacktestConfig(): Observable<BacktestConfigResponse> {

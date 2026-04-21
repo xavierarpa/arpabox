@@ -61,7 +61,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     { label: '60s', value: 60_000 },
     { label: 'Off', value: 0 },
   ];
-  refreshInterval = signal(30_000);
+  refreshInterval = signal(+(localStorage.getItem('arpabox.refreshInterval') ?? 30_000));
   lastUpdated = signal<Date | null>(null);
   lastUpdatedText = signal('');
   private tickTimer: ReturnType<typeof setInterval> | null = null;
@@ -77,6 +77,8 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   mt5AccountInfo = signal<MT5AccountInfo | null>(null);
   mt5Positions = signal<MT5Position[]>([]);
   mt5Orders = signal<MT5Order[]>([]);
+  closingTicket = signal<number | null>(null);
+  closingAll = signal(false);
 
   /** Which platform is this account? */
   isMT5 = computed(() => this.account()?.platform === 'mt5');
@@ -174,7 +176,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       let longAmt = 0, shortAmt = 0, longCount = 0, shortCount = 0;
       for (const p of pos) {
         const notional = p.volume * p.priceOpen;
-        if (p.type === 0) { longAmt += notional; longCount++; }
+        if (p.type === 'buy') { longAmt += notional; longCount++; }
         else { shortAmt += notional; shortCount++; }
       }
       const total = longAmt + shortAmt;
@@ -249,7 +251,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
   readonly mt5PosColumns: { key: string; label: string; align?: 'right' | 'center'; getValue: (p: MT5Position) => number | string }[] = [
     { key: 'symbol', label: 'Symbol', getValue: p => p.symbol },
-    { key: 'side', label: 'Side', align: 'center', getValue: p => p.type === 0 ? 'BUY' : 'SELL' },
+    { key: 'side', label: 'Side', align: 'center', getValue: p => p.type === 'buy' ? 'BUY' : 'SELL' },
     { key: 'volume', label: 'Volume', align: 'right', getValue: p => p.volume },
     { key: 'priceOpen', label: 'Open', align: 'right', getValue: p => p.priceOpen },
     { key: 'priceCurrent', label: 'Current', align: 'right', getValue: p => p.priceCurrent },
@@ -342,12 +344,31 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   /** MT5: SL is 'in profit' when it protects gains. */
   mt5SlInProfit(pos: MT5Position): boolean {
     if (!pos.sl) return false;
-    if (pos.type === 0) return pos.sl > pos.priceOpen; // BUY: SL above open
+    if (pos.type === 'buy') return pos.sl > pos.priceOpen; // BUY: SL above open
     return pos.sl < pos.priceOpen; // SELL: SL below open
+  }
+
+  closePosition(ticket: number): void {
+    if (this.closingTicket() !== null || this.closingAll()) return;
+    this.closingTicket.set(ticket);
+    this.api.closeMt5Position(this.accountId, ticket).subscribe({
+      next: () => { this.closingTicket.set(null); this.refreshData(); },
+      error: () => this.closingTicket.set(null),
+    });
+  }
+
+  closeAllPositions(): void {
+    if (this.closingAll() || this.closingTicket() !== null) return;
+    this.closingAll.set(true);
+    this.api.closeMt5AllPositions(this.accountId).subscribe({
+      next: () => { this.closingAll.set(false); this.refreshData(); },
+      error: () => this.closingAll.set(false),
+    });
   }
 
   onRefreshIntervalChange(value: number): void {
     this.refreshInterval.set(value);
+    localStorage.setItem('arpabox.refreshInterval', String(value));
     this.startRefreshTimer();
   }
 

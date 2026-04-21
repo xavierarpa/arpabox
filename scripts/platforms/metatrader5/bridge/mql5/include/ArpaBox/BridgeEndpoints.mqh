@@ -44,13 +44,15 @@ bool HandleRoute(SOCKET64 sock, HttpRequest &req, const string &authToken) {
     }
 
     // --- Route matching ---
-    if (req.path == "/api/health")        { HandleHealth(sock);       return true; }
-    if (req.path == "/api/account-info")  { HandleAccountInfo(sock);  return true; }
-    if (req.path == "/api/positions")     { HandlePositions(sock);    return true; }
-    if (req.path == "/api/orders")        { HandleOrders(sock);       return true; }
-    if (req.path == "/api/symbol-info")   { HandleSymbolInfo(sock, req); return true; }
-    if (req.path == "/api/tick")          { HandleTick(sock, req);    return true; }
-    if (req.path == "/api/history/deals") { HandleHistoryDeals(sock, req); return true; }
+    if (req.path == "/api/health")           { HandleHealth(sock);              return true; }
+    if (req.path == "/api/account-info")     { HandleAccountInfo(sock);         return true; }
+    if (req.path == "/api/positions")        { HandlePositions(sock);           return true; }
+    if (req.path == "/api/orders")           { HandleOrders(sock);              return true; }
+    if (req.path == "/api/symbol-info")      { HandleSymbolInfo(sock, req);     return true; }
+    if (req.path == "/api/tick")             { HandleTick(sock, req);           return true; }
+    if (req.path == "/api/history/deals")    { HandleHistoryDeals(sock, req);   return true; }
+    if (req.path == "/api/close-position" && req.method == "POST") { HandleClosePosition(sock, req); return true; }
+    if (req.path == "/api/close-all"      && req.method == "POST") { HandleCloseAll(sock);           return true; }
 
     return false; // 404
 }
@@ -299,6 +301,71 @@ void HandleHistoryDeals(SOCKET64 sock, HttpRequest &req) {
     }
 
     SendJsonResponse(sock, 200, JArr(items));
+}
+
+//+------------------------------------------------------------------+
+//| POST /api/close-position  body: {"ticket":12345}                 |
+//+------------------------------------------------------------------+
+void HandleClosePosition(SOCKET64 sock, HttpRequest &req) {
+    // Extract ticket from JSON body: find "ticket": NUMBER
+    string body = req.body;
+    int pos = StringFind(body, "\"ticket\"");
+    if (pos < 0) {
+        SendJsonResponse(sock, 400, "{\"error\":\"missing ticket\"}");
+        return;
+    }
+    // Advance past "ticket" and any : or spaces to the number
+    int start = pos + 8;
+    while (start < StringLen(body) && (StringGetCharacter(body, start) == ':' ||
+           StringGetCharacter(body, start) == ' ' ||
+           StringGetCharacter(body, start) == '\t')) {
+        start++;
+    }
+    int end = start;
+    while (end < StringLen(body) && StringGetCharacter(body, end) >= '0' &&
+           StringGetCharacter(body, end) <= '9') {
+        end++;
+    }
+    if (end == start) {
+        SendJsonResponse(sock, 400, "{\"error\":\"invalid ticket\"}");
+        return;
+    }
+    ulong ticket = (ulong)StringToInteger(StringSubstr(body, start, end - start));
+
+    if (!PositionSelectByTicket(ticket)) {
+        SendJsonResponse(sock, 404, "{\"error\":\"position not found\"}");
+        return;
+    }
+
+    CTrade trade;
+    if (!trade.PositionClose(ticket)) {
+        string err = "{\"error\":\"close failed\",\"code\":" + IntegerToString(trade.ResultRetcode()) + "}";
+        SendJsonResponse(sock, 500, err);
+        return;
+    }
+
+    SendJsonResponse(sock, 200, "{\"ok\":true}");
+}
+
+//+------------------------------------------------------------------+
+//| POST /api/close-all                                              |
+//+------------------------------------------------------------------+
+void HandleCloseAll(SOCKET64 sock) {
+    CTrade trade;
+    int failed = 0;
+    // Iterate backwards so closing doesn't shift indices
+    int total = PositionsTotal();
+    for (int i = total - 1; i >= 0; i--) {
+        ulong ticket = PositionGetTicket(i);
+        if (ticket == 0) continue;
+        if (!trade.PositionClose(ticket)) failed++;
+    }
+
+    if (failed > 0) {
+        SendJsonResponse(sock, 207, "{\"ok\":false,\"failed\":" + IntegerToString(failed) + "}");
+    } else {
+        SendJsonResponse(sock, 200, "{\"ok\":true}");
+    }
 }
 
 #endif // ARPABOX_BRIDGE_ENDPOINTS_MQH

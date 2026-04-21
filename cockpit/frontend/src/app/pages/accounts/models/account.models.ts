@@ -92,7 +92,7 @@ export interface EtoroPnlData {
 export interface MT5Position {
   ticket: number;
   symbol: string;
-  type: number;            // 0 = BUY, 1 = SELL
+  type: 'buy' | 'sell';
   volume: number;
   priceOpen: number;
   priceCurrent: number;

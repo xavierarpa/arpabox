@@ -358,6 +358,7 @@ export class AccountsComponent implements OnDestroy {
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private infoSubs: Subscription[] = [];
+  private refreshTimer: ReturnType<typeof setInterval> | null = null;
 
   loading = signal(true);
   accounts = signal<AccountEntry[]>([]);
@@ -365,10 +366,13 @@ export class AccountsComponent implements OnDestroy {
 
   constructor() {
     this.loadAccounts();
+    // Re-fetch summaries every 30s so offline bridges recover automatically
+    this.refreshTimer = setInterval(() => this.fetchSummaries(this.accounts()), 30_000);
   }
 
   ngOnDestroy(): void {
     for (const s of this.infoSubs) s.unsubscribe();
+    if (this.refreshTimer) clearInterval(this.refreshTimer);
   }
 
   platformIcon(id: string): string {

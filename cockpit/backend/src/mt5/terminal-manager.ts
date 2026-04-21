@@ -458,11 +458,13 @@ export class TerminalManager {
   }
 
   private async checkAllHealth(): Promise<void> {
+    const now = Date.now();
     for (const instance of this.instances.values()) {
       const shouldProbe =
         instance.status === 'running'
         || instance.status === 'unhealthy'
-        || (instance.status === 'stopped' && instance.lastHealthCheck === null);
+        || instance.status === 'stopped'   // always retry stopped — bridge may have come up
+        || (instance.lastHealthCheck !== null && now - instance.lastHealthCheck > 60_000);
       if (!shouldProbe) continue;
 
       const health = await checkHealth(instance);

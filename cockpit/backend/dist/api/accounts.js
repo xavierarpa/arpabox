@@ -6,7 +6,7 @@ import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
 import { getSettings, resetSettings } from '../config.js';
 import { credentialsConfigPath, loadMergedWorkspaceConfig, localConfigPath } from '../config-files.js';
 import { getTerminalManager } from '../mt5/manager-singleton.js';
-import { bridgeCall, autoConnect } from '../mt5/index.js';
+import { bridgeCall, bridgePost, autoConnect } from '../mt5/index.js';
 const accounts = new Hono();
 const VALID_PLATFORMS = new Set(['etoro', 'mt5']);
 /** Credential keys whose values must never leave the backend in list/detail responses. */
@@ -494,6 +494,41 @@ accounts.get('/:id/info', async (c) => {
         }
     }
     return c.json({ error: 'Unknown platform' }, 400);
+});
+// ── POST /:id/close-position — close a single MT5 position ─────────────────
+accounts.post('/:id/close-position', async (c) => {
+    const id = c.req.param('id');
+    const { ticket } = await c.req.json();
+    if (!ticket)
+        return c.json({ error: 'ticket required' }, 400);
+    const tm = getTerminalManager();
+    const instance = tm.getInstance(id);
+    if (!instance || (instance.status !== 'running' && instance.status !== 'unhealthy')) {
+        return c.json({ error: 'Terminal not running' }, 503);
+    }
+    try {
+        const result = await bridgePost(instance, '/api/close-position', { ticket });
+        return c.json(result);
+    }
+    catch (err) {
+        return c.json({ error: String(err) }, 500);
+    }
+});
+// ── POST /:id/close-all — close all open MT5 positions ──────────────────────
+accounts.post('/:id/close-all', async (c) => {
+    const id = c.req.param('id');
+    const tm = getTerminalManager();
+    const instance = tm.getInstance(id);
+    if (!instance || (instance.status !== 'running' && instance.status !== 'unhealthy')) {
+        return c.json({ error: 'Terminal not running' }, 503);
+    }
+    try {
+        const result = await bridgePost(instance, '/api/close-all', {});
+        return c.json(result);
+    }
+    catch (err) {
+        return c.json({ error: String(err) }, 500);
+    }
 });
 accounts.get('/:id/report', async (c) => {
     const id = c.req.param('id');

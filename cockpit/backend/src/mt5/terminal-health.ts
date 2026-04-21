@@ -37,3 +37,18 @@ export async function bridgeCall<T>(instance: TerminalInstance, path: string): P
   }
   return (await res.json()) as T;
 }
+
+export async function bridgePost<T>(instance: TerminalInstance, path: string, body: unknown): Promise<T> {
+  const url = `http://127.0.0.1:${instance.port}${path}`;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (instance.authToken) {
+    headers['X-Auth-Token'] = instance.authToken;
+  }
+
+  const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Bridge POST ${path} failed (${res.status}): ${text}`);
+  }
+  return (await res.json()) as T;
+}

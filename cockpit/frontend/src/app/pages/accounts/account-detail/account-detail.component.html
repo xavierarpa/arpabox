@@ -122,6 +122,19 @@
         <span class="positions-count">{{ isMT5() ? mt5Positions().length : positions().length }}</span>
       }
       <div class="refresh-controls">
+        @if (isMT5() && hasPositions()) {
+          <button mat-stroked-button color="warn" class="close-all-btn"
+                  [disabled]="isReadonly() || closingAll() || closingTicket() !== null"
+                  (click)="closeAllPositions()"
+                  matTooltip="Close all open positions">
+            @if (closingAll()) {
+              <mat-spinner diameter="14"></mat-spinner>
+            } @else {
+              <mat-icon>close</mat-icon>
+            }
+            Close All
+          </button>
+        }
         @if (lastUpdatedText(); as ts) {
           <span class="last-updated" matTooltip="Last data refresh">{{ ts }}</span>
         }
@@ -151,14 +164,15 @@
                     }
                   </th>
                 }
+                <th></th>
               </tr>
             </thead>
             <tbody>
               @for (pos of sortedMt5Positions(); track pos.ticket) {
                 <tr>
                   <td class="mono">{{ pos.symbol }}</td>
-                  <td class="center" [class.buy]="pos.type === 0" [class.sell]="pos.type === 1">
-                    {{ pos.type === 0 ? 'BUY' : 'SELL' }}
+                  <td class="center" [class.buy]="pos.type === 'buy'" [class.sell]="pos.type === 'sell'">
+                    {{ pos.type === 'buy' ? 'BUY' : 'SELL' }}
                   </td>
                   <td class="right">{{ pos.volume | number:'1.2-2' }}</td>
                   <td class="right mono">{{ pos.priceOpen | number:'1.2-5' }}</td>
@@ -175,6 +189,18 @@
                   <td class="right">${{ pos.swap | number:'1.2-2' }}</td>
                   <td class="right">${{ pos.commission | number:'1.2-2' }}</td>
                   <td>{{ pos.time * 1000 | date:'dd/MM/yy HH:mm' }}</td>
+                  <td class="center">
+                    <button mat-icon-button color="warn" class="close-pos-btn"
+                            [disabled]="isReadonly() || closingTicket() !== null || closingAll()"
+                            (click)="closePosition(pos.ticket)"
+                            matTooltip="Close position">
+                      @if (closingTicket() === pos.ticket) {
+                        <mat-spinner diameter="16"></mat-spinner>
+                      } @else {
+                        <mat-icon>close</mat-icon>
+                      }
+                    </button>
+                  </td>
                 </tr>
               }
             </tbody>
