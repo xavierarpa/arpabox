@@ -160,13 +160,20 @@ const REDACTED_MASK = '••••••••';
     </mat-dialog-actions>
   `,
   styles: `
-    :host { display: block; min-width: 520px; max-width: 100%; }
+    :host {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
 
     mat-dialog-content {
       display: flex;
       flex-direction: column;
       gap: 8px;
       padding-top: 12px;
+      overflow-x: hidden;
     }
     .full-width { width: 100%; }
 

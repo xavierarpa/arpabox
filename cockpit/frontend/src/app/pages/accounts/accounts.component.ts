@@ -404,7 +404,8 @@ export class AccountsComponent implements OnDestroy {
   openNew(): void {
     const ref = this.dialog.open(AccountDialogComponent, {
       data: { mode: 'create' } satisfies AccountDialogData,
-      width: '480px',
+      width: '520px',
+      maxWidth: 'calc(100vw - 32px)',
     });
     ref.afterClosed().subscribe(result => {
       if (result) this.loadAccounts();
@@ -424,6 +425,7 @@ export class AccountsComponent implements OnDestroy {
             account: { ...fullAccount, credentials: { ...fullAccount.credentials } },
           } satisfies AccountDialogData,
           width: '560px',
+          maxWidth: 'calc(100vw - 32px)',
         });
         ref.afterClosed().subscribe(result => {
           if (result) this.loadAccounts();
@@ -436,6 +438,7 @@ export class AccountsComponent implements OnDestroy {
             account: { ...account, credentials: { ...account.credentials } },
           } satisfies AccountDialogData,
           width: '560px',
+          maxWidth: 'calc(100vw - 32px)',
         });
         ref.afterClosed().subscribe(result => {
           if (result) this.loadAccounts();
