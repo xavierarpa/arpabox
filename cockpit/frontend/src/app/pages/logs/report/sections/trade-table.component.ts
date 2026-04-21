@@ -139,13 +139,13 @@ export class TradeTableComponent implements OnInit {
     this.saveColumnState();
   }
 
-  private static readonly XAVI_PRESET = new Set([
+  private static readonly ANALYSIS_PRESET = new Set([
     'index', 'symbol', 'dir', 'mae', 'mfe', 'sl_count', 'tp_count', 'r_multiple', 'duration_ms', 'reason',
   ]);
 
-  protected presetXavi(): void {
+  protected presetAnalysis(): void {
     this.columnOrder.update(order =>
-      order.map(s => ({ ...s, visible: TradeTableComponent.XAVI_PRESET.has(s.key) })),
+      order.map(s => ({ ...s, visible: TradeTableComponent.ANALYSIS_PRESET.has(s.key) })),
     );
     this.saveColumnState();
   }

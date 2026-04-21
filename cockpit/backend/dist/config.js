@@ -1,37 +1,23 @@
-/** Cockpit backend configuration — reads arpabox.toml */
-import { readFileSync, existsSync } from 'node:fs';
+/** Cockpit backend configuration — reads the merged workspace config. */
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parse as parseToml } from 'smol-toml';
+import { findWorkspaceRoot as findWorkspaceRootFromDir, loadMergedWorkspaceConfig } from './config-files.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 function findWorkspaceRoot() {
-    let current = resolve(__dirname);
-    for (let i = 0; i < 10; i++) {
-        if (existsSync(resolve(current, 'arpabox.toml')))
-            return current;
-        const parent = dirname(current);
-        if (parent === current)
-            break;
-        current = parent;
-    }
-    throw new Error('Could not find arpabox.toml in parent directories');
+    return findWorkspaceRootFromDir(resolve(__dirname));
 }
 let _settings = null;
 export function getSettings() {
     if (_settings)
         return _settings;
     const root = findWorkspaceRoot();
-    const tomlPath = resolve(root, 'arpabox.toml');
-    const tomlData = existsSync(tomlPath)
-        ? parseToml(readFileSync(tomlPath, 'utf-8'))
-        : {};
     _settings = {
         workspaceRoot: root,
         corsOrigins: ['http://localhost:4200'],
         host: '0.0.0.0',
         port: 8000,
-        arpaboxConfig: tomlData,
+        arpaboxConfig: loadMergedWorkspaceConfig(root),
     };
     return _settings;
 }

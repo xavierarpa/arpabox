@@ -1,9 +1,9 @@
-/** Loads arpabox.toml and defines wizard constants. */
+/** Loads the merged workspace config and defines wizard constants. */
 
 import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parse as parseToml } from 'smol-toml';
+import { findWorkspaceRoot, loadWorkspaceConfig } from './config-files.js';
 
 // ── Timeframe: TV notation → core internal strings ──────────────────────────
 
@@ -158,33 +158,15 @@ export interface WizardConfig {
 
 // ── Config loading ──────────────────────────────────────────────────────────
 
-function findWorkspaceRoot(): string {
-  // Strategy 1: walk up from cwd
-  let current = process.cwd();
-  for (let i = 0; i < 15; i++) {
-    if (existsSync(resolve(current, 'arpabox.toml'))) return current;
-    const parent = dirname(current);
-    if (parent === current) break;
-    current = parent;
-  }
-
-  // Strategy 2: walk up from the CLI's own location (handles npm link / global install)
-  const cliFile = realpathSync(fileURLToPath(import.meta.url));
-  current = dirname(cliFile);
-  for (let i = 0; i < 15; i++) {
-    if (existsSync(resolve(current, 'arpabox.toml'))) return current;
-    const parent = dirname(current);
-    if (parent === current) break;
-    current = parent;
-  }
-
-  return process.cwd();
-}
-
 export function loadConfig(root?: string): WizardConfig {
-  if (!root) root = findWorkspaceRoot();
+  if (!root) {
+    root = findWorkspaceRoot(process.cwd());
+    if (root === process.cwd()) {
+      const cliFile = realpathSync(fileURLToPath(import.meta.url));
+      root = findWorkspaceRoot(dirname(cliFile));
+    }
+  }
 
-  const tomlPath = resolve(root, 'arpabox.toml');
   const defaults: BacktestDefaults = {
     source: 'etoro', symbols: ['GOLD.24-7'], period: '1m', count: 1000,
     range_mode: 'count', range_period: '1y', range_start: '', range_end: '',
@@ -192,7 +174,7 @@ export function loadConfig(root?: string): WizardConfig {
     use_cache: true, strategy: 'ArpaBox_Strategy.py',
   };
 
-  if (!existsSync(tomlPath)) {
+  if (!existsSync(resolve(root, 'arpabox.toml')) && !existsSync(resolve(root, 'arpabox.local.toml'))) {
     return {
       root, default_platform: 'etoro', backtest: defaults,
       mt5_terminal_path: '', pines_dir: 'scripts/pines/pine',
@@ -204,7 +186,7 @@ export function loadConfig(root?: string): WizardConfig {
     };
   }
 
-  const data = parseToml(readFileSync(tomlPath, 'utf-8')) as Record<string, Record<string, unknown>>;
+  const data = loadWorkspaceConfig(root) as Record<string, Record<string, unknown>>;
   const general = (data.general ?? {}) as Record<string, string>;
   const bt = (data.backtest ?? {}) as Record<string, unknown>;
   const mt5 = (data.mt5 ?? {}) as Record<string, string>;

@@ -59,7 +59,7 @@ const REDACTED_MASK = '••••••••';
 
       <mat-form-field appearance="outline" class="full-width">
         <mat-label>Label</mat-label>
-        <input matInput [(ngModel)]="label" placeholder="e.g. Xavi - Demo" />
+        <input matInput [(ngModel)]="label" placeholder="e.g. Demo eToro" />
       </mat-form-field>
 
       @if (currentPlatform()) {

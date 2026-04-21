@@ -263,7 +263,7 @@ async function mt5Terminal(c, s, action) {
     const cfg = s.arpaboxConfig;
     const terminalPath = cfg.mt5?.terminal_path;
     if (!terminalPath)
-        return c.json({ error: 'MT5 terminal_path not configured in arpabox.toml' }, 400);
+        return c.json({ error: 'MT5 terminal_path not configured in arpabox.toml or arpabox.local.toml' }, 400);
     if (action === 'status') {
         const running = isMt5Running();
         const exe = getMt5ExePath(terminalPath);
@@ -297,7 +297,7 @@ async function mt5Deploy(c, s) {
     const cfg = s.arpaboxConfig;
     const terminalPath = cfg.mt5?.terminal_path;
     if (!terminalPath)
-        return c.json({ error: 'MT5 terminal_path not configured in arpabox.toml' }, 400);
+        return c.json({ error: 'MT5 terminal_path not configured in arpabox.toml or arpabox.local.toml' }, 400);
     // terminal_path already points to MQL5 dir
     const mql5Dir = terminalPath;
     const deployCfg = cfg.deploy ?? {};

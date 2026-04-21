@@ -7,6 +7,7 @@
 
 ## Bugs / Incomplete
 - [ ] pine2mq5: Tuple unpacking not implemented (`packages/tools/src/pine2mq5/`) — generates only a TODO comment
+- [ ] Remove tracked generated/dependency artifacts still present in git history and index review (`cli/dist/`, `cli/node_modules/`)
 
 ## Testing
 - [ ] Create test infrastructure (`vitest`) — there's not a single test in the project

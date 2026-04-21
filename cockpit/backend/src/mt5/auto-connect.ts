@@ -5,9 +5,9 @@
 // 3. If not found, provision a portable terminal and launch it.
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
 import { getSettings } from '../config.js';
+import { credentialsConfigPath } from '../config-files.js';
 import { getTerminalManager } from './manager-singleton.js';
 import { checkHealth } from './terminal-health.js';
 import type { HealthResponse, Mt5Account, Mt5ManualAccount, TerminalInstance } from './types.js';
@@ -146,7 +146,7 @@ async function probePort(port: number, login: number, server: string): Promise<S
 function persistBridgePort(accountId: string, port: number): void {
   try {
     const root = getSettings().workspaceRoot;
-    const credsPath = resolve(root, 'arpabox.credentials.toml');
+    const credsPath = credentialsConfigPath(root);
     if (!existsSync(credsPath)) return;
 
     const data = parseToml(readFileSync(credsPath, 'utf-8')) as Record<string, unknown>;

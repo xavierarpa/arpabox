@@ -1,4 +1,4 @@
-/** Cockpit backend configuration — reads arpabox.toml */
+/** Cockpit backend configuration — reads the merged workspace config. */
 export interface Settings {
     workspaceRoot: string;
     corsOrigins: string[];

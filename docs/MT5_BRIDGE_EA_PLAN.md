@@ -505,18 +505,18 @@ cockpit/frontend/src/app/
 
 ---
 
-## Config Changes to `arpabox.toml`
+## Config Changes to `arpabox.local.toml`
 
 ```toml
 [mt5]
-terminal_path = "C:/Users/Xavier Arpa/AppData/Roaming/MetaQuotes/Terminal/D0E8209F77C8CF37AD8BF550E51FF075/MQL5"
+terminal_path = "C:/Users/<username>/AppData/Roaming/MetaQuotes/Terminal/<terminal-hash>/MQL5"
 install_path = "C:/Program Files/MetaTrader 5"               # NEW: base install
 terminals_dir = "C:/ArpaBox/terminals"                        # NEW: managed instances
 bridge_base_port = 8890                                       # NEW: first EA port
 
 [accounts.c5c370ab]
 platform = "mt5"
-label = "Xavi MT5 - Demo MetaQuotes"
+label = "Demo MT5 - MetaQuotes"
 environment = "demo"
 enabled = true
 bridge_port = 8890        # NEW: assigned port for this account
@@ -524,7 +524,7 @@ bridge_token = "..."      # NEW: auth token (in credentials.toml)
 
 [accounts.274ac072]
 platform = "mt5"
-label = "Xavi MT5 - Demo FTMO"
+label = "Demo MT5 - FTMO"
 environment = "demo"
 enabled = true
 bridge_port = 8891        # NEW: assigned port

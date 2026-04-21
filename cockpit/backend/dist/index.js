@@ -14,11 +14,7 @@ import pines from './api/pines.js';
 import simulator from './api/simulator.js';
 import tools from './api/tools.js';
 import mt5 from './api/mt5.js';
-<<<<<<< Updated upstream
-import { shutdownTerminalManager, autoRegisterMt5Accounts } from './mt5/index.js';
-=======
 import { shutdownTerminalManager, autoRegisterMt5Accounts, autoConnectMt5AccountsOnStartup } from './mt5/index.js';
->>>>>>> Stashed changes
 const app = new Hono();
 const settings = getSettings();
 // ── CORS ────────────────────────────────────────────────────────────────────
@@ -44,11 +40,8 @@ console.log(`ArpaBox Cockpit → http://localhost:${port}`);
 serve({ fetch: app.fetch, port });
 // Auto-register MT5 accounts with configured bridge ports
 autoRegisterMt5Accounts().catch((err) => console.error('[MT5] Auto-register failed:', err));
-<<<<<<< Updated upstream
-=======
 // Proactively connect MT5 accounts so cockpit startup does not wait for the first request.
 autoConnectMt5AccountsOnStartup().catch((err) => console.error('[MT5] Startup auto-connect failed:', err));
->>>>>>> Stashed changes
 process.on('SIGINT', async () => {
     await shutdownTerminalManager();
     process.exit(0);

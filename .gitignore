@@ -5,6 +5,7 @@
 *.pem
 *.key
 arpabox.credentials.toml
+arpabox.local.toml
 
 # OS
 Thumbs.db
@@ -21,8 +22,12 @@ __pycache__/
 *.swo
 *~
 
+# Local dependency state
+node_modules/
+
 # Local user runtime data
 .mt5-portables/
+.config-backups/
 
 # Local build caches
 cockpit/frontend/.angular/

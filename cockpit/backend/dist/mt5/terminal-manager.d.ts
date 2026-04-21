@@ -13,12 +13,9 @@ export declare class TerminalManager {
     provision(account: Mt5Account): Promise<TerminalInstance>;
     launch(accountId: string): Promise<void>;
     stop(accountId: string): Promise<void>;
-<<<<<<< Updated upstream
-=======
     remove(accountId: string, options?: {
         deletePortable?: boolean;
     }): Promise<void>;
->>>>>>> Stashed changes
     getInstance(accountId: string): TerminalInstance | undefined;
     getUrl(accountId: string): string;
     getAllInstances(): TerminalInstance[];
@@ -26,18 +23,12 @@ export declare class TerminalManager {
     stopHealthMonitor(): void;
     shutdown(): Promise<void>;
     private requireInstance;
-<<<<<<< Updated upstream
-=======
     private allocatePort;
->>>>>>> Stashed changes
     private setupPortableDir;
     private deployEA;
     private compileEA;
-    /** Find the MQL5/Include folder in the MT5 data directory (%APPDATA%/MetaQuotes/Terminal/<hash>/). */
-<<<<<<< Updated upstream
-=======
+    /** Find the MT5 data directory under %APPDATA%/MetaQuotes/Terminal/<hash>/. */
     private findMt5DataDir;
->>>>>>> Stashed changes
     private findMt5DataInclude;
     private waitForHealth;
     private checkAllHealth;

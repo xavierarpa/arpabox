@@ -4,9 +4,9 @@
 // 2. If found, register as manual instance and persist bridgePort to credentials.
 // 3. If not found, provision a portable terminal and launch it.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
 import { getSettings } from '../config.js';
+import { credentialsConfigPath } from '../config-files.js';
 import { getTerminalManager } from './manager-singleton.js';
 import { checkHealth } from './terminal-health.js';
 const SCAN_PORT_MIN = 8890;
@@ -117,7 +117,7 @@ async function probePort(port, login, server) {
 function persistBridgePort(accountId, port) {
     try {
         const root = getSettings().workspaceRoot;
-        const credsPath = resolve(root, 'arpabox.credentials.toml');
+        const credsPath = credentialsConfigPath(root);
         if (!existsSync(credsPath))
             return;
         const data = parseToml(readFileSync(credsPath, 'utf-8'));

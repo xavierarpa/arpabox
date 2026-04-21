@@ -1,10 +1,10 @@
 /** Accounts API — manage platform account configurations (ID-based, multi-account). */
 import { Hono } from 'hono';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
-import { getSettings } from '../config.js';
+import { getSettings, resetSettings } from '../config.js';
+import { credentialsConfigPath, loadMergedWorkspaceConfig, localConfigPath } from '../config-files.js';
 import { getTerminalManager } from '../mt5/manager-singleton.js';
 import { bridgeCall, autoConnect } from '../mt5/index.js';
 const accounts = new Hono();
@@ -71,16 +71,13 @@ function enrichOrders(orders, map) {
     }
 }
 function tomlPath() {
-    return resolve(getSettings().workspaceRoot, 'arpabox.toml');
+    return localConfigPath(getSettings().workspaceRoot);
 }
 function credentialsPath() {
-    return resolve(getSettings().workspaceRoot, 'arpabox.credentials.toml');
+    return credentialsConfigPath(getSettings().workspaceRoot);
 }
 function readToml() {
-    const p = tomlPath();
-    if (!existsSync(p))
-        throw new Error('arpabox.toml not found');
-    const data = parseToml(readFileSync(p, 'utf-8'));
+    const data = loadMergedWorkspaceConfig(getSettings().workspaceRoot);
     // Merge credentials from separate file
     const cp = credentialsPath();
     if (existsSync(cp)) {
@@ -110,6 +107,10 @@ function writeToml(data) {
     if (Object.keys(credsAccounts).length > 0) {
         writeFileSync(credentialsPath(), stringifyToml(creds), 'utf-8');
     }
+    else if (existsSync(credentialsPath())) {
+        rmSync(credentialsPath(), { force: true });
+    }
+    resetSettings();
 }
 function getAccountsSection(data) {
     return (data.accounts ?? {});
@@ -214,25 +215,17 @@ accounts.put('/:id', async (c) => {
     const existing = section[id];
     const existingCreds = existing.credentials ?? {};
     const incomingCreds = body.credentials ?? existingCreds;
-<<<<<<< Updated upstream
-=======
     const nextCreds = unredactCredentials(incomingCreds, existingCreds);
     const shouldReconnectMt5 = existing.platform === 'mt5' && mt5ConnectionChanged(existingCreds, nextCreds);
     const enabled = body.enabled ?? existing.enabled;
->>>>>>> Stashed changes
     const updated = {
         platform: existing.platform, // platform cannot change
         label: body.label ?? existing.label,
         environment: body.environment ?? existing.environment,
-<<<<<<< Updated upstream
-        enabled: body.enabled ?? existing.enabled,
-        credentials: unredactCredentials(incomingCreds, existingCreds),
-=======
         enabled,
         credentials: existing.platform === 'mt5' && (!enabled || shouldReconnectMt5)
             ? clearMt5BridgeMetadata(nextCreds)
             : nextCreds,
->>>>>>> Stashed changes
     };
     if (existing.platform === 'mt5' && (!enabled || shouldReconnectMt5)) {
         await stopManagedMt5Account(id);

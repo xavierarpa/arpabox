@@ -143,7 +143,7 @@ async function pineConvert(tool: string, cfg: WizardConfig): Promise<void> {
 // ── Deploy to MT5 ───────────────────────────────────────────────────────────
 
 async function deployMt5(cfg: WizardConfig): Promise<void> {
-  if (!cfg.mt5_terminal_path) { error('mt5.terminal_path not configured in arpabox.toml'); return; }
+  if (!cfg.mt5_terminal_path) { error('mt5.terminal_path not configured in arpabox.toml or arpabox.local.toml'); return; }
 
   const mt5 = cfg.mt5_terminal_path;
   const src = resolvePath(cfg, 'scripts/pines/mq5');

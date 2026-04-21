@@ -51,7 +51,7 @@
 | 🧪 | Backtest | `/backtest` | Form → run → results/report |
 | 📄 | Logs | `/logs` | Browse all log directories |
 | 🔧 | Tools | `/tools` | Pine tools, deploy, clean |
-| ⚙ | Config | `/config` | Edit `arpabox.toml` + platform configs |
+| ⚙ | Config | `/config` | Edit workspace config overlays + platform configs |
 | 👥 | Accounts | `/accounts` | Trading account connections |
 
 - Collapsible to icon-only
@@ -193,7 +193,7 @@ Two-phase page: **configuration form** → **results view** (same as wizard flow
 
 #### Phase 1 — Configuration Form
 
-Mirrors the wizard's 8-step questionnaire but as a single form. Fields pre-filled from `arpabox.toml` defaults.
+Mirrors the wizard's 8-step questionnaire but as a single form. Fields pre-filled from the merged workspace defaults (`arpabox.toml` + `arpabox.local.toml`).
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -467,9 +467,9 @@ Two modes: **Form view** (friendly) and **Raw view** (direct TOML editing). Mirr
 │  └─────────────────────────────────────────────────────────────┘ │
 │                                                                  │
 │  ┌─ Paths ────────────────────────────────────────────────────┐  │
-│  │ Workspace Root:   C:\Users\Xavier Arpa\dev\arpabox          │  │
+│  │ Workspace Root:   <workspace-root>                            │  │
 │  │ Logs Base:        logs/                                     │  │
-│  │ Config File:      arpabox.toml                              │  │
+│  │ Config File:      arpabox.local.toml                        │  │
 │  └─────────────────────────────────────────────────────────────┘ │
 │                                                                  │
 │  ┌─ Environment Check ────────────────────────────────────────┐  │
@@ -484,7 +484,7 @@ Two modes: **Form view** (friendly) and **Raw view** (direct TOML editing). Mirr
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-Raw TOML mode — Monaco editor with the full `arpabox.toml` content:
+Raw TOML mode — Monaco editor with the active local override file:
 
 ```
 │  Mode: [○ Form]  [● Raw TOML]                                   │
@@ -620,5 +620,5 @@ Account configuration dialog:
 5. **Empty states**: Helpful message + action ("No backtests yet. Run your first backtest →")
 6. **Tooltips**: On all icons and status indicators
 7. **Chain offers**: After tool execution (e.g., pine2js), offer follow-up actions ("Also convert to MQL5?")
-8. **Pre-fill from config**: All forms pre-populate from `arpabox.toml` defaults
+8. **Pre-fill from config**: All forms pre-populate from the merged workspace defaults
 9. **Keyboard shortcuts**: `Ctrl+1`–`Ctrl+7` = navigate sidebar items, `Esc` = close modal/dialog

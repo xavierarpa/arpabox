@@ -320,7 +320,7 @@ The MetaTrader5 Python SDK requires Windows + Python, so a thin Python micro-ser
 ```
 src/
 ├── index.ts        ← Hono app, CORS, route mounting, static file serving
-├── config.ts       ← reads arpabox.toml, exposes Settings (port 8000, CORS origins)
+├── config.ts       ← reads merged workspace config, exposes Settings (port 8000, CORS origins)
 └── api/
     ├── health.ts      ← GET /api/health
     ├── config.ts      ← GET/PUT /api/config/*
@@ -336,7 +336,7 @@ src/
 **Depends on:** `@arpabox/core`, `@arpabox/tools`
 
 **Key behavior:**
-- Reads `arpabox.toml` from workspace root for configuration
+- Reads `arpabox.toml` plus optional local overrides from `arpabox.local.toml`
 - CORS allows `http://localhost:4200` (Angular dev server)
 - Serves Angular dist from `../frontend/dist/frontend/browser/`
 - SPA fallback: all unmatched routes → `index.html`

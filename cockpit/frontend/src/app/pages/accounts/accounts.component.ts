@@ -88,12 +88,9 @@ interface AccountSummary {
                   @if (acc.platform === 'mt5' && acc.credentials['login']) {
                     <span class="meta-detail">#{{ acc.credentials['login'] }}</span>
                   }
-<<<<<<< Updated upstream
-=======
                   @if (acc.platform === 'mt5' && acc.credentials['bridgePort']) {
                     <span class="bridge-port">EA port {{ acc.credentials['bridgePort'] }}</span>
                   }
->>>>>>> Stashed changes
                   @if (acc.platform === 'mt5') {
                     @if (summaries().get(acc.id)) {
                       <span class="bridge-badge connected">bridge connected</span>
@@ -280,15 +277,12 @@ interface AccountSummary {
       opacity: 0.7;
     }
 
-<<<<<<< Updated upstream
-=======
     .bridge-port {
       font-size: 11px;
       color: color-mix(in srgb, var(--ab-text-muted) 86%, transparent);
       letter-spacing: 0.2px;
     }
 
->>>>>>> Stashed changes
     .bridge-badge {
       display: inline-block;
       padding: 1px 8px;

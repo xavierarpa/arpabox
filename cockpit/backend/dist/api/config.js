@@ -1,26 +1,28 @@
-/** Configuration API — read/write arpabox.toml, env-check. */
+/** Configuration API — read merged config, write local overrides, env-check. */
 import { Hono } from 'hono';
-import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { writeFileSync, existsSync, mkdirSync, copyFileSync } from 'node:fs';
 import { parse as parseToml } from 'smol-toml';
-import { getSettings } from '../config.js';
+import { getSettings, resetSettings } from '../config.js';
+import { configBackupDir, loadMergedWorkspaceConfig, localConfigPath, readEditableConfigText } from '../config-files.js';
 const config = new Hono();
 // ── GET / — full config as JSON ─────────────────────────────────────────────
 config.get('/', (c) => {
     const { workspaceRoot } = getSettings();
-    const tomlPath = resolve(workspaceRoot, 'arpabox.toml');
-    if (!existsSync(tomlPath))
-        return c.json({ error: 'arpabox.toml not found' }, 404);
-    const data = parseToml(readFileSync(tomlPath, 'utf-8'));
-    return c.json(data);
+    return c.json(loadMergedWorkspaceConfig(workspaceRoot));
 });
 // ── GET /raw — raw TOML text ────────────────────────────────────────────────
 config.get('/raw', (c) => {
     const { workspaceRoot } = getSettings();
-    const tomlPath = resolve(workspaceRoot, 'arpabox.toml');
-    if (!existsSync(tomlPath))
-        return c.json({ error: 'arpabox.toml not found' }, 404);
-    return c.json({ content: readFileSync(tomlPath, 'utf-8') });
+    try {
+        const editable = readEditableConfigText(workspaceRoot);
+        return c.json({
+            content: editable.content,
+            path: editable.path.endsWith('arpabox.local.toml') ? 'arpabox.local.toml' : 'arpabox.toml',
+        });
+    }
+    catch {
+        return c.json({ error: 'No workspace config file found' }, 404);
+    }
 });
 // ── PUT /raw — save raw TOML ────────────────────────────────────────────────
 config.put('/raw', async (c) => {
@@ -36,16 +38,17 @@ config.put('/raw', async (c) => {
         return c.json({ error: `Invalid TOML: ${e}` }, 422);
     }
     const { workspaceRoot } = getSettings();
-    const tomlPath = resolve(workspaceRoot, 'arpabox.toml');
+    const tomlPath = localConfigPath(workspaceRoot);
     // Backup before overwrite
     if (existsSync(tomlPath)) {
-        const backupDir = resolve(workspaceRoot, '.config-backups');
+        const backupDir = configBackupDir(workspaceRoot);
         mkdirSync(backupDir, { recursive: true });
         const ts = new Date().toISOString().replace(/[:.]/g, '').slice(0, 15);
-        copyFileSync(tomlPath, resolve(backupDir, `arpabox_${ts}.toml`));
+        copyFileSync(tomlPath, `${backupDir}/arpabox_${ts}.toml`);
     }
-    writeFileSync(tomlPath, content, 'utf-8');
-    return c.json({ status: 'saved' });
+    writeFileSync(tomlPath, `${content}\n`, 'utf-8');
+    resetSettings();
+    return c.json({ status: 'saved', path: 'arpabox.local.toml' });
 });
 config.get('/env-check', (c) => {
     const { workspaceRoot, arpaboxConfig } = getSettings();

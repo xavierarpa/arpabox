@@ -17,7 +17,7 @@ session = "strict"
 use_cache = false
 
 [mt5]
-terminal_path = "C:/Users/Xavier Arpa/AppData/Roaming/MetaQuotes/Terminal/D0E8209F77C8CF37AD8BF550E51FF075/MQL5"
+terminal_path = ""
 
 [pine_tools]
 pines_dir = "scripts/pines/pine"
@@ -32,27 +32,3 @@ base_dir = "logs"
 [deploy]
 mt5_indicators = "Indicators/ArpaBox"
 mt5_experts = "Experts/ArpaBox"
-
-[accounts.1e644e59]
-platform = "etoro"
-label = "Xavi - Demo"
-environment = "demo"
-enabled = true
-
-[accounts.5fb4796b]
-platform = "etoro"
-label = "Xavi Real (read)"
-environment = "real"
-enabled = true
-
-[accounts.c5c370ab]
-platform = "mt5"
-label = "Xavi MT5 - Demo MetaQuotes"
-environment = "demo"
-enabled = true
-
-[accounts.274ac072]
-platform = "mt5"
-label = "Xavi MT5 - Demo FTMO"
-environment = "demo"
-enabled = true
