@@ -49,7 +49,8 @@ var string BX_CONFIRM_LINE_STYLE = line.style_solid
 GRP_STRAT = "▸ Strategy"
 i_showEntryShapes = input.bool(true, "Show Entry Markers", group=GRP_STRAT)
 i_slByStructure = input.bool(false, "SL By Structure / Box", group=GRP_STRAT, tooltip="Unchecked: SL is based on the signal candle wick.\nChecked: SL is based on the signal box floor/ceiling and ratchets on each new same-direction box.")
-i_partialCloseOnBreak = input.bool(false, "Close 50% On Box Break", group=GRP_STRAT, tooltip="On a continuation box break, close 50% of the current open position. Independent from TP At Opposite Box Edge.")
+i_partialCloseOnBreak = input.bool(false, "Partial Close On Box Break", group=GRP_STRAT, tooltip="On a continuation box break, close a configurable percentage of the current open position. Independent from TP At Opposite Box Edge.")
+i_partialClosePctOnBreak = input.int(50, "Partial Close % On Box Break", group=GRP_STRAT, minval=1, maxval=100, tooltip="Percentage of the current open position to close on a continuation box break.")
 i_tpAtBoxEdge = input.bool(false, "TP At Opposite Box Edge", group=GRP_STRAT, tooltip="Long TP = current box top. Short TP = current box bottom, based on the signal box.")
 i_maxAttemptsPerBox = input.int(0, "Max Attempts per Box", group=GRP_STRAT, minval=0, tooltip="0 = unlimited. 1 = only the first entry signal per box is traded. 2 = at most two entries per box.")
 
@@ -392,11 +393,18 @@ if barstate.isconfirmed
             if bxBreak != 0
                 closeLongOnBreak  = i_partialCloseOnBreak and bxBreak == 1 and strategy.position_size > 0 and bx_dir == DIR_UP
                 closeShortOnBreak = i_partialCloseOnBreak and bxBreak == 1 and strategy.position_size < 0 and bx_dir == DIR_DOWN
+                partialCloseText  = "PC " + str.tostring(i_partialClosePctOnBreak) + "%"
 
                 if closeLongOnBreak
-                    strategy.close("Long", qty_percent=50, comment="Partial Close")
+                    strategy.close("Long", qty_percent=i_partialClosePctOnBreak, comment="Partial Close")
+                    label.new(bar_index, high, partialCloseText,
+                         style=label.style_label_down, color=color.new(color.orange, 20),
+                         textcolor=color.white, size=size.tiny)
                 if closeShortOnBreak
-                    strategy.close("Short", qty_percent=50, comment="Partial Close")
+                    strategy.close("Short", qty_percent=i_partialClosePctOnBreak, comment="Partial Close")
+                    label.new(bar_index, low, partialCloseText,
+                         style=label.style_label_up, color=color.new(color.orange, 20),
+                         textcolor=color.white, size=size.tiny)
 
                 // Close old box as BROKEN
                 if not na(bx_boxDraw)
