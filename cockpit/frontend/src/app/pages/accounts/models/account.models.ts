@@ -68,6 +68,20 @@ export interface EtoroOrder {
   rate: number;
 }
 
+export interface EtoroClosedTrade {
+  id: number;
+  symbolFull: string;
+  instrumentDisplayName: string;
+  isBuy: boolean;
+  amount: number;
+  openRate: number;
+  closeRate: number;
+  netProfit: number;
+  totalFees: number;
+  openDateTime: string;
+  closeDateTime: string;
+}
+
 /** The clientPortfolio object inside the PnL response */
 export interface EtoroClientPortfolio {
   credit: number;
@@ -159,6 +173,11 @@ export interface EtoroInfoResponse {
   environment: string;
   readonly: boolean;
   pnl: EtoroPnlData;
+}
+
+export interface EtoroClosedTradesResponse {
+  platform: 'etoro';
+  trades: EtoroClosedTrade[];
 }
 
 /** Backend response from GET /accounts/:id/info — MT5 variant */

@@ -4,14 +4,17 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { forkJoin, Subscription } from 'rxjs';
+import { catchError, forkJoin, of, Subscription } from 'rxjs';
 import { ApiService } from '../../../core/api.service';
 import {
   AccountEntry,
   AccountInfoResponse,
   EtoroClientPortfolio,
+  EtoroClosedTrade,
+  EtoroClosedTradesResponse,
   EtoroPosition,
   MT5AccountInfo,
   MT5InfoResponse,
@@ -39,6 +42,7 @@ interface PosColumn {
     MatButtonModule,
     MatProgressSpinnerModule,
     MatTooltipModule,
+    MatSnackBarModule,
     DecimalPipe,
     DatePipe,
     FormsModule,
@@ -50,6 +54,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly api = inject(ApiService);
+  private readonly snackBar = inject(MatSnackBar);
 
   private refreshTimer: ReturnType<typeof setInterval> | null = null;
   private refreshSub: Subscription | null = null;
@@ -73,6 +78,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   pnlEnv = signal('');
   isReadonly = signal(false);
   portfolio = signal<EtoroClientPortfolio | null>(null);
+  etoroClosedTrades = signal<EtoroClosedTrade[]>([]);
 
   // MT5-specific state
   mt5AccountInfo = signal<MT5AccountInfo | null>(null);
@@ -81,6 +87,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   mt5ClosedDeals = signal<MT5ClosedDeal[]>([]);
   closingTicket = signal<number | null>(null);
   closingAll = signal(false);
+  cancelingOrderId = signal<number | null>(null);
 
   /** Which platform is this account? */
   isMT5 = computed(() => this.account()?.platform === 'mt5');
@@ -277,6 +284,17 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     { key: 'time', label: 'Closed', getValue: d => d.time },
   ];
 
+  readonly etoroClosedTradeColumns: { key: string; label: string; align?: 'right' | 'center'; getValue: (t: EtoroClosedTrade) => number | string }[] = [
+    { key: 'symbol', label: 'Instrument', getValue: t => t.symbolFull || t.instrumentDisplayName },
+    { key: 'side', label: 'Side', align: 'center', getValue: t => t.isBuy ? 'BUY' : 'SELL' },
+    { key: 'amount', label: 'Amount', align: 'right', getValue: t => t.amount },
+    { key: 'openRate', label: 'Open', align: 'right', getValue: t => t.openRate },
+    { key: 'closeRate', label: 'Close', align: 'right', getValue: t => t.closeRate },
+    { key: 'netProfit', label: 'Net', align: 'right', getValue: t => t.netProfit },
+    { key: 'totalFees', label: 'Fees', align: 'right', getValue: t => t.totalFees },
+    { key: 'closeDateTime', label: 'Closed', getValue: t => t.closeDateTime },
+  ];
+
   sortKey = signal<SortKey>('pnl');
   sortDir = signal<SortDir>('desc');
 
@@ -319,6 +337,21 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     const col = this.mt5ClosedDealColumns.find(c => c.key === key);
     if (!col) return list;
 
+    return [...list].sort((a, b) => {
+      const va = col.getValue(a);
+      const vb = col.getValue(b);
+      const d = dir === 'asc' ? 1 : -1;
+      if (typeof va === 'string' && typeof vb === 'string') return d * va.localeCompare(vb);
+      return d * ((va as number) - (vb as number));
+    });
+  });
+
+  sortedEtoroClosedTrades = computed(() => {
+    const list = this.etoroClosedTrades();
+    const key = this.sortKey();
+    const dir = this.sortDir();
+    const col = this.etoroClosedTradeColumns.find(c => c.key === key);
+    if (!col) return list;
     return [...list].sort((a, b) => {
       const va = col.getValue(a);
       const vb = col.getValue(b);
@@ -382,8 +415,39 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     if (this.closingTicket() !== null || this.closingAll()) return;
     this.closingTicket.set(ticket);
     this.api.closeAccountPosition(this.accountId, ticket).subscribe({
-      next: () => { this.closingTicket.set(null); this.refreshData(); },
-      error: () => this.closingTicket.set(null),
+      next: () => {
+        this.closingTicket.set(null);
+        this.snackBar.open('Position closed successfully', 'OK', { duration: 3000 });
+        this.refreshData();
+      },
+      error: (err) => {
+        this.closingTicket.set(null);
+        this.snackBar.open(err?.error?.error ?? 'Close position failed', 'Dismiss', { duration: 5000 });
+      },
+    });
+  }
+
+  partialCloseEtoroPosition(pos: EtoroPosition): void {
+    if (this.isMT5() || this.closingTicket() !== null || this.closingAll()) return;
+    const raw = prompt(`Units to close (max ${pos.units}):`, String(pos.units / 2));
+    if (raw == null) return;
+    const unitsToDeduct = Number(raw);
+    if (!Number.isFinite(unitsToDeduct) || unitsToDeduct <= 0 || unitsToDeduct > pos.units) {
+      this.snackBar.open('Invalid partial close amount', 'Dismiss', { duration: 4000 });
+      return;
+    }
+
+    this.closingTicket.set(pos.positionID);
+    this.api.closeAccountPosition(this.accountId, pos.positionID, unitsToDeduct).subscribe({
+      next: () => {
+        this.closingTicket.set(null);
+        this.snackBar.open(`Closed ${unitsToDeduct} units`, 'OK', { duration: 3000 });
+        this.refreshData();
+      },
+      error: (err) => {
+        this.closingTicket.set(null);
+        this.snackBar.open(err?.error?.error ?? 'Partial close failed', 'Dismiss', { duration: 5000 });
+      },
     });
   }
 
@@ -391,8 +455,32 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     if (this.closingAll() || this.closingTicket() !== null) return;
     this.closingAll.set(true);
     this.api.closeAllAccountPositions(this.accountId).subscribe({
-      next: () => { this.closingAll.set(false); this.refreshData(); },
-      error: () => this.closingAll.set(false),
+      next: (result) => {
+        this.closingAll.set(false);
+        const failed = result.failed ?? 0;
+        this.snackBar.open(failed > 0 ? `Close all finished with ${failed} failure(s)` : 'All positions closed', 'OK', { duration: 4000 });
+        this.refreshData();
+      },
+      error: (err) => {
+        this.closingAll.set(false);
+        this.snackBar.open(err?.error?.error ?? 'Close all failed', 'Dismiss', { duration: 5000 });
+      },
+    });
+  }
+
+  cancelOrder(orderId: number): void {
+    if (this.cancelingOrderId() !== null) return;
+    this.cancelingOrderId.set(orderId);
+    this.api.cancelAccountOrder(this.accountId, orderId).subscribe({
+      next: () => {
+        this.cancelingOrderId.set(null);
+        this.snackBar.open('Order cancelled successfully', 'OK', { duration: 3000 });
+        this.refreshData();
+      },
+      error: (err) => {
+        this.cancelingOrderId.set(null);
+        this.snackBar.open(err?.error?.error ?? 'Cancel order failed', 'Dismiss', { duration: 5000 });
+      },
     });
   }
 
@@ -423,20 +511,34 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     this.loading.set(true);
     this.error.set('');
 
-    forkJoin({
-      accounts: this.api.getAccounts(),
-      info: this.api.getAccountInfo(id),
-    }).subscribe({
-      next: ({ accounts, info }) => {
+    this.api.getAccounts().subscribe({
+      next: (accounts) => {
         const acc = accounts.find(a => a.id === id);
         if (!acc) {
           this.error.set('Account not found');
           this.loading.set(false);
           return;
         }
+
         this.account.set(acc);
-        this.applyInfo(info);
-        this.loading.set(false);
+        const closedTradesRequest = acc.platform === 'etoro'
+          ? this.api.getEtoroClosedTrades(id).pipe(catchError(() => of<EtoroClosedTradesResponse>({ platform: 'etoro', trades: [] })))
+          : of<EtoroClosedTradesResponse>({ platform: 'etoro', trades: [] });
+
+        forkJoin({
+          info: this.api.getAccountInfo(id),
+          etoroClosedTrades: closedTradesRequest,
+        }).subscribe({
+          next: ({ info, etoroClosedTrades }) => {
+            this.applyInfo(info);
+            this.applyEtoroClosedTrades(etoroClosedTrades.trades ?? []);
+            this.loading.set(false);
+          },
+          error: (err) => {
+            this.error.set(err?.error?.error ?? 'Failed to load account data');
+            this.loading.set(false);
+          },
+        });
       },
       error: (err) => {
         this.error.set(err?.error?.error ?? 'Failed to load account data');
@@ -449,8 +551,19 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   private refreshData(): void {
     if (!this.accountId) return;
     this.refreshSub?.unsubscribe();
-    this.refreshSub = this.api.getAccountInfo(this.accountId).subscribe({
-      next: (info) => this.applyInfo(info),
+    const closedTradesRequest = this.isMT5()
+      ? of<EtoroClosedTradesResponse>({ platform: 'etoro', trades: [] })
+      : this.api.getEtoroClosedTrades(this.accountId).pipe(
+          catchError(() => of<EtoroClosedTradesResponse>({ platform: 'etoro', trades: this.etoroClosedTrades() })),
+        );
+    this.refreshSub = forkJoin({
+      info: this.api.getAccountInfo(this.accountId),
+      etoroClosedTrades: closedTradesRequest,
+    }).subscribe({
+      next: ({ info, etoroClosedTrades }) => {
+        this.applyInfo(info);
+        if (!this.isMT5()) this.applyEtoroClosedTrades(etoroClosedTrades.trades ?? []);
+      },
       // Silently ignore refresh errors — stale data stays visible
     });
   }
@@ -466,6 +579,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       this.mt5Orders.set(info.orders ?? []);
       this.mt5ClosedDeals.set((info as MT5InfoResponse).closedDeals ?? []);
       this.portfolio.set(null);
+      this.etoroClosedTrades.set([]);
     } else {
       // eToro response
       const etoro = info as { pnl: { clientPortfolio: EtoroClientPortfolio } };
@@ -478,5 +592,9 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
     this.lastUpdated.set(new Date());
     this.updateLastUpdatedText();
+  }
+
+  private applyEtoroClosedTrades(trades: EtoroClosedTrade[]): void {
+    this.etoroClosedTrades.set(trades ?? []);
   }
 }

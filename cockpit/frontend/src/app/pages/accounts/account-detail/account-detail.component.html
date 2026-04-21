@@ -262,6 +262,12 @@
                   <td>{{ pos.openDateTime | date:'dd/MM/yy HH:mm' }}</td>
                   <td class="right">${{ (pos.totalFees ?? 0) + (pos.totalExternalFees ?? 0) | number:'1.2-2' }}</td>
                   <td class="center">
+                    <button mat-icon-button class="close-pos-btn"
+                            [disabled]="isReadonly() || closingTicket() !== null || closingAll()"
+                            (click)="partialCloseEtoroPosition(pos)"
+                            matTooltip="Partial close">
+                      <mat-icon>remove</mat-icon>
+                    </button>
                     <button mat-icon-button color="warn" class="close-pos-btn"
                             [disabled]="isReadonly() || closingTicket() !== null || closingAll()"
                             (click)="closePosition(pos.positionID)"
@@ -331,23 +337,90 @@
           </table>
         </div>
       } @else {
-        <div class="positions-table">
-          <div class="table-header">
-            <span class="col-instrument">Instrument</span>
-            <span class="col-side">Side</span>
-            <span class="col-amount">Amount</span>
-            <span class="col-open-rate">Rate</span>
-          </div>
-          @for (order of orders(); track order.orderID) {
-            <div class="table-row">
-              <span class="col-instrument mono">{{ order.symbolFull || order.instrumentDisplayName || '#' + order.instrumentID }}</span>
-              <span class="col-side" [class.buy]="order.isBuy" [class.sell]="!order.isBuy">
-                {{ order.isBuy ? 'BUY' : 'SELL' }}
-              </span>
-              <span class="col-amount">${{ order.amount | number:'1.2-2' }}</span>
-              <span class="col-open-rate mono">{{ order.rate | number:'1.2-6' }}</span>
-            </div>
-          }
+        <div class="table-scroll">
+          <table class="pos-table">
+            <thead>
+              <tr>
+                <th>Instrument</th>
+                <th class="center">Side</th>
+                <th class="right">Amount</th>
+                <th class="right">Rate</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (order of orders(); track order.orderID) {
+                <tr>
+                  <td class="mono">{{ order.symbolFull || order.instrumentDisplayName || '#' + order.instrumentID }}</td>
+                  <td class="center" [class.buy]="order.isBuy" [class.sell]="!order.isBuy">{{ order.isBuy ? 'BUY' : 'SELL' }}</td>
+                  <td class="right">${{ order.amount | number:'1.2-2' }}</td>
+                  <td class="right mono">{{ order.rate | number:'1.2-6' }}</td>
+                  <td class="center">
+                    <button mat-icon-button color="warn" class="close-pos-btn"
+                            [disabled]="isReadonly() || cancelingOrderId() !== null"
+                            (click)="cancelOrder(order.orderID)"
+                            matTooltip="Cancel order">
+                      @if (cancelingOrderId() === order.orderID) {
+                        <mat-spinner diameter="16"></mat-spinner>
+                      } @else {
+                        <mat-icon>cancel</mat-icon>
+                      }
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+
+  @if (!isMT5()) {
+    <section class="section">
+      <div class="section-header">
+        <h2>Recent Closed Trades</h2>
+        @if (etoroClosedTrades().length) {
+          <span class="positions-count">{{ etoroClosedTrades().length }}</span>
+        }
+      </div>
+      @if (etoroClosedTrades().length) {
+        <div class="table-scroll">
+          <table class="pos-table">
+            <thead>
+              <tr>
+                @for (col of etoroClosedTradeColumns; track col.key) {
+                  <th [class.right]="col.align === 'right'"
+                      [class.center]="col.align === 'center'"
+                      (click)="toggleSort(col.key)">
+                    {{ col.label }}
+                    @if (sortKey() === col.key) {
+                      <mat-icon class="sort-icon">{{ sortDir() === 'asc' ? 'arrow_upward' : 'arrow_downward' }}</mat-icon>
+                    }
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (trade of sortedEtoroClosedTrades(); track trade.id + '-' + trade.closeDateTime) {
+                <tr>
+                  <td class="mono">{{ trade.symbolFull || trade.instrumentDisplayName }}</td>
+                  <td class="center" [class.buy]="trade.isBuy" [class.sell]="!trade.isBuy">{{ trade.isBuy ? 'BUY' : 'SELL' }}</td>
+                  <td class="right">${{ trade.amount | number:'1.2-2' }}</td>
+                  <td class="right mono">{{ trade.openRate | number:'1.2-5' }}</td>
+                  <td class="right mono">{{ trade.closeRate | number:'1.2-5' }}</td>
+                  <td class="right mono" [class.profit]="trade.netProfit > 0" [class.loss]="trade.netProfit < 0">{{ trade.netProfit >= 0 ? '+' : '' }}${{ trade.netProfit | number:'1.2-2' }}</td>
+                  <td class="right">${{ trade.totalFees | number:'1.2-2' }}</td>
+                  <td>{{ trade.closeDateTime | date:'dd/MM/yy HH:mm' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <div class="empty-section">
+          <mat-icon>history</mat-icon>
+          <p>No closed trades found</p>
         </div>
       }
     </section>

@@ -260,12 +260,20 @@ export class ApiService {
     return this.http.get<AccountInfoResponse>(`${this.base}/accounts/${id}/info`);
   }
 
-  closeAccountPosition(id: string, ticket: number): Observable<{ ok: boolean }> {
-    return this.http.post<{ ok: boolean }>(`${this.base}/accounts/${id}/close-position`, { ticket });
+  closeAccountPosition(id: string, ticket: number, unitsToDeduct?: number): Observable<{ ok: boolean }> {
+    return this.http.post<{ ok: boolean }>(`${this.base}/accounts/${id}/close-position`, { ticket, unitsToDeduct });
   }
 
   closeAllAccountPositions(id: string): Observable<{ ok: boolean; failed?: number }> {
     return this.http.post<{ ok: boolean; failed?: number }>(`${this.base}/accounts/${id}/close-all`, {});
+  }
+
+  cancelAccountOrder(id: string, orderId: number): Observable<{ ok: boolean }> {
+    return this.http.post<{ ok: boolean }>(`${this.base}/accounts/${id}/cancel-order`, { orderId });
+  }
+
+  getEtoroClosedTrades(id: string): Observable<{ platform: 'etoro'; trades: import('../pages/accounts/models/account.models').EtoroClosedTrade[] }> {
+    return this.http.get<{ platform: 'etoro'; trades: import('../pages/accounts/models/account.models').EtoroClosedTrade[] }>(`${this.base}/accounts/${id}/closed-trades`);
   }
 
   // --- Backtest Config & Run ---

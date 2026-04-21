@@ -95,6 +95,91 @@ async function detectEtoroReadonly(headers) {
         return false;
     }
 }
+async function fetchEtoroTradeHistory(headers) {
+    const res = await fetch('https://public-api.etoro.com/api/v1/trading/info/trade/history', {
+        headers: { ...headers, 'x-request-id': randomUUID() },
+        signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        throw new Error(`eToro trade history failed (${res.status}): ${body.slice(0, 200)}`);
+    }
+    return res.json();
+}
+function firstObjectArray(value, depth = 0) {
+    if (depth > 4 || value == null)
+        return [];
+    if (Array.isArray(value)) {
+        return value.filter((item) => !!item && typeof item === 'object');
+    }
+    if (typeof value !== 'object')
+        return [];
+    const obj = value;
+    for (const key of ['trades', 'items', 'history', 'data', 'results']) {
+        const nested = obj[key];
+        if (Array.isArray(nested)) {
+            return nested.filter((item) => !!item && typeof item === 'object');
+        }
+    }
+    for (const nested of Object.values(obj)) {
+        const found = firstObjectArray(nested, depth + 1);
+        if (found.length)
+            return found;
+    }
+    return [];
+}
+function pickNumber(source, keys) {
+    for (const key of keys) {
+        const value = source[key];
+        if (typeof value === 'number' && Number.isFinite(value))
+            return value;
+        if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)))
+            return Number(value);
+    }
+    return 0;
+}
+function pickString(source, keys) {
+    for (const key of keys) {
+        const value = source[key];
+        if (typeof value === 'string' && value.trim() !== '')
+            return value;
+    }
+    return '';
+}
+function pickBool(source, keys) {
+    for (const key of keys) {
+        const value = source[key];
+        if (typeof value === 'boolean')
+            return value;
+    }
+    return null;
+}
+function normalizeEtoroClosedTrades(history, imap) {
+    const trades = firstObjectArray(history);
+    return trades.map((trade) => {
+        const instrumentId = pickNumber(trade, ['instrumentID', 'instrumentId']);
+        const info = imap.get(instrumentId);
+        const amount = pickNumber(trade, ['amount', 'investedAmount', 'initialAmountInDollars']);
+        const netProfit = pickNumber(trade, ['netProfit', 'profit', 'closedProfit', 'pnl', 'netPnL']);
+        const totalFees = pickNumber(trade, ['totalFees', 'fees', 'commission', 'totalExternalFees']);
+        const isBuy = pickBool(trade, ['isBuy']) ?? (pickString(trade, ['side', 'type']).toLowerCase() !== 'sell');
+        return {
+            id: pickNumber(trade, ['positionID', 'positionId', 'tradeID', 'tradeId', 'id', 'orderID', 'orderId']),
+            symbolFull: pickString(trade, ['symbolFull', 'internalSymbolFull', 'symbol']) || info?.symbolFull || `#${instrumentId}`,
+            instrumentDisplayName: pickString(trade, ['instrumentDisplayName', 'instrumentName']) || info?.instrumentDisplayName || `#${instrumentId}`,
+            isBuy,
+            amount,
+            openRate: pickNumber(trade, ['openRate', 'openPrice', 'rateOpen']),
+            closeRate: pickNumber(trade, ['closeRate', 'closePrice', 'rateClose']),
+            netProfit,
+            totalFees,
+            openDateTime: pickString(trade, ['openDateTime', 'openedAt', 'openTime', 'creationTime']),
+            closeDateTime: pickString(trade, ['closeDateTime', 'closedAt', 'closeTime', 'closingTime']),
+        };
+    }).filter((trade) => trade.closeDateTime || trade.netProfit || trade.amount || trade.id)
+        .sort((left, right) => String(right.closeDateTime).localeCompare(String(left.closeDateTime)))
+        .slice(0, 100);
+}
 function extractEtoroPositionIds(pnlData) {
     const cp = pnlData.clientPortfolio;
     if (!cp)
@@ -114,7 +199,7 @@ function extractEtoroPositionIds(pnlData) {
     }
     return positionIds;
 }
-async function closeEtoroPosition(headers, env, positionId) {
+async function closeEtoroPosition(headers, env, positionId, unitsToDeduct) {
     const res = await fetch(`https://public-api.etoro.com/api/v1/trading/execution/${env}/market-close-orders/positions/${positionId}`, {
         method: 'POST',
         headers: {
@@ -122,13 +207,35 @@ async function closeEtoroPosition(headers, env, positionId) {
             'x-request-id': randomUUID(),
             'Content-Type': 'application/json',
         },
-        body: '{"UnitsToDeduct":null}',
+        body: JSON.stringify({ UnitsToDeduct: unitsToDeduct ?? null }),
         signal: AbortSignal.timeout(20_000),
     });
     if (!res.ok) {
         const body = await res.text().catch(() => '');
         throw new Error(`eToro close failed (${res.status}): ${body.slice(0, 200)}`);
     }
+}
+async function cancelEtoroOrder(headers, env, orderId) {
+    const paths = [
+        `https://public-api.etoro.com/api/v1/trading/execution/${env}/market-open-orders/${orderId}`,
+        `https://public-api.etoro.com/api/v1/trading/execution/${env}/limit-orders/${orderId}`,
+        `https://public-api.etoro.com/api/v1/trading/execution/${env}/market-close-orders/${orderId}`,
+    ];
+    let lastError = 'eToro order cancellation failed';
+    for (const path of paths) {
+        const res = await fetch(path, {
+            method: 'DELETE',
+            headers: { ...headers, 'x-request-id': randomUUID() },
+            signal: AbortSignal.timeout(20_000),
+        });
+        if (res.ok)
+            return;
+        const body = await res.text().catch(() => '');
+        lastError = `eToro cancel failed (${res.status}): ${body.slice(0, 200)}`;
+        if (![400, 404].includes(res.status))
+            break;
+    }
+    throw new Error(lastError);
 }
 function enrichPositions(positions, map) {
     for (const pos of positions) {
@@ -558,7 +665,7 @@ accounts.get('/:id/info', async (c) => {
 // ── POST /:id/close-position — close a single MT5 position ─────────────────
 accounts.post('/:id/close-position', async (c) => {
     const id = c.req.param('id');
-    const { ticket } = await c.req.json();
+    const { ticket, unitsToDeduct } = await c.req.json();
     if (!ticket)
         return c.json({ error: 'ticket required' }, 400);
     const data = readToml();
@@ -582,7 +689,7 @@ accounts.post('/:id/close-position', async (c) => {
             return c.json({ error: 'eToro account is read-only' }, 403);
         }
         try {
-            await closeEtoroPosition(headers, env, ticket);
+            await closeEtoroPosition(headers, env, ticket, unitsToDeduct);
             return c.json({ ok: true });
         }
         catch (err) {
@@ -647,6 +754,69 @@ accounts.post('/:id/close-all', async (c) => {
     }
     catch (err) {
         return c.json({ error: String(err) }, 500);
+    }
+});
+accounts.post('/:id/cancel-order', async (c) => {
+    const id = c.req.param('id');
+    const { orderId } = await c.req.json();
+    if (!orderId)
+        return c.json({ error: 'orderId required' }, 400);
+    const data = readToml();
+    const section = getAccountsSection(data);
+    if (!section[id])
+        return c.json({ error: 'Account not found' }, 404);
+    const account = toEntry(id, section[id]);
+    if (account.platform !== 'etoro') {
+        return c.json({ error: 'Order cancellation currently supported for eToro only' }, 400);
+    }
+    const creds = account.credentials;
+    if (!creds.apiKey || !creds.userKey) {
+        return c.json({ error: 'Missing API Key or User Key' }, 400);
+    }
+    const headers = buildEtoroHeaders(creds);
+    const env = (account.environment === 'demo' || account.environment === 'real')
+        ? account.environment
+        : (await detectEtoroEnvironmentAndPnl(headers))?.env;
+    if (!env) {
+        return c.json({ error: 'Could not detect eToro environment' }, 502);
+    }
+    if (await detectEtoroReadonly(headers)) {
+        return c.json({ error: 'eToro account is read-only' }, 403);
+    }
+    try {
+        await cancelEtoroOrder(headers, env, orderId);
+        return c.json({ ok: true });
+    }
+    catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return c.json({ error: msg }, 500);
+    }
+});
+accounts.get('/:id/closed-trades', async (c) => {
+    const id = c.req.param('id');
+    const data = readToml();
+    const section = getAccountsSection(data);
+    if (!section[id])
+        return c.json({ error: 'Account not found' }, 404);
+    const account = toEntry(id, section[id]);
+    if (account.platform !== 'etoro') {
+        return c.json({ error: 'Closed trades endpoint currently supported for eToro only' }, 400);
+    }
+    const creds = account.credentials;
+    if (!creds.apiKey || !creds.userKey) {
+        return c.json({ error: 'Missing API Key or User Key' }, 400);
+    }
+    try {
+        const headers = buildEtoroHeaders(creds);
+        const [history, imap] = await Promise.all([
+            fetchEtoroTradeHistory(headers),
+            getInstrumentMap(headers),
+        ]);
+        return c.json({ platform: 'etoro', trades: normalizeEtoroClosedTrades(history, imap) });
+    }
+    catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return c.json({ error: `eToro trade history error: ${msg}` }, 502);
     }
 });
 accounts.get('/:id/report', async (c) => {
