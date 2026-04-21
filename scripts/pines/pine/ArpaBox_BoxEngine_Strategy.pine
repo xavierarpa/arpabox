@@ -1,0 +1,589 @@
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  ARPABOX — BOX ENGINE STRATEGY                                           ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+//
+// Strategy derived directly from subindicators/BoxEngine.pine.
+// The state machine, box visualization, and entry detection are identical.
+// Only the execution layer (strategy.entry / strategy.exit) is new.
+//
+// ENTRIES
+//   Long  — DIR_UP box confirmed; price retraces to confirmLvl, then high > high[1]
+//   Short — DIR_DOWN box confirmed; price retraces to confirmLvl, then low  < low[1]
+//   (identical to BoxEngine "Entry Signals" logic)
+//
+// STOP LOSS
+//   Long:  lowest  low  of the last N bars at entry time
+//   Short: highest high of the last N bars at entry time
+//   N is configurable via "SL Lookback" — default 3 covers the entry candle
+//   plus the two preceding bars (typically the retrace candle is bar[1]).
+//
+// TAKE PROFIT
+//   None by default.  The position stays open until the SL is hit or an
+//   opposing entry signal reverses it.
+//
+//@version=5
+strategy("ArpaBox — Box Engine Strategy", overlay=true, shorttitle="BX Strat",
+         max_boxes_count=500, max_labels_count=500, max_lines_count=500,
+         default_qty_type=strategy.percent_of_equity, default_qty_value=10,
+         commission_type=strategy.commission.percent, commission_value=0.05,
+         slippage=2)
+
+// ── INPUTS ──────────────────────────────────────────────────────────────────
+GRP_BOX = "▸ Box Engine"
+i_bxEnabled      = input.bool(true,    "Enable",          group=GRP_BOX)
+i_bxBarLimit     = input.int(100,      "Bar Limit",       group=GRP_BOX, minval=0, maxval=100000,
+     tooltip="Only process the last N bars. 0 = no limit.")
+i_bxLookback     = input.int(1,        "Swing Lookback",  group=GRP_BOX, minval=1, maxval=100,
+     tooltip="Candles on each side for swing high/low detection. 1 = most sensitive.")
+i_bxConfirmRatio = input.float(0.50,   "Confirm Ratio",   group=GRP_BOX, minval=0, maxval=1, step=0.05,
+     tooltip="Proportion of the range price must retrace to confirm (0.50 = 50%).")
+BX_BUILD_COLOR        = input.color(color.new(#9d00ff, 50), "Building",      group=GRP_BOX)
+BX_CONFIRM_COLOR      = input.color(color.new(#0084ff, 50), "Confirmed",     group=GRP_BOX)
+BX_BROKEN_COLOR       = input.color(color.new(#ffffff, 90), "Broken",        group=GRP_BOX)
+BX_CONFIRM_LINE_COLOR = input.color(color.new(#fff700, 0),  "Confirm Lines", group=GRP_BOX)
+BX_ENTRY_COLOR        = input.color(color.new(color.lime, 0), "Entry Signal", group=GRP_BOX)
+var string BX_CONFIRM_LINE_STYLE = line.style_solid
+
+GRP_STRAT = "▸ Strategy"
+i_showEntryShapes = input.bool(true, "Show Entry Markers", group=GRP_STRAT)
+
+// ── Trailing Stop ──
+// After i_trailDelay bars, SL is updated to the lowest low / highest high
+// of the last i_trailBars bars.  It only moves in the favorable direction.
+i_trailEnabled = input.bool(false, "Trailing SL",            group=GRP_STRAT)
+i_trailDelay   = input.int(3,      "Trail: delay (bars)",    group=GRP_STRAT, minval=1,
+     tooltip="Wait this many bars after entry before activating the trail.\n" +
+     "Prevents the trail from moving the SL before price has run.")
+i_trailBars    = input.int(5,      "Trail: lookback (bars)", group=GRP_STRAT, minval=1,
+     tooltip="Trail SL = lowest low (long) / highest high (short) of the last N bars.\n" +
+     "Larger = wider trail, smaller = tighter trail.")
+
+// ── CONSTANTS ───────────────────────────────────────────────────────────────
+var int PHASE_NONE      = 0
+var int PHASE_BUILDING  = 1
+var int PHASE_CONFIRMED = 2
+var int DIR_UP          = 1
+var int DIR_DOWN        = -1
+
+// ── STATE ───────────────────────────────────────────────────────────────────
+var int   bx_phase          = PHASE_NONE
+var int   bx_dir            = 0
+var float bx_top            = na
+var float bx_bottom         = na
+var float bx_anchor         = na
+var float bx_extreme        = na
+var int   bx_extremeIdx     = na
+var float bx_confirmLvl     = na
+var float bx_retrace        = na
+var int   bx_retraceIdx     = na
+var int   bx_startIdx       = na
+var int   bx_barsSince      = 0
+var bool  bx_locked         = false
+var box   bx_boxDraw        = na
+var line  bx_midLine        = na
+var line  bx_confirmVL      = na
+var bool  bx_entryRetraced  = false
+var float bx_lastEntryDepth = na
+var float bx_bestRetrace    = na
+var int   bx_drawnTrades    = 0   // closed trades already visualized
+
+// ── Dynamic SL state ────────────────────────────────────────────────────────
+// sl_current: the effective SL for the open trade, updated each bar.
+var float sl_current = na
+
+// ── BAR LIMIT GUARD ─────────────────────────────────────────────────────────
+bx_inRange = i_bxBarLimit == 0 or bar_index >= (last_bar_index - i_bxBarLimit)
+
+// ── PURE FUNCTIONS ──────────────────────────────────────────────────────────
+isSwingLow(int lb) =>
+    result = false
+    if bar_index >= lb * 2
+        pivotLow = low[lb]
+        isLowest = true
+        for j = 0 to lb * 2
+            if low[j] < pivotLow
+                isLowest := false
+                break
+        result := isLowest
+    result
+
+isSwingHigh(int lb) =>
+    result = false
+    if bar_index >= lb * 2
+        pivotHigh = high[lb]
+        isHighest = true
+        for j = 0 to lb * 2
+            if high[j] > pivotHigh
+                isHighest := false
+                break
+        result := isHighest
+    result
+
+calcConfirmLevel(float bTop, float bBottom, int dir, float ratio) =>
+    h = bTop - bBottom
+    dir == DIR_UP ? bTop - h * ratio : bBottom + h * ratio
+
+// ── ENTRY SIGNAL FLAGS (per-bar) ────────────────────────────────────────────
+bx_entrySignalUp = false
+bx_entrySignalDn = false
+
+// ── MAIN LOGIC (barstate.isconfirmed) ───────────────────────────────────────
+if barstate.isconfirmed
+    if i_bxEnabled and bx_inRange
+
+        // ── PHASE_NONE: find anchor (swing low → DIR_UP, swing high → DIR_DOWN) ──
+        if bx_phase == PHASE_NONE
+            bxFoundLow  = isSwingLow(i_bxLookback)
+            bxFoundHigh = isSwingHigh(i_bxLookback)
+
+            if bxFoundLow and not bxFoundHigh
+                aP = low[i_bxLookback]
+                aI = time[i_bxLookback]
+                bx_phase      := PHASE_BUILDING
+                bx_dir        := DIR_UP
+                bx_anchor     := aP
+                bx_startIdx   := aI
+                bx_retrace    := na
+                bx_retraceIdx := na
+                bx_bottom     := aP
+                bx_top        := aP
+                bx_extreme    := aP
+                bx_extremeIdx := aI
+                bxLastExp = i_bxLookback
+                for j = i_bxLookback to 0
+                    if high[j] > bx_top
+                        bx_top    := high[j]
+                        bxLastExp := j
+                    if close[j] > bx_extreme
+                        bx_extreme    := close[j]
+                        bx_extremeIdx := time[j]
+                bx_barsSince  := bxLastExp
+                bx_locked     := bxLastExp >= i_bxLookback
+                bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, DIR_UP, i_bxConfirmRatio)
+
+            else if bxFoundHigh and not bxFoundLow
+                aP = high[i_bxLookback]
+                aI = time[i_bxLookback]
+                bx_phase      := PHASE_BUILDING
+                bx_dir        := DIR_DOWN
+                bx_anchor     := aP
+                bx_startIdx   := aI
+                bx_retrace    := na
+                bx_retraceIdx := na
+                bx_top        := aP
+                bx_bottom     := aP
+                bx_extreme    := aP
+                bx_extremeIdx := aI
+                bxLastExp = i_bxLookback
+                for j = i_bxLookback to 0
+                    if low[j] < bx_bottom
+                        bx_bottom := low[j]
+                        bxLastExp := j
+                    if close[j] < bx_extreme
+                        bx_extreme    := close[j]
+                        bx_extremeIdx := time[j]
+                bx_barsSince  := bxLastExp
+                bx_locked     := bxLastExp >= i_bxLookback
+                bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, DIR_DOWN, i_bxConfirmRatio)
+
+        // ── PHASE_BUILDING: expand, lock, confirm ───────────────────────────────
+        else if bx_phase == PHASE_BUILDING
+            // Expand edges with wicks
+            bxBorderExp = false
+            if bx_dir == DIR_UP
+                if high > bx_top
+                    bx_top      := high
+                    bxBorderExp := true
+            else
+                if low < bx_bottom
+                    bx_bottom   := low
+                    bxBorderExp := true
+
+            // Track close extreme (for reversal anchor — does not affect lock)
+            if bx_dir == DIR_UP
+                if close > bx_extreme
+                    bx_extreme    := close
+                    bx_extremeIdx := time
+            else
+                if close < bx_extreme
+                    bx_extreme    := close
+                    bx_extremeIdx := time
+
+            // Lock reset: only edge (wick) expansion resets the counter
+            if bxBorderExp
+                bx_barsSince := 0
+                bx_locked    := false
+            else
+                bx_barsSince += 1
+
+            if not bx_locked and bx_barsSince >= i_bxLookback
+                bx_locked := true
+
+            // Break during BUILDING (always a reversal since it breaks against direction)
+            bxBuildBreak = false
+            if bx_dir == DIR_UP and low < bx_bottom
+                bxBuildBreak := true
+            else if bx_dir == DIR_DOWN and high > bx_top
+                bxBuildBreak := true
+
+            if bxBuildBreak
+                if not na(bx_boxDraw)
+                    box.set_right(bx_boxDraw, time)
+                    box.set_bgcolor(bx_boxDraw, BX_BROKEN_COLOR)
+                    box.set_border_color(bx_boxDraw, color.new(BX_BROKEN_COLOR, 20))
+                if not na(bx_midLine)
+                    line.set_x2(bx_midLine, time)
+                if not na(bx_confirmVL)
+                    line.set_y1(bx_confirmVL, bx_bottom)
+                    line.set_y2(bx_confirmVL, bx_top)
+                bx_boxDraw   := na
+                bx_midLine   := na
+                bx_confirmVL := na
+
+                if bx_dir == DIR_UP
+                    eI = nz(bx_extremeIdx, time)
+                    bx_phase          := PHASE_BUILDING
+                    bx_dir            := DIR_DOWN
+                    bx_anchor         := bx_top
+                    bx_startIdx       := eI
+                    bx_barsSince      := 0
+                    bx_locked         := false
+                    bx_retrace        := na
+                    bx_retraceIdx     := na
+                    bx_entryRetraced  := false
+                    bx_lastEntryDepth := na
+                    bx_bestRetrace    := na
+                    bx_top            := bx_top
+                    bx_bottom         := low
+                    bx_extreme        := close
+                    bx_extremeIdx     := time
+                else
+                    eI = nz(bx_extremeIdx, time)
+                    bx_phase          := PHASE_BUILDING
+                    bx_dir            := DIR_UP
+                    bx_anchor         := bx_bottom
+                    bx_startIdx       := eI
+                    bx_barsSince      := 0
+                    bx_locked         := false
+                    bx_retrace        := na
+                    bx_retraceIdx     := na
+                    bx_entryRetraced  := false
+                    bx_lastEntryDepth := na
+                    bx_bestRetrace    := na
+                    bx_bottom         := bx_bottom
+                    bx_top            := high
+                    bx_extreme        := close
+                    bx_extremeIdx     := time
+
+                bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
+
+            else
+                // Confirm: only possible when locked
+                if bx_locked
+                    bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
+                    bxConf = false
+                    if bx_dir == DIR_UP
+                        bxConf := low <= bx_confirmLvl
+                    else
+                        bxConf := high >= bx_confirmLvl
+                    if bxConf
+                        bx_phase     := PHASE_CONFIRMED
+                        bx_confirmVL := line.new(time, bx_bottom, time, bx_top,
+                             color=BX_CONFIRM_LINE_COLOR, style=BX_CONFIRM_LINE_STYLE,
+                             width=1, xloc=xloc.bar_time)
+                        bx_entryRetraced  := true
+                        bx_lastEntryDepth := na
+                        if bx_dir == DIR_UP
+                            bx_retrace     := low
+                            bx_retraceIdx  := time
+                            bx_bestRetrace := low
+                        else
+                            bx_retrace     := high
+                            bx_retraceIdx  := time
+                            bx_bestRetrace := high
+
+            // Draw box (after all transitions)
+            if bx_phase != PHASE_NONE
+                bxCol = bx_phase == PHASE_BUILDING ? BX_BUILD_COLOR : BX_CONFIRM_COLOR
+                bxBrd = color.new(bxCol, 20)
+                if not na(bx_boxDraw)
+                    box.set_right(bx_boxDraw, time)
+                    box.set_top(bx_boxDraw, bx_top)
+                    box.set_bottom(bx_boxDraw, bx_bottom)
+                    box.set_bgcolor(bx_boxDraw, bxCol)
+                    box.set_border_color(bx_boxDraw, bxBrd)
+                else
+                    bx_boxDraw := box.new(bx_startIdx, bx_top, time, bx_bottom,
+                         border_color=bxBrd, bgcolor=bxCol, border_width=1, xloc=xloc.bar_time)
+                if not na(bx_midLine)
+                    line.set_xy1(bx_midLine, bx_startIdx, bx_confirmLvl)
+                    line.set_xy2(bx_midLine, time, bx_confirmLvl)
+                else
+                    bx_midLine := line.new(bx_startIdx, bx_confirmLvl, time, bx_confirmLvl,
+                         color=BX_CONFIRM_LINE_COLOR, style=BX_CONFIRM_LINE_STYLE,
+                         width=1, xloc=xloc.bar_time)
+
+        // ── PHASE_CONFIRMED: track retrace, detect entries, detect breakout ─────
+        else if bx_phase == PHASE_CONFIRMED
+            // Track deepest retrace (anchor for continuation box)
+            if bx_dir == DIR_UP
+                if na(bx_retrace) or low < bx_retrace
+                    bx_retrace    := low
+                    bx_retraceIdx := time
+            else
+                if na(bx_retrace) or high > bx_retrace
+                    bx_retrace    := high
+                    bx_retraceIdx := time
+
+            // Entry signals — always computed (used for both markers and strategy.entry)
+            if bx_dir == DIR_UP
+                if na(bx_bestRetrace) or low < bx_bestRetrace
+                    bx_bestRetrace := low
+                if low <= bx_confirmLvl
+                    bx_entryRetraced := true
+                if bx_entryRetraced and high > high[1]
+                    if na(bx_lastEntryDepth) or bx_bestRetrace < bx_lastEntryDepth
+                        bx_entrySignalUp  := true
+                        bx_lastEntryDepth := bx_bestRetrace
+                    bx_entryRetraced := false
+            else
+                if na(bx_bestRetrace) or high > bx_bestRetrace
+                    bx_bestRetrace := high
+                if high >= bx_confirmLvl
+                    bx_entryRetraced := true
+                if bx_entryRetraced and low < low[1]
+                    if na(bx_lastEntryDepth) or bx_bestRetrace > bx_lastEntryDepth
+                        bx_entrySignalDn  := true
+                        bx_lastEntryDepth := bx_bestRetrace
+                    bx_entryRetraced := false
+
+            // Detect breakout by wick
+            bxBreak = 0
+            if bx_dir == DIR_UP
+                if high > bx_top
+                    bxBreak := 1
+                else if low < bx_bottom
+                    bxBreak := -1
+            else
+                if low < bx_bottom
+                    bxBreak := 1
+                else if high > bx_top
+                    bxBreak := -1
+
+            if bxBreak != 0
+                // Close old box as BROKEN
+                if not na(bx_boxDraw)
+                    box.set_right(bx_boxDraw, time)
+                    box.set_bgcolor(bx_boxDraw, BX_BROKEN_COLOR)
+                    box.set_border_color(bx_boxDraw, color.new(BX_BROKEN_COLOR, 20))
+                if not na(bx_midLine)
+                    line.set_x2(bx_midLine, time)
+                if not na(bx_confirmVL)
+                    line.set_y1(bx_confirmVL, bx_bottom)
+                    line.set_y2(bx_confirmVL, bx_top)
+                bx_boxDraw   := na
+                bx_midLine   := na
+                bx_confirmVL := na
+
+                if bxBreak == 1
+                    // Continuation: new box same direction, anchor = retrace
+                    if bx_dir == DIR_UP
+                        rP = nz(bx_retrace, bx_bottom)
+                        rI = nz(bx_retraceIdx, time)
+                        bx_phase          := PHASE_BUILDING
+                        bx_dir            := DIR_UP
+                        bx_anchor         := rP
+                        bx_startIdx       := rI
+                        bx_barsSince      := 0
+                        bx_locked         := false
+                        bx_retrace        := na
+                        bx_retraceIdx     := na
+                        bx_entryRetraced  := false
+                        bx_lastEntryDepth := na
+                        bx_bestRetrace    := na
+                        bx_bottom         := rP
+                        bx_top            := high
+                        bx_extreme        := close
+                        bx_extremeIdx     := time
+                    else
+                        rP = nz(bx_retrace, bx_top)
+                        rI = nz(bx_retraceIdx, time)
+                        bx_phase          := PHASE_BUILDING
+                        bx_dir            := DIR_DOWN
+                        bx_anchor         := rP
+                        bx_startIdx       := rI
+                        bx_barsSince      := 0
+                        bx_locked         := false
+                        bx_retrace        := na
+                        bx_retraceIdx     := na
+                        bx_entryRetraced  := false
+                        bx_lastEntryDepth := na
+                        bx_bestRetrace    := na
+                        bx_top            := rP
+                        bx_bottom         := low
+                        bx_extreme        := close
+                        bx_extremeIdx     := time
+                else
+                    // Reversal: new box opposite direction, anchor = extreme
+                    if bx_dir == DIR_UP
+                        eI = nz(bx_extremeIdx, time)
+                        bx_phase          := PHASE_BUILDING
+                        bx_dir            := DIR_DOWN
+                        bx_anchor         := bx_top
+                        bx_startIdx       := eI
+                        bx_barsSince      := 0
+                        bx_locked         := false
+                        bx_retrace        := na
+                        bx_retraceIdx     := na
+                        bx_entryRetraced  := false
+                        bx_lastEntryDepth := na
+                        bx_bestRetrace    := na
+                        bx_top            := bx_top
+                        bx_bottom         := low
+                        bx_extreme        := close
+                        bx_extremeIdx     := time
+                    else
+                        eI = nz(bx_extremeIdx, time)
+                        bx_phase          := PHASE_BUILDING
+                        bx_dir            := DIR_UP
+                        bx_anchor         := bx_bottom
+                        bx_startIdx       := eI
+                        bx_barsSince      := 0
+                        bx_locked         := false
+                        bx_retrace        := na
+                        bx_retraceIdx     := na
+                        bx_entryRetraced  := false
+                        bx_lastEntryDepth := na
+                        bx_bestRetrace    := na
+                        bx_bottom         := bx_bottom
+                        bx_top            := high
+                        bx_extreme        := close
+                        bx_extremeIdx     := time
+
+                bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
+
+            // Draw update (post-breakout new box or still-confirmed box)
+            bxCol2 = bx_phase == PHASE_BUILDING ? BX_BUILD_COLOR : BX_CONFIRM_COLOR
+            bxBrd2 = color.new(bxCol2, 20)
+            if not na(bx_boxDraw)
+                box.set_right(bx_boxDraw, time)
+                box.set_top(bx_boxDraw, bx_top)
+                box.set_bottom(bx_boxDraw, bx_bottom)
+                box.set_bgcolor(bx_boxDraw, bxCol2)
+                box.set_border_color(bx_boxDraw, bxBrd2)
+            else
+                bx_boxDraw := box.new(bx_startIdx, bx_top, time, bx_bottom,
+                     border_color=bxBrd2, bgcolor=bxCol2, border_width=1, xloc=xloc.bar_time)
+            if not na(bx_midLine)
+                line.set_xy1(bx_midLine, bx_startIdx, bx_confirmLvl)
+                line.set_xy2(bx_midLine, time, bx_confirmLvl)
+            else
+                bx_midLine := line.new(bx_startIdx, bx_confirmLvl, time, bx_confirmLvl,
+                     color=BX_CONFIRM_LINE_COLOR, style=BX_CONFIRM_LINE_STYLE,
+                     width=1, xloc=xloc.bar_time)
+            if not na(bx_confirmVL)
+                line.set_y1(bx_confirmVL, bx_bottom)
+                line.set_y2(bx_confirmVL, bx_top)
+
+// ── LIVE UPDATE (every tick) ────────────────────────────────────────────────
+if i_bxEnabled and bx_inRange and bx_phase != PHASE_NONE and not na(bx_boxDraw)
+    bxLiveTop    = bx_phase == PHASE_BUILDING and bx_dir == DIR_UP   ? math.max(bx_top, high)    : bx_top
+    bxLiveBottom = bx_phase == PHASE_BUILDING and bx_dir == DIR_DOWN ? math.min(bx_bottom, low) : bx_bottom
+    box.set_right(bx_boxDraw, time)
+    box.set_top(bx_boxDraw, bxLiveTop)
+    box.set_bottom(bx_boxDraw, bxLiveBottom)
+    if not na(bx_confirmVL)
+        line.set_y1(bx_confirmVL, bxLiveBottom)
+        line.set_y2(bx_confirmVL, bxLiveTop)
+    if not na(bx_midLine)
+        bxLiveConfirm = bx_dir == DIR_UP
+             ? bxLiveTop    - (bxLiveTop - bxLiveBottom) * i_bxConfirmRatio
+             : bxLiveBottom + (bxLiveTop - bxLiveBottom) * i_bxConfirmRatio
+        line.set_xy1(bx_midLine, bx_startIdx, bxLiveConfirm)
+        line.set_xy2(bx_midLine, time, bxLiveConfirm)
+
+// ── STRATEGY EXECUTION ───────────────────────────────────────────────────────
+// Initial SL = previous bar's wick (the retrace candle that triggered the signal).
+// Long:  SL = low[1]   — lowest wick of the bar before the breakout
+// Short: SL = high[1]  — highest wick of the bar before the breakout
+// Orders fill on the next bar's open (default Pine Script behavior).
+if bx_entrySignalUp
+    sl_current := low[1]
+    strategy.entry("Long", strategy.long, comment="BX Long")
+    strategy.exit("Long Exit", from_entry="Long", stop=sl_current, comment="SL")
+
+if bx_entrySignalDn
+    sl_current := high[1]
+    strategy.entry("Short", strategy.short, comment="BX Short")
+    strategy.exit("Short Exit", from_entry="Short", stop=sl_current, comment="SL")
+
+// ── DYNAMIC SL (Trailing) ───────────────────────────────────────────────────
+// Runs every confirmed bar while a position is open.
+// The updated stop is pushed to strategy.exit with the same ID.
+// SL only ever moves in the favorable direction.
+if barstate.isconfirmed and strategy.position_size != 0
+    isLong   = strategy.position_size > 0
+    barsOpen = bar_index - strategy.opentrades.entry_bar_index(0)
+    newSL    = sl_current
+
+    // ── Trailing Stop ───────────────────────────────────────────────────
+    // After i_trailDelay bars, trail SL = lowest/highest of last i_trailBars.
+    // math.max / math.min ensures the SL never moves backward.
+    if i_trailEnabled and barsOpen >= i_trailDelay
+        if isLong
+            trailSL = ta.lowest(low, i_trailBars)
+            newSL  := math.max(nz(newSL, trailSL), trailSL)
+        else
+            trailSL = ta.highest(high, i_trailBars)
+            newSL  := math.min(nz(newSL, trailSL), trailSL)
+
+    // Apply updated SL if it moved
+    if newSL != sl_current
+        sl_current := newSL
+        if isLong
+            strategy.exit("Long Exit",  from_entry="Long",  stop=sl_current)
+        else
+            strategy.exit("Short Exit", from_entry="Short", stop=sl_current)
+
+// Reset SL state when flat
+if strategy.position_size == 0
+    sl_current := na
+
+// Active SL level: visible red line while a trade is open
+plot(strategy.position_size != 0 ? sl_current : na,
+     title="Active SL", color=color.new(color.red, 0),
+     style=plot.style_linebr, linewidth=1)
+
+// ── TRADE VISUALIZATION: numbered labels + dotted entry→exit lines ────────────
+// Runs once per newly closed trade.  We iterate strategy.closedtrades in order
+// so trade #1 is the first historical trade, #N is the latest.
+if strategy.closedtrades > bx_drawnTrades
+    for i = bx_drawnTrades to strategy.closedtrades - 1
+        eBar   = strategy.closedtrades.entry_bar_index(i)
+        xBar   = strategy.closedtrades.exit_bar_index(i)
+        ePrice = strategy.closedtrades.entry_price(i)
+        xPrice = strategy.closedtrades.exit_price(i)
+        isLong = strategy.closedtrades.size(i) > 0
+        profit = isLong ? xPrice - ePrice : ePrice - xPrice
+        lColor = profit >= 0 ? color.new(color.green, 0) : color.new(color.red, 0)
+        idStr  = "#" + str.tostring(i + 1)
+        // Entry label: ID number at fill price
+        label.new(eBar, ePrice, idStr,
+             style=isLong ? label.style_label_up : label.style_label_down,
+             color=color.new(color.gray, 50), textcolor=color.white, size=size.small)
+        // Dotted line connecting entry fill to exit fill
+        line.new(eBar, ePrice, xBar, xPrice,
+             style=line.style_dotted, color=lColor, width=2)
+        // Exit label: ID + result symbol
+        label.new(xBar, xPrice, idStr + (profit >= 0 ? " ✓" : " ✗"),
+             style=isLong ? label.style_label_down : label.style_label_up,
+             color=color.new(lColor, 40), textcolor=color.white, size=size.small)
+    bx_drawnTrades := strategy.closedtrades
+
+// ── ENTRY SIGNAL MARKERS ─────────────────────────────────────────────────────
+plotshape(i_showEntryShapes and bx_entrySignalUp, title="Entry ▲",
+     location=location.belowbar, style=shape.square,
+     color=BX_ENTRY_COLOR, size=size.tiny)
+plotshape(i_showEntryShapes and bx_entrySignalDn, title="Entry ▼",
+     location=location.abovebar, style=shape.square,
+     color=BX_ENTRY_COLOR, size=size.tiny)

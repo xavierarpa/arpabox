@@ -30,6 +30,7 @@
 - [ ] Automated walk-forward optimization with backtest data
 - [ ] Cross-platform comparison: same instruments on eToro vs MT5 to validate consistency
 - [ ] LLM agent integration (agent.py, llm_analyst.py, safeguards.py — not yet migrated to TS)
+- [ ] Implement account snapshot reports from account detail and surface them in Logs (see `docs/frontend/ACCOUNT_REPORT_LOGS_ANALYSIS.md`; `cockpit/backend/src/api/accounts.ts`, `cockpit/backend/src/api/logs.ts`, `cockpit/frontend/src/app/pages/accounts/account-detail/`, `cockpit/frontend/src/app/pages/logs/`)
 
 ## Trade Viewer (Cockpit Frontend)
 - [ ] **Symbol selector redesign**: Replace current symbol dropdown with action-based grouping.
