@@ -48,6 +48,7 @@ var string BX_CONFIRM_LINE_STYLE = line.style_solid
 GRP_STRAT = "▸ Strategy"
 i_showEntryShapes = input.bool(true, "Show Entry Markers", group=GRP_STRAT)
 i_slByStructure = input.bool(false, "SL By Structure / Box", group=GRP_STRAT, tooltip="Unchecked: SL is based on the signal candle wick.\nChecked: SL is based on the signal box floor/ceiling and ratchets on each new same-direction box.")
+i_maxAttemptsPerBox = input.int(0, "Max Attempts per Box", group=GRP_STRAT, minval=0, tooltip="0 = unlimited. 1 = only the first entry signal per box is traded. 2 = at most two entries per box.")
 
 // ── Trailing Stop ──
 // Candle mode only: after i_trailDelay bars, SL is updated to the lowest low
@@ -88,6 +89,7 @@ var line  bx_confirmVL      = na
 var bool  bx_entryRetraced  = false
 var float bx_lastEntryDepth = na
 var float bx_bestRetrace    = na
+var int   bx_entryAttempts  = 0
 var int   bx_drawnTrades    = 0   // closed trades already visualized
 var int   bx_tradeSeq       = 0   // sequential trade number assigned on entry fill
 
@@ -168,6 +170,7 @@ if barstate.isconfirmed
                 bx_barsSince  := bxLastExp
                 bx_locked     := bxLastExp >= i_bxLookback
                 bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, DIR_UP, i_bxConfirmRatio)
+                bx_entryAttempts := 0
 
             else if bxFoundHigh and not bxFoundLow
                 aP = high[i_bxLookback]
@@ -193,6 +196,7 @@ if barstate.isconfirmed
                 bx_barsSince  := bxLastExp
                 bx_locked     := bxLastExp >= i_bxLookback
                 bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, DIR_DOWN, i_bxConfirmRatio)
+                bx_entryAttempts := 0
 
         // ── PHASE_BUILDING: expand, lock, confirm ───────────────────────────────
         else if bx_phase == PHASE_BUILDING
@@ -261,6 +265,7 @@ if barstate.isconfirmed
                     bx_entryRetraced  := false
                     bx_lastEntryDepth := na
                     bx_bestRetrace    := na
+                    bx_entryAttempts  := 0
                     bx_top            := bx_top
                     bx_bottom         := low
                     bx_extreme        := close
@@ -278,6 +283,7 @@ if barstate.isconfirmed
                     bx_entryRetraced  := false
                     bx_lastEntryDepth := na
                     bx_bestRetrace    := na
+                    bx_entryAttempts  := 0
                     bx_bottom         := bx_bottom
                     bx_top            := high
                     bx_extreme        := close
@@ -301,6 +307,7 @@ if barstate.isconfirmed
                              width=1, xloc=xloc.bar_time)
                         bx_entryRetraced  := true
                         bx_lastEntryDepth := na
+                        bx_entryAttempts  := 0
                         if bx_dir == DIR_UP
                             bx_retrace     := low
                             bx_retraceIdx  := time
@@ -409,6 +416,7 @@ if barstate.isconfirmed
                         bx_entryRetraced  := false
                         bx_lastEntryDepth := na
                         bx_bestRetrace    := na
+                        bx_entryAttempts  := 0
                         bx_bottom         := rP
                         bx_top            := high
                         bx_extreme        := close
@@ -427,6 +435,7 @@ if barstate.isconfirmed
                         bx_entryRetraced  := false
                         bx_lastEntryDepth := na
                         bx_bestRetrace    := na
+                        bx_entryAttempts  := 0
                         bx_top            := rP
                         bx_bottom         := low
                         bx_extreme        := close
@@ -446,6 +455,7 @@ if barstate.isconfirmed
                         bx_entryRetraced  := false
                         bx_lastEntryDepth := na
                         bx_bestRetrace    := na
+                        bx_entryAttempts  := 0
                         bx_top            := bx_top
                         bx_bottom         := low
                         bx_extreme        := close
@@ -463,6 +473,7 @@ if barstate.isconfirmed
                         bx_entryRetraced  := false
                         bx_lastEntryDepth := na
                         bx_bestRetrace    := na
+                        bx_entryAttempts  := 0
                         bx_bottom         := bx_bottom
                         bx_top            := high
                         bx_extreme        := close
@@ -517,11 +528,15 @@ trailShortCandidate = ta.highest(high, i_trailBars)
 // Every entry signal is submitted.
 // Pyramiding is enabled so repeated same-direction signals become additional
 // entries instead of being silently dropped.
-if bx_entrySignalUp
-    strategy.entry("Long", strategy.long, comment="BX Long")
+bx_canAttemptEntry = i_maxAttemptsPerBox == 0 or bx_entryAttempts < i_maxAttemptsPerBox
 
-if bx_entrySignalDn
+if bx_entrySignalUp and bx_canAttemptEntry
+    strategy.entry("Long", strategy.long, comment="BX Long")
+    bx_entryAttempts += 1
+
+if bx_entrySignalDn and bx_canAttemptEntry
     strategy.entry("Short", strategy.short, comment="BX Short")
+    bx_entryAttempts += 1
 
 // Attach the initial SL only after the new trade actually fills.
 // Candle mode uses the prior bar wick.
