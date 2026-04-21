@@ -18,9 +18,10 @@
 //   Optional candle trailing only tightens the stop in the favorable direction.
 //
 // TAKE PROFIT
-//   Optional: TP at the opposite edge of the signal box.
-//   Long TP = box top. Short TP = box bottom.
-//   Disabled by default.
+//   Controlled by a dropdown:
+//   No TP   = disabled
+//   TP      = opposite edge of the signal box
+//   Partial = partial close on continuation box break
 //
 //@version=5
 strategy("ArpaBox — Box Engine Strategy", overlay=true, shorttitle="BX Strat",
@@ -50,9 +51,8 @@ GRP_STRAT = "▸ Strategy"
 i_showEntryShapes = input.bool(true, "Show Entry Markers", group=GRP_STRAT)
 i_compactChartAnnotations = input.bool(true, "Compact Chart Annotations", group=GRP_STRAT, tooltip="Reduce overlapping by hiding TradingView order comments and moving custom labels above/below bars.")
 i_slByStructure = input.bool(false, "SL By Structure / Box", group=GRP_STRAT, tooltip="Unchecked: SL is based on the signal candle wick.\nChecked: SL is based on the signal box floor/ceiling and ratchets on each new same-direction box.")
-i_partialCloseOnBreak = input.bool(false, "Partial Close On Box Break", group=GRP_STRAT, tooltip="On a continuation box break, close a configurable percentage of the current open position. Independent from TP At Opposite Box Edge.")
+i_tpMode = input.string("No TP", "TP Mode", group=GRP_STRAT, options=["No TP", "TP", "Partial"], tooltip="No TP = disable take profit behavior.\nTP = exit at the opposite box edge.\nPartial = close part of the position on continuation box break.")
 i_partialClosePctOnBreak = input.int(50, "Partial Close % On Box Break", group=GRP_STRAT, minval=1, maxval=100, tooltip="Percentage of the current open position to close on a continuation box break.")
-i_tpAtBoxEdge = input.bool(false, "TP At Opposite Box Edge", group=GRP_STRAT, tooltip="Long TP = current box top. Short TP = current box bottom, based on the signal box.")
 i_maxAttemptsPerBox = input.int(0, "Max Attempts per Box", group=GRP_STRAT, minval=0, tooltip="0 = unlimited. 1 = only the first entry signal per box is traded. 2 = at most two entries per box.")
 
 // ── Trailing Stop ──
@@ -392,8 +392,8 @@ if barstate.isconfirmed
                     bxBreak := -1
 
             if bxBreak != 0
-                closeLongOnBreak  = i_partialCloseOnBreak and bxBreak == 1 and strategy.position_size > 0 and bx_dir == DIR_UP
-                closeShortOnBreak = i_partialCloseOnBreak and bxBreak == 1 and strategy.position_size < 0 and bx_dir == DIR_DOWN
+                closeLongOnBreak  = i_tpMode == "Partial" and bxBreak == 1 and strategy.position_size > 0 and bx_dir == DIR_UP
+                closeShortOnBreak = i_tpMode == "Partial" and bxBreak == 1 and strategy.position_size < 0 and bx_dir == DIR_DOWN
                 partialCloseText  = i_compactChartAnnotations ? "PC" + str.tostring(i_partialClosePctOnBreak) : "PC " + str.tostring(i_partialClosePctOnBreak) + "%"
 
                 if closeLongOnBreak
@@ -554,9 +554,10 @@ if i_bxEnabled and bx_inRange and bx_phase != PHASE_NONE and not na(bx_boxDraw)
 
 trailLongCandidate  = ta.lowest(low, i_trailBars)
 trailShortCandidate = ta.highest(high, i_trailBars)
+tpModeIsBoxEdgeTp   = i_tpMode == "TP"
 entryLongComment    = i_compactChartAnnotations ? "" : "BX Long"
 entryShortComment   = i_compactChartAnnotations ? "" : "BX Short"
-exitOrderComment    = i_compactChartAnnotations ? "" : i_tpAtBoxEdge ? "SL/TP" : "SL"
+exitOrderComment    = i_compactChartAnnotations ? "" : tpModeIsBoxEdgeTp ? "SL/TP" : "SL"
 
 // ── STRATEGY EXECUTION ───────────────────────────────────────────────────────
 // Every entry signal is submitted.
@@ -575,7 +576,7 @@ if bx_entrySignalDn and bx_canAttemptEntry
 // Attach the initial SL only after the new trade actually fills.
 // Candle mode uses the prior bar wick.
 // Structure mode uses the prior bar's box floor/ceiling from the signal bar.
-// Optional TP uses the opposite edge of the signal box.
+// TP mode can use the opposite edge of the signal box.
 // Same-direction add-ons can only tighten the shared stop, never loosen it.
 if barstate.isconfirmed
     totalTradesNow  = strategy.closedtrades + strategy.opentrades
@@ -592,14 +593,14 @@ if barstate.isconfirmed
             boxEntrySL    = entryIsLong ? bx_bottom[1] : bx_top[1]
             boxEntryTP    = entryIsLong ? bx_top[1] : bx_bottom[1]
             entrySL       = i_slByStructure ? nz(boxEntrySL, candleEntrySL) : candleEntrySL
-            entryTP       = i_tpAtBoxEdge ? boxEntryTP : na
+            entryTP       = tpModeIsBoxEdgeTp ? boxEntryTP : na
             sameDirAddOn = entryIsLong ? prevDir == DIR_UP : prevDir == DIR_DOWN
 
             if sameDirAddOn
                 sl_current := entryIsLong
                      ? math.max(nz(sl_current, entrySL), entrySL)
                      : math.min(nz(sl_current, entrySL), entrySL)
-                if i_tpAtBoxEdge and na(tp_current)
+                if tpModeIsBoxEdgeTp and na(tp_current)
                     tp_current := entryTP
             else
                 sl_current        := entrySL
@@ -607,7 +608,7 @@ if barstate.isconfirmed
                 sl_trail_prev     := sl_current
                 sl_trail_prev_bar := bar_index - 1
 
-            exitTP = i_tpAtBoxEdge ? tp_current : na
+            exitTP = tpModeIsBoxEdgeTp ? tp_current : na
 
             if entryIsLong
                 strategy.exit("Long Exit", from_entry="Long", stop=sl_current, limit=exitTP, comment=exitOrderComment)
@@ -638,7 +639,7 @@ if barstate.isconfirmed and strategy.position_size != 0
     isLong          = strategy.position_size > 0
     barsOpen        = bar_index - strategy.opentrades.entry_bar_index(0)
     newSL           = sl_current
-    exitTP          = i_tpAtBoxEdge ? tp_current : na
+    exitTP          = tpModeIsBoxEdgeTp ? tp_current : na
     boxTrailSL      = isLong ? bx_bottom : bx_top
     boxTrailAllowed = isLong ? bx_dir == DIR_UP : bx_dir == DIR_DOWN
 
