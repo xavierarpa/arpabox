@@ -18,8 +18,9 @@
 //   Optional candle trailing only tightens the stop in the favorable direction.
 //
 // TAKE PROFIT
-//   None by default.  The position stays open until the SL is hit or an
-//   opposing entry signal reverses it.
+//   Optional: TP at the opposite edge of the signal box.
+//   Long TP = box top. Short TP = box bottom.
+//   Disabled by default.
 //
 //@version=5
 strategy("ArpaBox — Box Engine Strategy", overlay=true, shorttitle="BX Strat",
@@ -48,6 +49,7 @@ var string BX_CONFIRM_LINE_STYLE = line.style_solid
 GRP_STRAT = "▸ Strategy"
 i_showEntryShapes = input.bool(true, "Show Entry Markers", group=GRP_STRAT)
 i_slByStructure = input.bool(false, "SL By Structure / Box", group=GRP_STRAT, tooltip="Unchecked: SL is based on the signal candle wick.\nChecked: SL is based on the signal box floor/ceiling and ratchets on each new same-direction box.")
+i_tpAtBoxEdge = input.bool(false, "TP At Opposite Box Edge", group=GRP_STRAT, tooltip="Long TP = current box top. Short TP = current box bottom, based on the signal box.")
 i_maxAttemptsPerBox = input.int(0, "Max Attempts per Box", group=GRP_STRAT, minval=0, tooltip="0 = unlimited. 1 = only the first entry signal per box is traded. 2 = at most two entries per box.")
 
 // ── Trailing Stop ──
@@ -98,6 +100,7 @@ var int   bx_tradeSeq       = 0   // sequential trade number assigned on entry f
 // sl_trail_prev / sl_trail_prev_bar: previous-bar values used to draw
 //   one line segment per bar, forming the SL staircase path.
 var float sl_current        = na
+var float tp_current        = na
 var float sl_trail_prev     = na
 var int   sl_trail_prev_bar = na
 
@@ -541,6 +544,7 @@ if bx_entrySignalDn and bx_canAttemptEntry
 // Attach the initial SL only after the new trade actually fills.
 // Candle mode uses the prior bar wick.
 // Structure mode uses the prior bar's box floor/ceiling from the signal bar.
+// Optional TP uses the opposite edge of the signal box.
 // Same-direction add-ons can only tighten the shared stop, never loosen it.
 if barstate.isconfirmed
     totalTradesNow  = strategy.closedtrades + strategy.opentrades
@@ -555,22 +559,29 @@ if barstate.isconfirmed
             entryIsLong = strategy.opentrades.size(openIdx) > 0
             candleEntrySL = entryIsLong ? low[1] : high[1]
             boxEntrySL    = entryIsLong ? bx_bottom[1] : bx_top[1]
+            boxEntryTP    = entryIsLong ? bx_top[1] : bx_bottom[1]
             entrySL       = i_slByStructure ? nz(boxEntrySL, candleEntrySL) : candleEntrySL
+            entryTP       = i_tpAtBoxEdge ? boxEntryTP : na
             sameDirAddOn = entryIsLong ? prevDir == DIR_UP : prevDir == DIR_DOWN
 
             if sameDirAddOn
                 sl_current := entryIsLong
                      ? math.max(nz(sl_current, entrySL), entrySL)
                      : math.min(nz(sl_current, entrySL), entrySL)
+                if i_tpAtBoxEdge and na(tp_current)
+                    tp_current := entryTP
             else
                 sl_current        := entrySL
+                tp_current        := entryTP
                 sl_trail_prev     := sl_current
                 sl_trail_prev_bar := bar_index - 1
 
+            exitTP = i_tpAtBoxEdge ? tp_current : na
+
             if entryIsLong
-                strategy.exit("Long Exit", from_entry="Long", stop=sl_current, comment="SL")
+                strategy.exit("Long Exit", from_entry="Long", stop=sl_current, limit=exitTP, comment=i_tpAtBoxEdge ? "SL/TP" : "SL")
             else
-                strategy.exit("Short Exit", from_entry="Short", stop=sl_current, comment="SL")
+                strategy.exit("Short Exit", from_entry="Short", stop=sl_current, limit=exitTP, comment=i_tpAtBoxEdge ? "SL/TP" : "SL")
 
             bx_tradeSeq += 1
             label.new(strategy.opentrades.entry_bar_index(openIdx),
@@ -589,6 +600,7 @@ if barstate.isconfirmed and strategy.position_size != 0
     isLong          = strategy.position_size > 0
     barsOpen        = bar_index - strategy.opentrades.entry_bar_index(0)
     newSL           = sl_current
+    exitTP          = i_tpAtBoxEdge ? tp_current : na
     boxTrailSL      = isLong ? bx_bottom : bx_top
     boxTrailAllowed = isLong ? bx_dir == DIR_UP : bx_dir == DIR_DOWN
 
@@ -611,9 +623,9 @@ if barstate.isconfirmed and strategy.position_size != 0
     if newSL != sl_current
         sl_current := newSL
         if isLong
-            strategy.exit("Long Exit",  from_entry="Long",  stop=sl_current)
+            strategy.exit("Long Exit",  from_entry="Long",  stop=sl_current, limit=exitTP)
         else
-            strategy.exit("Short Exit", from_entry="Short", stop=sl_current)
+            strategy.exit("Short Exit", from_entry="Short", stop=sl_current, limit=exitTP)
 
     // ── Draw SL trail path segment ─────────────────────────────────────────
     // One horizontal segment per bar plus a vertical step when the SL moves.
@@ -631,6 +643,7 @@ if barstate.isconfirmed and strategy.position_size != 0
 // Reset SL state when flat
 if strategy.position_size == 0
     sl_current        := na
+    tp_current        := na
     sl_trail_prev     := na
     sl_trail_prev_bar := na
 
