@@ -13,8 +13,17 @@
 #property version   "1.00"
 #property script_show_inputs false
 
+struct RECT {
+     int left;
+     int top;
+     int right;
+     int bottom;
+};
+
 #import "user32.dll"
    long GetParent(long hWnd);
+    int GetClientRect(long hWnd, RECT& rect);
+    int MoveWindow(long hWnd, int x, int y, int width, int height, int repaint);
    long SendMessageW(long hWnd, uint Msg, long wParam, long lParam);
 #import
 
@@ -28,10 +37,18 @@ void ArrangeChartWindows() {
     for (long cid = ChartFirst(); cid >= 0; cid = ChartNext(cid))
         chartCount++;
 
-    if (chartCount <= 1)
+    if (chartCount <= 1) {
+        RECT rect;
+        if (GetClientRect(hwndMDI, rect) != 0) {
+            int width = rect.right - rect.left;
+            int height = rect.bottom - rect.top;
+            if (width > 0 && height > 0)
+                MoveWindow(hwndChart, 0, 0, width, height, 1);
+        }
         SendMessageW(hwndMDI, 0x0225, hwndChart, 0); // WM_MDIMAXIMIZE
-    else
+    } else {
         SendMessageW(hwndMDI, 0x0226, 0, 0); // WM_MDITILE / MDITILE_VERTICAL
+    }
 }
 
 void OnStart() {
@@ -60,6 +77,7 @@ void OnStart() {
     }
 
     Print("[CleanupCharts] Done. Closed ", closed, " chart(s).");
+    Sleep(300);
     ArrangeChartWindows();
     MessageBox("Closed " + IntegerToString(closed) + " chart(s). Only arpabox-marked charts remain.",
                "ArpaBox CleanupCharts", MB_ICONINFORMATION);

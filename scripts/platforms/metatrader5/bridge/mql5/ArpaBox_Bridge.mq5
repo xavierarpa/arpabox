@@ -7,14 +7,26 @@
 #property version   "1.00"
 #property strict
 
+struct RECT {
+     int left;
+     int top;
+     int right;
+     int bottom;
+};
+
 #include <ArpaBox/SocketServer.mqh>
 #include <ArpaBox/HttpLib.mqh>
 #include <ArpaBox/BridgeEndpoints.mqh>
 
 #import "user32.dll"
    long GetParent(long hWnd);
+    int GetClientRect(long hWnd, RECT& rect);
+    int MoveWindow(long hWnd, int x, int y, int width, int height, int repaint);
    long SendMessageW(long hWnd, uint Msg, long wParam, long lParam);
 #import
+
+bool g_pendingArrange = false;
+int  g_arrangeDelayTicks = 0;
 
 // Maximizes a single chart or tiles multiple charts in the MDI container.
 void ArrangeChartWindows() {
@@ -27,10 +39,18 @@ void ArrangeChartWindows() {
     for (long cid = ChartFirst(); cid >= 0; cid = ChartNext(cid))
         chartCount++;
 
-    if (chartCount <= 1)
+    if (chartCount <= 1) {
+        RECT rect;
+        if (GetClientRect(hwndMDI, rect) != 0) {
+            int width = rect.right - rect.left;
+            int height = rect.bottom - rect.top;
+            if (width > 0 && height > 0)
+                MoveWindow(hwndChart, 0, 0, width, height, 1);
+        }
         SendMessageW(hwndMDI, 0x0225, hwndChart, 0); // WM_MDIMAXIMIZE
-    else
+    } else {
         SendMessageW(hwndMDI, 0x0226, 0, 0); // WM_MDITILE / MDITILE_VERTICAL
+    }
 }
 
 // --- Inputs ---
@@ -80,7 +100,8 @@ int OnInit() {
         }
         cid = next;
     }
-    ArrangeChartWindows();
+    g_pendingArrange = true;
+    g_arrangeDelayTicks = 4;
 
     Print("[Bridge] ArpaBox Bridge EA started - port ", InpHttpPort,
           ", login ", AccountInfoInteger(ACCOUNT_LOGIN),
@@ -112,6 +133,15 @@ void OnDeinit(const int reason) {
 //+------------------------------------------------------------------+
 void OnTimer() {
     if (!g_server.IsValid()) return;
+
+    if (g_pendingArrange) {
+        if (g_arrangeDelayTicks > 0) {
+            g_arrangeDelayTicks--;
+        } else {
+            ArrangeChartWindows();
+            g_pendingArrange = false;
+        }
+    }
 
     // Accept new client connections
     SOCKET64 newSock = g_server.AcceptClient();
