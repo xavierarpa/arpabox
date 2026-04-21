@@ -3,6 +3,7 @@
 import { Hono } from 'hono';
 import { readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { resolve } from 'node:path';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
 import { getSettings, resetSettings } from '../config.js';
 import { credentialsConfigPath, loadMergedWorkspaceConfig, localConfigPath } from '../config-files.js';
@@ -63,21 +64,166 @@ type EtoroEnvironment = 'demo' | 'real';
 
 interface EtoroClosedTrade {
   id: number;
+  instrumentId: number;
+  orderId: number;
   symbolFull: string;
   instrumentDisplayName: string;
   isBuy: boolean;
   amount: number;
+  initialInvestment: number;
+  units: number;
+  leverage: number;
   openRate: number;
   closeRate: number;
+  stopLossRate?: number;
+  takeProfitRate?: number;
+  trailingStopLoss?: boolean;
   netProfit: number;
   totalFees: number;
   openDateTime: string;
   closeDateTime: string;
 }
 
+type ManualTradeOrderType = 'buy' | 'sell' | 'buy_limit' | 'sell_limit';
+
+interface ManualTradeInstrument {
+  symbol: string;
+  label: string;
+  group: string;
+  instrumentId?: number;
+  alias?: string;
+  description?: string;
+}
+
+interface ManualTradeConfigResponse {
+  platform: 'etoro' | 'mt5';
+  orderTypes: ManualTradeOrderType[];
+  instruments: ManualTradeInstrument[];
+}
+
+interface ManualTradeQuoteResponse {
+  platform: 'etoro' | 'mt5';
+  symbol: string;
+  instrumentId?: number;
+  bid: number;
+  ask: number;
+  last: number;
+  spread: number;
+  digits: number;
+  timestamp: string | number;
+  point?: number;
+  volumeMin?: number;
+  volumeMax?: number;
+  volumeStep?: number;
+  currencyBase?: string;
+  currencyProfit?: string;
+}
+
+interface Mt5SymbolInfoBridgeResponse {
+  symbol: string;
+  digits: number;
+  point: number;
+  bid: number;
+  ask: number;
+  spread: number;
+  volume_min: number;
+  volume_max: number;
+  volume_step: number;
+  trade_tick_size: number;
+  trade_tick_value: number;
+  swap_long: number;
+  swap_short: number;
+  currency_base: string;
+  currency_profit: string;
+}
+
+interface Mt5TickBridgeResponse {
+  symbol: string;
+  bid: number;
+  ask: number;
+  last: number;
+  volume: number;
+  time: number;
+  time_msc: number;
+}
+
 let instrumentCache: Map<number, InstrumentInfo> | null = null;
 let instrumentCacheTs = 0;
 const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 h
+const ETORO_HISTORY_MIN_DATE = '2000-01-01';
+const ETORO_HISTORY_PAGE_SIZE = 200;
+const ETORO_HISTORY_MAX_PAGES = 50;
+const ETORO_CLOSE_CONFIRMATION_WAITS_MS = [0, 500, 1_500, 3_000, 5_000, 10_000];
+
+function etoroTradeBaseUrl(env: EtoroEnvironment): string {
+  return env === 'demo'
+    ? 'https://public-api.etoro.com/api/v1/trading/execution/demo'
+    : 'https://public-api.etoro.com/api/v1/trading/execution';
+}
+
+function digitsFromNumber(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const text = value.toString();
+  const expIndex = text.indexOf('e-');
+  if (expIndex >= 0) {
+    return Number.parseInt(text.slice(expIndex + 2), 10) || 0;
+  }
+  const dotIndex = text.indexOf('.');
+  return dotIndex >= 0 ? text.length - dotIndex - 1 : 0;
+}
+
+function coerceFiniteNumber(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+function positiveRequestNumber(value: unknown): number | undefined {
+  const parsed = coerceFiniteNumber(value);
+  return parsed != null && parsed > 0 ? parsed : undefined;
+}
+
+function loadManualTradeInstruments(platform: 'etoro' | 'mt5'): ManualTradeInstrument[] {
+  const root = getSettings().workspaceRoot;
+  const filePath = resolve(
+    root,
+    platform === 'etoro'
+      ? 'scripts/platforms/etoro/config/instruments.json'
+      : 'scripts/platforms/metatrader5/config/instruments.json',
+  );
+  if (!existsSync(filePath)) return [];
+
+  const payload = JSON.parse(readFileSync(filePath, 'utf-8')) as {
+    instruments?: Array<Record<string, unknown>>;
+  };
+
+  const instruments = (payload.instruments ?? []).map((inst) => {
+    const symbol = String(inst.symbol ?? '');
+    const alias = String(inst.alias ?? '');
+    const description = String(inst.description ?? '');
+    const group = String(inst.type ?? 'Other');
+    const instrumentId = coerceFiniteNumber(inst.instrument_id);
+    const labelSuffix = alias || description;
+    return {
+      symbol,
+      label: labelSuffix ? `${symbol} (${labelSuffix})` : symbol,
+      group,
+      instrumentId: instrumentId != null ? instrumentId : undefined,
+      alias: alias || undefined,
+      description: description || undefined,
+    } satisfies ManualTradeInstrument;
+  }).filter((inst) => inst.symbol);
+
+  instruments.sort((left, right) => {
+    const groupCmp = left.group.localeCompare(right.group);
+    return groupCmp !== 0 ? groupCmp : left.label.localeCompare(right.label);
+  });
+
+  return instruments;
+}
 
 async function getInstrumentMap(headers: Record<string, string>): Promise<Map<number, InstrumentInfo>> {
   if (instrumentCache && Date.now() - instrumentCacheTs < CACHE_TTL) return instrumentCache;
@@ -155,8 +301,17 @@ async function detectEtoroReadonly(headers: Record<string, string>): Promise<boo
   }
 }
 
-async function fetchEtoroTradeHistory(headers: Record<string, string>): Promise<unknown> {
-  const res = await fetch('https://public-api.etoro.com/api/v1/trading/info/trade/history', {
+async function fetchEtoroTradeHistoryPage(
+  headers: Record<string, string>,
+  page?: number,
+): Promise<Record<string, unknown>[]> {
+  const params = new URLSearchParams({
+    minDate: ETORO_HISTORY_MIN_DATE,
+    pageSize: String(ETORO_HISTORY_PAGE_SIZE),
+  });
+  if (page != null) params.set('page', String(page));
+
+  const res = await fetch(`https://public-api.etoro.com/api/v1/trading/info/trade/history?${params.toString()}`, {
     headers: { ...headers, 'x-request-id': randomUUID() },
     signal: AbortSignal.timeout(20_000),
   });
@@ -164,7 +319,81 @@ async function fetchEtoroTradeHistory(headers: Record<string, string>): Promise<
     const body = await res.text().catch(() => '');
     throw new Error(`eToro trade history failed (${res.status}): ${body.slice(0, 200)}`);
   }
-  return res.json();
+
+  return parseEtoroTradeHistoryItems(await res.json());
+}
+
+function parseEtoroTradeHistoryItems(payload: unknown): Record<string, unknown>[] {
+  if (Array.isArray(payload)) {
+    return payload.filter((item): item is Record<string, unknown> => !!item && typeof item === 'object');
+  }
+  return firstObjectArray(payload);
+}
+
+function etoroTradeHistoryKey(item: Record<string, unknown>): string {
+  const positionId = pickNumber(item, ['positionId', 'positionID', 'tradeId', 'tradeID', 'orderId', 'orderID']);
+  const closedAt = pickString(item, ['closeTimestamp', 'closeDateTime', 'closedAt', 'closeTime']);
+  const invested = pickNumber(item, ['investment', 'initialInvestment', 'amount']);
+  return `${positionId}:${closedAt}:${invested}`;
+}
+
+async function fetchEtoroTradeHistory(headers: Record<string, string>): Promise<Record<string, unknown>[]> {
+  const seen = new Set<string>();
+  const merged: Record<string, unknown>[] = [];
+
+  const appendItems = (items: Record<string, unknown>[]): boolean => {
+    let appended = false;
+    for (const item of items) {
+      const key = etoroTradeHistoryKey(item);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+      appended = true;
+    }
+    return appended;
+  };
+
+  const firstPage = await fetchEtoroTradeHistoryPage(headers);
+  appendItems(firstPage);
+  if (firstPage.length < ETORO_HISTORY_PAGE_SIZE) return merged;
+
+  const secondPage = await fetchEtoroTradeHistoryPage(headers, 1);
+  const secondPageWasUnique = appendItems(secondPage);
+  if (secondPage.length < ETORO_HISTORY_PAGE_SIZE) return merged;
+
+  for (let page = 2; page <= ETORO_HISTORY_MAX_PAGES; page += 1) {
+    const items = await fetchEtoroTradeHistoryPage(headers, page);
+    const appended = appendItems(items);
+    if (!items.length || !appended || items.length < ETORO_HISTORY_PAGE_SIZE) break;
+  }
+
+  if (!secondPageWasUnique && merged.length === firstPage.length) {
+    return merged;
+  }
+
+  return merged;
+}
+
+async function fetchEtoroRate(headers: Record<string, string>, instrumentId: number): Promise<Record<string, unknown>> {
+  const res = await fetch(
+    `https://public-api.etoro.com/api/v1/market-data/instruments/rates?instrumentIds=${instrumentId}`,
+    {
+      headers: { ...headers, 'x-request-id': randomUUID() },
+      signal: AbortSignal.timeout(15_000),
+    },
+  );
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`eToro rates failed (${res.status}): ${body.slice(0, 200)}`);
+  }
+
+  const payload = await res.json() as { rates?: Array<Record<string, unknown>> };
+  const rate = (payload.rates ?? []).find((item) => pickNumber(item, ['instrumentID', 'instrumentId']) === instrumentId)
+    ?? payload.rates?.[0];
+  if (!rate) {
+    throw new Error('eToro rate not available for selected instrument');
+  }
+  return rate;
 }
 
 function firstObjectArray(value: unknown, depth = 0): Array<Record<string, unknown>> {
@@ -218,55 +447,146 @@ function normalizeEtoroClosedTrades(history: unknown, imap: Map<number, Instrume
   return trades.map((trade) => {
     const instrumentId = pickNumber(trade, ['instrumentID', 'instrumentId']);
     const info = imap.get(instrumentId);
-    const amount = pickNumber(trade, ['amount', 'investedAmount', 'initialAmountInDollars']);
+    const amount = pickNumber(trade, ['investment', 'amount', 'investedAmount', 'initialAmountInDollars']);
+    const initialInvestment = pickNumber(trade, ['initialInvestment', 'investment', 'amount', 'investedAmount', 'initialAmountInDollars']);
     const netProfit = pickNumber(trade, ['netProfit', 'profit', 'closedProfit', 'pnl', 'netPnL']);
     const totalFees = pickNumber(trade, ['totalFees', 'fees', 'commission', 'totalExternalFees']);
     const isBuy = pickBool(trade, ['isBuy']) ?? (pickString(trade, ['side', 'type']).toLowerCase() !== 'sell');
     return {
       id: pickNumber(trade, ['positionID', 'positionId', 'tradeID', 'tradeId', 'id', 'orderID', 'orderId']),
+      instrumentId,
+      orderId: pickNumber(trade, ['orderID', 'orderId']),
       symbolFull: pickString(trade, ['symbolFull', 'internalSymbolFull', 'symbol']) || info?.symbolFull || `#${instrumentId}`,
       instrumentDisplayName: pickString(trade, ['instrumentDisplayName', 'instrumentName']) || info?.instrumentDisplayName || `#${instrumentId}`,
       isBuy,
       amount,
+      initialInvestment,
+      units: pickNumber(trade, ['units', 'amountInUnits']),
+      leverage: pickNumber(trade, ['leverage']),
       openRate: pickNumber(trade, ['openRate', 'openPrice', 'rateOpen']),
       closeRate: pickNumber(trade, ['closeRate', 'closePrice', 'rateClose']),
+      stopLossRate: pickNumber(trade, ['stopLossRate']) || undefined,
+      takeProfitRate: pickNumber(trade, ['takeProfitRate']) || undefined,
+      trailingStopLoss: pickBool(trade, ['trailingStopLoss']) ?? undefined,
       netProfit,
       totalFees,
-      openDateTime: pickString(trade, ['openDateTime', 'openedAt', 'openTime', 'creationTime']),
-      closeDateTime: pickString(trade, ['closeDateTime', 'closedAt', 'closeTime', 'closingTime']),
+      openDateTime: pickString(trade, ['openDateTime', 'openTimestamp', 'openedAt', 'openTime', 'creationTime']),
+      closeDateTime: pickString(trade, ['closeDateTime', 'closeTimestamp', 'closedAt', 'closeTime', 'closingTime']),
     };
   }).filter((trade) => trade.closeDateTime || trade.netProfit || trade.amount || trade.id)
-    .sort((left, right) => String(right.closeDateTime).localeCompare(String(left.closeDateTime)))
-    .slice(0, 100);
+    .sort((left, right) => String(right.closeDateTime).localeCompare(String(left.closeDateTime)));
 }
 
-function extractEtoroPositionIds(pnlData: Record<string, unknown>): number[] {
+function normalizeEtoroQuote(
+  rate: Record<string, unknown>,
+  instrumentId: number,
+  info?: InstrumentInfo,
+  fallbackSymbol = '',
+): ManualTradeQuoteResponse {
+  const bid = pickNumber(rate, ['bid', 'bidDiscounted']);
+  const ask = pickNumber(rate, ['ask', 'askDiscounted']);
+  const last = pickNumber(rate, ['lastExecution', 'bidDiscounted', 'askDiscounted']) || ((bid + ask) / 2);
+  return {
+    platform: 'etoro',
+    symbol: fallbackSymbol || info?.symbolFull || `#${instrumentId}`,
+    instrumentId,
+    bid,
+    ask,
+    last,
+    spread: Math.max(0, ask - bid),
+    digits: Math.max(digitsFromNumber(bid), digitsFromNumber(ask), digitsFromNumber(last)),
+    timestamp: pickString(rate, ['date']) || new Date().toISOString(),
+  };
+}
+
+interface EtoroPositionTarget {
+  positionId: number;
+  instrumentId: number;
+  orderId: number;
+  units: number;
+}
+
+function extractEtoroPositionTargets(pnlData: Record<string, unknown>): EtoroPositionTarget[] {
   const cp = pnlData.clientPortfolio as Record<string, unknown> | undefined;
   if (!cp) return [];
 
-  const positionIds: number[] = [];
+  const targets: EtoroPositionTarget[] = [];
   for (const pos of (cp.positions as Array<Record<string, unknown>>) ?? []) {
     const positionId = Number(pos.positionID);
-    if (Number.isFinite(positionId)) positionIds.push(positionId);
+    const instrumentId = Number(pos.instrumentID);
+    const orderId = Number(pos.orderID);
+    if (Number.isFinite(positionId) && Number.isFinite(instrumentId)) {
+      targets.push({
+        positionId,
+        instrumentId,
+        orderId: Number.isFinite(orderId) ? orderId : 0,
+        units: pickNumber(pos, ['units', 'initialUnits', 'lotCount']),
+      });
+    }
   }
   for (const mirror of (cp.mirrors as Array<Record<string, unknown>>) ?? []) {
     for (const pos of (mirror.positions as Array<Record<string, unknown>>) ?? []) {
       const positionId = Number(pos.positionID);
-      if (Number.isFinite(positionId)) positionIds.push(positionId);
+      const instrumentId = Number(pos.instrumentID);
+      const orderId = Number(pos.orderID);
+      if (Number.isFinite(positionId) && Number.isFinite(instrumentId)) {
+        targets.push({
+          positionId,
+          instrumentId,
+          orderId: Number.isFinite(orderId) ? orderId : 0,
+          units: pickNumber(pos, ['units', 'initialUnits', 'lotCount']),
+        });
+      }
     }
   }
 
-  return positionIds;
+  return targets;
+}
+
+function findEtoroPositionTarget(
+  pnlData: Record<string, unknown>,
+  positionId: number,
+): EtoroPositionTarget | null {
+  return extractEtoroPositionTargets(pnlData).find((target) => target.positionId === positionId) ?? null;
+}
+
+function findEtoroPositionTargetByOrderId(
+  pnlData: Record<string, unknown>,
+  orderId: number,
+): EtoroPositionTarget | null {
+  return extractEtoroPositionTargets(pnlData).find((target) => target.orderId === orderId) ?? null;
+}
+
+function isEtoroFullClose(targetUnits: number, requestedUnits?: number): boolean {
+  if (requestedUnits == null) return true;
+  if (!Number.isFinite(targetUnits) || targetUnits <= 0) return false;
+  const tolerance = Math.max(1e-9, targetUnits * 1e-6);
+  return requestedUnits >= targetUnits - tolerance;
+}
+
+function extractEtoroCloseOrderId(result: Record<string, unknown>): number | undefined {
+  const orderForClose = result.orderForClose;
+  if (!orderForClose || typeof orderForClose !== 'object') return undefined;
+  const orderId = pickNumber(orderForClose as Record<string, unknown>, ['orderID', 'orderId']);
+  return orderId > 0 ? orderId : undefined;
 }
 
 async function closeEtoroPosition(
   headers: Record<string, string>,
   env: EtoroEnvironment,
   positionId: number,
+  instrumentId: number,
   unitsToDeduct?: number,
-): Promise<void> {
+): Promise<Record<string, unknown>> {
+  const body: Record<string, unknown> = {
+    InstrumentID: instrumentId,
+  };
+  if (unitsToDeduct != null && Number.isFinite(unitsToDeduct) && unitsToDeduct > 0) {
+    body.UnitsToDeduct = unitsToDeduct;
+  }
+
   const res = await fetch(
-    `https://public-api.etoro.com/api/v1/trading/execution/${env}/market-close-orders/positions/${positionId}`,
+    `${etoroTradeBaseUrl(env)}/market-close-orders/positions/${positionId}`,
     {
       method: 'POST',
       headers: {
@@ -274,7 +594,7 @@ async function closeEtoroPosition(
         'x-request-id': randomUUID(),
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ UnitsToDeduct: unitsToDeduct ?? null }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(20_000),
     },
   );
@@ -283,6 +603,42 @@ async function closeEtoroPosition(
     const body = await res.text().catch(() => '');
     throw new Error(`eToro close failed (${res.status}): ${body.slice(0, 200)}`);
   }
+
+  return await res.json() as Record<string, unknown>;
+}
+
+async function waitForEtoroPositionsToDisappear(
+  headers: Record<string, string>,
+  env: EtoroEnvironment,
+  positionIds: number[],
+): Promise<Set<number>> {
+  const remaining = new Set(positionIds.filter((positionId) => Number.isFinite(positionId)));
+  if (!remaining.size) return remaining;
+
+  for (const waitMs of ETORO_CLOSE_CONFIRMATION_WAITS_MS) {
+    if (waitMs > 0) await delay(waitMs);
+    const pnlRes = await fetchEtoroPnlForEnvironment(headers, env);
+    if (!pnlRes.ok) continue;
+
+    const pnlData = await pnlRes.json() as Record<string, unknown>;
+    for (const positionId of [...remaining]) {
+      if (!findEtoroPositionTarget(pnlData, positionId)) {
+        remaining.delete(positionId);
+      }
+    }
+    if (!remaining.size) break;
+  }
+
+  return remaining;
+}
+
+async function waitForEtoroPositionToDisappear(
+  headers: Record<string, string>,
+  env: EtoroEnvironment,
+  positionId: number,
+): Promise<boolean> {
+  const remaining = await waitForEtoroPositionsToDisappear(headers, env, [positionId]);
+  return remaining.size === 0;
 }
 
 async function cancelEtoroOrder(
@@ -291,9 +647,9 @@ async function cancelEtoroOrder(
   orderId: number,
 ): Promise<void> {
   const paths = [
-    `https://public-api.etoro.com/api/v1/trading/execution/${env}/market-open-orders/${orderId}`,
-    `https://public-api.etoro.com/api/v1/trading/execution/${env}/limit-orders/${orderId}`,
-    `https://public-api.etoro.com/api/v1/trading/execution/${env}/market-close-orders/${orderId}`,
+    `${etoroTradeBaseUrl(env)}/market-open-orders/${orderId}`,
+    `${etoroTradeBaseUrl(env)}/limit-orders/${orderId}`,
+    `${etoroTradeBaseUrl(env)}/market-close-orders/${orderId}`,
   ];
 
   let lastError = 'eToro order cancellation failed';
@@ -310,6 +666,191 @@ async function cancelEtoroOrder(
   }
 
   throw new Error(lastError);
+}
+
+async function postEtoroExecution(
+  headers: Record<string, string>,
+  path: string,
+  body: Record<string, unknown>,
+): Promise<unknown> {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: {
+      ...headers,
+      'x-request-id': randomUUID(),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const text = await res.text().catch(() => '');
+  if (!res.ok) {
+    throw new Error(`eToro execution failed (${res.status}): ${text.slice(0, 200)}`);
+  }
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
+  }
+}
+
+async function openEtoroOrderByAmount(
+  headers: Record<string, string>,
+  env: EtoroEnvironment,
+  instrumentId: number,
+  amount: number,
+  isBuy: boolean,
+  leverage: number,
+  stopLossRate?: number,
+  takeProfitRate?: number,
+): Promise<unknown> {
+  return postEtoroExecution(headers, `${etoroTradeBaseUrl(env)}/market-open-orders/by-amount`, {
+    InstrumentID: instrumentId,
+    Amount: amount,
+    IsBuy: isBuy,
+    Leverage: leverage,
+    ...(stopLossRate ? { StopLossRate: stopLossRate } : {}),
+    ...(takeProfitRate ? { TakeProfitRate: takeProfitRate } : {}),
+  });
+}
+
+async function openEtoroOrderByUnits(
+  headers: Record<string, string>,
+  env: EtoroEnvironment,
+  instrumentId: number,
+  units: number,
+  isBuy: boolean,
+  leverage: number,
+  stopLossRate?: number,
+  takeProfitRate?: number,
+): Promise<unknown> {
+  return postEtoroExecution(headers, `${etoroTradeBaseUrl(env)}/market-open-orders/by-units`, {
+    InstrumentID: instrumentId,
+    AmountInUnits: units,
+    IsBuy: isBuy,
+    Leverage: leverage,
+    ...(stopLossRate ? { StopLossRate: stopLossRate } : {}),
+    ...(takeProfitRate ? { TakeProfitRate: takeProfitRate } : {}),
+  });
+}
+
+async function placeEtoroLimitOrder(
+  headers: Record<string, string>,
+  env: EtoroEnvironment,
+  instrumentId: number,
+  rate: number,
+  isBuy: boolean,
+  amount: number,
+  leverage: number,
+  stopLossRate?: number,
+  takeProfitRate?: number,
+): Promise<unknown> {
+  return postEtoroExecution(headers, `${etoroTradeBaseUrl(env)}/limit-orders`, {
+    InstrumentID: instrumentId,
+    Rate: rate,
+    Amount: amount,
+    IsBuy: isBuy,
+    Leverage: leverage,
+    ...(stopLossRate ? { StopLossRate: stopLossRate } : {}),
+    ...(takeProfitRate ? { TakeProfitRate: takeProfitRate } : {}),
+  });
+}
+
+async function fetchEtoroOpenOrderInfo(
+  headers: Record<string, string>,
+  env: EtoroEnvironment,
+  orderId: number,
+): Promise<Record<string, unknown>> {
+  const basePath = env === 'demo'
+    ? `https://public-api.etoro.com/api/v1/trading/info/demo/orders/${orderId}`
+    : `https://public-api.etoro.com/api/v1/trading/info/real/orders/${orderId}`;
+
+  const res = await fetch(basePath, {
+    headers: { ...headers, 'x-request-id': randomUUID() },
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`eToro order lookup failed (${res.status}): ${body.slice(0, 200)}`);
+  }
+
+  return await res.json() as Record<string, unknown>;
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchEtoroOpenOrderInfoWithRetry(
+  headers: Record<string, string>,
+  env: EtoroEnvironment,
+  orderId: number,
+): Promise<Record<string, unknown>> {
+  let lastError: unknown = null;
+
+  for (const waitMs of [0, 750, 1_500]) {
+    if (waitMs > 0) await delay(waitMs);
+    try {
+      return await fetchEtoroOpenOrderInfo(headers, env, orderId);
+    } catch (err: unknown) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('InsufficientPermissions')) throw err;
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error(`eToro order lookup failed for ${orderId}`);
+}
+
+function asObject(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function asObjectArray(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+    : [];
+}
+
+function extractEtoroCreatedOrder(result: unknown): Record<string, unknown> | null {
+  return asObject(asObject(result)?.orderForOpen);
+}
+
+function buildEtoroTradeComment(orderId: number, statusId: number, positions: Record<string, unknown>[]): string {
+  const firstPositionId = positions.length ? pickNumber(positions[0], ['positionID', 'positionId']) : 0;
+  if (statusId === 1) {
+    return firstPositionId > 0
+      ? `Executed on eToro. Order ${orderId}, position ${firstPositionId}`
+      : `Executed on eToro. Order ${orderId}`;
+  }
+  if (statusId === 0) return `Accepted by eToro and pending execution. Order ${orderId}`;
+  if (statusId === 4) {
+    return firstPositionId > 0
+      ? `Partially executed on eToro. Order ${orderId}, position ${firstPositionId}`
+      : `eToro returned an intermediate status for order ${orderId}.`;
+  }
+  return `Submitted to eToro. Order ${orderId}, status ${statusId}`;
+}
+
+async function findLiveEtoroPositionForOrder(
+  headers: Record<string, string>,
+  env: EtoroEnvironment,
+  orderId: number,
+): Promise<EtoroPositionTarget | null> {
+  const pnlRes = await fetchEtoroPnlForEnvironment(headers, env);
+  if (!pnlRes.ok) return null;
+
+  const pnlData = await pnlRes.json() as Record<string, unknown>;
+  return findEtoroPositionTargetByOrderId(pnlData, orderId);
+}
+
+function etoroTradingPermissionHint(env: EtoroEnvironment): string {
+  return env === 'demo'
+    ? 'The user token may be missing demo write permission (scope 203).'
+    : 'The user token may be missing real write permission (scope 202).';
 }
 
 function enrichPositions(positions: Array<Record<string, unknown>>, map: Map<number, InstrumentInfo>): void {
@@ -445,6 +986,25 @@ async function autoConnectMt5Account(accountId: string, creds: Record<string, st
   }
 
   return autoConnect(accountId, parseInt(creds.login, 10), creds.server, creds.password);
+}
+
+async function requireMt5LiveInstance(accountId: string, creds: Record<string, string>) {
+  if (!creds.login || !creds.server) {
+    throw new Error('Missing MT5 credentials (login, server)');
+  }
+
+  const connectResult = await autoConnect(accountId, parseInt(creds.login, 10), creds.server, creds.password);
+  if (!connectResult.ok) {
+    throw new Error(connectResult.detail);
+  }
+
+  const tm = getTerminalManager();
+  const instance = tm.getInstance(accountId);
+  if (!instance || (instance.status !== 'running' && instance.status !== 'unhealthy')) {
+    throw new Error('Terminal not running after auto-connect.');
+  }
+
+  return instance;
 }
 
 // ── GET / — list all accounts ───────────────────────────────────────────────
@@ -617,6 +1177,304 @@ accounts.post('/:id/test', async (c) => {
   }
 
   return c.json({ ok: false, detail: 'Unknown platform' });
+});
+
+accounts.get('/:id/manual-trade/config', (c) => {
+  const id = c.req.param('id');
+  const data = readToml();
+  const section = getAccountsSection(data);
+  if (!section[id]) return c.json({ error: 'Account not found' }, 404);
+
+  const account = toEntry(id, section[id]);
+  if (account.platform !== 'etoro' && account.platform !== 'mt5') {
+    return c.json({ error: 'Manual trading is not available for this platform' }, 400);
+  }
+
+  const platform = account.platform as 'etoro' | 'mt5';
+  const response: ManualTradeConfigResponse = {
+    platform,
+    orderTypes: ['buy', 'sell', 'buy_limit', 'sell_limit'],
+    instruments: loadManualTradeInstruments(platform),
+  };
+
+  return c.json(response);
+});
+
+accounts.get('/:id/manual-trade/quote', async (c) => {
+  const id = c.req.param('id');
+  const data = readToml();
+  const section = getAccountsSection(data);
+  if (!section[id]) return c.json({ error: 'Account not found' }, 404);
+
+  const account = toEntry(id, section[id]);
+  if (account.platform === 'etoro') {
+    const instrumentId = Number(c.req.query('instrumentId') ?? 0);
+    if (!Number.isFinite(instrumentId) || instrumentId <= 0) {
+      return c.json({ error: 'instrumentId query parameter is required' }, 400);
+    }
+
+    const creds = account.credentials;
+    if (!creds.apiKey || !creds.userKey) {
+      return c.json({ error: 'Missing API Key or User Key' }, 400);
+    }
+
+    try {
+      const headers = buildEtoroHeaders(creds);
+      const [rate, imap] = await Promise.all([
+        fetchEtoroRate(headers, instrumentId),
+        getInstrumentMap(headers),
+      ]);
+      const symbol = (c.req.query('symbol') ?? '').trim();
+      return c.json(normalizeEtoroQuote(rate, instrumentId, imap.get(instrumentId), symbol));
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: `eToro quote error: ${msg}` }, 502);
+    }
+  }
+
+  if (account.platform === 'mt5') {
+    const symbol = (c.req.query('symbol') ?? '').trim();
+    if (!symbol) {
+      return c.json({ error: 'symbol query parameter is required' }, 400);
+    }
+
+    try {
+      const instance = await requireMt5LiveInstance(id, account.credentials);
+      const [tick, info] = await Promise.all([
+        bridgeCall<Mt5TickBridgeResponse>(instance, `/api/tick?symbol=${encodeURIComponent(symbol)}`),
+        bridgeCall<Mt5SymbolInfoBridgeResponse>(instance, `/api/symbol-info?symbol=${encodeURIComponent(symbol)}`),
+      ]);
+      const response: ManualTradeQuoteResponse = {
+        platform: 'mt5',
+        symbol,
+        bid: tick.bid,
+        ask: tick.ask,
+        last: tick.last || ((tick.bid + tick.ask) / 2),
+        spread: Math.max(0, tick.ask - tick.bid),
+        digits: info.digits,
+        timestamp: tick.time_msc || (tick.time * 1000),
+        point: info.point,
+        volumeMin: info.volume_min,
+        volumeMax: info.volume_max,
+        volumeStep: info.volume_step,
+        currencyBase: info.currency_base,
+        currencyProfit: info.currency_profit,
+      };
+      return c.json(response);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: `MT5 quote error: ${msg}` }, 502);
+    }
+  }
+
+  return c.json({ error: 'Unknown platform' }, 400);
+});
+
+accounts.post('/:id/manual-trade', async (c) => {
+  const id = c.req.param('id');
+  const body = await c.req.json<Record<string, unknown>>();
+  const orderType = body.orderType as ManualTradeOrderType;
+  if (!['buy', 'sell', 'buy_limit', 'sell_limit'].includes(orderType)) {
+    return c.json({ error: 'Unsupported order type' }, 400);
+  }
+
+  const data = readToml();
+  const section = getAccountsSection(data);
+  if (!section[id]) return c.json({ error: 'Account not found' }, 404);
+
+  const account = toEntry(id, section[id]);
+  if (account.platform === 'etoro') {
+    const creds = account.credentials;
+    if (!creds.apiKey || !creds.userKey) {
+      return c.json({ error: 'Missing API Key or User Key' }, 400);
+    }
+
+    const headers = buildEtoroHeaders(creds);
+    const env = (account.environment === 'demo' || account.environment === 'real')
+      ? account.environment as EtoroEnvironment
+      : (await detectEtoroEnvironmentAndPnl(headers))?.env;
+
+    if (!env) {
+      return c.json({ error: 'Could not detect eToro environment' }, 502);
+    }
+    if (await detectEtoroReadonly(headers)) {
+      return c.json({ error: 'eToro account is read-only' }, 403);
+    }
+
+    const instrumentId = positiveRequestNumber(body.instrumentId);
+    if (!instrumentId) {
+      return c.json({ error: 'instrumentId is required' }, 400);
+    }
+
+    const leverage = Math.max(1, Math.trunc(positiveRequestNumber(body.leverage) ?? 1));
+    const amount = positiveRequestNumber(body.amount);
+    const units = positiveRequestNumber(body.units);
+    const price = positiveRequestNumber(body.price);
+    const stopLoss = positiveRequestNumber(body.stopLoss);
+    const takeProfit = positiveRequestNumber(body.takeProfit);
+
+    try {
+      let result: unknown;
+      if (orderType === 'buy' || orderType === 'sell') {
+        const isBuy = orderType === 'buy';
+        if (units) {
+          result = await openEtoroOrderByUnits(headers, env, instrumentId, units, isBuy, leverage, stopLoss, takeProfit);
+        } else if (amount) {
+          result = await openEtoroOrderByAmount(headers, env, instrumentId, amount, isBuy, leverage, stopLoss, takeProfit);
+        } else {
+          return c.json({ error: 'amount or units is required for eToro market orders' }, 400);
+        }
+      } else {
+        const isBuy = orderType === 'buy_limit';
+        if (!amount) {
+          return c.json({ error: 'amount is required for eToro limit orders' }, 400);
+        }
+        if (!price) {
+          return c.json({ error: 'price is required for limit orders' }, 400);
+        }
+        result = await placeEtoroLimitOrder(headers, env, instrumentId, price, isBuy, amount, leverage, stopLoss, takeProfit);
+      }
+
+      if (orderType === 'buy' || orderType === 'sell') {
+        const createdOrder = extractEtoroCreatedOrder(result);
+        const orderId = createdOrder ? pickNumber(createdOrder, ['orderID', 'orderId']) : 0;
+        const createdStatusId = createdOrder ? pickNumber(createdOrder, ['statusID', 'statusId']) : 0;
+
+        if (orderId > 0) {
+          try {
+            const orderInfo = await fetchEtoroOpenOrderInfoWithRetry(headers, env, orderId);
+            const statusId = pickNumber(orderInfo, ['statusID', 'statusId']) || createdStatusId;
+            const errorMessage = pickString(orderInfo, ['errorMessage']);
+            const errorCode = pickNumber(orderInfo, ['errorCode']);
+            const positions = asObjectArray(orderInfo.positions);
+
+            const livePosition = await findLiveEtoroPositionForOrder(headers, env, orderId);
+            if (livePosition) {
+              return c.json({
+                ok: true,
+                status: 'executed',
+                order: orderId,
+                comment: `Executed on eToro. Order ${orderId}, position ${livePosition.positionId}`,
+                result: {
+                  created: result,
+                  orderInfo,
+                  livePosition,
+                },
+              });
+            }
+
+            if (errorMessage || errorCode || statusId === 3) {
+              const suffix = errorCode ? ` (code ${errorCode})` : '';
+              return c.json({ error: errorMessage || `eToro rejected order ${orderId}${suffix}` }, 502);
+            }
+
+            const status = statusId === 1 || (statusId === 4 && positions.length > 0)
+              ? 'executed'
+              : 'pending';
+
+            return c.json({
+              ok: true,
+              status,
+              order: orderId,
+              comment: buildEtoroTradeComment(orderId, statusId, positions),
+              result: {
+                created: result,
+                orderInfo,
+              },
+            });
+          } catch (lookupErr: unknown) {
+            const lookupMsg = lookupErr instanceof Error ? lookupErr.message : String(lookupErr);
+            const livePosition = await findLiveEtoroPositionForOrder(headers, env, orderId);
+            if (livePosition) {
+              return c.json({
+                ok: true,
+                status: 'executed',
+                order: orderId,
+                comment: `Executed on eToro. Order ${orderId}, position ${livePosition.positionId}`,
+                result: {
+                  created: result,
+                  lookupError: lookupMsg,
+                  livePosition,
+                },
+              });
+            }
+
+            return c.json({
+              ok: true,
+              status: 'pending',
+              order: orderId,
+              comment: `Submitted to eToro. Order ${orderId}. Confirmation is still pending.`,
+              result: {
+                created: result,
+                lookupError: lookupMsg,
+              },
+            });
+          }
+        }
+
+        if (createdStatusId === 3) {
+          return c.json({ error: 'eToro returned a rejected order response.' }, 502);
+        }
+
+        return c.json({
+          ok: true,
+          status: 'pending',
+          comment: 'Submitted to eToro.',
+          result,
+        });
+      }
+
+      return c.json({ ok: true, status: 'pending', comment: 'eToro MIT order created.', result });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('InsufficientPermissions')) {
+        return c.json({ error: `${msg}. ${etoroTradingPermissionHint(env)}` }, 403);
+      }
+      return c.json({ error: msg }, 500);
+    }
+  }
+
+  if (account.platform === 'mt5') {
+    const symbol = String(body.symbol ?? '').trim();
+    if (!symbol) {
+      return c.json({ error: 'symbol is required' }, 400);
+    }
+
+    const volume = positiveRequestNumber(body.volume);
+    if (!volume) {
+      return c.json({ error: 'volume is required for MT5 orders' }, 400);
+    }
+
+    const price = positiveRequestNumber(body.price);
+    const stopLoss = positiveRequestNumber(body.stopLoss) ?? 0;
+    const takeProfit = positiveRequestNumber(body.takeProfit) ?? 0;
+    const deviation = Math.max(1, Math.trunc(positiveRequestNumber(body.deviation) ?? 20));
+    const comment = String(body.comment ?? 'ArpaBox manual').slice(0, 31);
+
+    if ((orderType === 'buy_limit' || orderType === 'sell_limit') && !price) {
+      return c.json({ error: 'price is required for MT5 limit orders' }, 400);
+    }
+
+    try {
+      const instance = await requireMt5LiveInstance(id, account.credentials);
+      const result = await bridgePost<Record<string, unknown>>(instance, '/api/open-position', {
+        orderType,
+        symbol,
+        volume,
+        price: price ?? 0,
+        sl: stopLoss,
+        tp: takeProfit,
+        deviation,
+        comment,
+      });
+      return c.json(result);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: `MT5 trade error: ${msg}` }, 500);
+    }
+  }
+
+  return c.json({ error: 'Unknown platform' }, 400);
 });
 
 // ── GET /:id/info — fetch live account info (portfolio, PnL) ────────────────
@@ -817,11 +1675,12 @@ accounts.post('/:id/close-position', async (c) => {
     }
 
     const headers = buildEtoroHeaders(creds);
+    const resolved = await detectEtoroEnvironmentAndPnl(headers);
     const env = (account.environment === 'demo' || account.environment === 'real')
       ? account.environment as EtoroEnvironment
-      : (await detectEtoroEnvironmentAndPnl(headers))?.env;
+      : resolved?.env;
 
-    if (!env) {
+    if (!env || !resolved) {
       return c.json({ error: 'Could not detect eToro environment' }, 502);
     }
 
@@ -830,8 +1689,41 @@ accounts.post('/:id/close-position', async (c) => {
     }
 
     try {
-      await closeEtoroPosition(headers, env, ticket, unitsToDeduct);
-      return c.json({ ok: true });
+      const target = findEtoroPositionTarget(resolved.pnlData, ticket);
+      if (!target) {
+        return c.json({ error: `eToro position ${ticket} not found in the live portfolio` }, 404);
+      }
+
+      const requestedUnits = unitsToDeduct;
+      const fullClose = isEtoroFullClose(target.units, requestedUnits);
+      if (!fullClose && (requestedUnits == null || !Number.isFinite(requestedUnits) || requestedUnits <= 0)) {
+        return c.json({ error: `Could not resolve units for eToro position ${ticket}` }, 502);
+      }
+
+      const result = await closeEtoroPosition(
+        headers,
+        env,
+        target.positionId,
+        target.instrumentId,
+        fullClose ? undefined : requestedUnits,
+      );
+      if (!fullClose) {
+        return c.json({ ok: true, result, closed: false });
+      }
+
+      const closed = await waitForEtoroPositionToDisappear(headers, env, target.positionId);
+
+      if (!closed) {
+        return c.json({
+          ok: true,
+          status: 'pending',
+          result,
+          closed: false,
+          closeOrderId: extractEtoroCloseOrderId(result),
+        });
+      }
+
+      return c.json({ ok: true, status: 'closed', result, closed: true });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       return c.json({ error: msg }, 500);
@@ -880,17 +1772,43 @@ accounts.post('/:id/close-all', async (c) => {
       return c.json({ error: 'eToro account is read-only' }, 403);
     }
 
-    const positionIds = extractEtoroPositionIds(resolved.pnlData);
+    const targets = extractEtoroPositionTargets(resolved.pnlData);
     let failed = 0;
-    for (const positionId of positionIds) {
+    const submitted: Array<{ positionId: number; instrumentId: number; closeOrderId?: number }> = [];
+    const failures: Array<{ positionId: number; instrumentId: number; error: string }> = [];
+    for (const target of targets) {
       try {
-        await closeEtoroPosition(headers, resolved.env, positionId);
-      } catch {
+        const result = await closeEtoroPosition(headers, resolved.env, target.positionId, target.instrumentId);
+        submitted.push({
+          positionId: target.positionId,
+          instrumentId: target.instrumentId,
+          closeOrderId: extractEtoroCloseOrderId(result),
+        });
+      } catch (err: unknown) {
         failed++;
+        failures.push({
+          positionId: target.positionId,
+          instrumentId: target.instrumentId,
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
     }
 
-    return c.json({ ok: failed === 0, failed });
+    const remaining = submitted.length > 0
+      ? await waitForEtoroPositionsToDisappear(headers, resolved.env, submitted.map((item) => item.positionId))
+      : new Set<number>();
+
+    const pendingPositions = submitted.filter((item) => remaining.has(item.positionId));
+    const closed = submitted.length - pendingPositions.length;
+
+    return c.json({
+      ok: failed === 0,
+      failed,
+      closed,
+      pending: pendingPositions.length,
+      failures,
+      pendingPositions,
+    });
   }
 
   const tm = getTerminalManager();
@@ -968,9 +1886,17 @@ accounts.get('/:id/closed-trades', async (c) => {
       fetchEtoroTradeHistory(headers),
       getInstrumentMap(headers),
     ]);
-    return c.json({ platform: 'etoro', trades: normalizeEtoroClosedTrades(history, imap) });
+    return c.json({ platform: 'etoro', trades: normalizeEtoroClosedTrades(history, imap), available: true });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes('InsufficientPermissions')) {
+      return c.json({
+        platform: 'etoro',
+        trades: [],
+        available: false,
+        note: 'History is not available for this eToro token. The API returns InsufficientPermissions for this account.',
+      });
+    }
     return c.json({ error: `eToro trade history error: ${msg}` }, 502);
   }
 });

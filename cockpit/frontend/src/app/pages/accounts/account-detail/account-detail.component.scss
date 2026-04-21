@@ -9,6 +9,11 @@
   align-items: flex-start;
   justify-content: space-between;
   margin-bottom: 28px;
+
+  @media (max-width: 720px) {
+    flex-direction: column;
+    gap: 12px;
+  }
 }
 
 .header-left {
@@ -20,6 +25,17 @@
 .header-info {
   display: flex;
   flex-direction: column;
+}
+
+.header-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.manual-trade-btn {
+  min-height: 40px;
+  border-radius: 12px;
+  padding-inline: 16px;
 }
 
 .header-title-row {
@@ -283,6 +299,125 @@ h1 {
   overflow-x: auto;
   border: 1px solid var(--ab-border);
   border-radius: var(--ab-radius-sm);
+}
+
+.history-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--ab-accent) 28%, transparent);
+  border-radius: var(--ab-radius-sm);
+  background: color-mix(in srgb, var(--ab-accent) 10%, transparent);
+  color: var(--ab-text-secondary);
+  font-size: 12px;
+
+  &.warning {
+    border-color: color-mix(in srgb, var(--ab-loss) 28%, transparent);
+    background: color-mix(in srgb, var(--ab-loss) 10%, transparent);
+  }
+
+  mat-icon {
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+}
+
+.history-table-wrap {
+  border: 1px solid var(--ab-border);
+  border-radius: var(--ab-radius-sm);
+  overflow: hidden;
+  background: var(--ab-surface);
+}
+
+.history-table-scroll {
+  border: 0;
+  border-radius: 0;
+}
+
+.history-table {
+  width: 100%;
+  background: transparent;
+  white-space: nowrap;
+}
+
+.history-paginator {
+  border-top: 1px solid var(--ab-border);
+  background: var(--ab-surface);
+}
+
+:host ::ng-deep .history-table .mat-mdc-header-row {
+  background: var(--ab-surface-alt);
+}
+
+:host ::ng-deep .history-table .mat-mdc-row {
+  background: var(--ab-surface);
+}
+
+:host ::ng-deep .history-table .mat-mdc-row:hover {
+  background: var(--ab-surface-hover);
+}
+
+:host ::ng-deep .history-table .mat-mdc-header-cell {
+  color: var(--ab-text-muted);
+  border-bottom-color: var(--ab-border);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+:host ::ng-deep .history-table .mat-sort-header-content {
+  color: inherit;
+}
+
+:host ::ng-deep .history-table .mat-sort-header-arrow {
+  color: var(--ab-text-muted);
+}
+
+:host ::ng-deep .history-table .mat-mdc-cell {
+  color: var(--ab-text);
+  border-bottom-color: var(--ab-border);
+  font-size: 13px;
+}
+
+:host ::ng-deep .history-table .mat-mdc-cell.buy {
+  color: var(--ab-profit);
+  font-weight: 600;
+  font-size: 11px;
+}
+
+:host ::ng-deep .history-table .mat-mdc-cell.sell {
+  color: var(--ab-loss);
+  font-weight: 600;
+  font-size: 11px;
+}
+
+:host ::ng-deep .history-table .mat-mdc-header-cell.right,
+:host ::ng-deep .history-table .mat-mdc-cell.right {
+  text-align: right;
+  justify-content: flex-end;
+}
+
+:host ::ng-deep .history-table .mat-mdc-header-cell.center,
+:host ::ng-deep .history-table .mat-mdc-cell.center {
+  text-align: center;
+  justify-content: center;
+}
+
+:host ::ng-deep .history-paginator .mat-mdc-paginator-container {
+  min-height: 52px;
+}
+
+:host ::ng-deep .history-paginator .mat-mdc-paginator-page-size-label,
+:host ::ng-deep .history-paginator .mat-mdc-paginator-range-label,
+:host ::ng-deep .history-paginator .mat-mdc-select-value-text,
+:host ::ng-deep .history-paginator .mat-mdc-icon-button {
+  color: var(--ab-text-secondary);
 }
 
 .comment-cell {

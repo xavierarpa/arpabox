@@ -4,7 +4,18 @@ import { Observable } from 'rxjs';
 import { BacktestSummary, BacktestTrade, Candle, InstrumentSummary } from '../shared/models/backtest.models';
 import { TradeViewerSymbolData, PineArtifacts } from '../pages/logs/trade-viewer/models/trade-viewer.models';
 import { DashboardSummary } from '../pages/dashboard/models/dashboard.models';
-import { AccountEntry, AccountTestResult, AccountInfoResponse } from '../pages/accounts/models/account.models';
+import {
+  AccountEntry,
+  AccountTestResult,
+  AccountInfoResponse,
+  CloseAccountPositionResponse,
+  CloseAllAccountPositionsResponse,
+  EtoroClosedTradesResponse,
+  ManualTradeConfigResponse,
+  ManualTradeQuoteResponse,
+  ManualTradeSubmitRequest,
+  ManualTradeSubmitResponse,
+} from '../pages/accounts/models/account.models';
 import { PineFileInfo, PineDetail, PineInputUpdateRequest } from '../pages/pines/models/pine.models';
 import {
   SimulatorConfigResponse,
@@ -260,20 +271,35 @@ export class ApiService {
     return this.http.get<AccountInfoResponse>(`${this.base}/accounts/${id}/info`);
   }
 
-  closeAccountPosition(id: string, ticket: number, unitsToDeduct?: number): Observable<{ ok: boolean }> {
-    return this.http.post<{ ok: boolean }>(`${this.base}/accounts/${id}/close-position`, { ticket, unitsToDeduct });
+  closeAccountPosition(id: string, ticket: number, unitsToDeduct?: number): Observable<CloseAccountPositionResponse> {
+    return this.http.post<CloseAccountPositionResponse>(`${this.base}/accounts/${id}/close-position`, { ticket, unitsToDeduct });
   }
 
-  closeAllAccountPositions(id: string): Observable<{ ok: boolean; failed?: number }> {
-    return this.http.post<{ ok: boolean; failed?: number }>(`${this.base}/accounts/${id}/close-all`, {});
+  closeAllAccountPositions(id: string): Observable<CloseAllAccountPositionsResponse> {
+    return this.http.post<CloseAllAccountPositionsResponse>(`${this.base}/accounts/${id}/close-all`, {});
   }
 
   cancelAccountOrder(id: string, orderId: number): Observable<{ ok: boolean }> {
     return this.http.post<{ ok: boolean }>(`${this.base}/accounts/${id}/cancel-order`, { orderId });
   }
 
-  getEtoroClosedTrades(id: string): Observable<{ platform: 'etoro'; trades: import('../pages/accounts/models/account.models').EtoroClosedTrade[] }> {
-    return this.http.get<{ platform: 'etoro'; trades: import('../pages/accounts/models/account.models').EtoroClosedTrade[] }>(`${this.base}/accounts/${id}/closed-trades`);
+  getEtoroClosedTrades(id: string): Observable<EtoroClosedTradesResponse> {
+    return this.http.get<EtoroClosedTradesResponse>(`${this.base}/accounts/${id}/closed-trades`);
+  }
+
+  getManualTradeConfig(id: string): Observable<ManualTradeConfigResponse> {
+    return this.http.get<ManualTradeConfigResponse>(`${this.base}/accounts/${id}/manual-trade/config`);
+  }
+
+  getManualTradeQuote(id: string, params: { symbol?: string; instrumentId?: number }): Observable<ManualTradeQuoteResponse> {
+    const search = new URLSearchParams();
+    if (params.symbol) search.set('symbol', params.symbol);
+    if (params.instrumentId != null) search.set('instrumentId', String(params.instrumentId));
+    return this.http.get<ManualTradeQuoteResponse>(`${this.base}/accounts/${id}/manual-trade/quote?${search.toString()}`);
+  }
+
+  submitManualTrade(id: string, payload: ManualTradeSubmitRequest): Observable<ManualTradeSubmitResponse> {
+    return this.http.post<ManualTradeSubmitResponse>(`${this.base}/accounts/${id}/manual-trade`, payload);
   }
 
   // --- Backtest Config & Run ---

@@ -51,10 +51,78 @@ bool HandleRoute(SOCKET64 sock, HttpRequest &req, const string &authToken) {
     if (req.path == "/api/symbol-info")      { HandleSymbolInfo(sock, req);     return true; }
     if (req.path == "/api/tick")             { HandleTick(sock, req);           return true; }
     if (req.path == "/api/history/deals")    { HandleHistoryDeals(sock, req);   return true; }
+    if (req.path == "/api/open-position"  && req.method == "POST") { HandleOpenPosition(sock, req);  return true; }
     if (req.path == "/api/close-position" && req.method == "POST") { HandleClosePosition(sock, req); return true; }
     if (req.path == "/api/close-all"      && req.method == "POST") { HandleCloseAll(sock);           return true; }
 
     return false; // 404
+}
+
+//+------------------------------------------------------------------+
+//| Lightweight JSON readers for flat request bodies                 |
+//+------------------------------------------------------------------+
+bool JsonFindValueStart(const string body, const string key, int &start) {
+    string needle = "\"" + key + "\"";
+    int pos = StringFind(body, needle);
+    if (pos < 0) return false;
+
+    start = pos + StringLen(needle);
+    while (start < StringLen(body) && StringGetCharacter(body, start) != ':') {
+        start++;
+    }
+    if (start >= StringLen(body)) return false;
+
+    start++;
+    while (start < StringLen(body)) {
+        int ch = StringGetCharacter(body, start);
+        if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n') start++;
+        else break;
+    }
+
+    return start < StringLen(body);
+}
+
+bool JsonGetString(const string body, const string key, string &out) {
+    int start;
+    if (!JsonFindValueStart(body, key, start)) return false;
+    if (StringGetCharacter(body, start) != '"') return false;
+
+    start++;
+    int end = start;
+    while (end < StringLen(body) && StringGetCharacter(body, end) != '"') {
+        end++;
+    }
+    if (end >= StringLen(body)) return false;
+
+    out = StringSubstr(body, start, end - start);
+    return true;
+}
+
+bool JsonGetNumber(const string body, const string key, double &out) {
+    int start;
+    if (!JsonFindValueStart(body, key, start)) return false;
+
+    int end = start;
+    if (StringGetCharacter(body, end) == '-') end++;
+    while (end < StringLen(body)) {
+        int ch = StringGetCharacter(body, end);
+        if ((ch >= '0' && ch <= '9') || ch == '.') end++;
+        else break;
+    }
+    if (end <= start) return false;
+    if (end == start + 1 && StringGetCharacter(body, start) == '-') return false;
+
+    out = StringToDouble(StringSubstr(body, start, end - start));
+    return true;
+}
+
+ENUM_ORDER_TYPE_FILLING ResolveFillingType(const string symbol, const bool pending) {
+    if (pending) return ORDER_FILLING_RETURN;
+
+    int fillingMode = (int)SymbolInfoInteger(symbol, SYMBOL_FILLING_MODE);
+    if ((fillingMode & SYMBOL_FILLING_IOC) == SYMBOL_FILLING_IOC) return ORDER_FILLING_IOC;
+    if ((fillingMode & SYMBOL_FILLING_FOK) == SYMBOL_FILLING_FOK) return ORDER_FILLING_FOK;
+    return ORDER_FILLING_RETURN;
 }
 
 //+------------------------------------------------------------------+
@@ -301,6 +369,127 @@ void HandleHistoryDeals(SOCKET64 sock, HttpRequest &req) {
     }
 
     SendJsonResponse(sock, 200, JArr(items));
+}
+
+//+------------------------------------------------------------------+
+//| POST /api/open-position                                          |
+//| body: {                                                          |
+//|   "orderType":"buy|sell|buy_limit|sell_limit",                |
+//|   "symbol":"XAUUSD",                                          |
+//|   "volume":0.1,                                                |
+//|   "price":0,                                                   |
+//|   "sl":0,                                                      |
+//|   "tp":0,                                                      |
+//|   "deviation":20,                                              |
+//|   "comment":"ArpaBox manual"                                 |
+//| }                                                                |
+//+------------------------------------------------------------------+
+void HandleOpenPosition(SOCKET64 sock, HttpRequest &req) {
+    string body = req.body;
+    string orderType = "";
+    string symbol = "";
+    string comment = "ArpaBox manual";
+    double volume = 0.0;
+    double price = 0.0;
+    double sl = 0.0;
+    double tp = 0.0;
+    double deviationValue = 20.0;
+
+    if (!JsonGetString(body, "orderType", orderType)) {
+        SendJsonResponse(sock, 400, "{\"error\":\"missing orderType\"}");
+        return;
+    }
+    if (!JsonGetString(body, "symbol", symbol) || StringLen(symbol) == 0) {
+        SendJsonResponse(sock, 400, "{\"error\":\"missing symbol\"}");
+        return;
+    }
+    if (!JsonGetNumber(body, "volume", volume) || volume <= 0.0) {
+        SendJsonResponse(sock, 400, "{\"error\":\"invalid volume\"}");
+        return;
+    }
+
+    JsonGetNumber(body, "price", price);
+    JsonGetNumber(body, "sl", sl);
+    JsonGetNumber(body, "tp", tp);
+    JsonGetNumber(body, "deviation", deviationValue);
+    JsonGetString(body, "comment", comment);
+    if (StringLen(comment) == 0) comment = "ArpaBox manual";
+
+    if (!SymbolInfoInteger(symbol, SYMBOL_EXIST)) {
+        SendJsonResponse(sock, 404, "{\"error\":\"symbol not found\"}");
+        return;
+    }
+    if (!SymbolSelect(symbol, true)) {
+        SendJsonResponse(sock, 500, "{\"error\":\"failed to select symbol\"}");
+        return;
+    }
+
+    int digits = (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS);
+    MqlTradeRequest request;
+    MqlTradeResult result;
+    ZeroMemory(request);
+    ZeroMemory(result);
+
+    request.symbol = symbol;
+    request.volume = volume;
+    request.sl = (sl > 0.0) ? NormalizeDouble(sl, digits) : 0.0;
+    request.tp = (tp > 0.0) ? NormalizeDouble(tp, digits) : 0.0;
+    request.deviation = (ulong)MathRound(deviationValue);
+    request.magic = 202604;
+    request.comment = comment;
+    request.type_time = ORDER_TIME_GTC;
+
+    if (orderType == "buy" || orderType == "sell") {
+        MqlTick tick;
+        if (!SymbolInfoTick(symbol, tick)) {
+            SendJsonResponse(sock, 500, "{\"error\":\"tick not available\"}");
+            return;
+        }
+
+        request.action = TRADE_ACTION_DEAL;
+        request.type = (orderType == "buy") ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
+        request.price = NormalizeDouble((orderType == "buy") ? tick.ask : tick.bid, digits);
+        request.type_filling = ResolveFillingType(symbol, false);
+    }
+    else if (orderType == "buy_limit" || orderType == "sell_limit") {
+        if (price <= 0.0) {
+            SendJsonResponse(sock, 400, "{\"error\":\"missing price\"}");
+            return;
+        }
+
+        request.action = TRADE_ACTION_PENDING;
+        request.type = (orderType == "buy_limit") ? ORDER_TYPE_BUY_LIMIT : ORDER_TYPE_SELL_LIMIT;
+        request.price = NormalizeDouble(price, digits);
+        request.type_filling = ResolveFillingType(symbol, true);
+    }
+    else {
+        SendJsonResponse(sock, 400, "{\"error\":\"unsupported order type\"}");
+        return;
+    }
+
+    if (!OrderSend(request, result)) {
+        string errorJson = JObj(
+            JBool("ok", false) + "," +
+            JInt("code", (long)result.retcode) + "," +
+            JStr("comment", result.comment)
+        );
+        SendJsonResponse(sock, 500, errorJson);
+        return;
+    }
+
+    bool accepted = result.retcode == TRADE_RETCODE_DONE
+        || result.retcode == TRADE_RETCODE_PLACED
+        || result.retcode == TRADE_RETCODE_DONE_PARTIAL;
+
+    string responseJson = JObj(
+        JBool("ok", accepted) + "," +
+        JInt("code", (long)result.retcode) + "," +
+        JInt("order", (long)result.order) + "," +
+        JInt("deal", (long)result.deal) + "," +
+        JStr("comment", result.comment)
+    );
+
+    SendJsonResponse(sock, accepted ? 200 : 500, responseJson);
 }
 
 //+------------------------------------------------------------------+

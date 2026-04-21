@@ -24,6 +24,16 @@
       </div>
     }
   </div>
+  <div class="header-actions">
+    <button mat-flat-button color="primary"
+            class="manual-trade-btn"
+            [disabled]="isReadonly()"
+            (click)="openManualTrade()"
+            [matTooltip]="isReadonly() ? 'Trading is disabled for read-only accounts' : 'Open the manual trading dialog'">
+      <mat-icon>candlestick_chart</mat-icon>
+      Operar Manual
+    </button>
+  </div>
 </div>
 
 @if (loading()) {
@@ -379,48 +389,113 @@
   @if (!isMT5()) {
     <section class="section">
       <div class="section-header">
-        <h2>Recent Closed Trades</h2>
+        <h2>History</h2>
         @if (etoroClosedTrades().length) {
           <span class="positions-count">{{ etoroClosedTrades().length }}</span>
         }
       </div>
+      @if (etoroHistoryNote(); as historyNote) {
+        @if (historyNote) {
+          <div class="history-note" [class.warning]="!etoroHistoryAvailable()">
+            <mat-icon>{{ etoroHistoryAvailable() ? 'info' : 'warning_amber' }}</mat-icon>
+            <span>{{ historyNote }}</span>
+          </div>
+        }
+      }
       @if (etoroClosedTrades().length) {
-        <div class="table-scroll">
-          <table class="pos-table">
-            <thead>
-              <tr>
-                @for (col of etoroClosedTradeColumns; track col.key) {
-                  <th [class.right]="col.align === 'right'"
-                      [class.center]="col.align === 'center'"
-                      (click)="toggleSort(col.key)">
-                    {{ col.label }}
-                    @if (sortKey() === col.key) {
-                      <mat-icon class="sort-icon">{{ sortDir() === 'asc' ? 'arrow_upward' : 'arrow_downward' }}</mat-icon>
-                    }
-                  </th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (trade of sortedEtoroClosedTrades(); track trade.id + '-' + trade.closeDateTime) {
-                <tr>
-                  <td class="mono">{{ trade.symbolFull || trade.instrumentDisplayName }}</td>
-                  <td class="center" [class.buy]="trade.isBuy" [class.sell]="!trade.isBuy">{{ trade.isBuy ? 'BUY' : 'SELL' }}</td>
-                  <td class="right">${{ trade.amount | number:'1.2-2' }}</td>
-                  <td class="right mono">{{ trade.openRate | number:'1.2-5' }}</td>
-                  <td class="right mono">{{ trade.closeRate | number:'1.2-5' }}</td>
-                  <td class="right mono" [class.profit]="trade.netProfit > 0" [class.loss]="trade.netProfit < 0">{{ trade.netProfit >= 0 ? '+' : '' }}${{ trade.netProfit | number:'1.2-2' }}</td>
-                  <td class="right">${{ trade.totalFees | number:'1.2-2' }}</td>
-                  <td>{{ trade.closeDateTime | date:'dd/MM/yy HH:mm' }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
+        <div class="history-table-wrap">
+          <div class="table-scroll history-table-scroll">
+            <table mat-table [dataSource]="paginatedEtoroHistory()" class="history-table" matSort [matSortActive]="historySort().active" [matSortDirection]="historySort().direction || 'desc'" matSortDisableClear (matSortChange)="sortEtoroHistory($event)">
+              <ng-container matColumnDef="symbol">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Instrument</th>
+                <td mat-cell *matCellDef="let trade" class="mono">{{ trade.symbolFull || trade.instrumentDisplayName }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="side">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Side</th>
+                <td mat-cell *matCellDef="let trade" class="center" [class.buy]="trade.isBuy" [class.sell]="!trade.isBuy">{{ trade.isBuy ? 'BUY' : 'SELL' }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="amount">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header class="right">Invested</th>
+                <td mat-cell *matCellDef="let trade" class="right">${{ trade.amount | number:'1.2-2' }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="initialInvestment">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header class="right">Initial</th>
+                <td mat-cell *matCellDef="let trade" class="right">${{ trade.initialInvestment | number:'1.2-2' }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="units">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header class="right">Units</th>
+                <td mat-cell *matCellDef="let trade" class="right">{{ trade.units | number:'1.2-6' }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="leverage">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header class="center">Lev.</th>
+                <td mat-cell *matCellDef="let trade" class="center">@if (trade.leverage) { x{{ trade.leverage }} } @else { — }</td>
+              </ng-container>
+
+              <ng-container matColumnDef="openRate">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header class="right">Open</th>
+                <td mat-cell *matCellDef="let trade" class="right mono">{{ trade.openRate | number:'1.2-5' }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="closeRate">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header class="right">Close</th>
+                <td mat-cell *matCellDef="let trade" class="right mono">{{ trade.closeRate | number:'1.2-5' }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="stopLossRate">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header class="right">SL</th>
+                <td mat-cell *matCellDef="let trade" class="right mono">@if (trade.stopLossRate) { {{ trade.stopLossRate | number:'1.2-5' }} } @else { — }</td>
+              </ng-container>
+
+              <ng-container matColumnDef="takeProfitRate">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header class="right">TP</th>
+                <td mat-cell *matCellDef="let trade" class="right mono">@if (trade.takeProfitRate) { {{ trade.takeProfitRate | number:'1.2-5' }} } @else { — }</td>
+              </ng-container>
+
+              <ng-container matColumnDef="trailingStopLoss">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header class="center">TSL</th>
+                <td mat-cell *matCellDef="let trade" class="center">{{ trade.trailingStopLoss ? 'On' : 'Off' }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="netProfit">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header class="right">Net</th>
+                <td mat-cell *matCellDef="let trade" class="right mono" [class.profit]="trade.netProfit > 0" [class.loss]="trade.netProfit < 0">{{ trade.netProfit >= 0 ? '+' : '' }}${{ trade.netProfit | number:'1.2-2' }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="totalFees">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header class="right">Fees</th>
+                <td mat-cell *matCellDef="let trade" class="right">${{ trade.totalFees | number:'1.2-2' }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="openDateTime">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Opened</th>
+                <td mat-cell *matCellDef="let trade">{{ trade.openDateTime | date:'dd/MM/yy HH:mm' }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="closeDateTime">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header>Closed</th>
+                <td mat-cell *matCellDef="let trade">{{ trade.closeDateTime | date:'dd/MM/yy HH:mm' }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="orderId">
+                <th mat-header-cell *matHeaderCellDef mat-sort-header class="right">Order</th>
+                <td mat-cell *matCellDef="let trade" class="right mono">@if (trade.orderId) { {{ trade.orderId }} } @else { — }</td>
+              </ng-container>
+
+              <tr mat-header-row *matHeaderRowDef="etoroHistoryDisplayedColumns"></tr>
+              <tr mat-row *matRowDef="let row; columns: etoroHistoryDisplayedColumns"></tr>
+            </table>
+          </div>
+          <mat-paginator class="history-paginator" [length]="sortedEtoroHistory().length" [pageIndex]="historyPageIndex()" [pageSize]="historyPageSize()" [pageSizeOptions]="historyPageSizeOptions" (page)="onEtoroHistoryPage($event)" aria-label="History pagination"></mat-paginator>
         </div>
       } @else {
         <div class="empty-section">
           <mat-icon>history</mat-icon>
-          <p>No closed trades found</p>
+          <p>{{ etoroHistoryAvailable() ? 'No history entries found' : 'History is not available for this account token' }}</p>
         </div>
       }
     </section>
@@ -429,7 +504,7 @@
   @if (isMT5()) {
     <section class="section">
       <div class="section-header">
-        <h2>Recent Closed Trades</h2>
+        <h2>History</h2>
         @if (mt5ClosedDeals().length) {
           <span class="positions-count">{{ mt5ClosedDeals().length }}</span>
         }

@@ -70,12 +70,20 @@ export interface EtoroOrder {
 
 export interface EtoroClosedTrade {
   id: number;
+  instrumentId: number;
+  orderId: number;
   symbolFull: string;
   instrumentDisplayName: string;
   isBuy: boolean;
   amount: number;
+  initialInvestment: number;
+  units: number;
+  leverage: number;
   openRate: number;
   closeRate: number;
+  stopLossRate?: number;
+  takeProfitRate?: number;
+  trailingStopLoss?: boolean;
   netProfit: number;
   totalFees: number;
   openDateTime: string;
@@ -178,6 +186,97 @@ export interface EtoroInfoResponse {
 export interface EtoroClosedTradesResponse {
   platform: 'etoro';
   trades: EtoroClosedTrade[];
+  available?: boolean;
+  note?: string;
+}
+
+export type ManualTradeOrderType = 'buy' | 'sell' | 'buy_limit' | 'sell_limit';
+
+export interface ManualTradeInstrument {
+  symbol: string;
+  label: string;
+  group: string;
+  instrumentId?: number;
+  alias?: string;
+  description?: string;
+}
+
+export interface ManualTradeConfigResponse {
+  platform: 'etoro' | 'mt5';
+  orderTypes: ManualTradeOrderType[];
+  instruments: ManualTradeInstrument[];
+}
+
+export interface ManualTradeQuoteResponse {
+  platform: 'etoro' | 'mt5';
+  symbol: string;
+  instrumentId?: number;
+  bid: number;
+  ask: number;
+  last: number;
+  spread: number;
+  digits: number;
+  timestamp: string | number;
+  point?: number;
+  volumeMin?: number;
+  volumeMax?: number;
+  volumeStep?: number;
+  currencyBase?: string;
+  currencyProfit?: string;
+}
+
+export interface ManualTradeSubmitRequest {
+  orderType: ManualTradeOrderType;
+  symbol?: string;
+  instrumentId?: number;
+  amount?: number;
+  units?: number;
+  volume?: number;
+  leverage?: number;
+  price?: number;
+  stopLoss?: number;
+  takeProfit?: number;
+  comment?: string;
+  deviation?: number;
+}
+
+export interface ManualTradeSubmitResponse {
+  ok: boolean;
+  status?: 'executed' | 'pending';
+  code?: number;
+  order?: number;
+  deal?: number;
+  comment?: string;
+  result?: unknown;
+}
+
+export interface CloseAccountFailure {
+  positionId: number;
+  instrumentId: number;
+  error: string;
+}
+
+export interface PendingClosePosition {
+  positionId: number;
+  instrumentId: number;
+  closeOrderId?: number;
+}
+
+export interface CloseAccountPositionResponse {
+  ok: boolean;
+  status?: 'closed' | 'pending';
+  closed?: boolean;
+  closeOrderId?: number;
+  result?: unknown;
+}
+
+export interface CloseAllAccountPositionsResponse {
+  ok: boolean;
+  failed?: number;
+  closed?: number;
+  pending?: number;
+  failures?: CloseAccountFailure[];
+  pendingPositions?: PendingClosePosition[];
 }
 
 /** Backend response from GET /accounts/:id/info — MT5 variant */
