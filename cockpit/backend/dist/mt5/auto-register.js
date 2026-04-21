@@ -4,6 +4,7 @@
 // 2. Clear stale persisted ports when the EA is gone.
 // 3. Auto-connect MT5 accounts so startup does not wait for the first API call.
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
 import { getSettings } from '../config.js';
 import { credentialsConfigPath, loadMergedWorkspaceConfig } from '../config-files.js';
@@ -27,6 +28,26 @@ function loadStartupContext() {
 function persistCredentials(context) {
     const data = { accounts: context.credentials };
     writeFileSync(context.credentialsPath, stringifyToml(data), 'utf-8');
+}
+function readManagedBridgeMetadata(accountId) {
+    const bridgeSetPath = resolve(getSettings().workspaceRoot, '.mt5-portables', `mt5_${accountId}`, 'MQL5', 'Presets', 'bridge.set');
+    if (!existsSync(bridgeSetPath)) {
+        return null;
+    }
+    try {
+        const content = readFileSync(bridgeSetPath, 'utf-8');
+        const portMatch = content.match(/^InpHttpPort=(.+)$/m);
+        const tokenMatch = content.match(/^InpAuthToken=(.+)$/m);
+        const bridgePort = portMatch?.[1]?.trim();
+        const bridgeAuthToken = tokenMatch?.[1]?.trim();
+        if (!bridgePort || !bridgeAuthToken) {
+            return null;
+        }
+        return { bridgePort, bridgeAuthToken };
+    }
+    catch {
+        return null;
+    }
 }
 async function probePersistedBridge(port, authToken) {
     const headers = {};
@@ -56,7 +77,14 @@ export async function autoRegisterMt5Accounts() {
     for (const [id, acct] of Object.entries(context.accounts)) {
         if (acct.platform !== 'mt5' || !acct.enabled)
             continue;
-        const secrets = context.credentials[id] ?? {};
+        const secrets = (context.credentials[id] ??= {});
+        if (!secrets.bridgePort || !secrets.bridgeAuthToken) {
+            const managedBridge = readManagedBridgeMetadata(id);
+            if (managedBridge) {
+                secrets.bridgePort = managedBridge.bridgePort;
+                secrets.bridgeAuthToken = managedBridge.bridgeAuthToken;
+            }
+        }
         const bridgePort = parseInt(secrets.bridgePort ?? '', 10);
         if (!bridgePort || isNaN(bridgePort))
             continue;
@@ -84,6 +112,15 @@ export async function autoRegisterMt5Accounts() {
     }
     if (cleared > 0) {
         persistCredentials(context);
+    }
+    for (const [id, acct] of Object.entries(context.accounts)) {
+        if (acct.platform !== 'mt5' || !acct.enabled)
+            continue;
+        const secrets = context.credentials[id] ?? {};
+        if (secrets.bridgePort && secrets.bridgeAuthToken) {
+            persistCredentials(context);
+            break;
+        }
     }
     if (registered > 0) {
         console.log(`[MT5] ${registered} account(s) auto-registered`);

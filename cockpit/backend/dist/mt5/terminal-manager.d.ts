@@ -23,6 +23,7 @@ export declare class TerminalManager {
     stopHealthMonitor(): void;
     shutdown(): Promise<void>;
     private requireInstance;
+    private killPortableProcess;
     private allocatePort;
     private setupPortableDir;
     private deployEA;

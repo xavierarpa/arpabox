@@ -73,8 +73,8 @@ export async function autoConnect(accountId, login, server, password) {
                 detail: `Portable terminal launched but EA did not come online (status: ${instance.status}). Check MT5 login credentials and ensure the broker server is reachable.`,
             };
         }
-        // Persist the assigned port
-        persistBridgePort(accountId, instance.port);
+        // Persist the assigned bridge metadata for future restarts.
+        persistBridgePort(accountId, instance.port, instance.authToken);
         return {
             ok: true,
             method: 'provisioned',
@@ -114,7 +114,7 @@ async function probePort(port, login, server) {
         return null;
     }
 }
-function persistBridgePort(accountId, port) {
+function persistBridgePort(accountId, port, authToken) {
     try {
         const root = getSettings().workspaceRoot;
         const credsPath = credentialsConfigPath(root);
@@ -125,6 +125,9 @@ function persistBridgePort(accountId, port) {
         if (!accounts[accountId])
             return;
         accounts[accountId].bridgePort = String(port);
+        if (authToken) {
+            accounts[accountId].bridgeAuthToken = authToken;
+        }
         writeFileSync(credsPath, stringifyToml(data), 'utf-8');
     }
     catch {

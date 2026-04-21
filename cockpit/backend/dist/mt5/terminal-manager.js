@@ -105,6 +105,10 @@ export class TerminalManager {
         if (instance.status === 'running')
             return;
         instance.status = 'starting';
+        // If the managed portable is already open, MT5 ignores the new /config startup
+        // request and keeps the old EA inputs. Force a restart so the latest bridge.set
+        // values (port and auth token) actually take effect.
+        await this.killPortableProcess(instance.portableDir);
         // Use the terminal64.exe inside the portable dir — /portable makes MT5
         // look for data relative to the executable location, not cwd.
         const terminalExe = join(instance.portableDir, 'terminal64.exe');
@@ -138,22 +142,7 @@ export class TerminalManager {
         if (instance?.manual)
             return;
         if (instance?.portableDir) {
-            const terminalExe = join(instance.portableDir, 'terminal64.exe');
-            try {
-                execFileSync('powershell.exe', [
-                    '-NoProfile',
-                    '-Command',
-                    [
-                        `$targetExe = ${JSON.stringify(terminalExe)}`,
-                        `Get-CimInstance Win32_Process -Filter "Name = 'terminal64.exe'" |`,
-                        'Where-Object { $_.ExecutablePath -eq $targetExe } |',
-                        'ForEach-Object { Stop-Process -Id $_.ProcessId -Force }',
-                    ].join(' '),
-                ], { timeout: 15_000, stdio: 'ignore' });
-            }
-            catch {
-                // Ignore process lookup failures and still clear the manager state.
-            }
+            await this.killPortableProcess(instance.portableDir);
         }
         const proc = this.processes.get(accountId);
         if (proc && proc.pid) {
@@ -209,6 +198,24 @@ export class TerminalManager {
         if (!inst)
             throw new Error(`No terminal instance for account ${accountId}`);
         return inst;
+    }
+    async killPortableProcess(portableDir) {
+        const terminalExe = join(portableDir, 'terminal64.exe');
+        try {
+            execFileSync('powershell.exe', [
+                '-NoProfile',
+                '-Command',
+                [
+                    `$targetExe = ${JSON.stringify(terminalExe)}`,
+                    `Get-CimInstance Win32_Process -Filter "Name = 'terminal64.exe'" |`,
+                    'Where-Object { $_.ExecutablePath -eq $targetExe } |',
+                    'ForEach-Object { Stop-Process -Id $_.ProcessId -Force }',
+                ].join(' '),
+            ], { timeout: 15_000, stdio: 'ignore' });
+        }
+        catch {
+            // Ignore process lookup failures and continue.
+        }
     }
     allocatePort() {
         const usedPorts = new Set(Array.from(this.instances.values(), (instance) => instance.port));
@@ -397,7 +404,10 @@ export class TerminalManager {
     }
     async checkAllHealth() {
         for (const instance of this.instances.values()) {
-            if (instance.status !== 'running' && instance.status !== 'unhealthy')
+            const shouldProbe = instance.status === 'running'
+                || instance.status === 'unhealthy'
+                || (instance.status === 'stopped' && instance.lastHealthCheck === null);
+            if (!shouldProbe)
                 continue;
             const health = await checkHealth(instance);
             const prev = instance.status;

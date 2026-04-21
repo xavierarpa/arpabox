@@ -5,6 +5,7 @@
 // 3. If not found, provision a portable terminal and launch it.
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
 import { getSettings } from '../config.js';
 import { credentialsConfigPath } from '../config-files.js';
@@ -98,8 +99,8 @@ export async function autoConnect(
       };
     }
 
-    // Persist the assigned port
-    persistBridgePort(accountId, instance.port);
+    // Persist the assigned bridge metadata for future restarts.
+    persistBridgePort(accountId, instance.port, instance.authToken);
 
     return {
       ok: true,
@@ -143,7 +144,7 @@ async function probePort(port: number, login: number, server: string): Promise<S
   }
 }
 
-function persistBridgePort(accountId: string, port: number): void {
+function persistBridgePort(accountId: string, port: number, authToken?: string): void {
   try {
     const root = getSettings().workspaceRoot;
     const credsPath = credentialsConfigPath(root);
@@ -154,6 +155,9 @@ function persistBridgePort(accountId: string, port: number): void {
     if (!accounts[accountId]) return;
 
     accounts[accountId].bridgePort = String(port);
+    if (authToken) {
+      accounts[accountId].bridgeAuthToken = authToken;
+    }
     writeFileSync(credsPath, stringifyToml(data), 'utf-8');
   } catch {
     // Non-critical — worst case the port isn't persisted

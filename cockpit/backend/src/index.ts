@@ -52,15 +52,16 @@ const port = settings.port;
 console.log(`ArpaBox Cockpit → http://localhost:${port}`);
 serve({ fetch: app.fetch, port });
 
-// Auto-register MT5 accounts with configured bridge ports
-autoRegisterMt5Accounts().catch((err) =>
-  console.error('[MT5] Auto-register failed:', err),
-);
-
-// Proactively connect MT5 accounts so cockpit startup does not wait for the first request.
-autoConnectMt5AccountsOnStartup().catch((err) =>
-  console.error('[MT5] Startup auto-connect failed:', err),
-);
+void (async () => {
+  try {
+    // Run MT5 startup phases in order. Auto-connect must see the final
+    // auto-registered in-memory state or it can race and relaunch a healthy bridge.
+    await autoRegisterMt5Accounts();
+    await autoConnectMt5AccountsOnStartup();
+  } catch (err) {
+    console.error('[MT5] Startup bootstrap failed:', err);
+  }
+})();
 
 process.on('SIGINT', async () => {
   await shutdownTerminalManager();
