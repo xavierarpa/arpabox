@@ -25,6 +25,8 @@ export declare class TerminalManager {
     shutdown(): Promise<void>;
     private requireInstance;
     private stripIniStartup;
+    /** Strip [StartUp] from a portable's bridge.ini (public — called on auto-register). */
+    cleanIniStartup(accountId: string): Promise<void>;
     private killPortableProcess;
     private allocatePort;
     private setupPortableDir;

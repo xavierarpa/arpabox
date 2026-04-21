@@ -262,6 +262,13 @@ export class TerminalManager {
     } catch { /* ignore — non-critical */ }
   }
 
+  /** Strip [StartUp] from a portable's bridge.ini (public — called on auto-register). */
+  async cleanIniStartup(accountId: string): Promise<void> {
+    const portableDir = this.instances.get(accountId)?.portableDir;
+    if (!portableDir) return;
+    await this.stripIniStartup(`${portableDir}/config/bridge.ini`);
+  }
+
   private async killPortableProcess(portableDir: string): Promise<void> {
     const terminalExe = join(portableDir, 'terminal64.exe');
     try {

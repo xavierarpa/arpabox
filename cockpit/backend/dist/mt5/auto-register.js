@@ -102,6 +102,8 @@ export async function autoRegisterMt5Accounts() {
             const portableDir = tm.getPortableDir(id);
             if (existsSync(portableDir)) {
                 instance.portableDir = portableDir;
+                // Strip [StartUp] from the INI so MT5 won't open a new chart next launch.
+                await tm.cleanIniStartup(id);
             }
             instance.status = 'running';
             instance.lastHealthCheck = Date.now();
