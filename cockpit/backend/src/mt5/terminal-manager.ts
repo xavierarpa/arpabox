@@ -14,7 +14,7 @@ import type { Mt5Account, Mt5ManualAccount, TerminalInstance, TerminalStatus } f
 
 const BASE_PORT = 8890;
 const TIMER_MS = 50;
-const HEALTH_INTERVAL_MS = 30_000;
+const HEALTH_INTERVAL_MS = 5_000;
 const MT5_INSTALL_DIR = String.raw`C:\Program Files\MetaTrader 5`;
 const EA_SOURCE_DIR = join(
   import.meta.dirname ?? '.',

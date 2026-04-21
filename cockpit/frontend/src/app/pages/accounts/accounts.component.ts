@@ -18,6 +18,11 @@ interface AccountSummary {
   environment: string;
 }
 
+type Mt5BridgeState = 'checking' | 'connected' | 'offline';
+
+const MT5_REFRESH_MS = 5_000;
+const ETORO_REFRESH_MS = 30_000;
+
 @Component({
   selector: 'app-accounts',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -92,8 +97,10 @@ interface AccountSummary {
                     <span class="bridge-port">EA port {{ acc.credentials['bridgePort'] }}</span>
                   }
                   @if (acc.platform === 'mt5') {
-                    @if (summaries().get(acc.id)) {
+                    @if (bridgeStates().get(acc.id) === 'connected') {
                       <span class="bridge-badge connected">bridge connected</span>
+                    } @else if (bridgeStates().get(acc.id) === 'checking') {
+                      <span class="bridge-badge checking">bridge checking</span>
                     } @else if (acc.enabled) {
                       <span class="bridge-badge disconnected">bridge offline</span>
                     }
@@ -300,6 +307,10 @@ interface AccountSummary {
       background: color-mix(in srgb, var(--ab-loss) 15%, transparent);
       color: var(--ab-loss);
     }
+    .bridge-badge.checking {
+      background: color-mix(in srgb, var(--ab-text-muted) 15%, transparent);
+      color: var(--ab-text-muted);
+    }
 
     .row-right {
       display: flex;
@@ -357,22 +368,25 @@ export class AccountsComponent implements OnDestroy {
   private readonly api = inject(ApiService);
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
-  private infoSubs: Subscription[] = [];
-  private refreshTimer: ReturnType<typeof setInterval> | null = null;
+  private infoSubs = new Map<string, Subscription>();
+  private mt5RefreshTimer: ReturnType<typeof setInterval> | null = null;
+  private etoroRefreshTimer: ReturnType<typeof setInterval> | null = null;
 
   loading = signal(true);
   accounts = signal<AccountEntry[]>([]);
   summaries = signal<Map<string, AccountSummary>>(new Map());
+  bridgeStates = signal<Map<string, Mt5BridgeState>>(new Map());
 
   constructor() {
     this.loadAccounts();
-    // Re-fetch summaries every 30s so offline bridges recover automatically
-    this.refreshTimer = setInterval(() => this.fetchSummaries(this.accounts()), 30_000);
+    this.mt5RefreshTimer = setInterval(() => this.fetchSummaries(this.accounts().filter(acc => acc.platform === 'mt5')), MT5_REFRESH_MS);
+    this.etoroRefreshTimer = setInterval(() => this.fetchSummaries(this.accounts().filter(acc => acc.platform === 'etoro')), ETORO_REFRESH_MS);
   }
 
   ngOnDestroy(): void {
-    for (const s of this.infoSubs) s.unsubscribe();
-    if (this.refreshTimer) clearInterval(this.refreshTimer);
+    for (const sub of this.infoSubs.values()) sub.unsubscribe();
+    if (this.mt5RefreshTimer) clearInterval(this.mt5RefreshTimer);
+    if (this.etoroRefreshTimer) clearInterval(this.etoroRefreshTimer);
   }
 
   platformIcon(id: string): string {
@@ -444,23 +458,29 @@ export class AccountsComponent implements OnDestroy {
       next: data => {
         this.accounts.set(data);
         this.loading.set(false);
+        this.pruneState(data);
         this.fetchSummaries(data);
       },
       error: () => {
         this.accounts.set([]);
+        this.summaries.set(new Map());
+        this.bridgeStates.set(new Map());
         this.loading.set(false);
       },
     });
   }
 
   private fetchSummaries(accs: AccountEntry[]): void {
-    for (const s of this.infoSubs) s.unsubscribe();
-    this.infoSubs = [];
-    const map = new Map<string, AccountSummary>();
-    this.summaries.set(map);
-
     for (const acc of accs) {
       if (!acc.enabled) continue;
+      const currentBridgeStates = this.bridgeStates();
+      if (acc.platform === 'mt5' && !currentBridgeStates.has(acc.id)) {
+        const updatedStates = new Map(currentBridgeStates);
+        updatedStates.set(acc.id, 'checking');
+        this.bridgeStates.set(updatedStates);
+      }
+
+      this.infoSubs.get(acc.id)?.unsubscribe();
       const sub = this.api.getAccountInfo(acc.id).subscribe({
         next: (info: AccountInfoResponse) => {
           let summary: AccountSummary | null = null;
@@ -483,10 +503,46 @@ export class AccountsComponent implements OnDestroy {
             updated.set(acc.id, summary);
             this.summaries.set(updated);
           }
+
+          if (acc.platform === 'mt5') {
+            const updatedStates = new Map(this.bridgeStates());
+            updatedStates.set(acc.id, 'connected');
+            this.bridgeStates.set(updatedStates);
+          }
         },
-        error: () => { /* account info unavailable — row just won't show summary */ },
+        error: () => {
+          if (acc.platform === 'mt5') {
+            const updatedStates = new Map(this.bridgeStates());
+            updatedStates.set(acc.id, 'offline');
+            this.bridgeStates.set(updatedStates);
+          }
+        },
       });
-      this.infoSubs.push(sub);
+      this.infoSubs.set(acc.id, sub);
+    }
+  }
+
+  private pruneState(accs: AccountEntry[]): void {
+    const activeIds = new Set(accs.filter(acc => acc.enabled).map(acc => acc.id));
+    const activeMt5Ids = new Set(accs.filter(acc => acc.enabled && acc.platform === 'mt5').map(acc => acc.id));
+
+    const nextSummaries = new Map(this.summaries());
+    for (const id of nextSummaries.keys()) {
+      if (!activeIds.has(id)) nextSummaries.delete(id);
+    }
+    this.summaries.set(nextSummaries);
+
+    const nextBridgeStates = new Map(this.bridgeStates());
+    for (const id of nextBridgeStates.keys()) {
+      if (!activeMt5Ids.has(id)) nextBridgeStates.delete(id);
+    }
+    this.bridgeStates.set(nextBridgeStates);
+
+    for (const [id, sub] of this.infoSubs.entries()) {
+      if (!activeIds.has(id)) {
+        sub.unsubscribe();
+        this.infoSubs.delete(id);
+      }
     }
   }
 

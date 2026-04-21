@@ -11,7 +11,7 @@ import { generateIniFile, generateSetFile } from './terminal-config.js';
 import { checkHealth } from './terminal-health.js';
 const BASE_PORT = 8890;
 const TIMER_MS = 50;
-const HEALTH_INTERVAL_MS = 30_000;
+const HEALTH_INTERVAL_MS = 5_000;
 const MT5_INSTALL_DIR = String.raw `C:\Program Files\MetaTrader 5`;
 const EA_SOURCE_DIR = join(import.meta.dirname ?? '.', '..', '..', '..', '..', 'scripts', 'platforms', 'metatrader5', 'bridge', 'mql5');
 const PROVISION_MARKER = '.arpabox-portable-ready';
