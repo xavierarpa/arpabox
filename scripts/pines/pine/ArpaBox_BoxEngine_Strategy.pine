@@ -12,10 +12,9 @@
 //   (identical to BoxEngine "Entry Signals" logic)
 //
 // STOP LOSS
-//   Long:  lowest  low  of the last N bars at entry time
-//   Short: highest high of the last N bars at entry time
-//   N is configurable via "SL Lookback" — default 3 covers the entry candle
-//   plus the two preceding bars (typically the retrace candle is bar[1]).
+//   Initial long SL  = low[1]  on the signal bar
+//   Initial short SL = high[1] on the signal bar
+//   Optional trailing only tightens the stop in the favorable direction.
 //
 // TAKE PROFIT
 //   None by default.  The position stays open until the SL is hit or an
@@ -24,6 +23,7 @@
 //@version=5
 strategy("ArpaBox — Box Engine Strategy", overlay=true, shorttitle="BX Strat",
          max_boxes_count=500, max_labels_count=500, max_lines_count=500,
+         pyramiding=100,
          default_qty_type=strategy.percent_of_equity, default_qty_value=10,
          commission_type=strategy.commission.percent, commission_value=0.05,
          slippage=2)
@@ -51,10 +51,10 @@ i_showEntryShapes = input.bool(true, "Show Entry Markers", group=GRP_STRAT)
 // After i_trailDelay bars, SL is updated to the lowest low / highest high
 // of the last i_trailBars bars.  It only moves in the favorable direction.
 i_trailEnabled = input.bool(false, "Trailing SL",            group=GRP_STRAT)
-i_trailDelay   = input.int(3,      "Trail: delay (bars)",    group=GRP_STRAT, minval=1,
+i_trailDelay   = input.int(1,      "Trail: delay (bars)",    group=GRP_STRAT, minval=1,
      tooltip="Wait this many bars after entry before activating the trail.\n" +
      "Prevents the trail from moving the SL before price has run.")
-i_trailBars    = input.int(5,      "Trail: lookback (bars)", group=GRP_STRAT, minval=1,
+i_trailBars    = input.int(1,      "Trail: lookback (bars)", group=GRP_STRAT, minval=1,
      tooltip="Trail SL = lowest low (long) / highest high (short) of the last N bars.\n" +
      "Larger = wider trail, smaller = tighter trail.")
 
@@ -86,10 +86,15 @@ var bool  bx_entryRetraced  = false
 var float bx_lastEntryDepth = na
 var float bx_bestRetrace    = na
 var int   bx_drawnTrades    = 0   // closed trades already visualized
+var int   bx_tradeSeq       = 0   // sequential trade number assigned on entry fill
 
 // ── Dynamic SL state ────────────────────────────────────────────────────────
 // sl_current: the effective SL for the open trade, updated each bar.
-var float sl_current = na
+// sl_trail_prev / sl_trail_prev_bar: previous-bar values used to draw
+//   one line segment per bar, forming the SL staircase path.
+var float sl_current        = na
+var float sl_trail_prev     = na
+var int   sl_trail_prev_bar = na
 
 // ── BAR LIMIT GUARD ─────────────────────────────────────────────────────────
 bx_inRange = i_bxBarLimit == 0 or bar_index >= (last_bar_index - i_bxBarLimit)
@@ -502,20 +507,57 @@ if i_bxEnabled and bx_inRange and bx_phase != PHASE_NONE and not na(bx_boxDraw)
         line.set_xy1(bx_midLine, bx_startIdx, bxLiveConfirm)
         line.set_xy2(bx_midLine, time, bxLiveConfirm)
 
+trailLongCandidate  = ta.lowest(low, i_trailBars)
+trailShortCandidate = ta.highest(high, i_trailBars)
+
 // ── STRATEGY EXECUTION ───────────────────────────────────────────────────────
-// Initial SL = previous bar's wick (the retrace candle that triggered the signal).
-// Long:  SL = low[1]   — lowest wick of the bar before the breakout
-// Short: SL = high[1]  — highest wick of the bar before the breakout
-// Orders fill on the next bar's open (default Pine Script behavior).
+// Every entry signal is submitted.
+// Pyramiding is enabled so repeated same-direction signals become additional
+// entries instead of being silently dropped.
 if bx_entrySignalUp
-    sl_current := low[1]
     strategy.entry("Long", strategy.long, comment="BX Long")
-    strategy.exit("Long Exit", from_entry="Long", stop=sl_current, comment="SL")
 
 if bx_entrySignalDn
-    sl_current := high[1]
     strategy.entry("Short", strategy.short, comment="BX Short")
-    strategy.exit("Short Exit", from_entry="Short", stop=sl_current, comment="SL")
+
+// Attach the initial SL only after the new trade actually fills.
+// Same-direction add-ons can only tighten the shared stop, never loosen it.
+if barstate.isconfirmed
+    totalTradesNow  = strategy.closedtrades + strategy.opentrades
+    totalTradesPrev = nz(strategy.closedtrades[1], 0) + nz(strategy.opentrades[1], 0)
+    newTradeCount   = totalTradesNow - totalTradesPrev
+    newOpenTrades   = math.min(newTradeCount, strategy.opentrades)
+
+    if newOpenTrades > 0
+        prevPos = nz(strategy.position_size[1], 0)
+        prevDir = prevPos > 0 ? DIR_UP : prevPos < 0 ? DIR_DOWN : PHASE_NONE
+        for openIdx = strategy.opentrades - newOpenTrades to strategy.opentrades - 1
+            entryIsLong = strategy.opentrades.size(openIdx) > 0
+            entrySL     = entryIsLong ? low[1] : high[1]
+            sameDirAddOn = entryIsLong ? prevDir == DIR_UP : prevDir == DIR_DOWN
+
+            if sameDirAddOn
+                sl_current := entryIsLong
+                     ? math.max(nz(sl_current, entrySL), entrySL)
+                     : math.min(nz(sl_current, entrySL), entrySL)
+            else
+                sl_current        := entrySL
+                sl_trail_prev     := sl_current
+                sl_trail_prev_bar := bar_index - 1
+
+            if entryIsLong
+                strategy.exit("Long Exit", from_entry="Long", stop=sl_current, comment="SL")
+            else
+                strategy.exit("Short Exit", from_entry="Short", stop=sl_current, comment="SL")
+
+            bx_tradeSeq += 1
+            label.new(strategy.opentrades.entry_bar_index(openIdx),
+                 strategy.opentrades.entry_price(openIdx),
+                 "#" + str.tostring(bx_tradeSeq),
+                 style=entryIsLong ? label.style_label_up : label.style_label_down,
+                 color=color.new(color.gray, 50), textcolor=color.white, size=size.small)
+
+            prevDir := entryIsLong ? DIR_UP : DIR_DOWN
 
 // ── DYNAMIC SL (Trailing) ───────────────────────────────────────────────────
 // Runs every confirmed bar while a position is open.
@@ -531,10 +573,10 @@ if barstate.isconfirmed and strategy.position_size != 0
     // math.max / math.min ensures the SL never moves backward.
     if i_trailEnabled and barsOpen >= i_trailDelay
         if isLong
-            trailSL = ta.lowest(low, i_trailBars)
+            trailSL = trailLongCandidate
             newSL  := math.max(nz(newSL, trailSL), trailSL)
         else
-            trailSL = ta.highest(high, i_trailBars)
+            trailSL = trailShortCandidate
             newSL  := math.min(nz(newSL, trailSL), trailSL)
 
     // Apply updated SL if it moved
@@ -545,9 +587,24 @@ if barstate.isconfirmed and strategy.position_size != 0
         else
             strategy.exit("Short Exit", from_entry="Short", stop=sl_current)
 
+    // ── Draw SL trail path segment ─────────────────────────────────────────
+    // One horizontal segment per bar plus a vertical step when the SL moves.
+    // Segments persist after the trade closes — full history stays visible.
+    if not na(sl_trail_prev) and not na(sl_current) and not na(sl_trail_prev_bar)
+        segColor = isLong ? color.new(color.aqua, 0) : color.new(color.fuchsia, 0)
+        line.new(sl_trail_prev_bar, sl_trail_prev, bar_index, sl_trail_prev,
+             style=line.style_solid, color=segColor, width=2)
+        if sl_current != sl_trail_prev
+            line.new(bar_index, sl_trail_prev, bar_index, sl_current,
+                 style=line.style_solid, color=segColor, width=2)
+    sl_trail_prev     := sl_current
+    sl_trail_prev_bar := bar_index
+
 // Reset SL state when flat
 if strategy.position_size == 0
-    sl_current := na
+    sl_current        := na
+    sl_trail_prev     := na
+    sl_trail_prev_bar := na
 
 // Active SL level: visible red line while a trade is open
 plot(strategy.position_size != 0 ? sl_current : na,
@@ -567,10 +624,6 @@ if strategy.closedtrades > bx_drawnTrades
         profit = isLong ? xPrice - ePrice : ePrice - xPrice
         lColor = profit >= 0 ? color.new(color.green, 0) : color.new(color.red, 0)
         idStr  = "#" + str.tostring(i + 1)
-        // Entry label: ID number at fill price
-        label.new(eBar, ePrice, idStr,
-             style=isLong ? label.style_label_up : label.style_label_down,
-             color=color.new(color.gray, 50), textcolor=color.white, size=size.small)
         // Dotted line connecting entry fill to exit fill
         line.new(eBar, ePrice, xBar, xPrice,
              style=line.style_dotted, color=lColor, width=2)
