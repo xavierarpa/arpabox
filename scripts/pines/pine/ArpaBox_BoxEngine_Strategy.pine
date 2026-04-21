@@ -48,6 +48,7 @@ var string BX_CONFIRM_LINE_STYLE = line.style_solid
 
 GRP_STRAT = "▸ Strategy"
 i_showEntryShapes = input.bool(true, "Show Entry Markers", group=GRP_STRAT)
+i_compactChartAnnotations = input.bool(true, "Compact Chart Annotations", group=GRP_STRAT, tooltip="Reduce overlapping by hiding TradingView order comments and moving custom labels above/below bars.")
 i_slByStructure = input.bool(false, "SL By Structure / Box", group=GRP_STRAT, tooltip="Unchecked: SL is based on the signal candle wick.\nChecked: SL is based on the signal box floor/ceiling and ratchets on each new same-direction box.")
 i_partialCloseOnBreak = input.bool(false, "Partial Close On Box Break", group=GRP_STRAT, tooltip="On a continuation box break, close a configurable percentage of the current open position. Independent from TP At Opposite Box Edge.")
 i_partialClosePctOnBreak = input.int(50, "Partial Close % On Box Break", group=GRP_STRAT, minval=1, maxval=100, tooltip="Percentage of the current open position to close on a continuation box break.")
@@ -393,18 +394,28 @@ if barstate.isconfirmed
             if bxBreak != 0
                 closeLongOnBreak  = i_partialCloseOnBreak and bxBreak == 1 and strategy.position_size > 0 and bx_dir == DIR_UP
                 closeShortOnBreak = i_partialCloseOnBreak and bxBreak == 1 and strategy.position_size < 0 and bx_dir == DIR_DOWN
-                partialCloseText  = "PC " + str.tostring(i_partialClosePctOnBreak) + "%"
+                partialCloseText  = i_compactChartAnnotations ? "PC" + str.tostring(i_partialClosePctOnBreak) : "PC " + str.tostring(i_partialClosePctOnBreak) + "%"
 
                 if closeLongOnBreak
-                    strategy.close("Long", qty_percent=i_partialClosePctOnBreak, comment="Partial Close")
-                    label.new(bar_index, high, partialCloseText,
-                         style=label.style_label_down, color=color.new(color.orange, 20),
-                         textcolor=color.white, size=size.tiny)
+                    strategy.close("Long", qty_percent=i_partialClosePctOnBreak, comment=i_compactChartAnnotations ? "" : "Partial Close")
+                    if i_compactChartAnnotations
+                        label.new(bar_index, na, partialCloseText,
+                             yloc=yloc.abovebar, style=label.style_label_down,
+                             color=color.new(color.orange, 75), textcolor=color.white, size=size.tiny)
+                    else
+                        label.new(bar_index, high, partialCloseText,
+                             style=label.style_label_down, color=color.new(color.orange, 20),
+                             textcolor=color.white, size=size.tiny)
                 if closeShortOnBreak
-                    strategy.close("Short", qty_percent=i_partialClosePctOnBreak, comment="Partial Close")
-                    label.new(bar_index, low, partialCloseText,
-                         style=label.style_label_up, color=color.new(color.orange, 20),
-                         textcolor=color.white, size=size.tiny)
+                    strategy.close("Short", qty_percent=i_partialClosePctOnBreak, comment=i_compactChartAnnotations ? "" : "Partial Close")
+                    if i_compactChartAnnotations
+                        label.new(bar_index, na, partialCloseText,
+                             yloc=yloc.belowbar, style=label.style_label_up,
+                             color=color.new(color.orange, 75), textcolor=color.white, size=size.tiny)
+                    else
+                        label.new(bar_index, low, partialCloseText,
+                             style=label.style_label_up, color=color.new(color.orange, 20),
+                             textcolor=color.white, size=size.tiny)
 
                 // Close old box as BROKEN
                 if not na(bx_boxDraw)
@@ -543,6 +554,9 @@ if i_bxEnabled and bx_inRange and bx_phase != PHASE_NONE and not na(bx_boxDraw)
 
 trailLongCandidate  = ta.lowest(low, i_trailBars)
 trailShortCandidate = ta.highest(high, i_trailBars)
+entryLongComment    = i_compactChartAnnotations ? "" : "BX Long"
+entryShortComment   = i_compactChartAnnotations ? "" : "BX Short"
+exitOrderComment    = i_compactChartAnnotations ? "" : i_tpAtBoxEdge ? "SL/TP" : "SL"
 
 // ── STRATEGY EXECUTION ───────────────────────────────────────────────────────
 // Every entry signal is submitted.
@@ -551,11 +565,11 @@ trailShortCandidate = ta.highest(high, i_trailBars)
 bx_canAttemptEntry = i_maxAttemptsPerBox == 0 or bx_entryAttempts < i_maxAttemptsPerBox
 
 if bx_entrySignalUp and bx_canAttemptEntry
-    strategy.entry("Long", strategy.long, comment="BX Long")
+    strategy.entry("Long", strategy.long, comment=entryLongComment)
     bx_entryAttempts += 1
 
 if bx_entrySignalDn and bx_canAttemptEntry
-    strategy.entry("Short", strategy.short, comment="BX Short")
+    strategy.entry("Short", strategy.short, comment=entryShortComment)
     bx_entryAttempts += 1
 
 // Attach the initial SL only after the new trade actually fills.
@@ -596,16 +610,23 @@ if barstate.isconfirmed
             exitTP = i_tpAtBoxEdge ? tp_current : na
 
             if entryIsLong
-                strategy.exit("Long Exit", from_entry="Long", stop=sl_current, limit=exitTP, comment=i_tpAtBoxEdge ? "SL/TP" : "SL")
+                strategy.exit("Long Exit", from_entry="Long", stop=sl_current, limit=exitTP, comment=exitOrderComment)
             else
-                strategy.exit("Short Exit", from_entry="Short", stop=sl_current, limit=exitTP, comment=i_tpAtBoxEdge ? "SL/TP" : "SL")
+                strategy.exit("Short Exit", from_entry="Short", stop=sl_current, limit=exitTP, comment=exitOrderComment)
 
             bx_tradeSeq += 1
-            label.new(strategy.opentrades.entry_bar_index(openIdx),
-                 strategy.opentrades.entry_price(openIdx),
-                 "#" + str.tostring(bx_tradeSeq),
-                 style=entryIsLong ? label.style_label_up : label.style_label_down,
-                 color=color.new(color.gray, 50), textcolor=color.white, size=size.small)
+            if i_compactChartAnnotations
+                label.new(strategy.opentrades.entry_bar_index(openIdx), na,
+                     "#" + str.tostring(bx_tradeSeq),
+                     yloc=entryIsLong ? yloc.belowbar : yloc.abovebar,
+                     style=entryIsLong ? label.style_label_up : label.style_label_down,
+                     color=color.new(color.gray, 80), textcolor=color.white, size=size.tiny)
+            else
+                label.new(strategy.opentrades.entry_bar_index(openIdx),
+                     strategy.opentrades.entry_price(openIdx),
+                     "#" + str.tostring(bx_tradeSeq),
+                     style=entryIsLong ? label.style_label_up : label.style_label_down,
+                     color=color.new(color.gray, 50), textcolor=color.white, size=size.small)
 
             prevDir := entryIsLong ? DIR_UP : DIR_DOWN
 
@@ -640,9 +661,9 @@ if barstate.isconfirmed and strategy.position_size != 0
     if newSL != sl_current
         sl_current := newSL
         if isLong
-            strategy.exit("Long Exit",  from_entry="Long",  stop=sl_current, limit=exitTP)
+            strategy.exit("Long Exit",  from_entry="Long",  stop=sl_current, limit=exitTP, comment=exitOrderComment)
         else
-            strategy.exit("Short Exit", from_entry="Short", stop=sl_current, limit=exitTP)
+            strategy.exit("Short Exit", from_entry="Short", stop=sl_current, limit=exitTP, comment=exitOrderComment)
 
     // ── Draw SL trail path segment ─────────────────────────────────────────
     // One horizontal segment per bar plus a vertical step when the SL moves.
@@ -686,9 +707,15 @@ if strategy.closedtrades > bx_drawnTrades
         line.new(eBar, ePrice, xBar, xPrice,
              style=line.style_dotted, color=lColor, width=2)
         // Exit label: ID + result symbol
-        label.new(xBar, xPrice, idStr + (profit >= 0 ? " ✓" : " ✗"),
-             style=isLong ? label.style_label_down : label.style_label_up,
-             color=color.new(lColor, 40), textcolor=color.white, size=size.small)
+        if i_compactChartAnnotations
+            label.new(xBar, na, idStr + (profit >= 0 ? "✓" : "✗"),
+                 yloc=isLong ? yloc.abovebar : yloc.belowbar,
+                 style=isLong ? label.style_label_down : label.style_label_up,
+                 color=color.new(lColor, 80), textcolor=color.white, size=size.tiny)
+        else
+            label.new(xBar, xPrice, idStr + (profit >= 0 ? " ✓" : " ✗"),
+                 style=isLong ? label.style_label_down : label.style_label_up,
+                 color=color.new(lColor, 40), textcolor=color.white, size=size.small)
     bx_drawnTrades := strategy.closedtrades
 
 // ── ENTRY SIGNAL MARKERS ─────────────────────────────────────────────────────
