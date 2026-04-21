@@ -35,7 +35,7 @@ GRP_BOX = "▸ Box Engine"
 i_bxEnabled      = input.bool(true,    "Enable",          group=GRP_BOX)
 i_bxBarLimit     = input.int(0,      "Bar Limit",       group=GRP_BOX, minval=0, maxval=100000,
      tooltip="Only process the last N bars. 0 = no limit.")
-i_bxLookback     = input.int(1,        "Swing Lookback",  group=GRP_BOX, minval=1, maxval=100,
+i_bxLookback     = input.int(20,        "Swing Lookback",  group=GRP_BOX, minval=1, maxval=100,
      tooltip="Candles on each side for swing high/low detection. 1 = most sensitive.")
 i_bxConfirmRatio = input.float(0.4865,   "Confirm Ratio",   group=GRP_BOX, minval=0, maxval=1, step=0.05,
      tooltip="Proportion of the range price must retrace to confirm (0.50 = 50%).")
@@ -49,6 +49,7 @@ var string BX_CONFIRM_LINE_STYLE = line.style_solid
 GRP_STRAT = "▸ Strategy"
 i_showEntryShapes = input.bool(true, "Show Entry Markers", group=GRP_STRAT)
 i_slByStructure = input.bool(false, "SL By Structure / Box", group=GRP_STRAT, tooltip="Unchecked: SL is based on the signal candle wick.\nChecked: SL is based on the signal box floor/ceiling and ratchets on each new same-direction box.")
+i_partialCloseOnBreak = input.bool(false, "Close 50% On Box Break", group=GRP_STRAT, tooltip="On a continuation box break, close 50% of the current open position. Independent from TP At Opposite Box Edge.")
 i_tpAtBoxEdge = input.bool(false, "TP At Opposite Box Edge", group=GRP_STRAT, tooltip="Long TP = current box top. Short TP = current box bottom, based on the signal box.")
 i_maxAttemptsPerBox = input.int(0, "Max Attempts per Box", group=GRP_STRAT, minval=0, tooltip="0 = unlimited. 1 = only the first entry signal per box is traded. 2 = at most two entries per box.")
 
@@ -389,6 +390,14 @@ if barstate.isconfirmed
                     bxBreak := -1
 
             if bxBreak != 0
+                closeLongOnBreak  = i_partialCloseOnBreak and bxBreak == 1 and strategy.position_size > 0 and bx_dir == DIR_UP
+                closeShortOnBreak = i_partialCloseOnBreak and bxBreak == 1 and strategy.position_size < 0 and bx_dir == DIR_DOWN
+
+                if closeLongOnBreak
+                    strategy.close("Long", qty_percent=50, comment="Partial Close")
+                if closeShortOnBreak
+                    strategy.close("Short", qty_percent=50, comment="Partial Close")
+
                 // Close old box as BROKEN
                 if not na(bx_boxDraw)
                     box.set_right(bx_boxDraw, time)
