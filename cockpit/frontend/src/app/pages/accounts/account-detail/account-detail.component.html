@@ -122,7 +122,7 @@
         <span class="positions-count">{{ isMT5() ? mt5Positions().length : positions().length }}</span>
       }
       <div class="refresh-controls">
-        @if (isMT5() && hasPositions()) {
+        @if (hasPositions()) {
           <button mat-stroked-button color="warn" class="close-all-btn"
                   [disabled]="isReadonly() || closingAll() || closingTicket() !== null"
                   (click)="closeAllPositions()"
@@ -220,6 +220,7 @@
                     }
                   </th>
                 }
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -260,6 +261,18 @@
                   </td>
                   <td>{{ pos.openDateTime | date:'dd/MM/yy HH:mm' }}</td>
                   <td class="right">${{ (pos.totalFees ?? 0) + (pos.totalExternalFees ?? 0) | number:'1.2-2' }}</td>
+                  <td class="center">
+                    <button mat-icon-button color="warn" class="close-pos-btn"
+                            [disabled]="isReadonly() || closingTicket() !== null || closingAll()"
+                            (click)="closePosition(pos.positionID)"
+                            matTooltip="Close position">
+                      @if (closingTicket() === pos.positionID) {
+                        <mat-spinner diameter="16"></mat-spinner>
+                      } @else {
+                        <mat-icon>close</mat-icon>
+                      }
+                    </button>
+                  </td>
                 </tr>
               }
             </tbody>

@@ -381,7 +381,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   closePosition(ticket: number): void {
     if (this.closingTicket() !== null || this.closingAll()) return;
     this.closingTicket.set(ticket);
-    this.api.closeMt5Position(this.accountId, ticket).subscribe({
+    this.api.closeAccountPosition(this.accountId, ticket).subscribe({
       next: () => { this.closingTicket.set(null); this.refreshData(); },
       error: () => this.closingTicket.set(null),
     });
@@ -390,7 +390,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   closeAllPositions(): void {
     if (this.closingAll() || this.closingTicket() !== null) return;
     this.closingAll.set(true);
-    this.api.closeMt5AllPositions(this.accountId).subscribe({
+    this.api.closeAllAccountPositions(this.accountId).subscribe({
       next: () => { this.closingAll.set(false); this.refreshData(); },
       error: () => this.closingAll.set(false),
     });

@@ -52,6 +52,84 @@ async function getInstrumentMap(headers) {
         return instrumentCache ?? new Map();
     }
 }
+function buildEtoroHeaders(creds) {
+    return {
+        'x-request-id': randomUUID(),
+        'x-api-key': creds.apiKey,
+        'x-user-key': creds.userKey,
+    };
+}
+async function fetchEtoroPnlForEnvironment(headers, env) {
+    return fetch(`https://public-api.etoro.com/api/v1/trading/info/${env}/pnl`, {
+        headers: { ...headers, 'x-request-id': randomUUID() },
+        signal: AbortSignal.timeout(15_000),
+    });
+}
+async function detectEtoroEnvironmentAndPnl(headers) {
+    const [pnlDemo, pnlReal] = await Promise.allSettled([
+        fetchEtoroPnlForEnvironment(headers, 'demo'),
+        fetchEtoroPnlForEnvironment(headers, 'real'),
+    ]);
+    for (const [env, result] of [['demo', pnlDemo], ['real', pnlReal]]) {
+        if (result.status === 'fulfilled' && result.value.ok) {
+            return { env, pnlData: (await result.value.json()) };
+        }
+    }
+    return null;
+}
+async function detectEtoroReadonly(headers) {
+    try {
+        const probeRes = await fetch('https://public-api.etoro.com/api/v1/watchlists', {
+            method: 'POST',
+            headers: {
+                ...headers,
+                'x-request-id': randomUUID(),
+                'Content-Type': 'application/json',
+            },
+            body: '{"name":""}',
+            signal: AbortSignal.timeout(10_000),
+        });
+        return probeRes.status === 403;
+    }
+    catch {
+        return false;
+    }
+}
+function extractEtoroPositionIds(pnlData) {
+    const cp = pnlData.clientPortfolio;
+    if (!cp)
+        return [];
+    const positionIds = [];
+    for (const pos of cp.positions ?? []) {
+        const positionId = Number(pos.positionID);
+        if (Number.isFinite(positionId))
+            positionIds.push(positionId);
+    }
+    for (const mirror of cp.mirrors ?? []) {
+        for (const pos of mirror.positions ?? []) {
+            const positionId = Number(pos.positionID);
+            if (Number.isFinite(positionId))
+                positionIds.push(positionId);
+        }
+    }
+    return positionIds;
+}
+async function closeEtoroPosition(headers, env, positionId) {
+    const res = await fetch(`https://public-api.etoro.com/api/v1/trading/execution/${env}/market-close-orders/positions/${positionId}`, {
+        method: 'POST',
+        headers: {
+            ...headers,
+            'x-request-id': randomUUID(),
+            'Content-Type': 'application/json',
+        },
+        body: '{"UnitsToDeduct":null}',
+        signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        throw new Error(`eToro close failed (${res.status}): ${body.slice(0, 200)}`);
+    }
+}
 function enrichPositions(positions, map) {
     for (const pos of positions) {
         const info = map.get(pos.instrumentID);
@@ -325,36 +403,13 @@ accounts.get('/:id/info', async (c) => {
         if (!creds.apiKey || !creds.userKey) {
             return c.json({ error: 'Missing API Key or User Key' }, 400);
         }
-        const headers = {
-            'x-request-id': randomUUID(),
-            'x-api-key': creds.apiKey,
-            'x-user-key': creds.userKey,
-        };
+        const headers = buildEtoroHeaders(creds);
         try {
-            // Fetch PnL data (try demo first — the user key determines environment)
-            const [pnlDemo, pnlReal] = await Promise.allSettled([
-                fetch('https://public-api.etoro.com/api/v1/trading/info/demo/pnl', {
-                    headers: { ...headers, 'x-request-id': randomUUID() },
-                    signal: AbortSignal.timeout(15_000),
-                }),
-                fetch('https://public-api.etoro.com/api/v1/trading/info/real/pnl', {
-                    headers: { ...headers, 'x-request-id': randomUUID() },
-                    signal: AbortSignal.timeout(15_000),
-                }),
-            ]);
-            let pnlData = null;
-            let pnlEnv = '';
-            // The user key is tied to one environment; the other will 401/403
-            for (const [env, result] of [['demo', pnlDemo], ['real', pnlReal]]) {
-                if (result.status === 'fulfilled' && result.value.ok) {
-                    pnlData = await result.value.json();
-                    pnlEnv = env;
-                    break;
-                }
-            }
-            if (!pnlData) {
+            const resolved = await detectEtoroEnvironmentAndPnl(headers);
+            if (!resolved) {
                 return c.json({ error: 'Could not fetch PnL data from eToro' }, 502);
             }
+            const { env: pnlEnv, pnlData } = resolved;
             // Persist detected environment back to TOML if it differs
             if (pnlEnv && account.environment !== pnlEnv) {
                 const freshData = readToml();
@@ -366,23 +421,7 @@ accounts.get('/:id/info', async (c) => {
             }
             // Detect readonly vs readwrite by probing a write endpoint.
             // POST /watchlists with invalid body: 403 = readonly key, anything else = readwrite.
-            let readonly = false;
-            try {
-                const probeRes = await fetch('https://public-api.etoro.com/api/v1/watchlists', {
-                    method: 'POST',
-                    headers: {
-                        ...headers,
-                        'x-request-id': randomUUID(),
-                        'Content-Type': 'application/json',
-                    },
-                    body: '{"name":""}',
-                    signal: AbortSignal.timeout(10_000),
-                });
-                readonly = probeRes.status === 403;
-            }
-            catch {
-                // If probe fails, leave as false (unknown → assume readwrite)
-            }
+            const readonly = await detectEtoroReadonly(headers);
             // Enrich positions & orders with instrument names
             const pnl = pnlData;
             const cp = pnl.clientPortfolio;
@@ -522,6 +561,35 @@ accounts.post('/:id/close-position', async (c) => {
     const { ticket } = await c.req.json();
     if (!ticket)
         return c.json({ error: 'ticket required' }, 400);
+    const data = readToml();
+    const section = getAccountsSection(data);
+    if (!section[id])
+        return c.json({ error: 'Account not found' }, 404);
+    const account = toEntry(id, section[id]);
+    if (account.platform === 'etoro') {
+        const creds = account.credentials;
+        if (!creds.apiKey || !creds.userKey) {
+            return c.json({ error: 'Missing API Key or User Key' }, 400);
+        }
+        const headers = buildEtoroHeaders(creds);
+        const env = (account.environment === 'demo' || account.environment === 'real')
+            ? account.environment
+            : (await detectEtoroEnvironmentAndPnl(headers))?.env;
+        if (!env) {
+            return c.json({ error: 'Could not detect eToro environment' }, 502);
+        }
+        if (await detectEtoroReadonly(headers)) {
+            return c.json({ error: 'eToro account is read-only' }, 403);
+        }
+        try {
+            await closeEtoroPosition(headers, env, ticket);
+            return c.json({ ok: true });
+        }
+        catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            return c.json({ error: msg }, 500);
+        }
+    }
     const tm = getTerminalManager();
     const instance = tm.getInstance(id);
     if (!instance || (instance.status !== 'running' && instance.status !== 'unhealthy')) {
@@ -538,6 +606,36 @@ accounts.post('/:id/close-position', async (c) => {
 // ── POST /:id/close-all — close all open MT5 positions ──────────────────────
 accounts.post('/:id/close-all', async (c) => {
     const id = c.req.param('id');
+    const data = readToml();
+    const section = getAccountsSection(data);
+    if (!section[id])
+        return c.json({ error: 'Account not found' }, 404);
+    const account = toEntry(id, section[id]);
+    if (account.platform === 'etoro') {
+        const creds = account.credentials;
+        if (!creds.apiKey || !creds.userKey) {
+            return c.json({ error: 'Missing API Key or User Key' }, 400);
+        }
+        const headers = buildEtoroHeaders(creds);
+        const resolved = await detectEtoroEnvironmentAndPnl(headers);
+        if (!resolved) {
+            return c.json({ error: 'Could not fetch eToro portfolio' }, 502);
+        }
+        if (await detectEtoroReadonly(headers)) {
+            return c.json({ error: 'eToro account is read-only' }, 403);
+        }
+        const positionIds = extractEtoroPositionIds(resolved.pnlData);
+        let failed = 0;
+        for (const positionId of positionIds) {
+            try {
+                await closeEtoroPosition(headers, resolved.env, positionId);
+            }
+            catch {
+                failed++;
+            }
+        }
+        return c.json({ ok: failed === 0, failed });
+    }
     const tm = getTerminalManager();
     const instance = tm.getInstance(id);
     if (!instance || (instance.status !== 'running' && instance.status !== 'unhealthy')) {
