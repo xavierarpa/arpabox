@@ -14,13 +14,13 @@
 #property script_show_inputs false
 
 #import "user32.dll"
-   long FindWindowExW(long hWndParent, long hWndChildAfter, string lpszClass, string lpszWindow);
+   long GetParent(long hWnd);
    bool PostMessageW(long hWnd, uint Msg, uint wParam, uint lParam);
 #import
 
 void TileChartWindows() {
-    long hwndTerminal = TerminalInfoInteger(TERMINAL_HWND);
-    long hwndMDI = FindWindowExW(hwndTerminal, 0, "MDIClient", NULL);
+    long hwndChart = ChartGetInteger(0, CHART_WINDOW_HANDLE);
+    long hwndMDI = hwndChart != 0 ? GetParent(hwndChart) : 0;
     if (hwndMDI != 0)
         PostMessageW(hwndMDI, 0x0226, 0, 0); // WM_MDITILE / MDITILE_VERTICAL
 }

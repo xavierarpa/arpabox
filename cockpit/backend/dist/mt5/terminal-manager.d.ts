@@ -5,6 +5,7 @@ export declare class TerminalManager {
     private healthTimer;
     private portablesRoot;
     constructor(portablesRoot: string);
+    getPortableDir(accountId: string): string;
     /**
      * Register an externally-running EA instance (manual mode).
      * No portable dir, no process — just records the port/auth so bridgeCall works.
@@ -17,16 +18,12 @@ export declare class TerminalManager {
         deletePortable?: boolean;
     }): Promise<void>;
     getInstance(accountId: string): TerminalInstance | undefined;
-    getPortableDir(accountId: string): string;
     getUrl(accountId: string): string;
     getAllInstances(): TerminalInstance[];
     startHealthMonitor(): void;
     stopHealthMonitor(): void;
     shutdown(): Promise<void>;
     private requireInstance;
-    private stripIniStartup;
-    /** Strip [StartUp] from a portable's bridge.ini (public — called on auto-register). */
-    cleanIniStartup(accountId: string): Promise<void>;
     private killPortableProcess;
     private allocatePort;
     private setupPortableDir;

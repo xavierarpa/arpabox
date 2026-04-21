@@ -37,6 +37,9 @@ export class TerminalManager {
     constructor(portablesRoot) {
         this.portablesRoot = portablesRoot;
     }
+    getPortableDir(accountId) {
+        return join(this.portablesRoot, `mt5_${accountId}`);
+    }
     // --- Public API ---
     /**
      * Register an externally-running EA instance (manual mode).
@@ -75,7 +78,7 @@ export class TerminalManager {
         }
         const port = this.allocatePort();
         const authToken = randomBytes(16).toString('hex');
-        const portableDir = join(this.portablesRoot, `mt5_${account.id}`);
+        const portableDir = this.getPortableDir(account.id);
         const instance = {
             account,
             port,
@@ -115,9 +118,6 @@ export class TerminalManager {
         const iniPath = join(instance.portableDir, 'config', 'bridge.ini');
         const proc = spawn(terminalExe, ['/portable', `/config:${iniPath}`], {
             cwd: instance.portableDir,
-            // Keep in Node's process group (no detached) so Windows Job Objects
-            // automatically terminate MT5 when the backend is force-killed.
-            // proc.unref() still allows Node's event loop to exit independently.
             stdio: 'ignore',
             windowsVerbatimArguments: true,
         });
@@ -137,16 +137,11 @@ export class TerminalManager {
         // Wait for EA to come online — first launch may take longer (broker handshake, history download)
         const ready = await this.waitForHealth(instance, 60_000);
         instance.status = ready ? 'running' : 'unhealthy';
-        // After the EA is confirmed healthy, strip [StartUp] from the INI so
-        // subsequent launches reload the saved MT5 workspace instead of opening
-        // a brand-new chart window every time.
-        if (ready) {
-            await this.stripIniStartup(iniPath);
-        }
     }
     async stop(accountId) {
         const instance = this.instances.get(accountId);
-        // Skip truly-manual instances (no portable dir — we never owned the process)
+        // Only skip truly external manual instances. Auto-registered managed
+        // portables carry a portableDir and should still be stopped.
         if (instance?.manual && !instance.portableDir)
             return;
         if (instance?.portableDir) {
@@ -175,9 +170,6 @@ export class TerminalManager {
     }
     getInstance(accountId) {
         return this.instances.get(accountId);
-    }
-    getPortableDir(accountId) {
-        return join(this.portablesRoot, `mt5_${accountId}`);
     }
     getUrl(accountId) {
         const inst = this.requireInstance(accountId);
@@ -209,25 +201,6 @@ export class TerminalManager {
         if (!inst)
             throw new Error(`No terminal instance for account ${accountId}`);
         return inst;
-    }
-    async stripIniStartup(iniPath) {
-        try {
-            const content = await readFile(iniPath, 'utf-8');
-            // Remove the [StartUp] section so MT5 reloads its saved workspace on
-            // subsequent launches rather than opening a new chart every time.
-            const stripped = content.replace(/\[StartUp\][\s\S]*?(?=\n\[|\s*$)/, '').trimEnd() + '\n';
-            if (stripped !== content) {
-                await writeFile(iniPath, stripped, 'utf-8');
-            }
-        }
-        catch { /* ignore — non-critical */ }
-    }
-    /** Strip [StartUp] from a portable's bridge.ini (public — called on auto-register). */
-    async cleanIniStartup(accountId) {
-        const portableDir = this.instances.get(accountId)?.portableDir;
-        if (!portableDir)
-            return;
-        await this.stripIniStartup(`${portableDir}/config/bridge.ini`);
     }
     async killPortableProcess(portableDir) {
         const terminalExe = join(portableDir, 'terminal64.exe');
@@ -341,19 +314,6 @@ export class TerminalManager {
                 await cp(join(includeSource, file), join(includeTarget, file));
             }
         }
-        // Copy scripts
-        const scriptsTarget = join(targetMql5, 'Scripts', 'ArpaBox');
-        await mkdir(scriptsTarget, { recursive: true });
-        const scriptsSource = join(EA_SOURCE_DIR, 'Scripts', 'ArpaBox');
-        try {
-            const scriptFiles = await readdir(scriptsSource);
-            for (const file of scriptFiles) {
-                if (file.endsWith('.mq5') || file.endsWith('.ex5')) {
-                    await cp(join(scriptsSource, file), join(scriptsTarget, file));
-                }
-            }
-        }
-        catch { /* Scripts folder may not exist — non-critical */ }
         // Copy standard library from MT5 data folder (Trade/, etc.)
         // The install dir doesn't contain MQL5/ — it lives in AppData.
         const portableInclude = join(targetMql5, 'Include');
@@ -446,12 +406,10 @@ export class TerminalManager {
         return false;
     }
     async checkAllHealth() {
-        const now = Date.now();
         for (const instance of this.instances.values()) {
             const shouldProbe = instance.status === 'running'
                 || instance.status === 'unhealthy'
-                || instance.status === 'stopped' // always retry stopped — bridge may have come up
-                || (instance.lastHealthCheck !== null && now - instance.lastHealthCheck > 60_000);
+                || (instance.status === 'stopped' && instance.lastHealthCheck === null);
             if (!shouldProbe)
                 continue;
             const health = await checkHealth(instance);

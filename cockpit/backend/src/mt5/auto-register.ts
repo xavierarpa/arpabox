@@ -129,6 +129,10 @@ export async function autoRegisterMt5Accounts(): Promise<void> {
     const health = await probePersistedBridge(bridgePort, authToken);
     if (health?.ok) {
       const instance = tm.registerManual(manualAccount, bridgePort, authToken);
+      const portableDir = tm.getPortableDir(id);
+      if (existsSync(portableDir)) {
+        instance.portableDir = portableDir;
+      }
       instance.status = 'running';
       instance.lastHealthCheck = Date.now();
       console.log(`[MT5] Auto-registered ${acct.label ?? id}: port ${bridgePort} ✓ (login ${health.login})`);

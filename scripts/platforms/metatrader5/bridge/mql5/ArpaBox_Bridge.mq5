@@ -12,14 +12,14 @@
 #include <ArpaBox/BridgeEndpoints.mqh>
 
 #import "user32.dll"
-   long FindWindowExW(long hWndParent, long hWndChildAfter, string lpszClass, string lpszWindow);
+   long GetParent(long hWnd);
    bool PostMessageW(long hWnd, uint Msg, uint wParam, uint lParam);
 #import
 
-// Sends WM_MDITILE to the MDI client so all chart windows resize to fill the terminal.
+// Sends WM_MDITILE to the chart container so all chart windows resize to fill the terminal.
 void TileChartWindows() {
-    long hwndTerminal = TerminalInfoInteger(TERMINAL_HWND);
-    long hwndMDI = FindWindowExW(hwndTerminal, 0, "MDIClient", NULL);
+    long hwndChart = ChartGetInteger(0, CHART_WINDOW_HANDLE);
+    long hwndMDI = hwndChart != 0 ? GetParent(hwndChart) : 0;
     if (hwndMDI != 0)
         PostMessageW(hwndMDI, 0x0226, 0, 0); // WM_MDITILE / MDITILE_VERTICAL
 }
@@ -73,7 +73,7 @@ int OnInit() {
     }
     TileChartWindows();
 
-    Print("[Bridge] ArpaBox Bridge EA started — port ", InpHttpPort,
+    Print("[Bridge] ArpaBox Bridge EA started - port ", InpHttpPort,
           ", login ", AccountInfoInteger(ACCOUNT_LOGIN),
           ", server ", AccountInfoString(ACCOUNT_SERVER));
     return INIT_SUCCEEDED;
@@ -125,7 +125,7 @@ void OnTimer() {
             HttpRequest req = ParseHttpRequest(raw);
 
             if (!HandleRoute(sock, req, InpAuthToken)) {
-                // No route matched → 404
+                // No route matched -> 404
                 string errBody = "{\"error\":\"not found\",\"path\":\"" + JsonEscape(req.path) + "\"}";
                 SendJsonResponse(sock, 404, errBody);
             }

@@ -71,3 +71,7 @@ process.on('SIGTERM', async () => {
   await shutdownTerminalManager();
   process.exit(0);
 });
+process.on('SIGHUP', async () => {
+  await shutdownTerminalManager();
+  process.exit(0);
+});

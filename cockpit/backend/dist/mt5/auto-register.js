@@ -97,13 +97,9 @@ export async function autoRegisterMt5Accounts() {
         const health = await probePersistedBridge(bridgePort, authToken);
         if (health?.ok) {
             const instance = tm.registerManual(manualAccount, bridgePort, authToken);
-            // If a managed portable exists on disk for this account, record its path
-            // so shutdown() can kill the terminal64.exe process on exit.
             const portableDir = tm.getPortableDir(id);
             if (existsSync(portableDir)) {
                 instance.portableDir = portableDir;
-                // Strip [StartUp] from the INI so MT5 won't open a new chart next launch.
-                await tm.cleanIniStartup(id);
             }
             instance.status = 'running';
             instance.lastHealthCheck = Date.now();

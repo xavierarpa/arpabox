@@ -49,6 +49,10 @@ export class TerminalManager {
     this.portablesRoot = portablesRoot;
   }
 
+  getPortableDir(accountId: string): string {
+    return join(this.portablesRoot, `mt5_${accountId}`);
+  }
+
   // --- Public API ---
 
   /**
@@ -92,7 +96,7 @@ export class TerminalManager {
 
     const port = this.allocatePort();
     const authToken = randomBytes(16).toString('hex');
-    const portableDir = join(this.portablesRoot, `mt5_${account.id}`);
+    const portableDir = this.getPortableDir(account.id);
 
     const instance: TerminalInstance = {
       account,
@@ -139,7 +143,6 @@ export class TerminalManager {
 
     const proc = spawn(terminalExe, ['/portable', `/config:${iniPath}`], {
       cwd: instance.portableDir,
-      detached: true,
       stdio: 'ignore',
       windowsVerbatimArguments: true,
     });
@@ -166,8 +169,9 @@ export class TerminalManager {
 
   async stop(accountId: string): Promise<void> {
     const instance = this.instances.get(accountId);
-    // Don't kill manual instances — we don't own the process
-    if (instance?.manual) return;
+    // Only skip truly external manual instances. Auto-registered managed
+    // portables carry a portableDir and should still be stopped.
+    if (instance?.manual && !instance.portableDir) return;
 
     if (instance?.portableDir) {
       await this.killPortableProcess(instance.portableDir);
