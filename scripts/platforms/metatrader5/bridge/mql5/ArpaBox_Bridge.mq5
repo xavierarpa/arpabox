@@ -13,15 +13,24 @@
 
 #import "user32.dll"
    long GetParent(long hWnd);
-   bool PostMessageW(long hWnd, uint Msg, uint wParam, uint lParam);
+   long SendMessageW(long hWnd, uint Msg, long wParam, long lParam);
 #import
 
-// Sends WM_MDITILE to the chart container so all chart windows resize to fill the terminal.
-void TileChartWindows() {
+// Maximizes a single chart or tiles multiple charts in the MDI container.
+void ArrangeChartWindows() {
     long hwndChart = ChartGetInteger(0, CHART_WINDOW_HANDLE);
     long hwndMDI = hwndChart != 0 ? GetParent(hwndChart) : 0;
-    if (hwndMDI != 0)
-        PostMessageW(hwndMDI, 0x0226, 0, 0); // WM_MDITILE / MDITILE_VERTICAL
+    if (hwndMDI == 0 || hwndChart == 0)
+        return;
+
+    int chartCount = 0;
+    for (long cid = ChartFirst(); cid >= 0; cid = ChartNext(cid))
+        chartCount++;
+
+    if (chartCount <= 1)
+        SendMessageW(hwndMDI, 0x0225, hwndChart, 0); // WM_MDIMAXIMIZE
+    else
+        SendMessageW(hwndMDI, 0x0226, 0, 0); // WM_MDITILE / MDITILE_VERTICAL
 }
 
 // --- Inputs ---
@@ -71,7 +80,7 @@ int OnInit() {
         }
         cid = next;
     }
-    TileChartWindows();
+    ArrangeChartWindows();
 
     Print("[Bridge] ArpaBox Bridge EA started - port ", InpHttpPort,
           ", login ", AccountInfoInteger(ACCOUNT_LOGIN),
