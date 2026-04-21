@@ -341,6 +341,19 @@ export class TerminalManager {
                 await cp(join(includeSource, file), join(includeTarget, file));
             }
         }
+        // Copy scripts
+        const scriptsTarget = join(targetMql5, 'Scripts', 'ArpaBox');
+        await mkdir(scriptsTarget, { recursive: true });
+        const scriptsSource = join(EA_SOURCE_DIR, 'Scripts', 'ArpaBox');
+        try {
+            const scriptFiles = await readdir(scriptsSource);
+            for (const file of scriptFiles) {
+                if (file.endsWith('.mq5') || file.endsWith('.ex5')) {
+                    await cp(join(scriptsSource, file), join(scriptsTarget, file));
+                }
+            }
+        }
+        catch { /* Scripts folder may not exist — non-critical */ }
         // Copy standard library from MT5 data folder (Trade/, etc.)
         // The install dir doesn't contain MQL5/ — it lives in AppData.
         const portableInclude = join(targetMql5, 'Include');

@@ -71,8 +71,3 @@ process.on('SIGTERM', async () => {
   await shutdownTerminalManager();
   process.exit(0);
 });
-// SIGHUP is sent when the terminal window is closed (VS Code integrated terminal)
-process.on('SIGHUP', async () => {
-  await shutdownTerminalManager();
-  process.exit(0);
-});

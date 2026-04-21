@@ -1,10 +1,17 @@
 /** Cockpit — launch backend + open frontend. */
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { execSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { execFileSync, execSync, spawn } from 'node:child_process';
 import { select } from '@inquirer/prompts';
 import { info, error, success } from '../ui.js';
 const IS_WIN = process.platform === 'win32';
+const TERMINAL_STATE_DIR = resolve(tmpdir(), 'arpabox-cli-cockpit');
+const BACKEND_TERMINAL_TITLE = 'ArpaBox Backend';
+const FRONTEND_TERMINAL_TITLE = 'ArpaBox Frontend';
+const BACKEND_TERMINAL_COMMAND = 'node dist/index.js';
+const FRONTEND_TERMINAL_COMMAND = 'npx ng serve --open';
 /** Ask the backend to gracefully shut down MT5 portables before we force-kill it. */
 async function gracefulBackendShutdown(port) {
     try {
@@ -39,17 +46,73 @@ function killPort(port) {
     }
     catch { /* port not in use — fine */ }
 }
+function getTerminalPidFile(root, terminal) {
+    const workspaceId = createHash('sha1').update(root).digest('hex').slice(0, 12);
+    return resolve(TERMINAL_STATE_DIR, `${workspaceId}-${terminal}.pid`);
+}
+function saveTerminalPid(root, terminal, pid) {
+    mkdirSync(TERMINAL_STATE_DIR, { recursive: true });
+    writeFileSync(getTerminalPidFile(root, terminal), String(pid), 'utf-8');
+}
+function readTerminalPid(root, terminal) {
+    const pidFile = getTerminalPidFile(root, terminal);
+    if (!existsSync(pidFile))
+        return null;
+    const rawPid = readFileSync(pidFile, 'utf-8').trim();
+    return /^\d+$/.test(rawPid) ? Number(rawPid) : null;
+}
+function clearTerminalPid(root, terminal) {
+    rmSync(getTerminalPidFile(root, terminal), { force: true });
+}
+function escapePowerShell(value) {
+    return value.replace(/'/g, "''");
+}
+function killTerminalWindowByCommand(commandSnippet) {
+    if (!IS_WIN)
+        return;
+    try {
+        execFileSync('powershell.exe', [
+            '-NoProfile',
+            '-Command',
+            `Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" | Where-Object { $_.CommandLine -like '*${escapePowerShell(commandSnippet)}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`,
+        ], {
+            stdio: ['ignore', 'ignore', 'ignore'],
+        });
+    }
+    catch { /* window not running — fine */ }
+}
+function killManagedTerminal(root, terminal, commandSnippet) {
+    if (!IS_WIN)
+        return;
+    const pid = readTerminalPid(root, terminal);
+    if (pid !== null) {
+        try {
+            execSync(`taskkill /PID ${pid} /T /F`, { stdio: 'ignore' });
+        }
+        catch { /* stale pid — ignore */ }
+    }
+    clearTerminalPid(root, terminal);
+    killTerminalWindowByCommand(commandSnippet);
+}
 /**
  * Spawn a command in a new, titled terminal window.
  * On Windows uses `cmd /k` so the window stays open on crash.
  */
-function spawnInTerminal(title, cmd, cwd) {
+function spawnInTerminal(root, terminal, title, cmd, cwd) {
     if (IS_WIN) {
-        spawn('cmd', ['/c', `start "${title}" /D "${cwd}" cmd /k ${cmd}`], {
-            shell: true,
-            detached: true,
-            stdio: 'ignore',
-        }).unref();
+        const pid = Number(execFileSync('powershell.exe', [
+            '-NoProfile',
+            '-Command',
+            `$process = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/k', '"title ${title} && ${cmd}"') -WorkingDirectory '${escapePowerShell(cwd)}' -PassThru; Write-Output $process.Id`,
+        ], {
+            encoding: 'utf-8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+        }).trim());
+        if (Number.isFinite(pid) && pid > 0) {
+            saveTerminalPid(root, terminal, pid);
+            return;
+        }
+        throw new Error(`Failed to capture PID for ${title}`);
     }
     else {
         spawn(cmd, [], {
@@ -75,9 +138,11 @@ export async function runCockpit(cfg) {
         return;
     if (action === 'kill') {
         await gracefulBackendShutdown(8000);
+        killManagedTerminal(cfg.root, 'frontend', FRONTEND_TERMINAL_COMMAND);
+        killManagedTerminal(cfg.root, 'backend', BACKEND_TERMINAL_COMMAND);
         killPort(4200);
         killPort(8000);
-        success('Killed processes on ports 4200 and 8000');
+        success('Killed Cockpit frontend/backend processes and terminal windows');
         return;
     }
     if (action === 'both' || action === 'backend') {
@@ -99,9 +164,10 @@ async function startBackend(cfg) {
         return;
     }
     await gracefulBackendShutdown(8000);
+    killManagedTerminal(cfg.root, 'backend', BACKEND_TERMINAL_COMMAND);
     killPort(8000);
     info('Starting backend at http://localhost:8000 ...');
-    spawnInTerminal('ArpaBox Backend', 'node dist/index.js', backendDir);
+    spawnInTerminal(cfg.root, 'backend', BACKEND_TERMINAL_TITLE, 'node dist/index.js', backendDir);
     success('Backend process started');
 }
 async function startFrontend(cfg) {
@@ -110,9 +176,10 @@ async function startFrontend(cfg) {
         error(`Frontend directory not found: ${frontendDir}`);
         return;
     }
+    killManagedTerminal(cfg.root, 'frontend', FRONTEND_TERMINAL_COMMAND);
     killPort(4200);
     info('Starting frontend at http://localhost:4200 ...');
-    spawnInTerminal('ArpaBox Frontend', 'npx ng serve --open', frontendDir);
+    spawnInTerminal(cfg.root, 'frontend', FRONTEND_TERMINAL_TITLE, 'npx ng serve --open', frontendDir);
     success('Frontend process started');
 }
 //# sourceMappingURL=cockpit.js.map

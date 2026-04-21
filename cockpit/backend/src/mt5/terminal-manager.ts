@@ -139,9 +139,7 @@ export class TerminalManager {
 
     const proc = spawn(terminalExe, ['/portable', `/config:${iniPath}`], {
       cwd: instance.portableDir,
-      // Keep in Node's process group (no detached) so Windows Job Objects
-      // automatically terminate MT5 when the backend is force-killed.
-      // proc.unref() still allows Node's event loop to exit independently.
+      detached: true,
       stdio: 'ignore',
       windowsVerbatimArguments: true,
     });
@@ -164,19 +162,12 @@ export class TerminalManager {
     // Wait for EA to come online — first launch may take longer (broker handshake, history download)
     const ready = await this.waitForHealth(instance, 60_000);
     instance.status = ready ? 'running' : 'unhealthy';
-
-    // After the EA is confirmed healthy, strip [StartUp] from the INI so
-    // subsequent launches reload the saved MT5 workspace instead of opening
-    // a brand-new chart window every time.
-    if (ready) {
-      await this.stripIniStartup(iniPath);
-    }
   }
 
   async stop(accountId: string): Promise<void> {
     const instance = this.instances.get(accountId);
-    // Skip truly-manual instances (no portable dir — we never owned the process)
-    if (instance?.manual && !instance.portableDir) return;
+    // Don't kill manual instances — we don't own the process
+    if (instance?.manual) return;
 
     if (instance?.portableDir) {
       await this.killPortableProcess(instance.portableDir);
@@ -208,10 +199,6 @@ export class TerminalManager {
 
   getInstance(accountId: string): TerminalInstance | undefined {
     return this.instances.get(accountId);
-  }
-
-  getPortableDir(accountId: string): string {
-    return join(this.portablesRoot, `mt5_${accountId}`);
   }
 
   getUrl(accountId: string): string {
@@ -248,25 +235,6 @@ export class TerminalManager {
     const inst = this.instances.get(accountId);
     if (!inst) throw new Error(`No terminal instance for account ${accountId}`);
     return inst;
-  }
-
-  private async stripIniStartup(iniPath: string): Promise<void> {
-    try {
-      const content = await readFile(iniPath, 'utf-8');
-      // Remove the [StartUp] section so MT5 reloads its saved workspace on
-      // subsequent launches rather than opening a new chart every time.
-      const stripped = content.replace(/\[StartUp\][\s\S]*?(?=\n\[|\s*$)/, '').trimEnd() + '\n';
-      if (stripped !== content) {
-        await writeFile(iniPath, stripped, 'utf-8');
-      }
-    } catch { /* ignore — non-critical */ }
-  }
-
-  /** Strip [StartUp] from a portable's bridge.ini (public — called on auto-register). */
-  async cleanIniStartup(accountId: string): Promise<void> {
-    const portableDir = this.instances.get(accountId)?.portableDir;
-    if (!portableDir) return;
-    await this.stripIniStartup(`${portableDir}/config/bridge.ini`);
   }
 
   private async killPortableProcess(portableDir: string): Promise<void> {
@@ -490,13 +458,11 @@ export class TerminalManager {
   }
 
   private async checkAllHealth(): Promise<void> {
-    const now = Date.now();
     for (const instance of this.instances.values()) {
       const shouldProbe =
         instance.status === 'running'
         || instance.status === 'unhealthy'
-        || instance.status === 'stopped'   // always retry stopped — bridge may have come up
-        || (instance.lastHealthCheck !== null && now - instance.lastHealthCheck > 60_000);
+        || (instance.status === 'stopped' && instance.lastHealthCheck === null);
       if (!shouldProbe) continue;
 
       const health = await checkHealth(instance);

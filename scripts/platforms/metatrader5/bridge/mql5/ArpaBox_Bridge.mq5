@@ -11,6 +11,19 @@
 #include <ArpaBox/HttpLib.mqh>
 #include <ArpaBox/BridgeEndpoints.mqh>
 
+#import "user32.dll"
+   long FindWindowExW(long hWndParent, long hWndChildAfter, string lpszClass, string lpszWindow);
+   bool PostMessageW(long hWnd, uint Msg, uint wParam, uint lParam);
+#import
+
+// Sends WM_MDITILE to the MDI client so all chart windows resize to fill the terminal.
+void TileChartWindows() {
+    long hwndTerminal = TerminalInfoInteger(TERMINAL_HWND);
+    long hwndMDI = FindWindowExW(hwndTerminal, 0, "MDIClient", NULL);
+    if (hwndMDI != 0)
+        PostMessageW(hwndMDI, 0x0226, 0, 0); // WM_MDITILE / MDITILE_VERTICAL
+}
+
 // --- Inputs ---
 input int    InpHttpPort  = 8890;  // HTTP server port
 input string InpAuthToken = "";    // Auth token (empty = no auth)
@@ -43,6 +56,23 @@ int OnInit() {
     }
 
     EventSetMillisecondTimer(InpTimerMs);
+    // Mark this chart as the active bridge chart.
+    ChartSetString(0, CHART_COMMENT, "arpabox-bridge");
+
+    // Close duplicate charts. Any chart marked with "arpabox" in its comment is
+    // intentional (bridge = "arpabox-bridge", strategy EA = "arpabox-ea") and is kept.
+    long myChart = ChartID();
+    for (long cid = ChartFirst(); cid >= 0; ) {
+        long next = ChartNext(cid);
+        if (cid != myChart) {
+            string comment = ChartGetString(cid, CHART_COMMENT);
+            if (StringFind(StringToLower(comment), "arpabox") < 0)
+                ChartClose(cid);
+        }
+        cid = next;
+    }
+    TileChartWindows();
+
     Print("[Bridge] ArpaBox Bridge EA started — port ", InpHttpPort,
           ", login ", AccountInfoInteger(ACCOUNT_LOGIN),
           ", server ", AccountInfoString(ACCOUNT_SERVER));
