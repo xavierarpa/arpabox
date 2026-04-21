@@ -9,6 +9,16 @@ import { info, error, success } from '../ui.js';
 
 const IS_WIN = process.platform === 'win32';
 
+/** Ask the backend to gracefully shut down MT5 portables before we force-kill it. */
+async function gracefulBackendShutdown(port: number): Promise<void> {
+  try {
+    await fetch(`http://localhost:${port}/api/mt5/shutdown-portables`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(8_000),
+    });
+  } catch { /* backend not running or already dead — ignore */ }
+}
+
 function killPort(port: number): void {
   try {
     if (IS_WIN) {
@@ -64,6 +74,7 @@ export async function runCockpit(cfg: WizardConfig): Promise<void> {
   if (action === 'back') return;
 
   if (action === 'kill') {
+    await gracefulBackendShutdown(8000);
     killPort(4200);
     killPort(8000);
     success('Killed processes on ports 4200 and 8000');
@@ -86,6 +97,7 @@ async function startBackend(cfg: WizardConfig): Promise<void> {
   const distJs = resolve(backendDir, 'dist/index.js');
   if (!existsSync(distJs)) { error("Backend not built — run 'npm run build' in cockpit/backend first"); return; }
 
+  await gracefulBackendShutdown(8000);
   killPort(8000);
   info('Starting backend at http://localhost:8000 ...');
   spawnInTerminal('ArpaBox Backend', 'node dist/index.js', backendDir);

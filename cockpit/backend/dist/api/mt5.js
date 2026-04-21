@@ -1,6 +1,6 @@
 // MT5 Terminal management API routes — provision, launch, stop, status.
 import { Hono } from 'hono';
-import { getTerminalManager } from '../mt5/manager-singleton.js';
+import { getTerminalManager, shutdownTerminalManager } from '../mt5/manager-singleton.js';
 import { checkHealth } from '../mt5/terminal-health.js';
 const mt5 = new Hono();
 // ── GET /terminals — list all terminal instances ────────────────────────────
@@ -105,5 +105,12 @@ mt5.post('/terminals/:accountId/stop', async (c) => {
         const msg = err instanceof Error ? err.message : String(err);
         return c.json({ error: `Stop failed: ${msg}` }, 500);
     }
+});
+// ── POST /shutdown-portables — gracefully stop all managed MT5 terminals ─────
+// Called by the CLI before force-killing the backend process, so that
+// terminal64.exe processes are properly terminated even on forced shutdown.
+mt5.post('/shutdown-portables', async (c) => {
+    await shutdownTerminalManager();
+    return c.json({ ok: true });
 });
 export default mt5;

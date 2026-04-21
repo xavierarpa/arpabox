@@ -17,12 +17,14 @@ export declare class TerminalManager {
         deletePortable?: boolean;
     }): Promise<void>;
     getInstance(accountId: string): TerminalInstance | undefined;
+    getPortableDir(accountId: string): string;
     getUrl(accountId: string): string;
     getAllInstances(): TerminalInstance[];
     startHealthMonitor(): void;
     stopHealthMonitor(): void;
     shutdown(): Promise<void>;
     private requireInstance;
+    private stripIniStartup;
     private killPortableProcess;
     private allocatePort;
     private setupPortableDir;

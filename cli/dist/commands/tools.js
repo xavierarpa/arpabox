@@ -147,7 +147,7 @@ async function pineConvert(tool, cfg) {
 // ── Deploy to MT5 ───────────────────────────────────────────────────────────
 async function deployMt5(cfg) {
     if (!cfg.mt5_terminal_path) {
-        error('mt5.terminal_path not configured in arpabox.toml');
+        error('mt5.terminal_path not configured in arpabox.toml or arpabox.local.toml');
         return;
     }
     const mt5 = cfg.mt5_terminal_path;
