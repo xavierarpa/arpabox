@@ -75,6 +75,7 @@ var int DIR_UP          = 1
 var int DIR_DOWN        = -1
 var int MAX_TRAIL_HISTORY_LINES = 120
 var int MAX_TRADE_PATH_LINES    = 80
+var int MAX_STRUCTURE_HIGH_LINES = 120
 
 // ── STATE ───────────────────────────────────────────────────────────────────
 var int   bx_phase          = PHASE_NONE
@@ -97,6 +98,8 @@ var bool  bx_entryRetraced  = false
 var float bx_lastEntryDepth = na
 var float bx_bestRetrace    = na
 var int   bx_bestRetraceBar = na
+var float bx_structureHigh  = na
+var int   bx_structureHighBar = na
 var int   bx_entryAttempts  = 0
 var int   bx_drawnTrades    = 0   // closed trades already visualized
 var int   bx_tradeSeq       = 0   // sequential trade number assigned on entry fill
@@ -104,8 +107,13 @@ var array<line>  bx_entryBaseLines          = array.new_line()
 var array<float> bx_entryBaseLevels         = array.new_float()
 var array<int>   bx_entryBaseDirs           = array.new_int()
 var array<int>   bx_entryBaseActivationBars = array.new_int()
+var array<float> bx_entryBaseHighLevels     = array.new_float()
+var array<int>   bx_entryBaseHighBars       = array.new_int()
 var array<line>  bx_trailHistoryLines       = array.new_line()
 var array<line>  bx_tradePathLines          = array.new_line()
+var array<line>  bx_structureHighLines      = array.new_line()
+var array<float> bx_structureHighLevels     = array.new_float()
+var array<int>   bx_structureHighActivationBars = array.new_int()
 
 // ── Dynamic SL state ────────────────────────────────────────────────────────
 // sl_current: the effective SL for the open trade, updated each bar.
@@ -192,6 +200,8 @@ if barstate.isconfirmed
                 bx_locked     := bxLastExp >= i_bxLookback
                 bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, DIR_UP, i_bxConfirmRatio)
                 bx_bestRetraceBar := na
+                bx_structureHigh := na
+                bx_structureHighBar := na
                 bx_entryAttempts := 0
 
             else if bxFoundHigh and not bxFoundLow
@@ -219,6 +229,8 @@ if barstate.isconfirmed
                 bx_locked     := bxLastExp >= i_bxLookback
                 bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, DIR_DOWN, i_bxConfirmRatio)
                 bx_bestRetraceBar := na
+                bx_structureHigh := na
+                bx_structureHighBar := na
                 bx_entryAttempts := 0
 
         // ── PHASE_BUILDING: expand, lock, confirm ───────────────────────────────
@@ -289,6 +301,8 @@ if barstate.isconfirmed
                     bx_lastEntryDepth := na
                     bx_bestRetrace    := na
                     bx_bestRetraceBar := na
+                    bx_structureHigh := na
+                    bx_structureHighBar := na
                     bx_entryAttempts  := 0
                     bx_top            := bx_top
                     bx_bottom         := low
@@ -308,6 +322,8 @@ if barstate.isconfirmed
                     bx_lastEntryDepth := na
                     bx_bestRetrace    := na
                     bx_bestRetraceBar := na
+                    bx_structureHigh := na
+                    bx_structureHighBar := na
                     bx_entryAttempts  := 0
                     bx_bottom         := bx_bottom
                     bx_top            := high
@@ -338,11 +354,15 @@ if barstate.isconfirmed
                             bx_retraceIdx  := time
                             bx_bestRetrace := low
                             bx_bestRetraceBar := bar_index
+                            bx_structureHigh := high
+                            bx_structureHighBar := bar_index
                         else
                             bx_retrace     := high
                             bx_retraceIdx  := time
                             bx_bestRetrace := high
                             bx_bestRetraceBar := bar_index
+                            bx_structureHigh := high
+                            bx_structureHighBar := bar_index
 
             // Draw box (after all transitions)
             if bx_phase != PHASE_NONE
@@ -382,6 +402,11 @@ if barstate.isconfirmed
                 if na(bx_bestRetrace) or low < bx_bestRetrace
                     bx_bestRetrace := low
                     bx_bestRetraceBar := bar_index
+                    bx_structureHigh := high
+                    bx_structureHighBar := bar_index
+                else if na(bx_structureHigh) or high > bx_structureHigh
+                    bx_structureHigh := high
+                    bx_structureHighBar := bar_index
                 if low <= bx_confirmLvl
                     bx_entryRetraced := true
                 if bx_entryRetraced and high > high[1]
@@ -395,11 +420,18 @@ if barstate.isconfirmed
                             array.push(bx_entryBaseLevels, bx_bestRetrace)
                             array.push(bx_entryBaseDirs, DIR_UP)
                             array.push(bx_entryBaseActivationBars, bar_index)
+                            array.push(bx_entryBaseHighLevels, nz(bx_structureHigh, high))
+                            array.push(bx_entryBaseHighBars, nz(bx_structureHighBar, bar_index))
                     bx_entryRetraced := false
             else
                 if na(bx_bestRetrace) or high > bx_bestRetrace
                     bx_bestRetrace := high
                     bx_bestRetraceBar := bar_index
+                    bx_structureHigh := high
+                    bx_structureHighBar := bar_index
+                else if na(bx_structureHigh) or high > bx_structureHigh
+                    bx_structureHigh := high
+                    bx_structureHighBar := bar_index
                 if high >= bx_confirmLvl
                     bx_entryRetraced := true
                 if bx_entryRetraced and low < low[1]
@@ -413,6 +445,8 @@ if barstate.isconfirmed
                             array.push(bx_entryBaseLevels, bx_bestRetrace)
                             array.push(bx_entryBaseDirs, DIR_DOWN)
                             array.push(bx_entryBaseActivationBars, bar_index)
+                            array.push(bx_entryBaseHighLevels, nz(bx_structureHigh, high))
+                            array.push(bx_entryBaseHighBars, nz(bx_structureHighBar, bar_index))
                     bx_entryRetraced := false
 
             // Detect breakout by wick
@@ -485,6 +519,8 @@ if barstate.isconfirmed
                         bx_lastEntryDepth := na
                         bx_bestRetrace    := na
                         bx_bestRetraceBar := na
+                        bx_structureHigh := na
+                        bx_structureHighBar := na
                         bx_entryAttempts  := 0
                         bx_bottom         := rP
                         bx_top            := high
@@ -505,6 +541,8 @@ if barstate.isconfirmed
                         bx_lastEntryDepth := na
                         bx_bestRetrace    := na
                         bx_bestRetraceBar := na
+                        bx_structureHigh := na
+                        bx_structureHighBar := na
                         bx_entryAttempts  := 0
                         bx_top            := rP
                         bx_bottom         := low
@@ -526,6 +564,8 @@ if barstate.isconfirmed
                         bx_lastEntryDepth := na
                         bx_bestRetrace    := na
                         bx_bestRetraceBar := na
+                        bx_structureHigh := na
+                        bx_structureHighBar := na
                         bx_entryAttempts  := 0
                         bx_top            := bx_top
                         bx_bottom         := low
@@ -545,6 +585,8 @@ if barstate.isconfirmed
                         bx_lastEntryDepth := na
                         bx_bestRetrace    := na
                         bx_bestRetraceBar := na
+                        bx_structureHigh := na
+                        bx_structureHighBar := na
                         bx_entryAttempts  := 0
                         bx_bottom         := bx_bottom
                         bx_top            := high
@@ -599,14 +641,47 @@ if barstate.isconfirmed and array.size(bx_entryBaseLines) > 0
         entryBaseLevel = array.get(bx_entryBaseLevels, lineIdx)
         entryBaseDir = array.get(bx_entryBaseDirs, lineIdx)
         entryBaseActivationBar = array.get(bx_entryBaseActivationBars, lineIdx)
+        entryBaseHighLevel = array.get(bx_entryBaseHighLevels, lineIdx)
+        entryBaseHighBar = array.get(bx_entryBaseHighBars, lineIdx)
         line.set_x2(entryBaseLine, bar_index)
+
+        if high > entryBaseHighLevel
+            entryBaseHighLevel := high
+            entryBaseHighBar := bar_index
+            array.set(bx_entryBaseHighLevels, lineIdx, entryBaseHighLevel)
+            array.set(bx_entryBaseHighBars, lineIdx, entryBaseHighBar)
 
         entryBaseTouched = bar_index > entryBaseActivationBar and (entryBaseDir == DIR_UP ? low <= entryBaseLevel : high >= entryBaseLevel)
         if entryBaseTouched
+            structureHighLine = line.new(entryBaseHighBar, entryBaseHighLevel, bar_index, entryBaseHighLevel,
+                 color=color.new(color.lime, 0), width=2)
+            array.push(bx_structureHighLines, structureHighLine)
+            array.push(bx_structureHighLevels, entryBaseHighLevel)
+            array.push(bx_structureHighActivationBars, bar_index)
+            if array.size(bx_structureHighLines) > MAX_STRUCTURE_HIGH_LINES
+                oldStructureHighLine = array.shift(bx_structureHighLines)
+                line.delete(oldStructureHighLine)
+                array.shift(bx_structureHighLevels)
+                array.shift(bx_structureHighActivationBars)
             array.remove(bx_entryBaseLines, lineIdx)
             array.remove(bx_entryBaseLevels, lineIdx)
             array.remove(bx_entryBaseDirs, lineIdx)
             array.remove(bx_entryBaseActivationBars, lineIdx)
+            array.remove(bx_entryBaseHighLevels, lineIdx)
+            array.remove(bx_entryBaseHighBars, lineIdx)
+
+if barstate.isconfirmed and array.size(bx_structureHighLines) > 0
+    for lineIdx = array.size(bx_structureHighLines) - 1 to 0
+        structureHighLine = array.get(bx_structureHighLines, lineIdx)
+        structureHighLevel = array.get(bx_structureHighLevels, lineIdx)
+        structureHighActivationBar = array.get(bx_structureHighActivationBars, lineIdx)
+        line.set_x2(structureHighLine, bar_index)
+
+        structureHighTouched = bar_index > structureHighActivationBar and high >= structureHighLevel
+        if structureHighTouched
+            array.remove(bx_structureHighLines, lineIdx)
+            array.remove(bx_structureHighLevels, lineIdx)
+            array.remove(bx_structureHighActivationBars, lineIdx)
 
 trailLongCandidate  = ta.lowest(low, i_trailBars)
 trailShortCandidate = ta.highest(high, i_trailBars)
