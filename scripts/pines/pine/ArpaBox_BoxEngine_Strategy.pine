@@ -79,6 +79,7 @@ var int PHASE_BUILDING  = 1
 var int PHASE_CONFIRMED = 2
 var int DIR_UP          = 1
 var int DIR_DOWN        = -1
+var int MAX_ENTRY_SIGNAL_LINES = 120
 var int MAX_TRAIL_HISTORY_LINES = 120
 var int MAX_TRADE_PATH_LINES    = 80
 var int MAX_STRUCTURE_HIGH_LINES = 120
@@ -117,6 +118,10 @@ var array<float> bx_entryBaseHighLevels     = array.new_float()
 var array<int>   bx_entryBaseHighBars       = array.new_int()
 var array<line>  bx_trailHistoryLines       = array.new_line()
 var array<line>  bx_tradePathLines          = array.new_line()
+var array<line>  bx_entrySignalLines        = array.new_line()
+var array<float> bx_entrySignalLevels       = array.new_float()
+var array<int>   bx_entrySignalDirs         = array.new_int()
+var array<int>   bx_entrySignalActivationBars = array.new_int()
 var array<line>  bx_structureHighLines      = array.new_line()
 var array<float> bx_structureHighLevels     = array.new_float()
 var array<int>   bx_structureHighActivationBars = array.new_int()
@@ -463,6 +468,17 @@ if barstate.isconfirmed
                     if na(bx_lastEntryDepth) or bx_bestRetrace < bx_lastEntryDepth
                         bx_entrySignalUp  := true
                         bx_lastEntryDepth := bx_bestRetrace
+                        entrySignalLine = line.new(bar_index, high, bar_index, high, color=BX_CONFIRM_LINE_COLOR, width=2)
+                        array.push(bx_entrySignalLines, entrySignalLine)
+                        array.push(bx_entrySignalLevels, high)
+                        array.push(bx_entrySignalDirs, DIR_UP)
+                        array.push(bx_entrySignalActivationBars, bar_index)
+                        if array.size(bx_entrySignalLines) > MAX_ENTRY_SIGNAL_LINES
+                            oldEntrySignalLine = array.shift(bx_entrySignalLines)
+                            line.delete(oldEntrySignalLine)
+                            array.shift(bx_entrySignalLevels)
+                            array.shift(bx_entrySignalDirs)
+                            array.shift(bx_entrySignalActivationBars)
                         if not na(bx_bestRetraceBar)
                             entryBaseLine = line.new(bx_bestRetraceBar, bx_bestRetrace, bar_index, bx_bestRetrace,
                                  color=color.new(color.red, 0), width=2)
@@ -488,6 +504,17 @@ if barstate.isconfirmed
                     if na(bx_lastEntryDepth) or bx_bestRetrace > bx_lastEntryDepth
                         bx_entrySignalDn  := true
                         bx_lastEntryDepth := bx_bestRetrace
+                        entrySignalLine = line.new(bar_index, low, bar_index, low, color=BX_CONFIRM_LINE_COLOR, width=2)
+                        array.push(bx_entrySignalLines, entrySignalLine)
+                        array.push(bx_entrySignalLevels, low)
+                        array.push(bx_entrySignalDirs, DIR_DOWN)
+                        array.push(bx_entrySignalActivationBars, bar_index)
+                        if array.size(bx_entrySignalLines) > MAX_ENTRY_SIGNAL_LINES
+                            oldEntrySignalLine = array.shift(bx_entrySignalLines)
+                            line.delete(oldEntrySignalLine)
+                            array.shift(bx_entrySignalLevels)
+                            array.shift(bx_entrySignalDirs)
+                            array.shift(bx_entrySignalActivationBars)
                         if not na(bx_bestRetraceBar)
                             entryBaseLine = line.new(bx_bestRetraceBar, bx_bestRetrace, bar_index, bx_bestRetrace,
                                  color=color.new(color.red, 0), width=2)
@@ -737,6 +764,20 @@ if barstate.isconfirmed and array.size(bx_entryBaseLines) > 0
             array.remove(bx_entryBaseActivationBars, lineIdx)
             array.remove(bx_entryBaseHighLevels, lineIdx)
             array.remove(bx_entryBaseHighBars, lineIdx)
+
+if barstate.isconfirmed and array.size(bx_entrySignalLines) > 0
+    for lineIdx = array.size(bx_entrySignalLines) - 1 to 0
+        entrySignalLine = array.get(bx_entrySignalLines, lineIdx)
+        entrySignalLevel = array.get(bx_entrySignalLevels, lineIdx)
+        entrySignalDir = array.get(bx_entrySignalDirs, lineIdx)
+        entrySignalActivationBar = array.get(bx_entrySignalActivationBars, lineIdx)
+        line.set_x2(entrySignalLine, bar_index)
+        entrySignalTouched = bar_index > entrySignalActivationBar and (entrySignalDir == DIR_UP ? high >= entrySignalLevel : low <= entrySignalLevel)
+        if entrySignalTouched
+            array.remove(bx_entrySignalLines, lineIdx)
+            array.remove(bx_entrySignalLevels, lineIdx)
+            array.remove(bx_entrySignalDirs, lineIdx)
+            array.remove(bx_entrySignalActivationBars, lineIdx)
 
 if barstate.isconfirmed and array.size(bx_structureHighLines) > 0
     for lineIdx = array.size(bx_structureHighLines) - 1 to 0
