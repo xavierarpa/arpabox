@@ -20,8 +20,12 @@
 // TAKE PROFIT
 //   Controlled by a dropdown:
 //   No TP   = disabled
-//   TP      = opposite edge of the signal box
-//   Partial = partial close on continuation box break
+//   TP By Break Box              = opposite edge of the signal box
+//   TP By Own Structure High Line = the green line painted for that structure
+//
+// TP PARTIAL
+//   Optional checkbox that closes a percentage of the current remaining
+//   position on each qualifying TP event.
 //
 //@version=5
 strategy("ArpaBox — Box Engine Strategy", overlay=true, shorttitle="BX Strat",
@@ -50,15 +54,17 @@ var string BX_CONFIRM_LINE_STYLE = line.style_solid
 GRP_STRAT = "▸ Strategy"
 i_showEntryShapes = input.bool(true, "Show Entry Markers", group=GRP_STRAT)
 i_compactChartAnnotations = input.bool(true, "Compact Chart Annotations", group=GRP_STRAT, tooltip="Reduce overlapping by hiding TradingView order comments and moving custom labels above/below bars.")
-i_slByStructure = input.bool(false, "SL By Structure / Box", group=GRP_STRAT, tooltip="Unchecked: SL is based on the signal candle wick.\nChecked: SL is based on the signal box floor/ceiling and ratchets on each new same-direction box.")
-i_tpMode = input.string("Partial", "TP Mode", group=GRP_STRAT, options=["No TP", "TP", "Partial"], tooltip="No TP = disable take profit behavior.\nTP = exit at the opposite box edge.\nPartial = close part of the position on continuation box break.")
-i_partialClosePctOnBreak = input.int(50, "Partial Close % On Box Break", group=GRP_STRAT, minval=1, maxval=100, tooltip="Percentage of the current open position to close on a continuation box break.")
+i_slMode = input.string("SL By Box", "SL Mode", group=GRP_STRAT, options=["No SL", "SL By Box", "SL By Bar"], tooltip="No SL = do not place any stop loss.\nSL By Box = use the signal box floor/ceiling and ratchet on each new same-direction box.\nSL By Bar = use the bar-based stop and trailing path.")
+i_tpMode = input.string("TP By Break Box", "TP Mode", group=GRP_STRAT, options=["No TP", "TP By Break Box", "TP By Own Structure High Line"], tooltip="No TP = disable take profit behavior.\nTP By Break Box = exit at the opposite edge of the signal box.\nTP By Own Structure High Line = use the green structure-high line painted for that entry structure once it appears.")
+i_tpPartial = input.bool(false, "TP Partial", group=GRP_STRAT, tooltip="Close a percentage of the current remaining position on each qualifying TP event for the selected TP Mode.")
+i_partialClosePctOnBreak = input.int(50, "TP Partial %", group=GRP_STRAT, minval=1, maxval=100, tooltip="Percentage of the current remaining position to close on each TP Partial event. Example: 50% means 100 -> 50 -> 25 -> 12.5.")
 i_maxAttemptsPerBox = input.int(0, "Max Attempts per Box", group=GRP_STRAT, minval=0, tooltip="0 = unlimited. 1 = only the first entry signal per box is traded. 2 = at most two entries per box.")
 
 // ── Trailing Stop ──
-// Candle mode only: after i_trailDelay bars, SL is updated to the lowest low
-// / highest high of the last i_trailBars bars. It only moves in the favorable
-// direction.
+// When enabled:
+// - SL By Box ratchets box to box in the favorable direction.
+// - SL By Bar uses the bar-based trailing path after the configured delay.
+// When disabled, the initial SL remains static.
 i_trailEnabled = input.bool(false, "Trailing SL",            group=GRP_STRAT)
 i_trailDelay   = input.int(99999999,      "Trail: delay (bars)",    group=GRP_STRAT, minval=1,
      tooltip="Wait this many bars after entry before activating the trail.\n" +
@@ -120,9 +126,14 @@ var array<int>   bx_structureHighActivationBars = array.new_int()
 // sl_trail_prev / sl_trail_prev_bar: previous-bar values used to draw
 //   one line segment per bar, forming the SL staircase path.
 var float sl_current        = na
-var float tp_current        = na
 var float sl_trail_prev     = na
 var int   sl_trail_prev_bar = na
+var int   bx_entryOrderSeq  = 0
+var array<string> bx_entryIds              = array.new_string()
+var array<int>    bx_entryDirs             = array.new_int()
+var array<int>    bx_entrySignalBars       = array.new_int()
+var array<float>  bx_entryTpLevels         = array.new_float()
+var array<float>  bx_entryGreenStartLevels = array.new_float()
 
 // ── BAR LIMIT GUARD ─────────────────────────────────────────────────────────
 bx_inRange = i_bxBarLimit == 0 or bar_index >= (last_bar_index - i_bxBarLimit)
@@ -161,6 +172,45 @@ trackLine(array<line> target, line newLine, int maxCount) =>
     if array.size(target) > maxCount
         oldLine = array.shift(target)
         line.delete(oldLine)
+
+findTrackedEntryIndexById(string entryId) =>
+    result = -1
+    if array.size(bx_entryIds) > 0
+        for idx = array.size(bx_entryIds) - 1 to 0
+            if array.get(bx_entryIds, idx) == entryId
+                result := idx
+                break
+    result
+
+findTrackedEntryIndexBySignalBar(int signalBar, int dir) =>
+    result = -1
+    if array.size(bx_entryIds) > 0
+        for idx = array.size(bx_entryIds) - 1 to 0
+            if array.get(bx_entryDirs, idx) == dir and array.get(bx_entrySignalBars, idx) == signalBar
+                result := idx
+                break
+    result
+
+findOpenTradeIndexById(string entryId) =>
+    result = -1
+    if strategy.opentrades > 0
+        for openIdx = 0 to strategy.opentrades - 1
+            if strategy.opentrades.entry_id(openIdx) == entryId
+                result := openIdx
+                break
+    result
+
+cleanupTrackedEntries() =>
+    if array.size(bx_entryIds) > 0
+        for idx = array.size(bx_entryIds) - 1 to 0
+            entryId = array.get(bx_entryIds, idx)
+            signalBar = array.get(bx_entrySignalBars, idx)
+            if findOpenTradeIndexById(entryId) == -1 and bar_index > signalBar + 1
+                array.remove(bx_entryIds, idx)
+                array.remove(bx_entryDirs, idx)
+                array.remove(bx_entrySignalBars, idx)
+                array.remove(bx_entryTpLevels, idx)
+                array.remove(bx_entryGreenStartLevels, idx)
 
 // ── ENTRY SIGNAL FLAGS (per-bar) ────────────────────────────────────────────
 bx_entrySignalUp = false
@@ -463,12 +513,15 @@ if barstate.isconfirmed
                     bxBreak := -1
 
             if bxBreak != 0
-                closeLongOnBreak  = i_tpMode == "Partial" and bxBreak == 1 and strategy.position_size > 0 and bx_dir == DIR_UP
-                closeShortOnBreak = i_tpMode == "Partial" and bxBreak == 1 and strategy.position_size < 0 and bx_dir == DIR_DOWN
+                closeLongOnBreak  = i_tpPartial and i_tpMode == "TP By Break Box" and bxBreak == 1 and strategy.position_size > 0 and bx_dir == DIR_UP
+                closeShortOnBreak = i_tpPartial and i_tpMode == "TP By Break Box" and bxBreak == 1 and strategy.position_size < 0 and bx_dir == DIR_DOWN
                 partialCloseText  = i_compactChartAnnotations ? "PC" + str.tostring(i_partialClosePctOnBreak) : "PC " + str.tostring(i_partialClosePctOnBreak) + "%"
 
                 if closeLongOnBreak
-                    strategy.close("Long", qty_percent=i_partialClosePctOnBreak, comment=i_compactChartAnnotations ? "" : "Partial Close")
+                    if strategy.opentrades > 0
+                        for openIdx = 0 to strategy.opentrades - 1
+                            if strategy.opentrades.size(openIdx) > 0
+                                strategy.close(strategy.opentrades.entry_id(openIdx), qty_percent=i_partialClosePctOnBreak, comment=i_compactChartAnnotations ? "" : "Partial Close")
                     if i_compactChartAnnotations
                         label.new(bar_index, na, partialCloseText,
                              yloc=yloc.abovebar, style=label.style_label_down,
@@ -478,7 +531,10 @@ if barstate.isconfirmed
                              style=label.style_label_down, color=color.new(color.orange, 20),
                              textcolor=color.white, size=size.tiny)
                 if closeShortOnBreak
-                    strategy.close("Short", qty_percent=i_partialClosePctOnBreak, comment=i_compactChartAnnotations ? "" : "Partial Close")
+                    if strategy.opentrades > 0
+                        for openIdx = 0 to strategy.opentrades - 1
+                            if strategy.opentrades.size(openIdx) < 0
+                                strategy.close(strategy.opentrades.entry_id(openIdx), qty_percent=i_partialClosePctOnBreak, comment=i_compactChartAnnotations ? "" : "Partial Close")
                     if i_compactChartAnnotations
                         label.new(bar_index, na, partialCloseText,
                              yloc=yloc.belowbar, style=label.style_label_up,
@@ -663,6 +719,18 @@ if barstate.isconfirmed and array.size(bx_entryBaseLines) > 0
                 line.delete(oldStructureHighLine)
                 array.shift(bx_structureHighLevels)
                 array.shift(bx_structureHighActivationBars)
+            if i_tpMode == "TP By Own Structure High Line" and entryBaseDir == DIR_UP
+                entryMetaIdx = findTrackedEntryIndexBySignalBar(entryBaseActivationBar, DIR_UP)
+                if entryMetaIdx != -1
+                    entryId = array.get(bx_entryIds, entryMetaIdx)
+                    entryOpenIdx = findOpenTradeIndexById(entryId)
+                    if entryOpenIdx != -1 and entryBaseHighLevel > strategy.opentrades.entry_price(entryOpenIdx)
+                        if i_tpPartial
+                            array.set(bx_entryGreenStartLevels, entryMetaIdx, entryBaseHighLevel)
+                        else
+                            array.set(bx_entryTpLevels, entryMetaIdx, entryBaseHighLevel)
+                            strategy.exit(entryId + " Exit", from_entry=entryId, stop=sl_current, limit=entryBaseHighLevel,
+                                 comment=i_compactChartAnnotations ? "" : i_slMode != "No SL" ? "SL/TP" : "TP")
             array.remove(bx_entryBaseLines, lineIdx)
             array.remove(bx_entryBaseLevels, lineIdx)
             array.remove(bx_entryBaseDirs, lineIdx)
@@ -679,16 +747,43 @@ if barstate.isconfirmed and array.size(bx_structureHighLines) > 0
 
         structureHighTouched = bar_index > structureHighActivationBar and high >= structureHighLevel
         if structureHighTouched
+            if i_tpPartial and i_tpMode == "TP By Own Structure High Line" and strategy.position_size > 0
+                partialCloseText = i_compactChartAnnotations ? "PC" + str.tostring(i_partialClosePctOnBreak) : "PC " + str.tostring(i_partialClosePctOnBreak) + "%"
+                didPartialClose = false
+                if array.size(bx_entryIds) > 0
+                    for entryIdx = array.size(bx_entryIds) - 1 to 0
+                        entryId = array.get(bx_entryIds, entryIdx)
+                        entryDir = array.get(bx_entryDirs, entryIdx)
+                        entryGreenStartLevel = array.get(bx_entryGreenStartLevels, entryIdx)
+                        if entryDir == DIR_UP and not na(entryGreenStartLevel) and structureHighLevel >= entryGreenStartLevel and findOpenTradeIndexById(entryId) != -1
+                            strategy.close(entryId, qty_percent=i_partialClosePctOnBreak, comment=i_compactChartAnnotations ? "" : "Partial Close")
+                            didPartialClose := true
+                if didPartialClose
+                    if i_compactChartAnnotations
+                        label.new(bar_index, na, partialCloseText,
+                             yloc=yloc.abovebar, style=label.style_label_down,
+                             color=color.new(color.orange, 75), textcolor=color.white, size=size.tiny)
+                    else
+                        label.new(bar_index, structureHighLevel, partialCloseText,
+                             style=label.style_label_down, color=color.new(color.orange, 20),
+                             textcolor=color.white, size=size.tiny)
             array.remove(bx_structureHighLines, lineIdx)
             array.remove(bx_structureHighLevels, lineIdx)
             array.remove(bx_structureHighActivationBars, lineIdx)
 
 trailLongCandidate  = ta.lowest(low, i_trailBars)
 trailShortCandidate = ta.highest(high, i_trailBars)
-tpModeIsBoxEdgeTp   = i_tpMode == "TP"
+slModeHasStop       = i_slMode != "No SL"
+slModeIsBox         = i_slMode == "SL By Box"
+slModeIsBar         = i_slMode == "SL By Bar"
+slModeCanTrail      = slModeHasStop and i_trailEnabled
+tpModeIsBoxEdgeTp   = i_tpMode == "TP By Break Box"
+tpModeIsOwnStructureHighTp = i_tpMode == "TP By Own Structure High Line"
+tpModeUsesLimit    = tpModeIsBoxEdgeTp or (tpModeIsOwnStructureHighTp and not i_tpPartial)
+hasManagedExit      = slModeHasStop or tpModeUsesLimit
 entryLongComment    = i_compactChartAnnotations ? "" : "BX Long"
 entryShortComment   = i_compactChartAnnotations ? "" : "BX Short"
-exitOrderComment    = i_compactChartAnnotations ? "" : tpModeIsBoxEdgeTp ? "SL/TP" : "SL"
+exitOrderComment    = i_compactChartAnnotations ? "" : slModeHasStop and tpModeUsesLimit ? "SL/TP" : tpModeUsesLimit ? "TP" : "SL"
 
 // ── STRATEGY EXECUTION ───────────────────────────────────────────────────────
 // Every entry signal is submitted.
@@ -697,17 +792,31 @@ exitOrderComment    = i_compactChartAnnotations ? "" : tpModeIsBoxEdgeTp ? "SL/T
 bx_canAttemptEntry = i_maxAttemptsPerBox == 0 or bx_entryAttempts < i_maxAttemptsPerBox
 
 if bx_entrySignalUp and bx_canAttemptEntry
-    strategy.entry("Long", strategy.long, comment=entryLongComment)
+    bx_entryOrderSeq += 1
+    entryId = "Long " + str.tostring(bx_entryOrderSeq)
+    strategy.entry(entryId, strategy.long, comment=entryLongComment)
+    array.push(bx_entryIds, entryId)
+    array.push(bx_entryDirs, DIR_UP)
+    array.push(bx_entrySignalBars, bar_index)
+    array.push(bx_entryTpLevels, na)
+    array.push(bx_entryGreenStartLevels, na)
     bx_entryAttempts += 1
 
 if bx_entrySignalDn and bx_canAttemptEntry
-    strategy.entry("Short", strategy.short, comment=entryShortComment)
+    bx_entryOrderSeq += 1
+    entryId = "Short " + str.tostring(bx_entryOrderSeq)
+    strategy.entry(entryId, strategy.short, comment=entryShortComment)
+    array.push(bx_entryIds, entryId)
+    array.push(bx_entryDirs, DIR_DOWN)
+    array.push(bx_entrySignalBars, bar_index)
+    array.push(bx_entryTpLevels, na)
+    array.push(bx_entryGreenStartLevels, na)
     bx_entryAttempts += 1
 
 // Attach the initial SL only after the new trade actually fills.
 // Candle mode uses the prior bar wick.
 // Structure mode uses the prior bar's box floor/ceiling from the signal bar.
-// TP mode can use the opposite edge of the signal box.
+// TP mode can use the opposite edge of the signal box or the structure-high line once it is painted.
 // Same-direction add-ons can only tighten the shared stop, never loosen it.
 if barstate.isconfirmed
     totalTradesNow  = strategy.closedtrades + strategy.opentrades
@@ -719,32 +828,39 @@ if barstate.isconfirmed
         prevPos = nz(strategy.position_size[1], 0)
         prevDir = prevPos > 0 ? DIR_UP : prevPos < 0 ? DIR_DOWN : PHASE_NONE
         for openIdx = strategy.opentrades - newOpenTrades to strategy.opentrades - 1
+            entryId = strategy.opentrades.entry_id(openIdx)
+            entryMetaIdx = findTrackedEntryIndexById(entryId)
             entryIsLong = strategy.opentrades.size(openIdx) > 0
             candleEntrySL = entryIsLong ? low[1] : high[1]
             boxEntrySL    = entryIsLong ? bx_bottom[1] : bx_top[1]
             boxEntryTP    = entryIsLong ? bx_top[1] : bx_bottom[1]
-            entrySL       = i_slByStructure ? nz(boxEntrySL, candleEntrySL) : candleEntrySL
+            entrySL       = slModeIsBox ? nz(boxEntrySL, candleEntrySL) : candleEntrySL
             entryTP       = tpModeIsBoxEdgeTp ? boxEntryTP : na
             sameDirAddOn = entryIsLong ? prevDir == DIR_UP : prevDir == DIR_DOWN
+            sameDirCanTightenStop = slModeCanTrail
+
+            if entryMetaIdx != -1
+                array.set(bx_entryTpLevels, entryMetaIdx, entryTP)
+                if not tpModeIsOwnStructureHighTp
+                    array.set(bx_entryGreenStartLevels, entryMetaIdx, na)
 
             if sameDirAddOn
-                sl_current := entryIsLong
-                     ? math.max(nz(sl_current, entrySL), entrySL)
-                     : math.min(nz(sl_current, entrySL), entrySL)
-                if tpModeIsBoxEdgeTp and na(tp_current)
-                    tp_current := entryTP
+                if sameDirCanTightenStop
+                    sl_current := entryIsLong
+                         ? math.max(nz(sl_current, entrySL), entrySL)
+                         : math.min(nz(sl_current, entrySL), entrySL)
             else
-                sl_current        := entrySL
-                tp_current        := entryTP
+                sl_current        := slModeHasStop ? entrySL : na
                 sl_trail_prev     := sl_current
                 sl_trail_prev_bar := bar_index - 1
 
-            exitTP = tpModeIsBoxEdgeTp ? tp_current : na
+            exitTP = entryMetaIdx != -1 ? array.get(bx_entryTpLevels, entryMetaIdx) : entryTP
+            hasExitValues = slModeHasStop or not na(exitTP)
 
-            if entryIsLong
-                strategy.exit("Long Exit", from_entry="Long", stop=sl_current, limit=exitTP, comment=exitOrderComment)
-            else
-                strategy.exit("Short Exit", from_entry="Short", stop=sl_current, limit=exitTP, comment=exitOrderComment)
+            if entryIsLong and hasManagedExit and hasExitValues
+                strategy.exit(entryId + " Exit", from_entry=entryId, stop=sl_current, limit=exitTP, comment=exitOrderComment)
+            else if hasManagedExit and hasExitValues
+                strategy.exit(entryId + " Exit", from_entry=entryId, stop=sl_current, limit=exitTP, comment=exitOrderComment)
 
             bx_tradeSeq += 1
             if i_compactChartAnnotations
@@ -770,18 +886,17 @@ if barstate.isconfirmed and strategy.position_size != 0
     isLong          = strategy.position_size > 0
     barsOpen        = bar_index - strategy.opentrades.entry_bar_index(0)
     newSL           = sl_current
-    exitTP          = tpModeIsBoxEdgeTp ? tp_current : na
     boxTrailSL      = isLong ? bx_bottom : bx_top
     boxTrailAllowed = isLong ? bx_dir == DIR_UP : bx_dir == DIR_DOWN
 
     // ── Trailing Stop ───────────────────────────────────────────────────
-    if i_slByStructure
+    if slModeIsBox and i_trailEnabled
         if boxTrailAllowed and not na(boxTrailSL)
             if isLong
                 newSL := math.max(nz(newSL, boxTrailSL), boxTrailSL)
             else
                 newSL := math.min(nz(newSL, boxTrailSL), boxTrailSL)
-    else if i_trailEnabled and barsOpen >= i_trailDelay
+    else if slModeIsBar and i_trailEnabled and barsOpen >= i_trailDelay
         if isLong
             trailSL = trailLongCandidate
             newSL  := math.max(nz(newSL, trailSL), trailSL)
@@ -792,15 +907,20 @@ if barstate.isconfirmed and strategy.position_size != 0
     // Apply updated SL if it moved
     if newSL != sl_current
         sl_current := newSL
-        if isLong
-            strategy.exit("Long Exit",  from_entry="Long",  stop=sl_current, limit=exitTP, comment=exitOrderComment)
-        else
-            strategy.exit("Short Exit", from_entry="Short", stop=sl_current, limit=exitTP, comment=exitOrderComment)
+        if strategy.opentrades > 0
+            for openIdx = 0 to strategy.opentrades - 1
+                entryId = strategy.opentrades.entry_id(openIdx)
+                entryMetaIdx = findTrackedEntryIndexById(entryId)
+                exitTP = entryMetaIdx != -1 ? array.get(bx_entryTpLevels, entryMetaIdx) : na
+                if strategy.opentrades.size(openIdx) > 0 and (slModeHasStop or not na(exitTP))
+                    strategy.exit(entryId + " Exit", from_entry=entryId, stop=sl_current, limit=exitTP, comment=exitOrderComment)
+                else if slModeHasStop or not na(exitTP)
+                    strategy.exit(entryId + " Exit", from_entry=entryId, stop=sl_current, limit=exitTP, comment=exitOrderComment)
 
     // ── Draw SL trail path segment ─────────────────────────────────────────
     // One horizontal segment per bar plus a vertical step when the SL moves.
     // Segments persist after the trade closes — full history stays visible.
-    if not na(sl_trail_prev) and not na(sl_current) and not na(sl_trail_prev_bar)
+    if i_trailEnabled and not na(sl_trail_prev) and not na(sl_current) and not na(sl_trail_prev_bar)
         segColor = isLong ? color.new(color.aqua, 0) : color.new(color.fuchsia, 0)
         trailHorizontal = line.new(sl_trail_prev_bar, sl_trail_prev, bar_index, sl_trail_prev,
              style=line.style_solid, color=segColor, width=2)
@@ -815,9 +935,11 @@ if barstate.isconfirmed and strategy.position_size != 0
 // Reset SL state when flat
 if strategy.position_size == 0
     sl_current        := na
-    tp_current        := na
     sl_trail_prev     := na
     sl_trail_prev_bar := na
+
+if barstate.isconfirmed
+    cleanupTrackedEntries()
 
 // Active SL level: visible red line while a trade is open
 plot(strategy.position_size != 0 ? sl_current : na,
