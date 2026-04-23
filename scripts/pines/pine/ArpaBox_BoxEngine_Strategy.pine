@@ -80,6 +80,7 @@ var int PHASE_CONFIRMED = 2
 var int DIR_UP          = 1
 var int DIR_DOWN        = -1
 var int MAX_PULLBACK_LOW_LINES = 160
+var int MAX_PULLBACK_LOW_INVALIDATED_LINES = 160
 var int MAX_ENTRY_SIGNAL_LINES = 120
 var int MAX_TRAIL_HISTORY_LINES = 120
 var int MAX_TRADE_PATH_LINES    = 80
@@ -111,6 +112,9 @@ var int   bx_structureHighBar = na
 var bool  bx_pullbackLowActive = false
 var float bx_pullbackLow = na
 var int   bx_pullbackLowBar = na
+var bool  bx_pullbackLowCandidateActive = false
+var float bx_pullbackLowCandidate = na
+var int   bx_pullbackLowCandidateBar = na
 var int   bx_entryAttempts  = 0
 var int   bx_drawnTrades    = 0   // closed trades already visualized
 var int   bx_tradeSeq       = 0   // sequential trade number assigned on entry fill
@@ -127,8 +131,11 @@ var array<float> bx_entrySignalLevels       = array.new_float()
 var array<int>   bx_entrySignalDirs         = array.new_int()
 var array<int>   bx_entrySignalActivationBars = array.new_int()
 var array<line>  bx_pullbackLowLines        = array.new_line()
+var array<line>  bx_pullbackLowInvalidatedLines = array.new_line()
 var array<float> bx_pullbackLowLevels       = array.new_float()
 var array<int>   bx_pullbackLowActivationBars = array.new_int()
+var array<float> bx_pullbackLowInvalidatedLevels = array.new_float()
+var array<int>   bx_pullbackLowInvalidatedActivationBars = array.new_int()
 var array<line>  bx_structureHighLines      = array.new_line()
 var array<float> bx_structureHighLevels     = array.new_float()
 var array<int>   bx_structureHighActivationBars = array.new_int()
@@ -726,21 +733,52 @@ if barstate.isconfirmed and i_bxEnabled and bx_inRange
             bx_pullbackLowBar := bar_index
 
     if bx_pullbackLowActive and high > high[1] and not na(bx_pullbackLow) and not na(bx_pullbackLowBar)
-        pullbackLowOverlapsColoredLine =
-             levelExists(bx_entryBaseLevels, bx_pullbackLow) or
-             levelExists(bx_entrySignalLevels, bx_pullbackLow) or
-             levelExists(bx_structureHighLevels, bx_pullbackLow)
-        if not pullbackLowOverlapsColoredLine
-            pullbackLowLine = line.new(bx_pullbackLowBar, bx_pullbackLow, bar_index, bx_pullbackLow,
-                 color=color.new(color.blue, 0), width=2)
-            array.push(bx_pullbackLowLines, pullbackLowLine)
-            array.push(bx_pullbackLowLevels, bx_pullbackLow)
-            array.push(bx_pullbackLowActivationBars, bar_index)
-            if array.size(bx_pullbackLowLines) > MAX_PULLBACK_LOW_LINES
-                oldPullbackLowLine = array.shift(bx_pullbackLowLines)
-                line.delete(oldPullbackLowLine)
-                array.shift(bx_pullbackLowLevels)
-                array.shift(bx_pullbackLowActivationBars)
+        newPullbackCandidate = bx_pullbackLow
+        newPullbackCandidateBar = bx_pullbackLowBar
+
+        if bx_pullbackLowCandidateActive and not na(bx_pullbackLowCandidate) and not na(bx_pullbackLowCandidateBar)
+            candidateOverlapsColoredLine =
+                 levelExists(bx_entryBaseLevels, bx_pullbackLowCandidate) or
+                 levelExists(bx_entrySignalLevels, bx_pullbackLowCandidate) or
+                 levelExists(bx_structureHighLevels, bx_pullbackLowCandidate)
+            candidateOverlapsBlueLine = levelExists(bx_pullbackLowLevels, bx_pullbackLowCandidate)
+
+            if newPullbackCandidate > bx_pullbackLowCandidate
+                if not candidateOverlapsColoredLine and not candidateOverlapsBlueLine
+                    pullbackLowLine = line.new(bx_pullbackLowCandidateBar, bx_pullbackLowCandidate, bar_index, bx_pullbackLowCandidate,
+                         color=color.new(color.blue, 0), width=2)
+                    array.push(bx_pullbackLowLines, pullbackLowLine)
+                    array.push(bx_pullbackLowLevels, bx_pullbackLowCandidate)
+                    array.push(bx_pullbackLowActivationBars, bar_index)
+                    if array.size(bx_pullbackLowLines) > MAX_PULLBACK_LOW_LINES
+                        oldPullbackLowLine = array.shift(bx_pullbackLowLines)
+                        line.delete(oldPullbackLowLine)
+                        array.shift(bx_pullbackLowLevels)
+                        array.shift(bx_pullbackLowActivationBars)
+            else
+                if not candidateOverlapsColoredLine
+                    int invalidatedTouchBar = na
+                    invalidatedTouchOffsetStart = bar_index - bx_pullbackLowCandidateBar - 1
+                    if invalidatedTouchOffsetStart >= 0
+                        for offset = invalidatedTouchOffsetStart to 0
+                            if low[offset] <= bx_pullbackLowCandidate
+                                invalidatedTouchBar := bar_index[offset]
+                                break
+                    invalidatedPullbackLowLine = line.new(bx_pullbackLowCandidateBar, bx_pullbackLowCandidate, nz(invalidatedTouchBar, bar_index), bx_pullbackLowCandidate,
+                         color=color.new(color.blue, 0), style=line.style_dotted, width=2)
+                    if na(invalidatedTouchBar)
+                        array.push(bx_pullbackLowInvalidatedLines, invalidatedPullbackLowLine)
+                        array.push(bx_pullbackLowInvalidatedLevels, bx_pullbackLowCandidate)
+                        array.push(bx_pullbackLowInvalidatedActivationBars, bar_index)
+                        if array.size(bx_pullbackLowInvalidatedLines) > MAX_PULLBACK_LOW_INVALIDATED_LINES
+                            oldInvalidatedPullbackLowLine = array.shift(bx_pullbackLowInvalidatedLines)
+                            line.delete(oldInvalidatedPullbackLowLine)
+                            array.shift(bx_pullbackLowInvalidatedLevels)
+                            array.shift(bx_pullbackLowInvalidatedActivationBars)
+
+        bx_pullbackLowCandidateActive := true
+        bx_pullbackLowCandidate := newPullbackCandidate
+        bx_pullbackLowCandidateBar := newPullbackCandidateBar
         bx_pullbackLowActive := false
         bx_pullbackLow := na
         bx_pullbackLowBar := na
@@ -834,6 +872,18 @@ if barstate.isconfirmed and array.size(bx_pullbackLowLines) > 0
             array.remove(bx_pullbackLowLines, lineIdx)
             array.remove(bx_pullbackLowLevels, lineIdx)
             array.remove(bx_pullbackLowActivationBars, lineIdx)
+
+if barstate.isconfirmed and array.size(bx_pullbackLowInvalidatedLines) > 0
+    for lineIdx = array.size(bx_pullbackLowInvalidatedLines) - 1 to 0
+        invalidatedPullbackLowLine = array.get(bx_pullbackLowInvalidatedLines, lineIdx)
+        invalidatedPullbackLowLevel = array.get(bx_pullbackLowInvalidatedLevels, lineIdx)
+        invalidatedPullbackLowActivationBar = array.get(bx_pullbackLowInvalidatedActivationBars, lineIdx)
+        line.set_x2(invalidatedPullbackLowLine, bar_index)
+        invalidatedPullbackLowTouched = bar_index > invalidatedPullbackLowActivationBar and low <= invalidatedPullbackLowLevel
+        if invalidatedPullbackLowTouched
+            array.remove(bx_pullbackLowInvalidatedLines, lineIdx)
+            array.remove(bx_pullbackLowInvalidatedLevels, lineIdx)
+            array.remove(bx_pullbackLowInvalidatedActivationBars, lineIdx)
 
 if barstate.isconfirmed and array.size(bx_structureHighLines) > 0
     for lineIdx = array.size(bx_structureHighLines) - 1 to 0
