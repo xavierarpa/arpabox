@@ -66,6 +66,7 @@ i_showGreenGuideLines = input.bool(true, "Show Green Lines", group=GRP_GUIDE_LIN
 i_showYellowGuideLines = input.bool(true, "Show Yellow Lines", group=GRP_GUIDE_LINES, tooltip="Entry-signal lines. They mark the high or low of the candle that produced the entry signal and stay visible until price retests that level.")
 i_showBlueGuideLines = input.bool(true, "Show Blue Lines", group=GRP_GUIDE_LINES, tooltip="Pullback-low lines. They represent confirmed or invalidated low candidates from downward pullbacks that rebound upward.")
 i_showOrangeGuideLines = input.bool(true, "Show Orange Lines", group=GRP_GUIDE_LINES, tooltip="Pullback-high lines. They represent confirmed or invalidated high candidates from upward pullbacks that reverse downward.")
+i_showPurpleGuideLines = input.bool(true, "Show Purple Lines", group=GRP_GUIDE_LINES, tooltip="Impulse lines. They connect confirmed blue and orange levels once the range between them resolves by breaking either the blue support or the orange resistance.")
 
 // ── Trailing Stop ──
 // When enabled:
@@ -85,6 +86,7 @@ greenGuideLineColor = color.new(color.lime, i_showGreenGuideLines ? 0 : 100)
 yellowGuideLineColor = color.new(BX_CONFIRM_LINE_COLOR, i_showYellowGuideLines ? 0 : 100)
 blueGuideLineColor = color.new(color.blue, i_showBlueGuideLines ? 0 : 100)
 orangeGuideLineColor = color.new(color.orange, i_showOrangeGuideLines ? 0 : 100)
+purpleGuideLineColor = color.new(color.purple, i_showPurpleGuideLines ? 0 : 100)
 
 // ── CONSTANTS ───────────────────────────────────────────────────────────────
 var int PHASE_NONE      = 0
@@ -92,10 +94,13 @@ var int PHASE_BUILDING  = 1
 var int PHASE_CONFIRMED = 2
 var int DIR_UP          = 1
 var int DIR_DOWN        = -1
+var int GUIDE_BLUE      = 1
+var int GUIDE_ORANGE    = -1
 var int MAX_PULLBACK_LOW_LINES = 160
 var int MAX_PULLBACK_LOW_INVALIDATED_LINES = 160
 var int MAX_PULLBACK_HIGH_LINES = 160
 var int MAX_PULLBACK_HIGH_INVALIDATED_LINES = 160
+var int MAX_PURPLE_IMPULSE_LINES = 160
 var int MAX_ENTRY_SIGNAL_LINES = 120
 var int MAX_TRAIL_HISTORY_LINES = 120
 var int MAX_TRADE_PATH_LINES    = 80
@@ -136,6 +141,14 @@ var int   bx_pullbackHighBar = na
 var bool  bx_pullbackHighCandidateActive = false
 var float bx_pullbackHighCandidate = na
 var int   bx_pullbackHighCandidateBar = na
+var int   bx_purpleTrend = 0
+var int   bx_purpleStartSide = 0
+var float bx_purpleStartLevel = na
+var int   bx_purpleStartBar = na
+var bool  bx_purpleHasOpposite = false
+var int   bx_purpleOppositeSide = 0
+var float bx_purpleOppositeLevel = na
+var int   bx_purpleOppositeBar = na
 var int   bx_entryAttempts  = 0
 var int   bx_drawnTrades    = 0   // closed trades already visualized
 var int   bx_tradeSeq       = 0   // sequential trade number assigned on entry fill
@@ -163,6 +176,7 @@ var array<float> bx_pullbackHighLevels      = array.new_float()
 var array<int>   bx_pullbackHighActivationBars = array.new_int()
 var array<float> bx_pullbackHighInvalidatedLevels = array.new_float()
 var array<int>   bx_pullbackHighInvalidatedActivationBars = array.new_int()
+var array<line>  bx_purpleImpulseLines      = array.new_line()
 var array<line>  bx_structureHighLines      = array.new_line()
 var array<float> bx_structureHighLevels     = array.new_float()
 var array<int>   bx_structureHighActivationBars = array.new_int()
@@ -271,6 +285,12 @@ cleanupTrackedEntries() =>
 // ── ENTRY SIGNAL FLAGS (per-bar) ────────────────────────────────────────────
 bx_entrySignalUp = false
 bx_entrySignalDn = false
+bool bx_purpleBlueEvent = false
+float bx_purpleBlueLevel = na
+int bx_purpleBlueBar = na
+bool bx_purpleOrangeEvent = false
+float bx_purpleOrangeLevel = na
+int bx_purpleOrangeBar = na
 
 // ── MAIN LOGIC (barstate.isconfirmed) ───────────────────────────────────────
 if barstate.isconfirmed
@@ -764,44 +784,39 @@ if barstate.isconfirmed and i_bxEnabled and bx_inRange
         newPullbackCandidateBar = bx_pullbackLowBar
 
         if bx_pullbackLowCandidateActive and not na(bx_pullbackLowCandidate) and not na(bx_pullbackLowCandidateBar)
-            candidateOverlapsColoredLine =
-                 levelExists(bx_entryBaseLevels, bx_pullbackLowCandidate) or
-                 levelExists(bx_entrySignalLevels, bx_pullbackLowCandidate) or
-                 levelExists(bx_structureHighLevels, bx_pullbackLowCandidate)
-            candidateOverlapsBlueLine = levelExists(bx_pullbackLowLevels, bx_pullbackLowCandidate)
-
             if newPullbackCandidate > bx_pullbackLowCandidate
-                if not candidateOverlapsColoredLine and not candidateOverlapsBlueLine
-                    pullbackLowLine = line.new(bx_pullbackLowCandidateBar, bx_pullbackLowCandidate, bar_index, bx_pullbackLowCandidate,
-                         color=blueGuideLineColor, width=2)
-                    array.push(bx_pullbackLowLines, pullbackLowLine)
-                    array.push(bx_pullbackLowLevels, bx_pullbackLowCandidate)
-                    array.push(bx_pullbackLowActivationBars, bar_index)
-                    if array.size(bx_pullbackLowLines) > MAX_PULLBACK_LOW_LINES
-                        oldPullbackLowLine = array.shift(bx_pullbackLowLines)
-                        line.delete(oldPullbackLowLine)
-                        array.shift(bx_pullbackLowLevels)
-                        array.shift(bx_pullbackLowActivationBars)
+                pullbackLowLine = line.new(bx_pullbackLowCandidateBar, bx_pullbackLowCandidate, bar_index, bx_pullbackLowCandidate,
+                     color=blueGuideLineColor, width=2)
+                array.push(bx_pullbackLowLines, pullbackLowLine)
+                array.push(bx_pullbackLowLevels, bx_pullbackLowCandidate)
+                array.push(bx_pullbackLowActivationBars, bar_index)
+                bx_purpleBlueEvent := true
+                bx_purpleBlueLevel := bx_pullbackLowCandidate
+                bx_purpleBlueBar := bx_pullbackLowCandidateBar
+                if array.size(bx_pullbackLowLines) > MAX_PULLBACK_LOW_LINES
+                    oldPullbackLowLine = array.shift(bx_pullbackLowLines)
+                    line.delete(oldPullbackLowLine)
+                    array.shift(bx_pullbackLowLevels)
+                    array.shift(bx_pullbackLowActivationBars)
             else
-                if not candidateOverlapsColoredLine
-                    int invalidatedTouchBar = na
-                    invalidatedTouchOffsetStart = bar_index - bx_pullbackLowCandidateBar - 1
-                    if invalidatedTouchOffsetStart >= 0
-                        for offset = invalidatedTouchOffsetStart to 0
-                            if low[offset] <= bx_pullbackLowCandidate
-                                invalidatedTouchBar := bar_index[offset]
-                                break
-                    invalidatedPullbackLowLine = line.new(bx_pullbackLowCandidateBar, bx_pullbackLowCandidate, nz(invalidatedTouchBar, bar_index), bx_pullbackLowCandidate,
-                         color=blueGuideLineColor, style=line.style_dotted, width=2)
-                    if na(invalidatedTouchBar)
-                        array.push(bx_pullbackLowInvalidatedLines, invalidatedPullbackLowLine)
-                        array.push(bx_pullbackLowInvalidatedLevels, bx_pullbackLowCandidate)
-                        array.push(bx_pullbackLowInvalidatedActivationBars, bar_index)
-                        if array.size(bx_pullbackLowInvalidatedLines) > MAX_PULLBACK_LOW_INVALIDATED_LINES
-                            oldInvalidatedPullbackLowLine = array.shift(bx_pullbackLowInvalidatedLines)
-                            line.delete(oldInvalidatedPullbackLowLine)
-                            array.shift(bx_pullbackLowInvalidatedLevels)
-                            array.shift(bx_pullbackLowInvalidatedActivationBars)
+                int invalidatedTouchBar = na
+                invalidatedTouchOffsetStart = bar_index - bx_pullbackLowCandidateBar - 1
+                if invalidatedTouchOffsetStart >= 0
+                    for offset = invalidatedTouchOffsetStart to 0
+                        if low[offset] <= bx_pullbackLowCandidate
+                            invalidatedTouchBar := bar_index[offset]
+                            break
+                invalidatedPullbackLowLine = line.new(bx_pullbackLowCandidateBar, bx_pullbackLowCandidate, nz(invalidatedTouchBar, bar_index), bx_pullbackLowCandidate,
+                     color=blueGuideLineColor, style=line.style_dotted, width=2)
+                if na(invalidatedTouchBar)
+                    array.push(bx_pullbackLowInvalidatedLines, invalidatedPullbackLowLine)
+                    array.push(bx_pullbackLowInvalidatedLevels, bx_pullbackLowCandidate)
+                    array.push(bx_pullbackLowInvalidatedActivationBars, bar_index)
+                    if array.size(bx_pullbackLowInvalidatedLines) > MAX_PULLBACK_LOW_INVALIDATED_LINES
+                        oldInvalidatedPullbackLowLine = array.shift(bx_pullbackLowInvalidatedLines)
+                        line.delete(oldInvalidatedPullbackLowLine)
+                        array.shift(bx_pullbackLowInvalidatedLevels)
+                        array.shift(bx_pullbackLowInvalidatedActivationBars)
 
         bx_pullbackLowCandidateActive := true
         bx_pullbackLowCandidate := newPullbackCandidate
@@ -821,44 +836,39 @@ if barstate.isconfirmed and i_bxEnabled and bx_inRange
         newPullbackHighCandidateBar = bx_pullbackHighBar
 
         if bx_pullbackHighCandidateActive and not na(bx_pullbackHighCandidate) and not na(bx_pullbackHighCandidateBar)
-            candidateHighOverlapsColoredLine =
-                 levelExists(bx_entryBaseLevels, bx_pullbackHighCandidate) or
-                 levelExists(bx_entrySignalLevels, bx_pullbackHighCandidate) or
-                 levelExists(bx_structureHighLevels, bx_pullbackHighCandidate)
-            candidateHighOverlapsOrangeLine = levelExists(bx_pullbackHighLevels, bx_pullbackHighCandidate)
-
             if newPullbackHighCandidate < bx_pullbackHighCandidate
-                if not candidateHighOverlapsColoredLine and not candidateHighOverlapsOrangeLine
-                    pullbackHighLine = line.new(bx_pullbackHighCandidateBar, bx_pullbackHighCandidate, bar_index, bx_pullbackHighCandidate,
-                         color=orangeGuideLineColor, width=2)
-                    array.push(bx_pullbackHighLines, pullbackHighLine)
-                    array.push(bx_pullbackHighLevels, bx_pullbackHighCandidate)
-                    array.push(bx_pullbackHighActivationBars, bar_index)
-                    if array.size(bx_pullbackHighLines) > MAX_PULLBACK_HIGH_LINES
-                        oldPullbackHighLine = array.shift(bx_pullbackHighLines)
-                        line.delete(oldPullbackHighLine)
-                        array.shift(bx_pullbackHighLevels)
-                        array.shift(bx_pullbackHighActivationBars)
+                pullbackHighLine = line.new(bx_pullbackHighCandidateBar, bx_pullbackHighCandidate, bar_index, bx_pullbackHighCandidate,
+                     color=orangeGuideLineColor, width=2)
+                array.push(bx_pullbackHighLines, pullbackHighLine)
+                array.push(bx_pullbackHighLevels, bx_pullbackHighCandidate)
+                array.push(bx_pullbackHighActivationBars, bar_index)
+                bx_purpleOrangeEvent := true
+                bx_purpleOrangeLevel := bx_pullbackHighCandidate
+                bx_purpleOrangeBar := bx_pullbackHighCandidateBar
+                if array.size(bx_pullbackHighLines) > MAX_PULLBACK_HIGH_LINES
+                    oldPullbackHighLine = array.shift(bx_pullbackHighLines)
+                    line.delete(oldPullbackHighLine)
+                    array.shift(bx_pullbackHighLevels)
+                    array.shift(bx_pullbackHighActivationBars)
             else
-                if not candidateHighOverlapsColoredLine
-                    int invalidatedPullbackHighTouchBar = na
-                    invalidatedPullbackHighTouchOffsetStart = bar_index - bx_pullbackHighCandidateBar - 1
-                    if invalidatedPullbackHighTouchOffsetStart >= 0
-                        for offset = invalidatedPullbackHighTouchOffsetStart to 0
-                            if high[offset] >= bx_pullbackHighCandidate
-                                invalidatedPullbackHighTouchBar := bar_index[offset]
-                                break
-                    invalidatedPullbackHighLine = line.new(bx_pullbackHighCandidateBar, bx_pullbackHighCandidate, nz(invalidatedPullbackHighTouchBar, bar_index), bx_pullbackHighCandidate,
-                         color=orangeGuideLineColor, style=line.style_dotted, width=2)
-                    if na(invalidatedPullbackHighTouchBar)
-                        array.push(bx_pullbackHighInvalidatedLines, invalidatedPullbackHighLine)
-                        array.push(bx_pullbackHighInvalidatedLevels, bx_pullbackHighCandidate)
-                        array.push(bx_pullbackHighInvalidatedActivationBars, bar_index)
-                        if array.size(bx_pullbackHighInvalidatedLines) > MAX_PULLBACK_HIGH_INVALIDATED_LINES
-                            oldInvalidatedPullbackHighLine = array.shift(bx_pullbackHighInvalidatedLines)
-                            line.delete(oldInvalidatedPullbackHighLine)
-                            array.shift(bx_pullbackHighInvalidatedLevels)
-                            array.shift(bx_pullbackHighInvalidatedActivationBars)
+                int invalidatedPullbackHighTouchBar = na
+                invalidatedPullbackHighTouchOffsetStart = bar_index - bx_pullbackHighCandidateBar - 1
+                if invalidatedPullbackHighTouchOffsetStart >= 0
+                    for offset = invalidatedPullbackHighTouchOffsetStart to 0
+                        if high[offset] >= bx_pullbackHighCandidate
+                            invalidatedPullbackHighTouchBar := bar_index[offset]
+                            break
+                invalidatedPullbackHighLine = line.new(bx_pullbackHighCandidateBar, bx_pullbackHighCandidate, nz(invalidatedPullbackHighTouchBar, bar_index), bx_pullbackHighCandidate,
+                     color=orangeGuideLineColor, style=line.style_dotted, width=2)
+                if na(invalidatedPullbackHighTouchBar)
+                    array.push(bx_pullbackHighInvalidatedLines, invalidatedPullbackHighLine)
+                    array.push(bx_pullbackHighInvalidatedLevels, bx_pullbackHighCandidate)
+                    array.push(bx_pullbackHighInvalidatedActivationBars, bar_index)
+                    if array.size(bx_pullbackHighInvalidatedLines) > MAX_PULLBACK_HIGH_INVALIDATED_LINES
+                        oldInvalidatedPullbackHighLine = array.shift(bx_pullbackHighInvalidatedLines)
+                        line.delete(oldInvalidatedPullbackHighLine)
+                        array.shift(bx_pullbackHighInvalidatedLevels)
+                        array.shift(bx_pullbackHighInvalidatedActivationBars)
 
         bx_pullbackHighCandidateActive := true
         bx_pullbackHighCandidate := newPullbackHighCandidate
@@ -866,6 +876,78 @@ if barstate.isconfirmed and i_bxEnabled and bx_inRange
         bx_pullbackHighActive := false
         bx_pullbackHigh := na
         bx_pullbackHighBar := na
+
+    if bx_purpleBlueEvent
+        if bx_purpleStartSide == 0
+            bx_purpleStartSide := GUIDE_BLUE
+            bx_purpleStartLevel := bx_purpleBlueLevel
+            bx_purpleStartBar := bx_purpleBlueBar
+            bx_purpleHasOpposite := false
+            bx_purpleOppositeSide := 0
+            bx_purpleOppositeLevel := na
+            bx_purpleOppositeBar := na
+        else if not bx_purpleHasOpposite
+            if bx_purpleStartSide == GUIDE_BLUE
+                if bx_purpleTrend != 0
+                    bx_purpleStartLevel := bx_purpleBlueLevel
+                    bx_purpleStartBar := bx_purpleBlueBar
+            else
+                bx_purpleHasOpposite := true
+                bx_purpleOppositeSide := GUIDE_BLUE
+                bx_purpleOppositeLevel := bx_purpleBlueLevel
+                bx_purpleOppositeBar := bx_purpleBlueBar
+
+    if bx_purpleOrangeEvent
+        if bx_purpleStartSide == 0
+            bx_purpleStartSide := GUIDE_ORANGE
+            bx_purpleStartLevel := bx_purpleOrangeLevel
+            bx_purpleStartBar := bx_purpleOrangeBar
+            bx_purpleHasOpposite := false
+            bx_purpleOppositeSide := 0
+            bx_purpleOppositeLevel := na
+            bx_purpleOppositeBar := na
+        else if not bx_purpleHasOpposite
+            if bx_purpleStartSide == GUIDE_ORANGE
+                if bx_purpleTrend != 0
+                    bx_purpleStartLevel := bx_purpleOrangeLevel
+                    bx_purpleStartBar := bx_purpleOrangeBar
+            else
+                bx_purpleHasOpposite := true
+                bx_purpleOppositeSide := GUIDE_ORANGE
+                bx_purpleOppositeLevel := bx_purpleOrangeLevel
+                bx_purpleOppositeBar := bx_purpleOrangeBar
+
+    if bx_purpleStartSide != 0 and bx_purpleHasOpposite and not na(bx_purpleStartLevel) and not na(bx_purpleStartBar) and not na(bx_purpleOppositeLevel) and not na(bx_purpleOppositeBar)
+        purpleBlueLevel = bx_purpleStartSide == GUIDE_BLUE ? bx_purpleStartLevel : bx_purpleOppositeLevel
+        purpleBlueBar = bx_purpleStartSide == GUIDE_BLUE ? bx_purpleStartBar : bx_purpleOppositeBar
+        purpleOrangeLevel = bx_purpleStartSide == GUIDE_ORANGE ? bx_purpleStartLevel : bx_purpleOppositeLevel
+        purpleOrangeBar = bx_purpleStartSide == GUIDE_ORANGE ? bx_purpleStartBar : bx_purpleOppositeBar
+        purpleBreakUp = high >= purpleOrangeLevel
+        purpleBreakDown = low <= purpleBlueLevel
+        if purpleBreakUp or purpleBreakDown
+            purpleBreakDir = 0
+            if purpleBreakUp and purpleBreakDown
+                purpleMid = (purpleBlueLevel + purpleOrangeLevel) * 0.5
+                purpleBreakDir := close >= purpleMid ? DIR_UP : DIR_DOWN
+            else
+                purpleBreakDir := purpleBreakUp ? DIR_UP : DIR_DOWN
+
+            purpleImpulseLine = line.new(
+                 purpleBreakDir == DIR_UP ? purpleBlueBar : purpleOrangeBar,
+                 purpleBreakDir == DIR_UP ? purpleBlueLevel : purpleOrangeLevel,
+                 purpleBreakDir == DIR_UP ? purpleOrangeBar : purpleBlueBar,
+                 purpleBreakDir == DIR_UP ? purpleOrangeLevel : purpleBlueLevel,
+                 color=purpleGuideLineColor, width=3)
+            trackLine(bx_purpleImpulseLines, purpleImpulseLine, MAX_PURPLE_IMPULSE_LINES)
+
+            bx_purpleTrend := purpleBreakDir
+            bx_purpleStartSide := 0
+            bx_purpleStartLevel := na
+            bx_purpleStartBar := na
+            bx_purpleHasOpposite := false
+            bx_purpleOppositeSide := 0
+            bx_purpleOppositeLevel := na
+            bx_purpleOppositeBar := na
 
 // ── LIVE UPDATE (every tick) ────────────────────────────────────────────────
 if i_bxEnabled and bx_inRange and bx_phase != PHASE_NONE and not na(bx_boxDraw)
