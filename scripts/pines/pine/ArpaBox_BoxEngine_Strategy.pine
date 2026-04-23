@@ -79,6 +79,7 @@ var int PHASE_BUILDING  = 1
 var int PHASE_CONFIRMED = 2
 var int DIR_UP          = 1
 var int DIR_DOWN        = -1
+var int MAX_PULLBACK_LOW_LINES = 160
 var int MAX_ENTRY_SIGNAL_LINES = 120
 var int MAX_TRAIL_HISTORY_LINES = 120
 var int MAX_TRADE_PATH_LINES    = 80
@@ -107,6 +108,9 @@ var float bx_bestRetrace    = na
 var int   bx_bestRetraceBar = na
 var float bx_structureHigh  = na
 var int   bx_structureHighBar = na
+var bool  bx_pullbackLowActive = false
+var float bx_pullbackLow = na
+var int   bx_pullbackLowBar = na
 var int   bx_entryAttempts  = 0
 var int   bx_drawnTrades    = 0   // closed trades already visualized
 var int   bx_tradeSeq       = 0   // sequential trade number assigned on entry fill
@@ -122,6 +126,9 @@ var array<line>  bx_entrySignalLines        = array.new_line()
 var array<float> bx_entrySignalLevels       = array.new_float()
 var array<int>   bx_entrySignalDirs         = array.new_int()
 var array<int>   bx_entrySignalActivationBars = array.new_int()
+var array<line>  bx_pullbackLowLines        = array.new_line()
+var array<float> bx_pullbackLowLevels       = array.new_float()
+var array<int>   bx_pullbackLowActivationBars = array.new_int()
 var array<line>  bx_structureHighLines      = array.new_line()
 var array<float> bx_structureHighLevels     = array.new_float()
 var array<int>   bx_structureHighActivationBars = array.new_int()
@@ -177,6 +184,16 @@ trackLine(array<line> target, line newLine, int maxCount) =>
     if array.size(target) > maxCount
         oldLine = array.shift(target)
         line.delete(oldLine)
+
+levelExists(array<float> levels, float targetLevel) =>
+    found = false
+    if not na(targetLevel) and array.size(levels) > 0
+        tolerance = syminfo.mintick * 0.5
+        for idx = 0 to array.size(levels) - 1
+            if math.abs(array.get(levels, idx) - targetLevel) <= tolerance
+                found := true
+                break
+    found
 
 findTrackedEntryIndexById(string entryId) =>
     result = -1
@@ -701,6 +718,33 @@ if barstate.isconfirmed
                 line.set_y1(bx_confirmVL, bx_bottom)
                 line.set_y2(bx_confirmVL, bx_top)
 
+if barstate.isconfirmed and i_bxEnabled and bx_inRange
+    if low < low[1]
+        if not bx_pullbackLowActive or na(bx_pullbackLow) or low < bx_pullbackLow
+            bx_pullbackLowActive := true
+            bx_pullbackLow := low
+            bx_pullbackLowBar := bar_index
+
+    if bx_pullbackLowActive and high > high[1] and not na(bx_pullbackLow) and not na(bx_pullbackLowBar)
+        pullbackLowOverlapsColoredLine =
+             levelExists(bx_entryBaseLevels, bx_pullbackLow) or
+             levelExists(bx_entrySignalLevels, bx_pullbackLow) or
+             levelExists(bx_structureHighLevels, bx_pullbackLow)
+        if not pullbackLowOverlapsColoredLine
+            pullbackLowLine = line.new(bx_pullbackLowBar, bx_pullbackLow, bar_index, bx_pullbackLow,
+                 color=color.new(color.blue, 0), width=2)
+            array.push(bx_pullbackLowLines, pullbackLowLine)
+            array.push(bx_pullbackLowLevels, bx_pullbackLow)
+            array.push(bx_pullbackLowActivationBars, bar_index)
+            if array.size(bx_pullbackLowLines) > MAX_PULLBACK_LOW_LINES
+                oldPullbackLowLine = array.shift(bx_pullbackLowLines)
+                line.delete(oldPullbackLowLine)
+                array.shift(bx_pullbackLowLevels)
+                array.shift(bx_pullbackLowActivationBars)
+        bx_pullbackLowActive := false
+        bx_pullbackLow := na
+        bx_pullbackLowBar := na
+
 // ── LIVE UPDATE (every tick) ────────────────────────────────────────────────
 if i_bxEnabled and bx_inRange and bx_phase != PHASE_NONE and not na(bx_boxDraw)
     bxLiveTop    = bx_phase == PHASE_BUILDING and bx_dir == DIR_UP   ? math.max(bx_top, high)    : bx_top
@@ -778,6 +822,18 @@ if barstate.isconfirmed and array.size(bx_entrySignalLines) > 0
             array.remove(bx_entrySignalLevels, lineIdx)
             array.remove(bx_entrySignalDirs, lineIdx)
             array.remove(bx_entrySignalActivationBars, lineIdx)
+
+if barstate.isconfirmed and array.size(bx_pullbackLowLines) > 0
+    for lineIdx = array.size(bx_pullbackLowLines) - 1 to 0
+        pullbackLowLine = array.get(bx_pullbackLowLines, lineIdx)
+        pullbackLowLevel = array.get(bx_pullbackLowLevels, lineIdx)
+        pullbackLowActivationBar = array.get(bx_pullbackLowActivationBars, lineIdx)
+        line.set_x2(pullbackLowLine, bar_index)
+        pullbackLowTouched = bar_index > pullbackLowActivationBar and low <= pullbackLowLevel
+        if pullbackLowTouched
+            array.remove(bx_pullbackLowLines, lineIdx)
+            array.remove(bx_pullbackLowLevels, lineIdx)
+            array.remove(bx_pullbackLowActivationBars, lineIdx)
 
 if barstate.isconfirmed and array.size(bx_structureHighLines) > 0
     for lineIdx = array.size(bx_structureHighLines) - 1 to 0
