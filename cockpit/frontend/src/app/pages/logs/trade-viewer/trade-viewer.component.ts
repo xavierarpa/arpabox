@@ -63,6 +63,10 @@ export class TradeViewerComponent implements OnDestroy {
   // Pine overlay state
   readonly pineArtifacts = signal<PineArtifacts | null>(null);
   readonly pineVisible = signal(true);
+  /** Pine evaluation lifecycle: idle | evaluating | error. */
+  readonly pineStatus = signal<'idle' | 'evaluating' | 'error'>('idle');
+  /** Pine-specific error, independent from the global `error` signal. */
+  readonly pineError = signal<string | null>(null);
 
   // Pine selector state
   readonly availablePines = signal<PineFileInfo[]>([]);
@@ -74,6 +78,7 @@ export class TradeViewerComponent implements OnDestroy {
   private rawCandles = signal<RawCandle[]>([]);
   private pineInputDefaults: Record<string, unknown> = {};
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private evalTimer: ReturnType<typeof setTimeout> | null = null;
   private restoringIndicator = false;
 
   // Drawing state (from DrawingManager signals)
@@ -181,6 +186,7 @@ export class TradeViewerComponent implements OnDestroy {
   ngOnDestroy(): void {
     this.destroyed = true;
     if (this.saveTimer) clearTimeout(this.saveTimer);
+    if (this.evalTimer) clearTimeout(this.evalTimer);
     this.chartManager.destroy();
     this.drawingManager.detach();
     this.resizeObserver?.disconnect();
@@ -657,12 +663,20 @@ export class TradeViewerComponent implements OnDestroy {
     if (cached) {
       this.initPineFromJs(cached);
     } else {
+      // Signal immediately so the user sees the spinner while the JS downloads.
+      this.pineStatus.set('evaluating');
+      this.pineError.set(null);
       this.api.getPineJs(path).subscribe({
         next: js => {
           this.pineJsCache.set(path, js);
           this.initPineFromJs(js);
         },
-        error: err => this.error.set(`Failed to load pine: ${err.message}`),
+        error: err => {
+          this.pineArtifacts.set(null);
+          this.chartManager.setPineArtifacts(null);
+          this.pineError.set(`Failed to load pine: ${err.message}`);
+          this.pineStatus.set('error');
+        },
       });
     }
   }
@@ -683,6 +697,7 @@ export class TradeViewerComponent implements OnDestroy {
         max: inp['maxval'] as number | undefined,
         step: inp['step'] as number | undefined,
         tooltip: (inp['tooltip'] ?? '') as string,
+        options: Array.isArray(inp['options']) ? (inp['options'] as string[]) : undefined,
       }));
       this.pineInputs.set(inputs);
 
@@ -696,7 +711,10 @@ export class TradeViewerComponent implements OnDestroy {
 
       this.evaluateSelectedPine();
     } catch (err) {
-      this.error.set(`Pine parse error: ${err}`);
+      this.pineArtifacts.set(null);
+      this.chartManager.setPineArtifacts(null);
+      this.pineError.set(`Pine parse error: ${err instanceof Error ? err.message : String(err)}`);
+      this.pineStatus.set('error');
     }
   }
 
@@ -708,17 +726,48 @@ export class TradeViewerComponent implements OnDestroy {
     const candles = this.rawCandles();
     if (!candles.length) return;
 
+    // Ensure spinner is visible and yield a frame so the browser paints the
+    // 'evaluating' state BEFORE the synchronous (CPU-heavy) evaluation runs.
+    // Without this yield, Angular batches state changes and the user never
+    // sees the busy indicator for fast re-evaluations.
+    this.pineStatus.set('evaluating');
+    requestAnimationFrame(() => this.runPineEvaluation(path, js, candles));
+  }
+
+  private runPineEvaluation(path: string, js: string, candles: RawCandle[]): void {
     try {
       const artifacts = this.pineEvaluator.evaluate(js, candles, this.pineInputValues());
       this.pineArtifacts.set(artifacts);
       if (this.pineVisible()) {
         this.chartManager.setPineArtifacts(artifacts);
       }
+      this.pineError.set(null);
+      this.pineStatus.set('idle');
       // Auto-save indicator config (debounced)
       this.scheduleSaveIndicator(path, artifacts);
     } catch (err) {
-      this.error.set(`Pine evaluation error: ${err}`);
+      // Clear stale artifacts so the user never sees previous indicator
+      // drawings under a failing one.
+      this.pineArtifacts.set(null);
+      this.chartManager.setPineArtifacts(null);
+      this.pineError.set(`Pine evaluation error: ${err instanceof Error ? err.message : String(err)}`);
+      this.pineStatus.set('error');
     }
+  }
+
+  /**
+   * Debounced evaluation — coalesces rapid input changes (slider drags,
+   * keystrokes) into a single run.
+   */
+  private scheduleEvaluate(delay = 150): void {
+    // Flip to 'evaluating' as soon as a change is queued so the spinner is
+    // visible during the debounce window (slider drags, rapid keystrokes).
+    this.pineStatus.set('evaluating');
+    if (this.evalTimer) clearTimeout(this.evalTimer);
+    this.evalTimer = setTimeout(() => {
+      this.evalTimer = null;
+      this.evaluateSelectedPine();
+    }, delay);
   }
 
   private scheduleSaveIndicator(pine: string, artifacts: PineArtifacts): void {
@@ -765,15 +814,20 @@ export class TradeViewerComponent implements OnDestroy {
 
   onPineInputChange(event: { var: string; value: unknown }): void {
     this.pineInputValues.update(v => ({ ...v, [event.var]: event.value }));
-    this.evaluateSelectedPine();
+    this.scheduleEvaluate();
   }
 
   onPineInputReset(): void {
     this.pineInputValues.set({ ...this.pineInputDefaults });
-    this.evaluateSelectedPine();
+    this.scheduleEvaluate();
   }
 
   togglePineInputPanel(): void {
     this.pineInputPanelOpen.update(v => !v);
+  }
+
+  dismissPineError(): void {
+    this.pineError.set(null);
+    this.pineStatus.set('idle');
   }
 }

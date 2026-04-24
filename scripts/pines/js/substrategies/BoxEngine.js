@@ -408,3 +408,4 @@ function pineMain(rt) {
 const PINE_SETTINGS = {"strategy":"Box Engine","inputs":[{"key":"▸ Box Engine::Swing Lookback","title":"Swing Lookback","group":"▸ Box Engine","type":"int","defval":1,"value":1,"minval":"1","maxval":"20"},{"key":"▸ Box Engine::Confirm Ratio","title":"Confirm Ratio","group":"▸ Box Engine","type":"float","defval":0.5,"value":0.5,"minval":"0.10","maxval":"0.90","step":"0.05"}],"styles":[]};
 
 module.exports = { pineMain, PINE_SETTINGS };
+module.exports.PINE_DECL_KIND = "strategy";

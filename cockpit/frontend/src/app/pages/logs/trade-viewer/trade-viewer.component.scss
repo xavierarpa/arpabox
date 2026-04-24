@@ -218,12 +218,59 @@
   max-width: 200px;
 }
 
+.pine-status {
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: var(--ab-radius-sm);
+  font-family: var(--ab-font-mono);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &--busy {
+    background: rgba(59, 130, 246, 0.12);
+    color: #60a5fa;
+    border: 1px solid rgba(59, 130, 246, 0.35);
+  }
+
+  &--error {
+    background: rgba(239, 68, 68, 0.15);
+    color: #ef4444;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    cursor: pointer;
+  }
+}
+
+.pine-status__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  display: inline-block;
+  animation: pine-pulse 0.9s ease-in-out infinite;
+}
+
+.pine-status__label {
+  animation: pine-pulse 0.9s ease-in-out infinite;
+}
+
+@keyframes pine-pulse {
+  0%, 100% { opacity: 0.45; }
+  50%      { opacity: 1; }
+}
+
 // ── Pine input panel ─────────────────────────────────
 
 .pine-input-panel {
-  width: 260px;
+  width: 420px;
   border-left: 1px solid var(--ab-border);
   background: var(--ab-surface);
   overflow-y: auto;
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
 }

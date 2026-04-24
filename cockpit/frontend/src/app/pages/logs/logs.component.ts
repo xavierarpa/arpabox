@@ -173,7 +173,7 @@ function shortDateRange(start?: string, end?: string): string {
                     </span>
                   </div>
                 }
-                @if (run.symbols?.length) {
+                @if (run.symbols.length) {
                   <div class="instrument-chips">
                     @for (sym of run.symbols; track sym) {
                       <span class="instrument-chip">{{ sym }}</span>

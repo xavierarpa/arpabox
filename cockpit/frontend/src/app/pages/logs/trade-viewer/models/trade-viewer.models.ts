@@ -32,6 +32,17 @@ export interface PineArtifacts {
   lines: PineLine[];
   labels: PineLabel[];
   plots: Record<string, PinePlot>;
+  shapes?: PineShape[];
+}
+
+/** A plotshape / plotchar / plotarrow entry — rendered as a marker on the chart. */
+export interface PineShape {
+  t: string;           // ISO time (bar time)
+  y: number;           // price coordinate; ignored when location is abovebar/belowbar/top/bottom
+  shape: string;       // triangleup | triangledown | circle | cross | xcross | arrowup | arrowdown | square | diamond | flag
+  location: string;    // abovebar | belowbar | absolute | top | bottom
+  color: string;
+  text: string;
 }
 
 export interface PineBox {
@@ -88,6 +99,8 @@ export interface PineInput {
   max?: number;
   step?: number;
   tooltip?: string;
+  /** Allowed values for dropdown-style string inputs (`input.string(..., options=[...])`). */
+  options?: string[];
 }
 
 export interface PineStyle {

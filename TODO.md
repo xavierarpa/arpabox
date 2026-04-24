@@ -6,6 +6,8 @@
 - [ ] Test that it trades correctly and handles risk management
 
 ## Bugs / Incomplete
+- [ ] Trade Viewer Pine: remaining polish from [docs/TRADE_VIEWER_PINE_DIAGNOSIS.md](docs/TRADE_VIEWER_PINE_DIAGNOSIS.md) — label-style tails, `bgcolor`/`barcolor`/`fill` primitives, source-map-based Pine line in evaluation errors, centralised `PineSession` service, Web Worker evaluation for long series, arrowhead rendering on lines (`cockpit/frontend/src/app/pages/logs/trade-viewer/`, `pine-runtime.ts`)
+- [ ] Backtest page fails for source "etoro" with "Backtest for source \"etoro\" is not yet available in the TypeScript runtime. Only \"yahoo\" (TradingView) is currently supported." — either implement eToro backtest runtime or hide/disable the eToro option in the backtest form (`cockpit/backend/src/api/backtest.ts`, `cockpit/frontend/src/app/pages/backtest/`)
 - [ ] pine2mq5: Tuple unpacking not implemented (`packages/tools/src/pine2mq5/`) — generates only a TODO comment
 - [ ] Remove tracked generated/dependency artifacts still present in git history and index review (`cli/dist/`, `cli/node_modules/`)
 - [ ] Verify eToro demo manual trading with a token that has trading-write permission and replace the generic write probe with a trading-capability check (`cockpit/backend/src/api/accounts.ts`, `cockpit/frontend/src/app/pages/accounts/account-detail/`)
@@ -13,7 +15,6 @@
 ## Testing
 - [ ] Create test infrastructure (`vitest`) — there's not a single test in the project
 - [ ] Unit tests for the core: BoxEngine, BubbleEngine, StructureEngine, signals (`packages/core/`)
-- [ ] Unit tests for the pine2js and pine2mq5 converters (`packages/tools/`)
 - [ ] Integration tests for execution managers (eToro, MT5) (`packages/etoro/`, `packages/metatrader5/`)
 
 ## CI/CD

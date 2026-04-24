@@ -56,6 +56,15 @@
       <button class="toggle-btn" [class.active]="pineVisible()" (click)="togglePine()">
         Pine
       </button>
+      @if (pineStatus() === 'evaluating') {
+        <span class="pine-status pine-status--busy" title="Evaluating Pine…">
+          <span class="pine-status__dot"></span>
+          <span class="pine-status__label">Evaluating…</span>
+        </span>
+      }
+      @if (pineStatus() === 'error' && pineError(); as perr) {
+        <span class="pine-status pine-status--error" [title]="perr" (click)="dismissPineError()">⚠ {{ perr }}</span>
+      }
     </div>
   </div>
 

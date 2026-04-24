@@ -87,4 +87,5 @@ function pineMain(rt) {
 
 const PINE_SETTINGS = {"library":"BoxMath","inputs":[],"styles":[]};
 
-module.exports = { pineMain, PINE_SETTINGS };
+module.exports = { pineMain, PINE_SETTINGS, calcConfirmLevel, calcFibLevels, calcMidpoint };
+module.exports.PINE_DECL_KIND = "library";

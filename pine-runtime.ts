@@ -49,60 +49,106 @@ export class Series<T = number> {
 
 // ─── na / nz helpers ────────────────────────────────────────────────────────
 
+/**
+ * Auto-dereference a Pine "series" value to its current scalar.
+ *
+ * In Pine Script, bare identifiers like `close`, `high`, `low`, `open` are
+ * technically series, but in scalar contexts (arithmetic, comparison) they
+ * resolve to the current bar's value. The codegen passes the whole array
+ * into `_cmp`/`_add`/... so we flatten here.
+ *
+ * Rules:
+ *   - Array → last element (current bar).
+ *   - `Series` instance → `.current`.
+ *   - Anything else → returned as-is.
+ */
+function _scalar<T>(v: T | T[] | Series<T>): T | undefined {
+  if (v == null) return v as T | undefined;
+  if (Array.isArray(v)) return v[v.length - 1];
+  if (v instanceof Series) return v.current as T | undefined;
+  return v as T;
+}
+export { _scalar };
+
 export function isNa(value: unknown): value is PineNA {
-  return value === null || value === undefined || (typeof value === 'number' && isNaN(value));
+  const v = _scalar(value as never);
+  return v === null || v === undefined || (typeof v === 'number' && isNaN(v));
 }
 
 export const na = null;
 
 export function nz<T>(value: T | PineNA, replacement?: T): T {
-  if (isNa(value)) {
+  const v = _scalar(value as never) as T | PineNA;
+  if (isNa(v)) {
     return replacement !== undefined ? replacement : (0 as unknown as T);
   }
-  return value;
+  return v as T;
 }
 
 // ─── Safe arithmetic ────────────────────────────────────────────────────────
 
 export function _add(a: PineFloat, b: PineFloat): PineFloat {
-  if (isNa(a) || isNa(b)) return null;
-  return a + b;
+  const x = _scalar(a as never) as PineFloat;
+  const y = _scalar(b as never) as PineFloat;
+  if (isNa(x) || isNa(y)) return null;
+  return (x as number) + (y as number);
 }
 
 export function _sub(a: PineFloat, b: PineFloat): PineFloat {
-  if (isNa(a) || isNa(b)) return null;
-  return a - b;
+  const x = _scalar(a as never) as PineFloat;
+  const y = _scalar(b as never) as PineFloat;
+  if (isNa(x) || isNa(y)) return null;
+  return (x as number) - (y as number);
 }
 
 export function _mul(a: PineFloat, b: PineFloat): PineFloat {
-  if (isNa(a) || isNa(b)) return null;
-  return a * b;
+  const x = _scalar(a as never) as PineFloat;
+  const y = _scalar(b as never) as PineFloat;
+  if (isNa(x) || isNa(y)) return null;
+  return (x as number) * (y as number);
 }
 
 export function _div(a: PineFloat, b: PineFloat): PineFloat {
-  if (isNa(a) || isNa(b) || b === 0) return null;
-  return a / b;
+  const x = _scalar(a as never) as PineFloat;
+  const y = _scalar(b as never) as PineFloat;
+  if (isNa(x) || isNa(y) || y === 0) return null;
+  return (x as number) / (y as number);
 }
 
 export function _mod(a: PineFloat, b: PineFloat): PineFloat {
-  if (isNa(a) || isNa(b) || b === 0) return null;
-  return a % b;
+  const x = _scalar(a as never) as PineFloat;
+  const y = _scalar(b as never) as PineFloat;
+  if (isNa(x) || isNa(y) || y === 0) return null;
+  return (x as number) % (y as number);
 }
 
 export function _neg(a: PineFloat): PineFloat {
-  if (isNa(a)) return null;
-  return -a;
+  const x = _scalar(a as never) as PineFloat;
+  if (isNa(x)) return null;
+  return -(x as number);
 }
 
 export function _cmp(a: PineFloat, b: PineFloat, op: string): boolean {
-  if (isNa(a) || isNa(b)) return false;
+  const x = _scalar(a as never) as PineFloat;
+  const y = _scalar(b as never) as PineFloat;
+  if (isNa(x) || isNa(y)) return false;
   switch (op) {
-    case '>': return a > b;
-    case '<': return a < b;
-    case '>=': return a >= b;
-    case '<=': return a <= b;
+    case '>': return (x as number) > (y as number);
+    case '<': return (x as number) < (y as number);
+    case '>=': return (x as number) >= (y as number);
+    case '<=': return (x as number) <= (y as number);
     default: return false;
   }
+}
+
+/** Coerce a Pine value to a plain `number` (used for `for` bounds, array indices, etc.). */
+export function _toNum(v: PineFloat | boolean | string | unknown): number {
+  const x = _scalar(v as never);
+  if (isNa(x)) return 0;
+  if (typeof x === 'number') return x;
+  if (typeof x === 'boolean') return x ? 1 : 0;
+  const n = Number(x);
+  return Number.isFinite(n) ? n : 0;
 }
 
 // ─── String helpers ─────────────────────────────────────────────────────────
@@ -163,6 +209,27 @@ export const format = {
 
 export const array = {
   new<T>(): T[] { return []; },
+  new_float(size: number = 0, initval: PineFloat = null): PineFloat[] {
+    return Array.from({ length: size }, () => initval);
+  },
+  new_int(size: number = 0, initval: number | null = null): (number | null)[] {
+    return Array.from({ length: size }, () => initval);
+  },
+  new_bool(size: number = 0, initval: boolean = false): boolean[] {
+    return Array.from({ length: size }, () => initval);
+  },
+  new_string(size: number = 0, initval: string = ''): string[] {
+    return Array.from({ length: size }, () => initval);
+  },
+  new_line(size: number = 0, initval: number | null = null): (number | null)[] {
+    return Array.from({ length: size }, () => initval);
+  },
+  new_box(size: number = 0, initval: number | null = null): (number | null)[] {
+    return Array.from({ length: size }, () => initval);
+  },
+  new_label(size: number = 0, initval: number | null = null): (number | null)[] {
+    return Array.from({ length: size }, () => initval);
+  },
   push<T>(arr: T[], val: T): void { arr.push(val); },
   get<T>(arr: T[], idx: number): T | undefined { return arr[idx]; },
   set<T>(arr: T[], idx: number, val: T): void { arr[idx] = val; },
@@ -260,18 +327,65 @@ export const pineMath = {
 
 // ─── Color module ───────────────────────────────────────────────────────────
 
+/**
+ * Map a named CSS color (or pass-through hex/rgb) to a hex string.
+ * Returned value is always either a `#` string, an `rgb(…)`, or the input
+ * unchanged when unrecognised.
+ */
+function resolveNamedColor(raw: string): string {
+  if (!raw || typeof raw !== 'string') return '#808080';
+  const s = raw.trim();
+  if (s.startsWith('#') || s.startsWith('rgb')) return s;
+  const named: Record<string, string> = {
+    red: '#ff0000', green: '#00ff00', blue: '#0000ff',
+    white: '#ffffff', black: '#000000',
+    orange: '#ff9800', yellow: '#ffeb3b', purple: '#9c27b0',
+    aqua: '#00bcd4', gray: '#9e9e9e', grey: '#9e9e9e',
+    lime: '#cddc39', maroon: '#880000', navy: '#000080',
+    olive: '#808000', silver: '#c0c0c0', teal: '#008080',
+    fuchsia: '#ff00ff',
+  };
+  return named[s.toLowerCase()] ?? s;
+}
+
 export const color = {
   new: (baseColor: string, transp: number = 0): string => {
-    const a = Math.round((100 - transp) * 2.55);
-    if (baseColor.startsWith('#')) {
-      const rgb = baseColor.slice(0, 7);
-      return `${rgb}${a.toString(16).padStart(2, '0')}`;
+    // Pine transp is 0 (opaque) … 100 (fully transparent).
+    const alpha = Math.max(0, Math.min(1, (100 - transp) / 100));
+    const resolved = resolveNamedColor(baseColor);
+
+    if (resolved.startsWith('#')) {
+      // Normalize #RGB / #RRGGBB / #RRGGBBAA to rgba() — this is supported
+      // by every Canvas 2D and lightweight-charts consumer.
+      const hex = resolved.slice(1);
+      let r = 0, g = 0, b = 0;
+      if (hex.length === 3) {
+        r = parseInt(hex[0] + hex[0], 16);
+        g = parseInt(hex[1] + hex[1], 16);
+        b = parseInt(hex[2] + hex[2], 16);
+      } else if (hex.length >= 6) {
+        r = parseInt(hex.slice(0, 2), 16);
+        g = parseInt(hex.slice(2, 4), 16);
+        b = parseInt(hex.slice(4, 6), 16);
+      }
+      return `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
     }
-    return `${baseColor}${a.toString(16).padStart(2, '0')}`;
+
+    if (resolved.startsWith('rgb(')) {
+      // Convert rgb(r,g,b) → rgba(r,g,b,a)
+      return resolved.replace(/^rgb\(/, 'rgba(').replace(/\)$/, `,${alpha.toFixed(3)})`);
+    }
+    if (resolved.startsWith('rgba(')) {
+      // Replace existing alpha.
+      return resolved.replace(/,[\d.]+\)$/, `,${alpha.toFixed(3)})`);
+    }
+
+    // Unknown format — fall back to an opaque gray.
+    return `rgba(128,128,128,${alpha.toFixed(3)})`;
   },
   rgb: (r: number, g: number, b: number, transp: number = 0): string => {
-    const a = Math.round((100 - transp) * 2.55);
-    return `rgba(${r},${g},${b},${(a / 255).toFixed(2)})`;
+    const a = Math.max(0, Math.min(1, (100 - transp) / 100));
+    return `rgba(${r},${g},${b},${a.toFixed(3)})`;
   },
 
   // Named colors
@@ -322,26 +436,44 @@ export const label = {
 
 // ─── Technical Analysis ─────────────────────────────────────────────────────
 
+/**
+ * Series-like read adapter: accepts either a `Series` instance or a plain
+ * `number[]` (as produced by the codegen bindings `const high = rt.high`).
+ * Returns the value `barsBack` bars in the past (0 = current bar).
+ */
+type SeriesLike = Series<PineFloat> | (PineFloat | null | undefined)[];
+
+function _srcLen(src: SeriesLike): number {
+  return Array.isArray(src) ? src.length : src.length;
+}
+
+function _srcGet(src: SeriesLike, barsBack: number): PineFloat {
+  if (Array.isArray(src)) {
+    const idx = src.length - 1 - barsBack;
+    return idx >= 0 ? (src[idx] ?? null) : null;
+  }
+  return src.get(barsBack) ?? null;
+}
+
 export const ta = {
-  sma(src: Series<PineFloat>, length: number): PineFloat {
-    if (src.length < length) return null;
+  sma(src: SeriesLike, length: number): PineFloat {
+    if (_srcLen(src) < length) return null;
     let sum = 0;
     let count = 0;
     for (let i = 0; i < length; i++) {
-      const v = src.get(i);
-      if (!isNa(v)) { sum += v; count++; }
+      const v = _srcGet(src, i);
+      if (!isNa(v)) { sum += v as number; count++; }
     }
     return count > 0 ? sum / count : null;
   },
 
-  ema(src: Series<PineFloat>, length: number, rt?: PineRuntime): PineFloat {
+  ema(src: SeriesLike, length: number, rt?: PineRuntime): PineFloat {
     // Stateful EMA using Wilder's smoothing — requires rt for state storage
-    if (src.length < 1) return null;
-    const current = src.get(0);
+    if (_srcLen(src) < 1) return null;
+    const current = _srcGet(src, 0);
     if (isNa(current)) return null;
 
     if (rt) {
-      const key = `_ta_ema_${length}_${src.length}`;
       // Use a stable key based on the length param
       const stateKey = `_ta_ema_${length}`;
       const prevEma = rt.state[stateKey] as number | undefined;
@@ -350,18 +482,18 @@ export const ta = {
       let emaVal: number;
       if (prevEma === undefined || isNa(prevEma)) {
         // First bar or no previous: use SMA seed
-        if (src.length >= length) {
+        if (_srcLen(src) >= length) {
           let sum = 0, count = 0;
           for (let i = 0; i < length; i++) {
-            const v = src.get(i);
-            if (!isNa(v)) { sum += v; count++; }
+            const v = _srcGet(src, i);
+            if (!isNa(v)) { sum += v as number; count++; }
           }
-          emaVal = count > 0 ? sum / count : current;
+          emaVal = count > 0 ? sum / count : (current as number);
         } else {
-          emaVal = current;
+          emaVal = current as number;
         }
       } else {
-        emaVal = current * k + prevEma * (1 - k);
+        emaVal = (current as number) * k + prevEma * (1 - k);
       }
       rt.state[stateKey] = emaVal;
       return emaVal;
@@ -369,15 +501,15 @@ export const ta = {
 
     // Fallback: simplified EMA (no state)
     const k = 2 / (length + 1);
-    const prev = src.get(1);
+    const prev = _srcGet(src, 1);
     if (isNa(prev)) return current;
-    return current * k + (prev as number) * (1 - k);
+    return (current as number) * k + (prev as number) * (1 - k);
   },
 
-  rma(src: Series<PineFloat>, length: number, rt?: PineRuntime): PineFloat {
+  rma(src: SeriesLike, length: number, rt?: PineRuntime): PineFloat {
     // Wilder's RMA (Running Moving Average) — used internally by RSI, ATR
-    if (src.length < 1) return null;
-    const current = src.get(0);
+    if (_srcLen(src) < 1) return null;
+    const current = _srcGet(src, 0);
     if (isNa(current)) return null;
 
     if (rt) {
@@ -386,103 +518,103 @@ export const ta = {
 
       let rmaVal: number;
       if (prevRma === undefined || isNa(prevRma)) {
-        if (src.length >= length) {
+        if (_srcLen(src) >= length) {
           let sum = 0, count = 0;
           for (let i = 0; i < length; i++) {
-            const v = src.get(i);
-            if (!isNa(v)) { sum += v; count++; }
+            const v = _srcGet(src, i);
+            if (!isNa(v)) { sum += v as number; count++; }
           }
-          rmaVal = count > 0 ? sum / count : current;
+          rmaVal = count > 0 ? sum / count : (current as number);
         } else {
           return null;
         }
       } else {
-        rmaVal = (prevRma * (length - 1) + current) / length;
+        rmaVal = (prevRma * (length - 1) + (current as number)) / length;
       }
       rt.state[stateKey] = rmaVal;
       return rmaVal;
     }
 
     // Fallback without state
-    if (src.length < length) return null;
+    if (_srcLen(src) < length) return null;
     let sum = 0;
     for (let i = 0; i < length; i++) {
-      const v = src.get(i);
-      if (!isNa(v)) sum += v;
+      const v = _srcGet(src, i);
+      if (!isNa(v)) sum += v as number;
     }
     return sum / length;
   },
 
-  wma(src: Series<PineFloat>, length: number): PineFloat {
-    if (src.length < length) return null;
+  wma(src: SeriesLike, length: number): PineFloat {
+    if (_srcLen(src) < length) return null;
     let weightedSum = 0;
     let weightTotal = 0;
     for (let i = 0; i < length; i++) {
-      const v = src.get(i);
+      const v = _srcGet(src, i);
       if (isNa(v)) return null;
       const w = length - i;
-      weightedSum += v * w;
+      weightedSum += (v as number) * w;
       weightTotal += w;
     }
     return weightedSum / weightTotal;
   },
 
-  vwma(src: Series<PineFloat>, vol: Series<PineFloat>, length: number): PineFloat {
-    if (src.length < length || vol.length < length) return null;
+  vwma(src: SeriesLike, vol: SeriesLike, length: number): PineFloat {
+    if (_srcLen(src) < length || _srcLen(vol) < length) return null;
     let sumSV = 0;
     let sumV = 0;
     for (let i = 0; i < length; i++) {
-      const s = src.get(i);
-      const v = vol.get(i);
+      const s = _srcGet(src, i);
+      const v = _srcGet(vol, i);
       if (isNa(s) || isNa(v)) return null;
-      sumSV += s * v;
-      sumV += v;
+      sumSV += (s as number) * (v as number);
+      sumV += v as number;
     }
     return sumV === 0 ? null : sumSV / sumV;
   },
 
-  stdev(src: Series<PineFloat>, length: number): PineFloat {
-    if (src.length < length) return null;
+  stdev(src: SeriesLike, length: number): PineFloat {
+    if (_srcLen(src) < length) return null;
     let sum = 0, count = 0;
     for (let i = 0; i < length; i++) {
-      const v = src.get(i);
+      const v = _srcGet(src, i);
       if (isNa(v)) return null;
-      sum += v;
+      sum += v as number;
       count++;
     }
     const mean = sum / count;
     let sqDiffSum = 0;
     for (let i = 0; i < length; i++) {
-      const v = src.get(i)!;
+      const v = _srcGet(src, i) as number;
       sqDiffSum += (v - mean) ** 2;
     }
     return Math.sqrt(sqDiffSum / count);
   },
 
-  variance(src: Series<PineFloat>, length: number): PineFloat {
-    if (src.length < length) return null;
+  variance(src: SeriesLike, length: number): PineFloat {
+    if (_srcLen(src) < length) return null;
     let sum = 0;
     for (let i = 0; i < length; i++) {
-      const v = src.get(i);
+      const v = _srcGet(src, i);
       if (isNa(v)) return null;
-      sum += v;
+      sum += v as number;
     }
     const mean = sum / length;
     let sqDiffSum = 0;
     for (let i = 0; i < length; i++) {
-      sqDiffSum += (src.get(i)! - mean) ** 2;
+      sqDiffSum += ((_srcGet(src, i) as number) - mean) ** 2;
     }
     return sqDiffSum / length;
   },
 
-  rsi(src: Series<PineFloat>, length: number): PineFloat {
-    if (src.length < length + 1) return null;
+  rsi(src: SeriesLike, length: number): PineFloat {
+    if (_srcLen(src) < length + 1) return null;
     let gainSum = 0, lossSum = 0;
     for (let i = 0; i < length; i++) {
-      const curr = src.get(i);
-      const prev = src.get(i + 1);
+      const curr = _srcGet(src, i);
+      const prev = _srcGet(src, i + 1);
       if (isNa(curr) || isNa(prev)) continue;
-      const diff = curr - prev;
+      const diff = (curr as number) - (prev as number);
       if (diff > 0) gainSum += diff;
       else lossSum += Math.abs(diff);
     }
@@ -494,14 +626,14 @@ export const ta = {
   },
 
   tr(rt: PineRuntime, handleNa: boolean = false): PineFloat {
-    const h = rt.high.get(0);
-    const l = rt.low.get(0);
-    const pc = rt.close.get(1);
+    const h = _srcGet(rt.high, 0);
+    const l = _srcGet(rt.low, 0);
+    const pc = _srcGet(rt.close, 1);
     if (isNa(h) || isNa(l)) return null;
     if (isNa(pc)) {
-      return handleNa ? h - l : null;
+      return handleNa ? (h as number) - (l as number) : null;
     }
-    return Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
+    return Math.max((h as number) - (l as number), Math.abs((h as number) - (pc as number)), Math.abs((l as number) - (pc as number)));
   },
 
   atr(rt: PineRuntime, length: number): PineFloat {
@@ -509,17 +641,17 @@ export const ta = {
     const stateKeyTr = '_ta_atr_series';
     const stateKeyVal = '_ta_atr_val';
 
-    const h = rt.high.get(0);
-    const l = rt.low.get(0);
-    const pc = rt.close.get(1);
+    const h = _srcGet(rt.high, 0);
+    const l = _srcGet(rt.low, 0);
+    const pc = _srcGet(rt.close, 1);
 
     let trVal: number;
     if (isNa(h) || isNa(l)) {
       trVal = 0;
     } else if (isNa(pc)) {
-      trVal = h - l;
+      trVal = (h as number) - (l as number);
     } else {
-      trVal = Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
+      trVal = Math.max((h as number) - (l as number), Math.abs((h as number) - (pc as number)), Math.abs((l as number) - (pc as number)));
     }
 
     let trSeries = rt.state[stateKeyTr] as number[] | undefined;
@@ -543,12 +675,12 @@ export const ta = {
     return atrVal;
   },
 
-  macd(src: Series<PineFloat>, fastLen: number, slowLen: number, signalLen: number, rt?: PineRuntime):
+  macd(src: SeriesLike, fastLen: number, slowLen: number, signalLen: number, rt?: PineRuntime):
     [PineFloat, PineFloat, PineFloat] {
     const fast = ta.ema(src, fastLen, rt);
     const slow = ta.ema(src, slowLen, rt);
     if (isNa(fast) || isNa(slow)) return [null, null, null];
-    const macdLine = fast - slow;
+    const macdLine = (fast as number) - (slow as number);
 
     // Signal line (EMA of MACD)
     const stateKey = '_ta_macd_signal';
@@ -950,7 +1082,7 @@ export interface PlotOutput {
 
 export interface PlotShapeOutput {
   name: string;
-  entries: Array<{ bar: number; value: PineFloat; shape: string; color: PineColor; text: string }>;
+  entries: Array<{ bar: number; value: PineFloat; shape: string; location: string; color: PineColor; text: string }>;
 }
 
 // ─── Strategy types ─────────────────────────────────────────────────────────
@@ -1043,6 +1175,9 @@ export class Strategy {
     }
     return total;
   }
+
+  // Pine-style snake_case alias
+  get position_size(): number { return this.positionSize; }
 
   get equity(): number {
     return this._live ? this._equity : this._initialCapital;
@@ -1270,6 +1405,7 @@ export class PineRuntime {
   };
   location = { belowbar: 'belowbar', abovebar: 'abovebar', absolute: 'absolute', top: 'top', bottom: 'bottom' };
   xloc = { bar_index: 'bar_index', bar_time: 'bar_time' };
+  yloc = { price: 'price', abovebar: 'abovebar', belowbar: 'belowbar' };
 
   // Stateful counters (reset per bar)
   private _taChangeCounter = 0;
@@ -1308,45 +1444,82 @@ export class PineRuntime {
 
   // ─── Series access ─────────────────────────────────────────────────
 
-  seriesGet<T>(series: Series<T> | T, barsBack: number): T | undefined {
-    if (series instanceof Series) return series.get(barsBack);
-    if (barsBack === 0) return series;
+  seriesGet<T>(series: Series<T> | T[] | T, barsBack: number): T | undefined {
+    const back = _scalar(barsBack as never) as unknown as number;
+    const n = Math.max(0, Math.floor(Number(back) || 0));
+    if (series instanceof Series) return series.get(n);
+    if (Array.isArray(series)) {
+      const idx = series.length - 1 - n;
+      return idx >= 0 ? series[idx] : undefined;
+    }
+    if (n === 0) return series as T;
     return undefined;
   }
 
-  // ─── Input accessors (extra Pine kwargs ignored) ───────────────
+  // ─── Input accessors ───────────────────────────────────────────
+  //
+  // Signatures MUST match KWARG_SCHEMA in packages/tools/src/pine2js/codegen-js.ts
+  // exactly — the codegen fills positional slots in that order when Pine
+  // source uses named args (e.g. `input.bool(..., group=GRP, tooltip=...)`).
+  // If the two drift apart, input keys stop matching PINE_SETTINGS and user
+  // overrides are silently ignored.
 
-  inputBool(defval: boolean, title?: string, ..._rest: unknown[]): boolean {
-    const group = _rest.find((v): v is string => typeof v === 'string');
+  inputBool(
+    defval: boolean, title?: string,
+    _tooltip?: string, _inline?: string, group?: string, _confirm?: boolean,
+  ): boolean {
     const key = this._inputKey(title, group);
     const v = this._inputs[key];
     return typeof v === 'boolean' ? v : defval;
   }
 
-  inputInt(defval: number, title?: string, ..._rest: unknown[]): number {
-    const group = _rest.find((v): v is string => typeof v === 'string');
+  inputInt(
+    defval: number, title?: string,
+    _minval?: number, _maxval?: number, _step?: number,
+    _tooltip?: string, _inline?: string, group?: string,
+    _options?: unknown, _confirm?: boolean,
+  ): number {
     const key = this._inputKey(title, group);
     const v = this._inputs[key];
     return typeof v === 'number' ? v : defval;
   }
 
-  inputFloat(defval: number, title?: string, ..._rest: unknown[]): number {
-    return this.inputInt(defval, title, ..._rest);
+  inputFloat(
+    defval: number, title?: string,
+    _minval?: number, _maxval?: number, _step?: number,
+    _tooltip?: string, _inline?: string, group?: string,
+    _options?: unknown, _confirm?: boolean,
+  ): number {
+    return this.inputInt(defval, title, _minval, _maxval, _step,
+      _tooltip, _inline, group, _options, _confirm);
   }
 
-  inputString(defval: string, title?: string, ..._rest: unknown[]): string {
-    const group = _rest.find((v): v is string => typeof v === 'string');
+  inputString(
+    defval: string, title?: string,
+    _options?: unknown, _tooltip?: string, _inline?: string,
+    group?: string, _confirm?: boolean,
+  ): string {
     const key = this._inputKey(title, group);
     const v = this._inputs[key];
     return typeof v === 'string' ? v : defval;
   }
 
-  inputColor(defval: string, title?: string, ..._rest: unknown[]): string {
-    return this.inputString(defval, title, ..._rest);
+  inputColor(
+    defval: string, title?: string,
+    _tooltip?: string, _inline?: string, group?: string, _confirm?: boolean,
+  ): string {
+    const key = this._inputKey(title, group);
+    const v = this._inputs[key];
+    return typeof v === 'string' ? v : defval;
   }
 
-  inputSource(defval: string, title?: string, ..._rest: unknown[]): Series<PineFloat> {
-    const src = this.inputString(defval, title, ..._rest);
+  inputSource(
+    defval: string, title?: string,
+    _tooltip?: string, _inline?: string, group?: string,
+  ): Series<PineFloat> {
+    const key = this._inputKey(title, group);
+    const v = this._inputs[key];
+    const src = typeof v === 'string' ? v : defval;
     const map: Record<string, Series<PineFloat>> = {
       open: this.open, high: this.high, low: this.low,
       close: this.close, volume: this.volume,
@@ -1354,8 +1527,14 @@ export class PineRuntime {
     return map[src] ?? this.close;
   }
 
-  inputSession(defval: string, title?: string, ..._rest: unknown[]): string {
-    return this.inputString(defval, title, ..._rest);
+  inputSession(
+    defval: string, title?: string,
+    _options?: unknown, _tooltip?: string, _inline?: string,
+    group?: string, _confirm?: boolean,
+  ): string {
+    const key = this._inputKey(title, group);
+    const v = this._inputs[key];
+    return typeof v === 'string' ? v : defval;
   }
 
   setInput(key: string, value: unknown): void {
@@ -1385,7 +1564,15 @@ export class PineRuntime {
 
   // ─── Plotting ─────────────────────────────────────────────────────
 
-  plot(value: PineFloat, title?: string, color?: PineColor, linewidth?: number, style?: string): void {
+  plot(
+    value: PineFloat, title?: string, color?: PineColor,
+    linewidth?: number, style?: string,
+    _trackprice?: boolean, _histbase?: PineFloat, _offset?: number,
+    _join?: boolean, _editable?: boolean, _showLast?: number,
+    display?: string,
+  ): void {
+    // Honour Pine `display=display.none` — the user intentionally hides the plot.
+    if (display === 'none') return;
     const name = title ?? `plot_${Object.keys(this.plots).length}`;
     if (!this.plots[name]) {
       this.plots[name] = { name, values: [], color, linewidth, style };
@@ -1398,8 +1585,11 @@ export class PineRuntime {
     series: PineFloat | boolean,
     title?: string, style?: string,
     location?: string, color?: PineColor,
-    text?: string, textcolor?: PineColor,
+    _offset?: number, text?: string, _textcolor?: PineColor,
+    _editable?: boolean, _size?: string, _showLast?: number,
+    display?: string,
   ): void {
+    if (display === 'none') return;
     const name = title ?? `shape_${Object.keys(this.plotShapes).length}`;
     if (!this.plotShapes[name]) {
       this.plotShapes[name] = { name, entries: [] };
@@ -1407,7 +1597,8 @@ export class PineRuntime {
     const val = typeof series === 'boolean' ? (series ? this.close.current ?? null : null) : series;
     if (!isNa(val)) {
       this.plotShapes[name].entries.push({
-        bar: this.barIndex, value: val, shape: style ?? 'circle', color: color ?? null,
+        bar: this.barIndex, value: val, shape: style ?? 'circle',
+        location: location ?? 'abovebar', color: color ?? null,
         text: text ?? '',
       });
     }
@@ -1429,7 +1620,7 @@ export class PineRuntime {
     series: PineFloat | boolean, title?: string, char?: string,
     location?: string, color?: PineColor, text?: string,
   ): void {
-    this.plotshape(series, title, 'circle', location, color, text ?? char);
+    this.plotshape(series, title, 'circle', location, color, undefined, text ?? char);
   }
 
   plotarrow(value: PineFloat, title?: string, colorup?: PineColor, colordown?: PineColor): void {
@@ -1437,6 +1628,54 @@ export class PineRuntime {
     const arrowColor = value > 0 ? (colorup ?? color.green) : (colordown ?? color.red);
     this.plotshape(value !== 0, title, value > 0 ? 'arrowup' : 'arrowdown', 'abovebar', arrowColor);
   }
+
+  // ─── Alerts (no-op stubs) ─────────────────────────────────────────
+
+  alert(_message: string, _freq?: string): void {
+    // No-op in runtime — alerts are fired by the TradingView platform only.
+  }
+
+  alertcondition(_condition: boolean, _title?: string, _message?: string): void {
+    // No-op in runtime — alertcondition is a TradingView-only primitive.
+  }
+
+  // ─── request.* (stubs returning null series) ──────────────────────
+
+  requestSecurity(_symbol: string, _tf: string, expression: unknown): unknown {
+    // Backtest/browser runtime does not fetch external series; return the
+    // current-symbol expression as a best-effort identity fallback.
+    return expression ?? null;
+  }
+
+  requestDividends(_ticker?: string, _field?: string, _gaps?: unknown, _lookahead?: unknown): PineFloat { return null; }
+  requestEarnings(_ticker?: string, _field?: string, _gaps?: unknown, _lookahead?: unknown): PineFloat { return null; }
+  requestSplits(_ticker?: string, _field?: string, _gaps?: unknown, _lookahead?: unknown): PineFloat { return null; }
+  requestFinancial(_ticker?: string, _field?: string, _period?: string): PineFloat { return null; }
+  requestQuandl(_ticker?: string, _gaps?: unknown, _index?: number): PineFloat { return null; }
+
+  // ─── table.* (no-op stubs) ────────────────────────────────────────
+
+  tableNew(..._args: unknown[]): number { return this._nextDrawingId++; }
+  tableCell(..._args: unknown[]): void { /* no-op */ }
+  tableSetBgcolor(..._args: unknown[]): void { /* no-op */ }
+  tableSetBorderColor(..._args: unknown[]): void { /* no-op */ }
+  tableSetBorderWidth(..._args: unknown[]): void { /* no-op */ }
+  tableSetFrameColor(..._args: unknown[]): void { /* no-op */ }
+  tableSetFrameWidth(..._args: unknown[]): void { /* no-op */ }
+  tableSetPosition(..._args: unknown[]): void { /* no-op */ }
+  tableClear(..._args: unknown[]): void { /* no-op */ }
+  tableDelete(..._args: unknown[]): void { /* no-op */ }
+  tableMergeCells(..._args: unknown[]): void { /* no-op */ }
+  tableCellSetText(..._args: unknown[]): void { /* no-op */ }
+  tableCellSetTextColor(..._args: unknown[]): void { /* no-op */ }
+  tableCellSetTextSize(..._args: unknown[]): void { /* no-op */ }
+  tableCellSetBgcolor(..._args: unknown[]): void { /* no-op */ }
+  tableCellSetTooltip(..._args: unknown[]): void { /* no-op */ }
+  tableCellSetHeight(..._args: unknown[]): void { /* no-op */ }
+  tableCellSetWidth(..._args: unknown[]): void { /* no-op */ }
+  tableCellSetTextHalign(..._args: unknown[]): void { /* no-op */ }
+  tableCellSetTextValign(..._args: unknown[]): void { /* no-op */ }
+  tableCellSetTextFontFamily(..._args: unknown[]): void { /* no-op */ }
 
   // ─── Drawing: Box ─────────────────────────────────────────────────
 
@@ -1447,6 +1686,10 @@ export class PineRuntime {
     text?: string, textColor?: PineColor,
     xloc?: string,
   ): number {
+    left = _scalar(left as never) as unknown as number;
+    top = _scalar(top as never) as unknown as number;
+    right = _scalar(right as never) as unknown as number;
+    bottom = _scalar(bottom as never) as unknown as number;
     const id = this._nextDrawingId++;
     this.boxes.push({
       id, left, top, right, bottom,
@@ -1461,31 +1704,39 @@ export class PineRuntime {
   }
 
   boxSetLeft(id: number, left: number): void {
+    left = _scalar(left as never) as unknown as number;
     const b = this.boxes.find(b => b.id === id);
     if (b) b.left = left;
   }
 
   boxSetRight(id: number, right: number): void {
+    right = _scalar(right as never) as unknown as number;
     const b = this.boxes.find(b => b.id === id);
     if (b) b.right = right;
   }
 
   boxSetTop(id: number, top: number): void {
+    top = _scalar(top as never) as unknown as number;
     const b = this.boxes.find(b => b.id === id);
     if (b) b.top = top;
   }
 
   boxSetBottom(id: number, bottom: number): void {
+    bottom = _scalar(bottom as never) as unknown as number;
     const b = this.boxes.find(b => b.id === id);
     if (b) b.bottom = bottom;
   }
 
   boxSetLeftTop(id: number, left: number, top: number): void {
+    left = _scalar(left as never) as unknown as number;
+    top = _scalar(top as never) as unknown as number;
     const b = this.boxes.find(b => b.id === id);
     if (b) { b.left = left; b.top = top; }
   }
 
   boxSetRightBottom(id: number, right: number, bottom: number): void {
+    right = _scalar(right as never) as unknown as number;
+    bottom = _scalar(bottom as never) as unknown as number;
     const b = this.boxes.find(b => b.id === id);
     if (b) { b.right = right; b.bottom = bottom; }
   }
@@ -1537,6 +1788,10 @@ export class PineRuntime {
     lineColor?: PineColor, width?: number, style?: string, extend?: string,
     xloc?: string,
   ): number {
+    x1 = _scalar(x1 as never) as unknown as number;
+    y1 = _scalar(y1 as never) as unknown as number;
+    x2 = _scalar(x2 as never) as unknown as number;
+    y2 = _scalar(y2 as never) as unknown as number;
     const id = this._nextDrawingId++;
     this.lines.push({
       id, x1, y1, x2, y2,
@@ -1550,31 +1805,39 @@ export class PineRuntime {
   }
 
   lineSetX1(id: number, x: number): void {
+    x = _scalar(x as never) as unknown as number;
     const l = this.lines.find(l => l.id === id);
     if (l) l.x1 = x;
   }
 
   lineSetY1(id: number, y: number): void {
+    y = _scalar(y as never) as unknown as number;
     const l = this.lines.find(l => l.id === id);
     if (l) l.y1 = y;
   }
 
   lineSetX2(id: number, x: number): void {
+    x = _scalar(x as never) as unknown as number;
     const l = this.lines.find(l => l.id === id);
     if (l) l.x2 = x;
   }
 
   lineSetY2(id: number, y: number): void {
+    y = _scalar(y as never) as unknown as number;
     const l = this.lines.find(l => l.id === id);
     if (l) l.y2 = y;
   }
 
   lineSetXy1(id: number, x: number, y: number): void {
+    x = _scalar(x as never) as unknown as number;
+    y = _scalar(y as never) as unknown as number;
     const l = this.lines.find(l => l.id === id);
     if (l) { l.x1 = x; l.y1 = y; }
   }
 
   lineSetXy2(id: number, x: number, y: number): void {
+    x = _scalar(x as never) as unknown as number;
+    y = _scalar(y as never) as unknown as number;
     const l = this.lines.find(l => l.id === id);
     if (l) { l.x2 = x; l.y2 = y; }
   }
@@ -1616,6 +1879,8 @@ export class PineRuntime {
     labelColor?: PineColor, textColor?: PineColor,
     style?: string, size?: string, xloc?: string,
   ): number {
+    x = _scalar(x as never) as unknown as number;
+    y = _scalar(y as never) as unknown as number;
     const id = this._nextDrawingId++;
     this.labels.push({
       id, x, y,
@@ -1630,16 +1895,20 @@ export class PineRuntime {
   }
 
   labelSetX(id: number, x: number): void {
+    x = _scalar(x as never) as unknown as number;
     const lb = this.labels.find(l => l.id === id);
     if (lb) lb.x = x;
   }
 
   labelSetY(id: number, y: number): void {
+    y = _scalar(y as never) as unknown as number;
     const lb = this.labels.find(l => l.id === id);
     if (lb) lb.y = y;
   }
 
   labelSetXy(id: number, x: number, y: number): void {
+    x = _scalar(x as never) as unknown as number;
+    y = _scalar(y as never) as unknown as number;
     const lb = this.labels.find(l => l.id === id);
     if (lb) { lb.x = x; lb.y = y; }
   }

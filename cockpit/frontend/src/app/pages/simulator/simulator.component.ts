@@ -1607,6 +1607,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
         max: inp['maxval'] as number | undefined,
         step: inp['step'] as number | undefined,
         tooltip: (inp['tooltip'] ?? '') as string,
+        options: Array.isArray(inp['options']) ? (inp['options'] as string[]) : undefined,
       }));
       this.indicatorInputs.set(inputs);
 

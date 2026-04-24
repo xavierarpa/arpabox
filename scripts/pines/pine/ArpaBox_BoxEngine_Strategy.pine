@@ -141,17 +141,14 @@ var int   bx_pullbackHighBar = na
 var bool  bx_pullbackHighCandidateActive = false
 var float bx_pullbackHighCandidate = na
 var int   bx_pullbackHighCandidateBar = na
+var int   bx_purpleTrend = 0
 var int   bx_purpleStartSide = 0
 var float bx_purpleStartLevel = na
 var int   bx_purpleStartBar = na
-var float bx_purpleBlueExtremeLevel = na
-var int   bx_purpleBlueExtremeBar = na
-var float bx_purpleOrangeExtremeLevel = na
-var int   bx_purpleOrangeExtremeBar = na
-var int   bx_purplePendingSide = 0
-var float bx_purplePendingLevel = na
-var int   bx_purplePendingBar = na
-var line  bx_purpleActiveLine = na
+var bool  bx_purpleHasOpposite = false
+var int   bx_purpleOppositeSide = 0
+var float bx_purpleOppositeLevel = na
+var int   bx_purpleOppositeBar = na
 var int   bx_entryAttempts  = 0
 var int   bx_drawnTrades    = 0   // closed trades already visualized
 var int   bx_tradeSeq       = 0   // sequential trade number assigned on entry fill
@@ -880,330 +877,81 @@ if barstate.isconfirmed and i_bxEnabled and bx_inRange
         bx_pullbackHigh := na
         bx_pullbackHighBar := na
 
-    int purpleFirstEventSide = 0
-    float purpleFirstEventLevel = na
-    int purpleFirstEventBar = na
-    int purpleSecondEventSide = 0
-    float purpleSecondEventLevel = na
-    int purpleSecondEventBar = na
-
-    if bx_purpleBlueEvent and bx_purpleOrangeEvent
-        if bx_purpleBlueBar <= bx_purpleOrangeBar
-            purpleFirstEventSide := GUIDE_BLUE
-            purpleFirstEventLevel := bx_purpleBlueLevel
-            purpleFirstEventBar := bx_purpleBlueBar
-            purpleSecondEventSide := GUIDE_ORANGE
-            purpleSecondEventLevel := bx_purpleOrangeLevel
-            purpleSecondEventBar := bx_purpleOrangeBar
-        else
-            purpleFirstEventSide := GUIDE_ORANGE
-            purpleFirstEventLevel := bx_purpleOrangeLevel
-            purpleFirstEventBar := bx_purpleOrangeBar
-            purpleSecondEventSide := GUIDE_BLUE
-            purpleSecondEventLevel := bx_purpleBlueLevel
-            purpleSecondEventBar := bx_purpleBlueBar
-    else if bx_purpleBlueEvent
-        purpleFirstEventSide := GUIDE_BLUE
-        purpleFirstEventLevel := bx_purpleBlueLevel
-        purpleFirstEventBar := bx_purpleBlueBar
-    else if bx_purpleOrangeEvent
-        purpleFirstEventSide := GUIDE_ORANGE
-        purpleFirstEventLevel := bx_purpleOrangeLevel
-        purpleFirstEventBar := bx_purpleOrangeBar
-
-    if purpleFirstEventSide != 0 and not na(purpleFirstEventLevel) and not na(purpleFirstEventBar)
+    if bx_purpleBlueEvent
         if bx_purpleStartSide == 0
-            bx_purpleStartSide := purpleFirstEventSide
-            bx_purpleStartLevel := purpleFirstEventLevel
-            bx_purpleStartBar := purpleFirstEventBar
-            bx_purplePendingSide := 0
-            bx_purplePendingLevel := na
-            bx_purplePendingBar := na
-        else if na(bx_purpleActiveLine)
-            if bx_purpleStartSide == purpleFirstEventSide
-                purpleFirstIsMoreExtreme = purpleFirstEventSide == GUIDE_BLUE
-                     ? purpleFirstEventLevel < bx_purpleStartLevel
-                     : purpleFirstEventLevel > bx_purpleStartLevel
-                if purpleFirstIsMoreExtreme and purpleFirstEventBar > bx_purpleStartBar
-                    bx_purpleStartLevel := purpleFirstEventLevel
-                    bx_purpleStartBar := purpleFirstEventBar
-            else if purpleFirstEventBar > bx_purpleStartBar
-                purpleImpulseLine = line.new(
-                     bx_purpleStartBar,
-                     bx_purpleStartLevel,
-                     purpleFirstEventBar,
-                     purpleFirstEventLevel,
-                     color=purpleGuideLineColor, width=3)
-                trackLine(bx_purpleImpulseLines, purpleImpulseLine, MAX_PURPLE_IMPULSE_LINES)
-                bx_purpleActiveLine := purpleImpulseLine
-                if bx_purpleStartSide == GUIDE_BLUE
-                    bx_purpleBlueExtremeLevel := bx_purpleStartLevel
-                    bx_purpleBlueExtremeBar := bx_purpleStartBar
-                    bx_purpleOrangeExtremeLevel := purpleFirstEventLevel
-                    bx_purpleOrangeExtremeBar := purpleFirstEventBar
-                else
-                    bx_purpleOrangeExtremeLevel := bx_purpleStartLevel
-                    bx_purpleOrangeExtremeBar := bx_purpleStartBar
-                    bx_purpleBlueExtremeLevel := purpleFirstEventLevel
-                    bx_purpleBlueExtremeBar := purpleFirstEventBar
-                bx_purpleStartSide := purpleFirstEventSide
-                bx_purpleStartLevel := purpleFirstEventLevel
-                bx_purpleStartBar := purpleFirstEventBar
-                bx_purplePendingSide := 0
-                bx_purplePendingLevel := na
-                bx_purplePendingBar := na
-        else if bx_purpleStartSide == purpleFirstEventSide
-            purpleFirstIsMoreExtreme = purpleFirstEventSide == GUIDE_BLUE
-                 ? purpleFirstEventLevel < bx_purpleStartLevel
-                 : purpleFirstEventLevel > bx_purpleStartLevel
-            if purpleFirstIsMoreExtreme and purpleFirstEventBar > bx_purpleStartBar
-                if bx_purplePendingSide != 0 and bx_purplePendingSide != purpleFirstEventSide and not na(bx_purplePendingLevel) and not na(bx_purplePendingBar) and purpleFirstEventBar > bx_purplePendingBar
-                    purpleFirstBreaksBoundary = purpleFirstEventSide == GUIDE_BLUE
-                         ? na(bx_purpleBlueExtremeLevel) or purpleFirstEventLevel < bx_purpleBlueExtremeLevel
-                         : na(bx_purpleOrangeExtremeLevel) or purpleFirstEventLevel > bx_purpleOrangeExtremeLevel
-                    if purpleFirstBreaksBoundary
-                        purpleImpulseLine = line.new(
-                             bx_purplePendingBar,
-                             bx_purplePendingLevel,
-                             purpleFirstEventBar,
-                             purpleFirstEventLevel,
-                             color=purpleGuideLineColor, width=3)
-                        trackLine(bx_purpleImpulseLines, purpleImpulseLine, MAX_PURPLE_IMPULSE_LINES)
-                        bx_purpleActiveLine := purpleImpulseLine
-                        if purpleFirstEventSide == GUIDE_BLUE
-                            bx_purpleOrangeExtremeLevel := bx_purplePendingLevel
-                            bx_purpleOrangeExtremeBar := bx_purplePendingBar
-                            bx_purpleBlueExtremeLevel := purpleFirstEventLevel
-                            bx_purpleBlueExtremeBar := purpleFirstEventBar
-                        else
-                            bx_purpleBlueExtremeLevel := bx_purplePendingLevel
-                            bx_purpleBlueExtremeBar := bx_purplePendingBar
-                            bx_purpleOrangeExtremeLevel := purpleFirstEventLevel
-                            bx_purpleOrangeExtremeBar := purpleFirstEventBar
-                        bx_purplePendingSide := 0
-                        bx_purplePendingLevel := na
-                        bx_purplePendingBar := na
-                    else
-                        bx_purplePendingSide := 0
-                        bx_purplePendingLevel := na
-                        bx_purplePendingBar := na
-                        bx_purpleStartLevel := purpleFirstEventLevel
-                        bx_purpleStartBar := purpleFirstEventBar
-                        if purpleFirstEventSide == GUIDE_BLUE
-                            bx_purpleBlueExtremeLevel := purpleFirstEventLevel
-                            bx_purpleBlueExtremeBar := purpleFirstEventBar
-                        else
-                            bx_purpleOrangeExtremeLevel := purpleFirstEventLevel
-                            bx_purpleOrangeExtremeBar := purpleFirstEventBar
-                        line.set_xy2(bx_purpleActiveLine, purpleFirstEventBar, purpleFirstEventLevel)
-                else
-                    bx_purpleStartLevel := purpleFirstEventLevel
-                    bx_purpleStartBar := purpleFirstEventBar
-                    if purpleFirstEventSide == GUIDE_BLUE
-                        bx_purpleBlueExtremeLevel := purpleFirstEventLevel
-                        bx_purpleBlueExtremeBar := purpleFirstEventBar
-                    else
-                        bx_purpleOrangeExtremeLevel := purpleFirstEventLevel
-                        bx_purpleOrangeExtremeBar := purpleFirstEventBar
-                    line.set_xy2(bx_purpleActiveLine, purpleFirstEventBar, purpleFirstEventLevel)
-                bx_purpleStartSide := purpleFirstEventSide
-                bx_purpleStartLevel := purpleFirstEventLevel
-                bx_purpleStartBar := purpleFirstEventBar
-        else
-            purpleFirstBreaksBoundary = purpleFirstEventSide == GUIDE_BLUE
-                 ? na(bx_purpleBlueExtremeLevel) or purpleFirstEventLevel < bx_purpleBlueExtremeLevel
-                 : na(bx_purpleOrangeExtremeLevel) or purpleFirstEventLevel > bx_purpleOrangeExtremeLevel
-            if purpleFirstBreaksBoundary and purpleFirstEventBar > bx_purpleStartBar
-                purpleImpulseLine = line.new(
-                     bx_purpleStartBar,
-                     bx_purpleStartLevel,
-                     purpleFirstEventBar,
-                     purpleFirstEventLevel,
-                     color=purpleGuideLineColor, width=3)
-                trackLine(bx_purpleImpulseLines, purpleImpulseLine, MAX_PURPLE_IMPULSE_LINES)
-                bx_purpleActiveLine := purpleImpulseLine
-                if purpleFirstEventSide == GUIDE_BLUE
-                    bx_purpleOrangeExtremeLevel := bx_purpleStartLevel
-                    bx_purpleOrangeExtremeBar := bx_purpleStartBar
-                    bx_purpleBlueExtremeLevel := purpleFirstEventLevel
-                    bx_purpleBlueExtremeBar := purpleFirstEventBar
-                else
-                    bx_purpleBlueExtremeLevel := bx_purpleStartLevel
-                    bx_purpleBlueExtremeBar := bx_purpleStartBar
-                    bx_purpleOrangeExtremeLevel := purpleFirstEventLevel
-                    bx_purpleOrangeExtremeBar := purpleFirstEventBar
-                bx_purpleStartSide := purpleFirstEventSide
-                bx_purpleStartLevel := purpleFirstEventLevel
-                bx_purpleStartBar := purpleFirstEventBar
-                bx_purplePendingSide := 0
-                bx_purplePendingLevel := na
-                bx_purplePendingBar := na
+            bx_purpleStartSide := GUIDE_BLUE
+            bx_purpleStartLevel := bx_purpleBlueLevel
+            bx_purpleStartBar := bx_purpleBlueBar
+            bx_purpleHasOpposite := false
+            bx_purpleOppositeSide := 0
+            bx_purpleOppositeLevel := na
+            bx_purpleOppositeBar := na
+        else if not bx_purpleHasOpposite
+            if bx_purpleStartSide == GUIDE_BLUE
+                if bx_purpleTrend != 0
+                    bx_purpleStartLevel := bx_purpleBlueLevel
+                    bx_purpleStartBar := bx_purpleBlueBar
             else
-                purpleFirstPendingIsMoreExtreme = bx_purplePendingSide == 0 or bx_purplePendingSide != purpleFirstEventSide or (purpleFirstEventSide == GUIDE_BLUE
-                     ? purpleFirstEventLevel < bx_purplePendingLevel
-                     : purpleFirstEventLevel > bx_purplePendingLevel)
-                if purpleFirstPendingIsMoreExtreme and purpleFirstEventBar > bx_purpleStartBar
-                    if bx_purplePendingSide == 0 or bx_purplePendingSide != purpleFirstEventSide or na(bx_purpleActiveLine)
-                        purpleImpulseLine = line.new(
-                             bx_purpleStartBar,
-                             bx_purpleStartLevel,
-                             purpleFirstEventBar,
-                             purpleFirstEventLevel,
-                             color=purpleGuideLineColor, width=3)
-                        trackLine(bx_purpleImpulseLines, purpleImpulseLine, MAX_PURPLE_IMPULSE_LINES)
-                        bx_purpleActiveLine := purpleImpulseLine
-                    else
-                        line.set_xy2(bx_purpleActiveLine, purpleFirstEventBar, purpleFirstEventLevel)
-                    bx_purplePendingSide := purpleFirstEventSide
-                    bx_purplePendingLevel := purpleFirstEventLevel
-                    bx_purplePendingBar := purpleFirstEventBar
+                bx_purpleHasOpposite := true
+                bx_purpleOppositeSide := GUIDE_BLUE
+                bx_purpleOppositeLevel := bx_purpleBlueLevel
+                bx_purpleOppositeBar := bx_purpleBlueBar
 
-    if purpleSecondEventSide != 0 and not na(purpleSecondEventLevel) and not na(purpleSecondEventBar)
+    if bx_purpleOrangeEvent
         if bx_purpleStartSide == 0
-            bx_purpleStartSide := purpleSecondEventSide
-            bx_purpleStartLevel := purpleSecondEventLevel
-            bx_purpleStartBar := purpleSecondEventBar
-            bx_purplePendingSide := 0
-            bx_purplePendingLevel := na
-            bx_purplePendingBar := na
-        else if na(bx_purpleActiveLine)
-            if bx_purpleStartSide == purpleSecondEventSide
-                purpleSecondIsMoreExtreme = purpleSecondEventSide == GUIDE_BLUE
-                     ? purpleSecondEventLevel < bx_purpleStartLevel
-                     : purpleSecondEventLevel > bx_purpleStartLevel
-                if purpleSecondIsMoreExtreme and purpleSecondEventBar > bx_purpleStartBar
-                    bx_purpleStartLevel := purpleSecondEventLevel
-                    bx_purpleStartBar := purpleSecondEventBar
-            else if purpleSecondEventBar > bx_purpleStartBar
-                purpleImpulseLine = line.new(
-                     bx_purpleStartBar,
-                     bx_purpleStartLevel,
-                     purpleSecondEventBar,
-                     purpleSecondEventLevel,
-                     color=purpleGuideLineColor, width=3)
-                trackLine(bx_purpleImpulseLines, purpleImpulseLine, MAX_PURPLE_IMPULSE_LINES)
-                bx_purpleActiveLine := purpleImpulseLine
-                if bx_purpleStartSide == GUIDE_BLUE
-                    bx_purpleBlueExtremeLevel := bx_purpleStartLevel
-                    bx_purpleBlueExtremeBar := bx_purpleStartBar
-                    bx_purpleOrangeExtremeLevel := purpleSecondEventLevel
-                    bx_purpleOrangeExtremeBar := purpleSecondEventBar
-                else
-                    bx_purpleOrangeExtremeLevel := bx_purpleStartLevel
-                    bx_purpleOrangeExtremeBar := bx_purpleStartBar
-                    bx_purpleBlueExtremeLevel := purpleSecondEventLevel
-                    bx_purpleBlueExtremeBar := purpleSecondEventBar
-                bx_purpleStartSide := purpleSecondEventSide
-                bx_purpleStartLevel := purpleSecondEventLevel
-                bx_purpleStartBar := purpleSecondEventBar
-                bx_purplePendingSide := 0
-                bx_purplePendingLevel := na
-                bx_purplePendingBar := na
-        else if bx_purpleStartSide == purpleSecondEventSide
-            purpleSecondIsMoreExtreme = purpleSecondEventSide == GUIDE_BLUE
-                 ? purpleSecondEventLevel < bx_purpleStartLevel
-                 : purpleSecondEventLevel > bx_purpleStartLevel
-            if purpleSecondIsMoreExtreme and purpleSecondEventBar > bx_purpleStartBar
-                if bx_purplePendingSide != 0 and bx_purplePendingSide != purpleSecondEventSide and not na(bx_purplePendingLevel) and not na(bx_purplePendingBar) and purpleSecondEventBar > bx_purplePendingBar
-                    purpleSecondBreaksBoundary = purpleSecondEventSide == GUIDE_BLUE
-                         ? na(bx_purpleBlueExtremeLevel) or purpleSecondEventLevel < bx_purpleBlueExtremeLevel
-                         : na(bx_purpleOrangeExtremeLevel) or purpleSecondEventLevel > bx_purpleOrangeExtremeLevel
-                    if purpleSecondBreaksBoundary
-                        purpleImpulseLine = line.new(
-                             bx_purplePendingBar,
-                             bx_purplePendingLevel,
-                             purpleSecondEventBar,
-                             purpleSecondEventLevel,
-                             color=purpleGuideLineColor, width=3)
-                        trackLine(bx_purpleImpulseLines, purpleImpulseLine, MAX_PURPLE_IMPULSE_LINES)
-                        bx_purpleActiveLine := purpleImpulseLine
-                        if purpleSecondEventSide == GUIDE_BLUE
-                            bx_purpleOrangeExtremeLevel := bx_purplePendingLevel
-                            bx_purpleOrangeExtremeBar := bx_purplePendingBar
-                            bx_purpleBlueExtremeLevel := purpleSecondEventLevel
-                            bx_purpleBlueExtremeBar := purpleSecondEventBar
-                        else
-                            bx_purpleBlueExtremeLevel := bx_purplePendingLevel
-                            bx_purpleBlueExtremeBar := bx_purplePendingBar
-                            bx_purpleOrangeExtremeLevel := purpleSecondEventLevel
-                            bx_purpleOrangeExtremeBar := purpleSecondEventBar
-                        bx_purplePendingSide := 0
-                        bx_purplePendingLevel := na
-                        bx_purplePendingBar := na
-                    else
-                        bx_purplePendingSide := 0
-                        bx_purplePendingLevel := na
-                        bx_purplePendingBar := na
-                        bx_purpleStartLevel := purpleSecondEventLevel
-                        bx_purpleStartBar := purpleSecondEventBar
-                        if purpleSecondEventSide == GUIDE_BLUE
-                            bx_purpleBlueExtremeLevel := purpleSecondEventLevel
-                            bx_purpleBlueExtremeBar := purpleSecondEventBar
-                        else
-                            bx_purpleOrangeExtremeLevel := purpleSecondEventLevel
-                            bx_purpleOrangeExtremeBar := purpleSecondEventBar
-                        line.set_xy2(bx_purpleActiveLine, purpleSecondEventBar, purpleSecondEventLevel)
-                else
-                    bx_purpleStartLevel := purpleSecondEventLevel
-                    bx_purpleStartBar := purpleSecondEventBar
-                    if purpleSecondEventSide == GUIDE_BLUE
-                        bx_purpleBlueExtremeLevel := purpleSecondEventLevel
-                        bx_purpleBlueExtremeBar := purpleSecondEventBar
-                    else
-                        bx_purpleOrangeExtremeLevel := purpleSecondEventLevel
-                        bx_purpleOrangeExtremeBar := purpleSecondEventBar
-                    line.set_xy2(bx_purpleActiveLine, purpleSecondEventBar, purpleSecondEventLevel)
-                bx_purpleStartSide := purpleSecondEventSide
-                bx_purpleStartLevel := purpleSecondEventLevel
-                bx_purpleStartBar := purpleSecondEventBar
-        else
-            purpleSecondBreaksBoundary = purpleSecondEventSide == GUIDE_BLUE
-                 ? na(bx_purpleBlueExtremeLevel) or purpleSecondEventLevel < bx_purpleBlueExtremeLevel
-                 : na(bx_purpleOrangeExtremeLevel) or purpleSecondEventLevel > bx_purpleOrangeExtremeLevel
-            if purpleSecondBreaksBoundary and purpleSecondEventBar > bx_purpleStartBar
-                purpleImpulseLine = line.new(
-                     bx_purpleStartBar,
-                     bx_purpleStartLevel,
-                     purpleSecondEventBar,
-                     purpleSecondEventLevel,
-                     color=purpleGuideLineColor, width=3)
-                trackLine(bx_purpleImpulseLines, purpleImpulseLine, MAX_PURPLE_IMPULSE_LINES)
-                bx_purpleActiveLine := purpleImpulseLine
-                if purpleSecondEventSide == GUIDE_BLUE
-                    bx_purpleOrangeExtremeLevel := bx_purpleStartLevel
-                    bx_purpleOrangeExtremeBar := bx_purpleStartBar
-                    bx_purpleBlueExtremeLevel := purpleSecondEventLevel
-                    bx_purpleBlueExtremeBar := purpleSecondEventBar
-                else
-                    bx_purpleBlueExtremeLevel := bx_purpleStartLevel
-                    bx_purpleBlueExtremeBar := bx_purpleStartBar
-                    bx_purpleOrangeExtremeLevel := purpleSecondEventLevel
-                    bx_purpleOrangeExtremeBar := purpleSecondEventBar
-                bx_purpleStartSide := purpleSecondEventSide
-                bx_purpleStartLevel := purpleSecondEventLevel
-                bx_purpleStartBar := purpleSecondEventBar
-                bx_purplePendingSide := 0
-                bx_purplePendingLevel := na
-                bx_purplePendingBar := na
+            bx_purpleStartSide := GUIDE_ORANGE
+            bx_purpleStartLevel := bx_purpleOrangeLevel
+            bx_purpleStartBar := bx_purpleOrangeBar
+            bx_purpleHasOpposite := false
+            bx_purpleOppositeSide := 0
+            bx_purpleOppositeLevel := na
+            bx_purpleOppositeBar := na
+        else if not bx_purpleHasOpposite
+            if bx_purpleStartSide == GUIDE_ORANGE
+                if bx_purpleTrend != 0
+                    bx_purpleStartLevel := bx_purpleOrangeLevel
+                    bx_purpleStartBar := bx_purpleOrangeBar
             else
-                purpleSecondPendingIsMoreExtreme = bx_purplePendingSide == 0 or bx_purplePendingSide != purpleSecondEventSide or (purpleSecondEventSide == GUIDE_BLUE
-                     ? purpleSecondEventLevel < bx_purplePendingLevel
-                     : purpleSecondEventLevel > bx_purplePendingLevel)
-                if purpleSecondPendingIsMoreExtreme and purpleSecondEventBar > bx_purpleStartBar
-                    if bx_purplePendingSide == 0 or bx_purplePendingSide != purpleSecondEventSide or na(bx_purpleActiveLine)
-                        purpleImpulseLine = line.new(
-                             bx_purpleStartBar,
-                             bx_purpleStartLevel,
-                             purpleSecondEventBar,
-                             purpleSecondEventLevel,
-                             color=purpleGuideLineColor, width=3)
-                        trackLine(bx_purpleImpulseLines, purpleImpulseLine, MAX_PURPLE_IMPULSE_LINES)
-                        bx_purpleActiveLine := purpleImpulseLine
-                    else
-                        line.set_xy2(bx_purpleActiveLine, purpleSecondEventBar, purpleSecondEventLevel)
-                    bx_purplePendingSide := purpleSecondEventSide
-                    bx_purplePendingLevel := purpleSecondEventLevel
-                    bx_purplePendingBar := purpleSecondEventBar
+                bx_purpleHasOpposite := true
+                bx_purpleOppositeSide := GUIDE_ORANGE
+                bx_purpleOppositeLevel := bx_purpleOrangeLevel
+                bx_purpleOppositeBar := bx_purpleOrangeBar
+
+    if bx_purpleStartSide != 0 and bx_purpleHasOpposite and not na(bx_purpleStartLevel) and not na(bx_purpleStartBar) and not na(bx_purpleOppositeLevel) and not na(bx_purpleOppositeBar)
+        purpleBlueLevel = bx_purpleStartSide == GUIDE_BLUE ? bx_purpleStartLevel : bx_purpleOppositeLevel
+        purpleBlueBar = bx_purpleStartSide == GUIDE_BLUE ? bx_purpleStartBar : bx_purpleOppositeBar
+        purpleOrangeLevel = bx_purpleStartSide == GUIDE_ORANGE ? bx_purpleStartLevel : bx_purpleOppositeLevel
+        purpleOrangeBar = bx_purpleStartSide == GUIDE_ORANGE ? bx_purpleStartBar : bx_purpleOppositeBar
+        purpleBreakUp = high >= purpleOrangeLevel
+        purpleBreakDown = low <= purpleBlueLevel
+        if purpleBreakUp or purpleBreakDown
+            purpleBreakDir = 0
+            if purpleBreakUp and purpleBreakDown
+                purpleMid = (purpleBlueLevel + purpleOrangeLevel) * 0.5
+                purpleBreakDir := close >= purpleMid ? DIR_UP : DIR_DOWN
+            else
+                purpleBreakDir := purpleBreakUp ? DIR_UP : DIR_DOWN
+
+            purpleImpulseLine = line.new(
+                 purpleBreakDir == DIR_UP ? purpleBlueBar : purpleOrangeBar,
+                 purpleBreakDir == DIR_UP ? purpleBlueLevel : purpleOrangeLevel,
+                 purpleBreakDir == DIR_UP ? purpleOrangeBar : purpleBlueBar,
+                 purpleBreakDir == DIR_UP ? purpleOrangeLevel : purpleBlueLevel,
+                 color=purpleGuideLineColor, width=3)
+            trackLine(bx_purpleImpulseLines, purpleImpulseLine, MAX_PURPLE_IMPULSE_LINES)
+
+            bx_purpleTrend := purpleBreakDir
+            // Chain: seed the next impulse's start with the pivot at the end
+            // of the line just drawn (the pivot on the break-direction side).
+            // This way the next opposite-side event closes the next impulse
+            // and its line visually connects to this one.
+            bx_purpleStartSide := purpleBreakDir == DIR_UP ? GUIDE_ORANGE : GUIDE_BLUE
+            bx_purpleStartLevel := purpleBreakDir == DIR_UP ? purpleOrangeLevel : purpleBlueLevel
+            bx_purpleStartBar := purpleBreakDir == DIR_UP ? purpleOrangeBar : purpleBlueBar
+            bx_purpleHasOpposite := false
+            bx_purpleOppositeSide := 0
+            bx_purpleOppositeLevel := na
+            bx_purpleOppositeBar := na
 
 // ── LIVE UPDATE (every tick) ────────────────────────────────────────────────
 if i_bxEnabled and bx_inRange and bx_phase != PHASE_NONE and not na(bx_boxDraw)

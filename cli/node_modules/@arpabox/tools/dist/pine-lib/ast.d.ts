@@ -128,6 +128,7 @@ export interface FuncDef extends Node {
     name: string;
     params: [string, string | null][];
     body: Node[];
+    isExport?: boolean;
 }
 export interface TupleUnpack extends Node {
     kind: 'TupleUnpack';
@@ -136,6 +137,8 @@ export interface TupleUnpack extends Node {
 }
 export interface IndicatorDecl extends Node {
     kind: 'IndicatorDecl';
+    /** Which declaration was used: indicator / strategy / library. */
+    declKind?: 'indicator' | 'strategy' | 'library';
     args: Node[];
     kwargs: Record<string, Node>;
 }
@@ -153,6 +156,16 @@ export interface PlotShapeCall extends Node {
 export interface ExprStmt extends Node {
     kind: 'ExprStmt';
     expr: Node;
+}
+/** Pine library import: `import <user>/<name>/<version> [as <alias>]`. */
+export interface ImportStmt extends Node {
+    kind: 'ImportStmt';
+    user: string;
+    name: string;
+    /** Version segment (numeric in Pine, kept as string for forward-compat). */
+    version: string | null;
+    /** Alias name; defaults to `name` when `as` is omitted. */
+    alias: string;
 }
 export declare function program(version?: number, statements?: Node[]): Program;
 export declare function numberLit(value: number, isInt: boolean, line?: number, col?: number): NumberLit;

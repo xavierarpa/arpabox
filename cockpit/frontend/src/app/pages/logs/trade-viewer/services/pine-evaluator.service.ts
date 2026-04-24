@@ -7,6 +7,7 @@ import {
   PineLine,
   PineLabel,
   PinePlot,
+  PineShape,
 } from '../models/trade-viewer.models';
 
 /**
@@ -98,6 +99,7 @@ export class PineEvaluatorService {
       lines: result.lines.map(l => this.convertLine(l, barToTime)),
       labels: result.labels.map(lb => this.convertLabel(lb, barToTime)),
       plots: this.convertPlots(result.plots, barToTime),
+      shapes: this.convertShapes(result.plotShapes, barToTime),
     };
   }
 
@@ -165,5 +167,28 @@ export class PineEvaluatorService {
       };
     }
     return result;
+  }
+
+  private convertShapes(
+    plotShapes: Record<string, PineRuntimeModule.PlotShapeOutput>,
+    barToTime: string[],
+  ): PineShape[] {
+    const out: PineShape[] = [];
+    if (!plotShapes) return out;
+    for (const plot of Object.values(plotShapes)) {
+      for (const e of plot.entries) {
+        const t = barToTime[e.bar];
+        if (!t) continue;
+        out.push({
+          t,
+          y: typeof e.value === 'number' ? e.value : 0,
+          shape: e.shape,
+          location: e.location,
+          color: e.color ?? '#ffeb3b',
+          text: e.text ?? '',
+        });
+      }
+    }
+    return out;
   }
 }

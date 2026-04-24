@@ -1,1 +1,1 @@
-export { JavaScriptGenerator, generate } from './codegen-js.js';
+export { JavaScriptGenerator, generate, generateWithSourceMap, } from './codegen-js.js';

@@ -3,13 +3,10 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
-import { MatTableModule } from '@angular/material/table';
-import { MatSortModule, Sort } from '@angular/material/sort';
-import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { catchError, forkJoin, of, Subscription } from 'rxjs';
 import { ApiService } from '../../../core/api.service';
@@ -28,15 +25,50 @@ import {
   getPlatformDef,
 } from '../models/account.models';
 import { ManualTradeDialogComponent } from '../manual-trade-dialog/manual-trade-dialog.component';
+import { DataTableComponent, DataTableColumn } from '../../../shared/components/data-table';
 
-type SortKey = string;
-type SortDir = 'asc' | 'desc';
-
-interface PosColumn {
-  key: string;
-  label: string;
-  align?: 'right' | 'center';
-  getValue: (p: EtoroPosition) => number | string;
+// ── Formatting helpers ─────────────────────────────────────────────────────
+function fmtNum(value: number | null | undefined, digits = 2, sign = false): string {
+  if (value == null || !Number.isFinite(value)) return '—';
+  const s = value.toFixed(digits);
+  return sign && value >= 0 ? `+${s}` : s;
+}
+function fmtMoney(value: number | null | undefined, sign = false): string {
+  if (value == null || !Number.isFinite(value)) return '—';
+  const prefix = sign && value >= 0 ? '+$' : value < 0 ? '-$' : '$';
+  return `${prefix}${Math.abs(value).toFixed(2)}`;
+}
+function fmtPct(value: number | null | undefined, digits = 2, sign = false): string {
+  if (value == null || !Number.isFinite(value)) return '—';
+  const s = value.toFixed(digits);
+  return `${sign && value >= 0 ? '+' : ''}${s}%`;
+}
+function fmtDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '—';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${String(d.getFullYear()).slice(2)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function fmtUnixDate(unix: number | null | undefined): string {
+  if (unix == null || !Number.isFinite(unix)) return '—';
+  return fmtDate(new Date(unix * 1000).toISOString());
+}
+function fmtDuration(startIso: string, endIso: string): string {
+  const start = new Date(startIso).getTime();
+  const end = new Date(endIso).getTime();
+  if (!isFinite(start) || !isFinite(end)) return '—';
+  const ms = Math.max(0, end - start);
+  const mins = Math.floor(ms / 60_000);
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ${mins % 60}m`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ${hrs % 24}h`;
+}
+function colorMoney(v: number | null | undefined): 'profit' | 'loss' | null {
+  if (v == null || !Number.isFinite(v) || v === 0) return null;
+  return v > 0 ? 'profit' : 'loss';
 }
 
 @Component({
@@ -45,15 +77,12 @@ interface PosColumn {
   imports: [
     MatIconModule,
     MatButtonModule,
-    MatTableModule,
-    MatSortModule,
-    MatPaginatorModule,
     MatProgressSpinnerModule,
     MatTooltipModule,
     MatSnackBarModule,
     DecimalPipe,
-    DatePipe,
     FormsModule,
+    DataTableComponent,
   ],
   templateUrl: './account-detail.component.html',
   styleUrl: './account-detail.component.scss',
@@ -90,28 +119,6 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   etoroClosedTrades = signal<EtoroClosedTrade[]>([]);
   etoroHistoryAvailable = signal(true);
   etoroHistoryNote = signal('');
-  historyPageIndex = signal(0);
-  historyPageSize = signal(10);
-  historySort = signal<Sort>({ active: 'closeDateTime', direction: 'desc' });
-  readonly historyPageSizeOptions = [10, 25, 50, 100];
-  readonly etoroHistoryDisplayedColumns = [
-    'symbol',
-    'side',
-    'amount',
-    'initialInvestment',
-    'units',
-    'leverage',
-    'openRate',
-    'closeRate',
-    'stopLossRate',
-    'takeProfitRate',
-    'trailingStopLoss',
-    'netProfit',
-    'totalFees',
-    'openDateTime',
-    'closeDateTime',
-    'orderId',
-  ];
 
   // MT5-specific state
   mt5AccountInfo = signal<MT5AccountInfo | null>(null);
@@ -274,185 +281,233 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     };
   });
 
-  // ── Sorting ─────────────────────────────────────────────────────────────
-  readonly posColumns: PosColumn[] = [
-    { key: 'symbol', label: 'Instrument', getValue: p => p.symbolFull || p.instrumentDisplayName || String(p.instrumentID) },
-    { key: 'side', label: 'Side', align: 'center', getValue: p => p.isBuy ? 'BUY' : 'SELL' },
-    { key: 'amount', label: 'Amount', align: 'right', getValue: p => p.amount },
-    { key: 'units', label: 'Units', align: 'right', getValue: p => p.units },
-    { key: 'leverage', label: 'Lev.', align: 'center', getValue: p => p.leverage },
-    { key: 'openRate', label: 'Open', align: 'right', getValue: p => p.openRate },
-    { key: 'closeRate', label: 'Current', align: 'right', getValue: p => p.unrealizedPnL?.closeRate ?? 0 },
-    { key: 'sl', label: 'SL', align: 'right', getValue: p => (!p.isNoStopLoss && p.stopLossRate) ? p.stopLossRate : 0 },
-    { key: 'tp', label: 'TP', align: 'right', getValue: p => (!p.isNoTakeProfit && p.takeProfitRate) ? p.takeProfitRate : 0 },
-    { key: 'pnl', label: 'P&L', align: 'right', getValue: p => p.unrealizedPnL?.pnL ?? 0 },
-    { key: 'pnlPct', label: 'P&L %', align: 'right', getValue: p => p.amount ? (p.unrealizedPnL?.pnL ?? 0) / p.amount * 100 : 0 },
-    { key: 'openDate', label: 'Opened', getValue: p => p.openDateTime },
-    { key: 'fees', label: 'Fees', align: 'right', getValue: p => (p.totalFees ?? 0) + (p.totalExternalFees ?? 0) },
+  // ── Table columns ──────────────────────────────────────────────────────
+  /** eToro Open Positions. */
+  readonly etoroPosColumns: DataTableColumn<EtoroPosition>[] = [
+    { key: 'symbol', label: 'Instrument', tooltip: 'Instrument',
+      sortValue: p => p.symbolFull || p.instrumentDisplayName || String(p.instrumentID),
+      format: p => p.symbolFull || p.instrumentDisplayName || '#' + p.instrumentID,
+      extraClass: () => 'mono' },
+    { key: 'side', label: 'Side', align: 'center',
+      sortValue: p => p.isBuy ? 'BUY' : 'SELL',
+      format: p => p.isBuy ? 'BUY' : 'SELL',
+      extraClass: p => p.isBuy ? 'buy' : 'sell' },
+    { key: 'amount', label: 'Amount', align: 'right', tooltip: 'Amount invested (margin)',
+      sortValue: p => p.amount,
+      format: p => fmtMoney(p.amount) },
+    { key: 'units', label: 'Units', align: 'right',
+      sortValue: p => p.units,
+      format: p => fmtNum(p.units, 4) },
+    { key: 'leverage', label: 'Lev.', align: 'center',
+      sortValue: p => p.leverage,
+      format: p => 'x' + p.leverage },
+    { key: 'openRate', label: 'Open', align: 'right',
+      sortValue: p => p.openRate,
+      format: p => fmtNum(p.openRate, 5),
+      extraClass: () => 'mono' },
+    { key: 'closeRate', label: 'Current', align: 'right',
+      sortValue: p => p.unrealizedPnL?.closeRate ?? 0,
+      format: p => fmtNum(p.unrealizedPnL?.closeRate, 5),
+      extraClass: () => 'mono' },
+    { key: 'sl', label: 'SL', align: 'right', tooltip: 'Stop Loss',
+      sortValue: p => (!p.isNoStopLoss && p.stopLossRate) ? p.stopLossRate : 0,
+      format: p => (!p.isNoStopLoss && p.stopLossRate) ? fmtNum(p.stopLossRate, 5) : '—',
+      color: p => {
+        if (p.isNoStopLoss || !p.stopLossRate) return null;
+        const protecting = p.isBuy ? p.stopLossRate > p.openRate : p.stopLossRate < p.openRate;
+        return protecting ? 'profit' : null;
+      },
+      extraClass: () => 'mono' },
+    { key: 'tp', label: 'TP', align: 'right',
+      sortValue: p => (!p.isNoTakeProfit && p.takeProfitRate) ? p.takeProfitRate : 0,
+      format: p => (!p.isNoTakeProfit && p.takeProfitRate) ? fmtNum(p.takeProfitRate, 5) : '—',
+      extraClass: () => 'mono' },
+    { key: 'pnl', label: 'P&L', align: 'right', tooltip: 'Unrealized profit / loss',
+      sortValue: p => p.unrealizedPnL?.pnL ?? 0,
+      format: p => fmtMoney(p.unrealizedPnL?.pnL, true),
+      color: p => colorMoney(p.unrealizedPnL?.pnL),
+      extraClass: () => 'mono' },
+    { key: 'pnlPct', label: 'P&L %', align: 'right', tooltip: 'Unrealized return on amount invested',
+      sortValue: p => p.amount ? (p.unrealizedPnL?.pnL ?? 0) / p.amount * 100 : 0,
+      format: p => p.amount && p.unrealizedPnL?.pnL != null
+        ? fmtPct(p.unrealizedPnL.pnL / p.amount * 100, 2, true)
+        : '—',
+      color: p => colorMoney(p.unrealizedPnL?.pnL),
+      extraClass: () => 'mono' },
+    { key: 'openDate', label: 'Opened',
+      sortValue: p => p.openDateTime,
+      format: p => fmtDate(p.openDateTime) },
+    { key: 'fees', label: 'Fees', align: 'right',
+      sortValue: p => (p.totalFees ?? 0) + (p.totalExternalFees ?? 0),
+      format: p => fmtMoney((p.totalFees ?? 0) + (p.totalExternalFees ?? 0)) },
   ];
 
-  readonly mt5PosColumns: { key: string; label: string; align?: 'right' | 'center'; getValue: (p: MT5Position) => number | string }[] = [
-    { key: 'symbol', label: 'Symbol', getValue: p => p.symbol },
-    { key: 'side', label: 'Side', align: 'center', getValue: p => p.type === 'buy' ? 'BUY' : 'SELL' },
-    { key: 'volume', label: 'Volume', align: 'right', getValue: p => p.volume },
-    { key: 'priceOpen', label: 'Open', align: 'right', getValue: p => p.priceOpen },
-    { key: 'priceCurrent', label: 'Current', align: 'right', getValue: p => p.priceCurrent },
-    { key: 'sl', label: 'SL', align: 'right', getValue: p => p.sl },
-    { key: 'tp', label: 'TP', align: 'right', getValue: p => p.tp },
-    { key: 'profit', label: 'Profit', align: 'right', getValue: p => p.profit },
-    { key: 'swap', label: 'Swap', align: 'right', getValue: p => p.swap },
-    { key: 'commission', label: 'Comm.', align: 'right', getValue: p => p.commission },
-    { key: 'time', label: 'Opened', getValue: p => p.time },
+  /** MT5 Open Positions. */
+  readonly mt5PosColumns: DataTableColumn<MT5Position>[] = [
+    { key: 'symbol', label: 'Symbol',
+      sortValue: p => p.symbol,
+      format: p => p.symbol,
+      extraClass: () => 'mono' },
+    { key: 'side', label: 'Side', align: 'center',
+      sortValue: p => p.type === 'buy' ? 'BUY' : 'SELL',
+      format: p => p.type === 'buy' ? 'BUY' : 'SELL',
+      extraClass: p => p.type === 'buy' ? 'buy' : 'sell' },
+    { key: 'volume', label: 'Volume', align: 'right',
+      sortValue: p => p.volume, format: p => fmtNum(p.volume, 2) },
+    { key: 'priceOpen', label: 'Open', align: 'right',
+      sortValue: p => p.priceOpen, format: p => fmtNum(p.priceOpen, 5),
+      extraClass: () => 'mono' },
+    { key: 'priceCurrent', label: 'Current', align: 'right',
+      sortValue: p => p.priceCurrent, format: p => fmtNum(p.priceCurrent, 5),
+      extraClass: () => 'mono' },
+    { key: 'sl', label: 'SL', align: 'right', tooltip: 'Stop Loss',
+      sortValue: p => p.sl,
+      format: p => p.sl ? fmtNum(p.sl, 5) : '—',
+      color: p => {
+        if (!p.sl) return null;
+        const protecting = p.type === 'buy' ? p.sl > p.priceOpen : p.sl < p.priceOpen;
+        return protecting ? 'profit' : null;
+      },
+      extraClass: () => 'mono' },
+    { key: 'tp', label: 'TP', align: 'right',
+      sortValue: p => p.tp, format: p => p.tp ? fmtNum(p.tp, 5) : '—',
+      extraClass: () => 'mono' },
+    { key: 'profit', label: 'Profit', align: 'right',
+      sortValue: p => p.profit,
+      format: p => fmtMoney(p.profit, true),
+      color: p => colorMoney(p.profit),
+      extraClass: () => 'mono' },
+    { key: 'swap', label: 'Swap', align: 'right',
+      sortValue: p => p.swap, format: p => fmtMoney(p.swap) },
+    { key: 'commission', label: 'Comm.', align: 'right',
+      sortValue: p => p.commission, format: p => fmtMoney(p.commission) },
+    { key: 'time', label: 'Opened',
+      sortValue: p => p.time, format: p => fmtUnixDate(p.time) },
   ];
 
-  readonly mt5ClosedDealColumns: { key: string; label: string; align?: 'right' | 'center'; getValue: (d: MT5ClosedDeal) => number | string }[] = [
-    { key: 'symbol', label: 'Symbol', getValue: d => d.symbol },
-    { key: 'type', label: 'Side', align: 'center', getValue: d => d.type === 'buy' ? 'BUY' : d.type === 'sell' ? 'SELL' : d.type },
-    { key: 'volume', label: 'Volume', align: 'right', getValue: d => d.volume },
-    { key: 'price', label: 'Close', align: 'right', getValue: d => d.price },
-    { key: 'profit', label: 'Profit', align: 'right', getValue: d => d.profit },
-    { key: 'swap', label: 'Swap', align: 'right', getValue: d => d.swap },
-    { key: 'commission', label: 'Comm.', align: 'right', getValue: d => d.commission },
-    { key: 'net', label: 'Net', align: 'right', getValue: d => d.net },
-    { key: 'time', label: 'Closed', getValue: d => d.time },
+  /** eToro Closed Trades (History). Includes derived columns. */
+  readonly etoroHistoryColumns: DataTableColumn<EtoroClosedTrade>[] = [
+    { key: 'symbol', label: 'Instrument',
+      sortValue: t => t.symbolFull || t.instrumentDisplayName,
+      format: t => t.symbolFull || t.instrumentDisplayName,
+      extraClass: () => 'mono' },
+    { key: 'side', label: 'Side', align: 'center',
+      sortValue: t => t.isBuy ? 'BUY' : 'SELL',
+      format: t => t.isBuy ? 'BUY' : 'SELL',
+      extraClass: t => t.isBuy ? 'buy' : 'sell' },
+    { key: 'amount', label: 'Invested', align: 'right', tooltip: 'Amount invested (margin)',
+      sortValue: t => t.amount, format: t => fmtMoney(t.amount) },
+    { key: 'initialInvestment', label: 'Initial', align: 'right', tooltip: 'Initial investment',
+      sortValue: t => t.initialInvestment, format: t => fmtMoney(t.initialInvestment) },
+    { key: 'units', label: 'Units', align: 'right',
+      sortValue: t => t.units, format: t => fmtNum(t.units, 6) },
+    { key: 'leverage', label: 'Lev.', align: 'center',
+      sortValue: t => t.leverage,
+      format: t => t.leverage ? 'x' + t.leverage : '—' },
+    { key: 'openRate', label: 'Open', align: 'right',
+      sortValue: t => t.openRate, format: t => fmtNum(t.openRate, 5),
+      extraClass: () => 'mono' },
+    { key: 'closeRate', label: 'Close', align: 'right',
+      sortValue: t => t.closeRate, format: t => fmtNum(t.closeRate, 5),
+      extraClass: () => 'mono' },
+    { key: 'priceChangePct', label: 'Price Δ%', align: 'right',
+      tooltip: 'Direction-aware price change from open to close (before leverage/fees)',
+      sortValue: t => t.openRate ? (t.closeRate / t.openRate - 1) * 100 * (t.isBuy ? 1 : -1) : 0,
+      format: t => {
+        if (!t.openRate) return '—';
+        const pct = (t.closeRate / t.openRate - 1) * 100 * (t.isBuy ? 1 : -1);
+        return fmtPct(pct, 2, true);
+      },
+      color: t => {
+        if (!t.openRate) return null;
+        const pct = (t.closeRate / t.openRate - 1) * 100 * (t.isBuy ? 1 : -1);
+        return colorMoney(pct);
+      },
+      extraClass: () => 'mono' },
+    { key: 'stopLossRate', label: 'SL', align: 'right',
+      sortValue: t => t.stopLossRate ?? 0,
+      format: t => t.stopLossRate ? fmtNum(t.stopLossRate, 5) : '—',
+      extraClass: () => 'mono' },
+    { key: 'takeProfitRate', label: 'TP', align: 'right',
+      sortValue: t => t.takeProfitRate ?? 0,
+      format: t => t.takeProfitRate ? fmtNum(t.takeProfitRate, 5) : '—',
+      extraClass: () => 'mono' },
+    { key: 'trailingStopLoss', label: 'TSL', align: 'center',
+      sortValue: t => t.trailingStopLoss ? 1 : 0,
+      format: t => t.trailingStopLoss ? 'On' : 'Off' },
+    { key: 'netProfit', label: 'Net', align: 'right', tooltip: 'Net profit / loss (after fees)',
+      sortValue: t => t.netProfit,
+      format: t => fmtMoney(t.netProfit, true),
+      color: t => colorMoney(t.netProfit),
+      extraClass: () => 'mono' },
+    { key: 'returnPct', label: 'Return %', align: 'right',
+      tooltip: 'Net profit as % of initial investment',
+      sortValue: t => t.initialInvestment ? t.netProfit / t.initialInvestment * 100 : 0,
+      format: t => t.initialInvestment
+        ? fmtPct(t.netProfit / t.initialInvestment * 100, 2, true)
+        : '—',
+      color: t => colorMoney(t.netProfit),
+      extraClass: () => 'mono' },
+    { key: 'totalFees', label: 'Fees', align: 'right',
+      sortValue: t => t.totalFees, format: t => fmtMoney(t.totalFees) },
+    { key: 'openDateTime', label: 'Opened',
+      sortValue: t => t.openDateTime, format: t => fmtDate(t.openDateTime) },
+    { key: 'closeDateTime', label: 'Closed',
+      sortValue: t => t.closeDateTime, format: t => fmtDate(t.closeDateTime) },
+    { key: 'duration', label: 'Duration', align: 'right',
+      tooltip: 'Time between open and close',
+      sortValue: t => new Date(t.closeDateTime).getTime() - new Date(t.openDateTime).getTime(),
+      format: t => fmtDuration(t.openDateTime, t.closeDateTime) },
+    { key: 'orderId', label: 'Order', align: 'right',
+      sortValue: t => t.orderId,
+      format: t => t.orderId ? String(t.orderId) : '—',
+      extraClass: () => 'mono' },
   ];
 
-  sortKey = signal<SortKey>('pnl');
-  sortDir = signal<SortDir>('desc');
+  /** MT5 Closed Deals (History). */
+  readonly mt5HistoryColumns: DataTableColumn<MT5ClosedDeal>[] = [
+    { key: 'symbol', label: 'Symbol',
+      sortValue: d => d.symbol, format: d => d.symbol, extraClass: () => 'mono' },
+    { key: 'type', label: 'Side', align: 'center',
+      sortValue: d => d.type,
+      format: d => d.type === 'buy' ? 'BUY' : d.type === 'sell' ? 'SELL' : d.type.toUpperCase(),
+      extraClass: d => d.type === 'buy' ? 'buy' : d.type === 'sell' ? 'sell' : '' },
+    { key: 'volume', label: 'Volume', align: 'right',
+      sortValue: d => d.volume, format: d => fmtNum(d.volume, 2) },
+    { key: 'price', label: 'Close', align: 'right',
+      sortValue: d => d.price, format: d => fmtNum(d.price, 5),
+      extraClass: () => 'mono' },
+    { key: 'profit', label: 'Profit', align: 'right',
+      sortValue: d => d.profit,
+      format: d => fmtMoney(d.profit, true),
+      color: d => colorMoney(d.profit),
+      extraClass: () => 'mono' },
+    { key: 'swap', label: 'Swap', align: 'right',
+      sortValue: d => d.swap, format: d => fmtMoney(d.swap) },
+    { key: 'commission', label: 'Comm.', align: 'right',
+      sortValue: d => d.commission, format: d => fmtMoney(d.commission) },
+    { key: 'net', label: 'Net', align: 'right',
+      sortValue: d => d.net,
+      format: d => fmtMoney(d.net, true),
+      color: d => colorMoney(d.net),
+      extraClass: () => 'mono' },
+    { key: 'time', label: 'Closed',
+      sortValue: d => d.time, format: d => fmtUnixDate(d.time) },
+    { key: 'comment', label: 'Comment',
+      sortValue: d => d.comment ?? '',
+      format: d => d.comment || '—' },
+  ];
 
-  sortedPositions = computed(() => {
-    const list = this.positions();
-    const key = this.sortKey();
-    const dir = this.sortDir();
-    const col = this.posColumns.find(c => c.key === key);
-    if (!col) return list;
+  readonly initialPosSort = { key: 'pnl', dir: 'desc' as const };
+  readonly initialMt5PosSort = { key: 'profit', dir: 'desc' as const };
+  readonly initialHistorySort = { key: 'closeDateTime', dir: 'desc' as const };
+  readonly initialMt5HistorySort = { key: 'time', dir: 'desc' as const };
 
-    return [...list].sort((a, b) => {
-      const va = col.getValue(a);
-      const vb = col.getValue(b);
-      const d = dir === 'asc' ? 1 : -1;
-      if (typeof va === 'string' && typeof vb === 'string') return d * va.localeCompare(vb);
-      return d * ((va as number) - (vb as number));
-    });
-  });
-
-  sortedMt5Positions = computed(() => {
-    const list = this.mt5Positions();
-    const key = this.sortKey();
-    const dir = this.sortDir();
-    const col = this.mt5PosColumns.find(c => c.key === key);
-    if (!col) return list;
-
-    return [...list].sort((a, b) => {
-      const va = col.getValue(a);
-      const vb = col.getValue(b);
-      const d = dir === 'asc' ? 1 : -1;
-      if (typeof va === 'string' && typeof vb === 'string') return d * va.localeCompare(vb);
-      return d * ((va as number) - (vb as number));
-    });
-  });
-
-  sortedMt5ClosedDeals = computed(() => {
-    const list = this.mt5ClosedDeals();
-    const key = this.sortKey();
-    const dir = this.sortDir();
-    const col = this.mt5ClosedDealColumns.find(c => c.key === key);
-    if (!col) return list;
-
-    return [...list].sort((a, b) => {
-      const va = col.getValue(a);
-      const vb = col.getValue(b);
-      const d = dir === 'asc' ? 1 : -1;
-      if (typeof va === 'string' && typeof vb === 'string') return d * va.localeCompare(vb);
-      return d * ((va as number) - (vb as number));
-    });
-  });
-
-  sortedEtoroHistory = computed(() => {
-    const list = this.etoroClosedTrades();
-    const sort = this.historySort();
-    if (!sort.active || !sort.direction) return list;
-
-    const dir = sort.direction === 'asc' ? 1 : -1;
-    return [...list].sort((left, right) => {
-      const leftValue = this.getEtoroHistorySortValue(left, sort.active);
-      const rightValue = this.getEtoroHistorySortValue(right, sort.active);
-      if (typeof leftValue === 'string' && typeof rightValue === 'string') {
-        return dir * leftValue.localeCompare(rightValue);
-      }
-      return dir * ((leftValue as number) - (rightValue as number));
-    });
-  });
-
-  paginatedEtoroHistory = computed(() => {
-    const rows = this.sortedEtoroHistory();
-    const pageSize = this.historyPageSize();
-    const maxPageIndex = Math.max(0, Math.ceil(rows.length / pageSize) - 1);
-    const pageIndex = Math.min(this.historyPageIndex(), maxPageIndex);
-    const start = pageIndex * pageSize;
-    return rows.slice(start, start + pageSize);
-  });
-
-  toggleSort(key: string): void {
-    if (this.sortKey() === key) {
-      this.sortDir.set(this.sortDir() === 'asc' ? 'desc' : 'asc');
-    } else {
-      this.sortKey.set(key);
-      this.sortDir.set('desc');
-    }
-  }
-
-  sortEtoroHistory(sort: Sort): void {
-    this.historySort.set({
-      active: sort.active || 'closeDateTime',
-      direction: sort.direction || 'desc',
-    });
-    this.historyPageIndex.set(0);
-  }
-
-  onEtoroHistoryPage(event: PageEvent): void {
-    this.historyPageIndex.set(event.pageIndex);
-    this.historyPageSize.set(event.pageSize);
-  }
-
-  private getEtoroHistorySortValue(trade: EtoroClosedTrade, key: string): number | string {
-    switch (key) {
-      case 'symbol':
-        return trade.symbolFull || trade.instrumentDisplayName;
-      case 'side':
-        return trade.isBuy ? 'BUY' : 'SELL';
-      case 'amount':
-        return trade.amount;
-      case 'units':
-        return trade.units;
-      case 'initialInvestment':
-        return trade.initialInvestment;
-      case 'leverage':
-        return trade.leverage;
-      case 'openRate':
-        return trade.openRate;
-      case 'closeRate':
-        return trade.closeRate;
-      case 'stopLossRate':
-        return trade.stopLossRate ?? 0;
-      case 'takeProfitRate':
-        return trade.takeProfitRate ?? 0;
-      case 'trailingStopLoss':
-        return trade.trailingStopLoss ? 1 : 0;
-      case 'netProfit':
-        return trade.netProfit;
-      case 'totalFees':
-        return trade.totalFees;
-      case 'openDateTime':
-        return trade.openDateTime;
-      case 'closeDateTime':
-        return trade.closeDateTime;
-      case 'orderId':
-        return trade.orderId;
-      default:
-        return trade.closeDateTime;
-    }
-  }
+  /** trackBy helpers (keep references stable for the template). */
+  readonly trackEtoroPos = (p: EtoroPosition) => p.positionID;
+  readonly trackMt5Pos = (p: MT5Position) => p.ticket;
+  readonly trackEtoroHistory = (t: EtoroClosedTrade) => t.id ?? `${t.orderId}-${t.closeDateTime}`;
+  readonly trackMt5History = (d: MT5ClosedDeal) => `${d.ticket}-${d.time}`;
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');
@@ -508,20 +563,6 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   pnlClass(value: number | null): string {
     if (value == null || value === 0) return '';
     return value > 0 ? 'profit' : 'loss';
-  }
-
-  /** SL is 'in profit' when it protects gains (above open for BUY, below open for SELL). */
-  slClass(pos: EtoroPosition): string {
-    if (pos.isNoStopLoss || !pos.stopLossRate) return '';
-    if (pos.isBuy) return pos.stopLossRate > pos.openRate ? 'profit' : '';
-    return pos.stopLossRate < pos.openRate ? 'profit' : '';
-  }
-
-  /** MT5: SL is 'in profit' when it protects gains. */
-  mt5SlInProfit(pos: MT5Position): boolean {
-    if (!pos.sl) return false;
-    if (pos.type === 'buy') return pos.sl > pos.priceOpen; // BUY: SL above open
-    return pos.sl < pos.priceOpen; // SELL: SL below open
   }
 
   closePosition(ticket: number): void {
@@ -743,6 +784,5 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     this.etoroClosedTrades.set(response.trades ?? []);
     this.etoroHistoryAvailable.set(response.available ?? true);
     this.etoroHistoryNote.set(response.note ?? '');
-    this.historyPageIndex.set(0);
   }
 }

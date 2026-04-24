@@ -83,17 +83,21 @@ tools.get('/mt5-status', (c) => {
 tools.get('/pine-files', (c) => {
   const dir = resolve(getSettings().workspaceRoot, 'scripts/pines/pine');
   if (!existsSync(dir)) return c.json([]);
-  const files: string[] = [];
+  const files: Array<{ file: string; type: string }> = [];
   function walk(d: string, prefix = ''): void {
     for (const item of readdirSync(d)) {
       const full = resolve(d, item);
       const rel = prefix ? `${prefix}/${item}` : item;
       if (statSync(full).isDirectory()) walk(full, rel);
-      else if (extname(item) === '.pine') files.push(rel);
+      else if (extname(item) === '.pine') {
+        const src = readFileSync(full, 'utf-8');
+        files.push({ file: rel, type: detectDeclarationType(src) });
+      }
     }
   }
   walk(dir);
-  return c.json(files.sort());
+  files.sort((a, b) => a.file.localeCompare(b.file));
+  return c.json(files);
 });
 
 // ── GET /pine-merge-files — list source and output pine files ────────────────
@@ -207,16 +211,23 @@ tools.post('/run', async (c) => {
       }
       case 'pine2mq5': {
         const input = params.input ?? '';
-        const subfolder = params.subfolder ?? 'indicators';
         const full = resolve(root, 'scripts/pines/pine', input);
         if (!existsSync(full)) return c.json({ exit_code: 1, stdout: '', stderr: `File not found: ${input}` });
         const source = readFileSync(full, 'utf-8');
+        // Auto-route: strategy → experts, indicator → indicators, library → skip.
+        // An explicit subfolder param still wins (back-compat).
+        const declType = detectDeclarationType(source);
+        if (declType === 'library') {
+          return c.json({ exit_code: 0, stdout: `Skipped (library): ${input}`, stderr: '' });
+        }
+        const autoSubfolder = declType === 'strategy' ? 'experts' : 'indicators';
+        const subfolder = params.subfolder ?? autoSubfolder;
         const ast = parsePine(tokenize(source));
         const mq5 = generateMQ5(ast);
         const outPath = resolve(root, 'scripts/pines/mq5', subfolder, input.replace('.pine', '.mq5'));
         mkdirSync(resolve(outPath, '..'), { recursive: true });
         writeFileSync(outPath, mq5, 'utf-8');
-        return c.json({ exit_code: 0, stdout: `Written: ${outPath}`, stderr: '' });
+        return c.json({ exit_code: 0, stdout: `Written (${declType} → ${subfolder}): ${outPath}`, stderr: '' });
       }
       case 'pines2pine': {
         const pineBase = resolve(root, 'scripts/pines/pine');
@@ -325,20 +336,24 @@ async function mt5Deploy(c: Context, s: ReturnType<typeof getSettings>): Promise
 
   const targets: Array<{ src: string; dst: string }> = [];
 
-  // Walk subdirs: experts/ → Experts/ArpaBox, indicators/ → Indicators/ArpaBox
-  const indicatorsSrc = resolve(mq5Src, 'indicators');
-  const expertsSrc = resolve(mq5Src, 'experts');
+  // Recursively collect .mq5 files, preserving subfolder structure under the destination.
+  const walkMq5 = (dir: string, dstRoot: string, relPath = '') => {
+    if (!existsSync(dir)) return;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const srcPath = resolve(dir, entry.name);
+      const nextRel = relPath ? `${relPath}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        walkMq5(srcPath, dstRoot, nextRel);
+      } else if (entry.isFile() && entry.name.endsWith('.mq5')) {
+        targets.push({ src: srcPath, dst: resolve(mql5Dir, dstRoot, nextRel) });
+      }
+    }
+  };
 
-  if (existsSync(indicatorsSrc)) {
-    for (const f of readdirSync(indicatorsSrc).filter(f => f.endsWith('.mq5'))) {
-      targets.push({ src: resolve(indicatorsSrc, f), dst: resolve(mql5Dir, indicatorsDst, f) });
-    }
-  }
-  if (existsSync(expertsSrc)) {
-    for (const f of readdirSync(expertsSrc).filter(f => f.endsWith('.mq5'))) {
-      targets.push({ src: resolve(expertsSrc, f), dst: resolve(mql5Dir, expertsDst, f) });
-    }
-  }
+  // Walk subdirs: experts/ → Experts/ArpaBox, indicators/ → Indicators/ArpaBox
+  walkMq5(resolve(mq5Src, 'indicators'), indicatorsDst);
+  walkMq5(resolve(mq5Src, 'experts'), expertsDst);
+
   // Also check root for flat .mq5 files (legacy layout)
   for (const f of readdirSync(mq5Src).filter(f => f.endsWith('.mq5'))) {
     const dest = f.includes('EA')
@@ -349,19 +364,21 @@ async function mt5Deploy(c: Context, s: ReturnType<typeof getSettings>): Promise
 
   if (!targets.length) return c.json({ error: 'No .mq5 files to deploy' }, 404);
 
-  const deployed: string[] = [];
+  const deployed: Array<{ src: string; dst: string }> = [];
   const errors: string[] = [];
   for (const { src, dst } of targets) {
     try {
       mkdirSync(resolve(dst, '..'), { recursive: true });
       copyFileSync(src, dst);
-      deployed.push(relative(s.workspaceRoot, src));
+      deployed.push({ src, dst });
     } catch (e) {
       errors.push(`${src}: ${e}`);
     }
   }
 
-  const stdout = deployed.map(f => `✓ ${f}`).join('\n');
+  const header = `Target MQL5 directory: ${mql5Dir}`;
+  const lines = deployed.map(({ src, dst }) => `✓ ${relative(s.workspaceRoot, src)}  →  ${relative(mql5Dir, dst)}`);
+  const stdout = [header, '', ...lines, '', `${deployed.length} file(s) deployed.`].join('\n');
   const stderr = errors.join('\n');
   return c.json({ exit_code: errors.length ? 1 : 0, stdout, stderr });
 }

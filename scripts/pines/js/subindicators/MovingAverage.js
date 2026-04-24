@@ -37,3 +37,4 @@ function pineMain(rt) {
 const PINE_SETTINGS = {"indicator":"MA","inputs":[{"key":"▸ Moving Average::Enable MA","title":"Enable MA","group":"▸ Moving Average","type":"bool","defval":true,"value":true,"tooltip":"Toggle the Moving Average overlay on/off"},{"key":"▸ Moving Average::MA Length","title":"MA Length","group":"▸ Moving Average","type":"int","defval":500,"value":500,"minval":"1","tooltip":"Number of bars used to calculate the SMA. Default 500 for macro trend filtering"}],"styles":[]};
 
 module.exports = { pineMain, PINE_SETTINGS };
+module.exports.PINE_DECL_KIND = "indicator";

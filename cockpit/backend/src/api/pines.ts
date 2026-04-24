@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import { readdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { resolve, relative, extname, basename, dirname } from 'node:path';
 import { getSettings } from '../config.js';
-import { parse as parsePine, tokenize } from '@arpabox/tools/pine-lib';
+import { parse as parsePine, parseWithErrors, tokenize } from '@arpabox/tools/pine-lib';
 import { generate as generateJS } from '@arpabox/tools/pine2js';
 
 const pines = new Hono();
@@ -317,12 +317,25 @@ pines.get('/:path{.+}', (c) => {
     if (!existsSync(full)) return c.json({ error: 'Pine file not found' }, 404);
     try {
       const source = readFileSync(full, 'utf-8');
-      const ast = parsePine(tokenize(source));
+      const { program, errors: parseErrors } = parseWithErrors(tokenize(source));
+      if (parseErrors.length) {
+        return c.json({
+          error: `Pine parse failed (${parseErrors.length} error${parseErrors.length === 1 ? '' : 's'})`,
+          errors: parseErrors.map(e => ({
+            message: e.message,
+            line: e.token?.line ?? null,
+            col: e.token?.col ?? null,
+          })),
+        }, 500);
+      }
       const settings = buildSettings(source);
-      const js = generateJS(ast, settings);
+      const js = generateJS(program, settings);
       return c.text(js);
     } catch (e) {
-      return c.json({ error: `Compilation failed: ${e}` }, 500);
+      return c.json({
+        error: `Compilation failed: ${e instanceof Error ? e.message : String(e)}`,
+        errors: [{ message: e instanceof Error ? e.message : String(e), line: null, col: null }],
+      }, 500);
     }
   }
 

@@ -18,11 +18,14 @@ interface ToolDef {
   category: 'pine' | 'maintenance';
   needsFile?: boolean;
   needsFiles?: boolean;
+  needsPineMulti?: boolean;
   needsOutputFile?: boolean;
   needsTarget?: boolean;
   needsSubfolder?: boolean;
   primaryActionLabel?: string;
   subfolderChoices?: string[];
+  /** If set, only .pine files whose declaration type matches are shown. */
+  pineTypeFilter?: Array<'strategy' | 'indicator' | 'library'>;
 }
 
 @Component({
@@ -92,11 +95,33 @@ interface ToolDef {
               <mat-form-field appearance="outline" class="full-width">
                 <mat-label>Select .pine file</mat-label>
                 <mat-select (selectionChange)="selectedFile.set($event.value)">
-                  @for (file of pineFiles(); track file) {
+                  @for (file of visiblePineFiles(); track file) {
                     <mat-option [value]="file">{{ file }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
+            }
+
+            <!-- Multi-file selector for batch pine tools (pine2js) -->
+            @if (selectedTool()!.needsPineMulti) {
+              <div class="merge-section">
+                <div class="merge-header">
+                  <span class="merge-label">Select .pine files to transpile</span>
+                  <div class="merge-actions">
+                    <button mat-button (click)="selectAllPine()">Select all</button>
+                    <button mat-button (click)="deselectAllPine()">Deselect all</button>
+                  </div>
+                </div>
+                <div class="merge-checkboxes">
+                  @for (file of visiblePineFiles(); track file) {
+                    <mat-checkbox
+                      [checked]="selectedPineFiles().includes(file)"
+                      (change)="togglePineFile(file, $event.checked)"
+                    >{{ file }}</mat-checkbox>
+                  }
+                </div>
+                <div class="merge-count">{{ selectedPineFiles().length }} selected</div>
+              </div>
             }
 
             <!-- Output file selector for merge (select first to filter sources by type) -->
@@ -340,7 +365,16 @@ export class ToolsComponent {
   protected selectedTarget = signal<string | null>(null);
   protected selectedMergeFiles = signal<string[]>([]);
   protected selectedOutputFile = signal<string | null>(null);
-  protected pineFiles = signal<string[]>([]);
+  protected selectedPineFiles = signal<string[]>([]);
+  protected pineFiles = signal<Array<{ file: string; type: string }>>([]);
+  /** Filtered list shown in the UI, respecting the tool's pineTypeFilter. */
+  protected visiblePineFiles = computed<string[]>(() => {
+    const filter = this.selectedTool()?.pineTypeFilter;
+    const all = this.pineFiles();
+    if (!filter || filter.length === 0) return all.map(f => f.file);
+    const allowed = new Set(filter);
+    return all.filter(f => allowed.has(f.type as 'strategy' | 'indicator' | 'library')).map(f => f.file);
+  });
   private allMergeSources = signal<Array<{ file: string; type: string }>>([]);
   private allMergeOutputs = signal<Array<{ file: string; type: string }>>([]);
   protected mergeOutputFiles = computed(() => this.allMergeOutputs().map(o => o.file));
@@ -356,8 +390,8 @@ export class ToolsComponent {
   protected mt5ExeFound = signal(false);
 
   readonly tools: ToolDef[] = [
-    { id: 'pine2mq5', name: 'Pine → MQL5', icon: 'swap_horiz', description: 'Transpile Pine Script to MQL5', category: 'pine', needsFile: true, needsSubfolder: true, subfolderChoices: ['indicators', 'experts'] },
-    { id: 'pine2js', name: 'Pine → JavaScript', icon: 'code', description: 'Transpile Pine Script to JavaScript for browser evaluation', category: 'pine', needsFile: true },
+    { id: 'pine2mq5', name: 'Pine → MQL5', icon: 'swap_horiz', description: 'Transpile Pine Script to MQL5 (strategies → experts, indicators → indicators)', category: 'pine', needsPineMulti: true, pineTypeFilter: ['strategy', 'indicator'] },
+    { id: 'pine2js', name: 'Pine → JavaScript', icon: 'code', description: 'Transpile Pine Script to JavaScript for browser evaluation', category: 'pine', needsPineMulti: true },
     { id: 'pines2pine', name: 'Merge Pine Scripts', icon: 'merge', description: 'Merge sub-indicators into one .pine', category: 'pine', needsFiles: true, needsOutputFile: true },
     { id: 'deploy_mt5', name: 'Deploy to MT5', icon: 'rocket_launch', description: 'Copy indicators and EAs to MetaTrader 5', category: 'maintenance' },
     { id: 'mt5_terminal', name: 'MT5 Terminal', icon: 'power_settings_new', description: 'Start or stop the MetaTrader 5 desktop terminal', category: 'maintenance', primaryActionLabel: 'Start MT5' },
@@ -376,9 +410,18 @@ export class ToolsComponent {
     this.selectedTarget.set(null);
     this.selectedMergeFiles.set([]);
     this.selectedOutputFile.set(null);
+    this.selectedPineFiles.set([]);
 
-    if (tool.needsFile) {
-      this.api.getPineFiles().subscribe(files => this.pineFiles.set(files));
+    if (tool.needsFile || tool.needsPineMulti) {
+      // Use /api/pines/ which returns typed info (kind) — /tools/pine-files is string-only.
+      this.api.getPines().subscribe(pines => {
+        this.pineFiles.set(
+          pines.map(p => ({
+            file: p.subfolder ? `${p.subfolder}/${p.filename}` : p.filename,
+            type: p.kind,
+          })),
+        );
+      });
     }
     if (tool.needsFiles) {
       this.api.getMergeFiles().subscribe(data => {
@@ -436,6 +479,21 @@ export class ToolsComponent {
     );
   }
 
+  protected selectAllPine(): void {
+    this.selectedPineFiles.set([...this.visiblePineFiles()]);
+  }
+
+  protected deselectAllPine(): void {
+    this.selectedPineFiles.set([]);
+  }
+
+  protected togglePineFile(file: string, checked: boolean): void {
+    const current = this.selectedPineFiles();
+    this.selectedPineFiles.set(
+      checked ? [...current, file] : current.filter(f => f !== file),
+    );
+  }
+
   protected getTargets(): string[] {
     return this.selectedTool()?.id === 'clean_caches'
       ? this.cleanCacheTargets
@@ -452,6 +510,7 @@ export class ToolsComponent {
     if (!tool) return false;
     if (tool.id === 'mt5_terminal' && !this.mt5ExeFound()) return false;
     if (tool.needsFile && !this.selectedFile()) return false;
+    if (tool.needsPineMulti && this.selectedPineFiles().length < 1) return false;
     if (tool.needsFiles && this.selectedMergeFiles().length < 2) return false;
     if (tool.needsOutputFile && !this.selectedOutputFile()) return false;
     if (tool.needsSubfolder && !this.selectedSubfolder()) return false;
@@ -465,6 +524,11 @@ export class ToolsComponent {
 
     this.running.set(true);
     this.output.set(null);
+
+    if (tool.needsPineMulti) {
+      this.runBatchPine(tool.id, [...this.selectedPineFiles()]);
+      return;
+    }
 
     this.api.runTool({
       tool: tool.id,
@@ -492,5 +556,52 @@ export class ToolsComponent {
         if (tool.id === 'mt5_terminal') this.refreshMt5Status();
       },
     });
+  }
+
+  private async runBatchPine(toolId: string, files: string[]): Promise<void> {
+    const stdoutLines: string[] = [];
+    const stderrLines: string[] = [];
+    let worstExit = 0;
+
+    for (const file of files) {
+      try {
+        const res = await new Promise<ToolRunResponse>((resolvePromise, rejectPromise) => {
+          this.api.runTool({ tool: toolId, file }).subscribe({
+            next: resolvePromise,
+            error: rejectPromise,
+          });
+        });
+        const prefix = `[${file}]`;
+        if (res.stdout) stdoutLines.push(`${prefix} ${res.stdout.trim()}`);
+        if (res.stderr) stderrLines.push(`${prefix} ${res.stderr.trim()}`);
+        if (res.exit_code !== 0 && worstExit === 0) worstExit = res.exit_code;
+        // Stream partial results to the console
+        this.output.set({
+          exit_code: worstExit,
+          stdout: stdoutLines.join('\n'),
+          stderr: stderrLines.join('\n'),
+        });
+      } catch (err) {
+        const httpErr = err as HttpErrorResponse;
+        const detail = httpErr.status === 0
+          ? 'Failed to reach backend.'
+          : httpErr.error?.detail ?? httpErr.error?.message ?? `HTTP ${httpErr.status}: ${httpErr.statusText}`;
+        stderrLines.push(`[${file}] ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`);
+        worstExit = -1;
+        this.output.set({
+          exit_code: worstExit,
+          stdout: stdoutLines.join('\n'),
+          stderr: stderrLines.join('\n'),
+        });
+      }
+    }
+
+    stdoutLines.push('', `Processed ${files.length} file(s).`);
+    this.output.set({
+      exit_code: worstExit,
+      stdout: stdoutLines.join('\n'),
+      stderr: stderrLines.join('\n'),
+    });
+    this.running.set(false);
   }
 }

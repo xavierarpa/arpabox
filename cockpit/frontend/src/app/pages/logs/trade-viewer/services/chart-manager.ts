@@ -27,6 +27,7 @@ import { DerivedTrade } from '../../../../shared/models/backtest.models';
 import { PineBoxPrimitive } from '../primitives/pine-box.primitive';
 import { PineLinePrimitive } from '../primitives/pine-line.primitive';
 import { PineLabelPrimitive } from '../primitives/pine-label.primitive';
+import { PineShapePrimitive } from '../primitives/pine-shape.primitive';
 
 /** OHLCV bar shown in the legend overlay */
 export interface OhlcLegend {
@@ -297,12 +298,33 @@ export class ChartManager {
       this.primitiveRefs.push(prim);
     }
 
+    // Shapes (plotshape / plotchar / plotarrow)
+    if (artifacts.shapes?.length) {
+      const shapeItems = artifacts.shapes.map(sh => ({
+        t: this.toChartTime(sh.t),
+        y: sh.y,
+        shape: sh.shape,
+        location: sh.location,
+        color: sh.color,
+        text: sh.text,
+      }));
+      const prim = new PineShapePrimitive(shapeItems);
+      this.candleSeries.attachPrimitive(prim);
+      this.primitiveRefs.push(prim);
+    }
+
     // Plot series (e.g. MA500)
     if (artifacts.plots) {
       for (const [key, plot] of Object.entries(artifacts.plots)) {
         this.addPlotSeries(key, plot);
       }
     }
+
+    // Force a chart repaint. Without this, primitives attached after an
+    // async UI event (e.g. mat-select option chosen inside a CDK overlay)
+    // sometimes don't render until the user next interacts with the chart.
+    // Applying empty options to the time scale triggers a full redraw.
+    this.chart?.timeScale().applyOptions({});
   }
 
   private addPlotSeries(key: string, plot: PinePlot): void {
