@@ -3,7 +3,7 @@
 
 const {
   PineRuntime, Series,
-  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum,
+  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum, _scalar,
   strTostring, str, format, ta, color, pineMath, array,
   barstate, timeframe, Strategy,
   line: lineStyle, label: labelStyle,
@@ -15,7 +15,7 @@ function f_addBox(rt, _leftT, _top, _bot, _brd, _bg) {
   let pb_bots = rt.state['pb_bots'];
   let pb_boxes = rt.state['pb_boxes'];
   let pb_tops = rt.state['pb_tops'];
-  let _bx = rt.boxNew(_leftT, _top, time, _bot, /*border_color*/ _brd, /*bgcolor*/ _bg, /*border_width*/ 1, /*border_style*/ lineStyle.style_solid, /*xloc*/ rt.xloc.bar_time);
+  let _bx = rt.boxNew(_leftT, _top, time, _bot, _brd, _bg, 1, lineStyle.style_solid, undefined, undefined, rt.xloc.bar_time);
   array.push(pb_boxes, _bx);
   array.push(pb_tops, _top);
   return array.push(pb_bots, _bot);
@@ -48,7 +48,7 @@ function f_addAB(rt, _level, _isSupp) {
   let ab_lines = rt.state['ab_lines'];
   let ab_supp = rt.state['ab_supp'];
   let i_lookback = rt.state['i_lookback'];
-  let _ln = rt.lineNew(rt.seriesGet(time, i_lookback), _level, time, _level, /*color*/ COL_AB_ACTIVE, /*style*/ lineStyle.style_solid, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
+  let _ln = rt.lineNew(rt.seriesGet(time, i_lookback), _level, time, _level, COL_AB_ACTIVE, 1, lineStyle.style_solid, undefined, rt.xloc.bar_time);
   let _breakK = f_findBreak(rt, _level, _isSupp);
   if (_cmp(_breakK, 0, '>=')) {
     rt.lineSetX2(_ln, rt.seriesGet(time, _breakK));
@@ -64,7 +64,7 @@ function f_addAB(rt, _level, _isSupp) {
 function f_drawLink(rt, _x1, _y1, _x2, _y2, _col) {
   const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
   const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
-  return rt.lineNew(_x1, _y1, _x2, _y2, /*color*/ _col, /*width*/ 2);
+  return rt.lineNew(_x1, _y1, _x2, _y2, _col, 2);
 }
 
 function pineMain(rt) {
@@ -170,41 +170,41 @@ function pineMain(rt) {
 
   let GRP = '▸ Pivot Engine';
   rt.state['GRP'] = GRP;
-  let i_lookback = rt.inputInt(1, 'Swing Lookback', /*group*/ GRP, /*minval*/ 1, /*tooltip*/ 'Bars on each side to confirm pivot');
+  let i_lookback = rt.inputInt(1, 'Swing Lookback', 1, undefined, undefined, 'Bars on each side to confirm pivot', undefined, GRP);
   rt.state['i_lookback'] = i_lookback;
-  let i_showRaw = rt.inputBool(false, 'Show Raw Pivots', /*group*/ GRP, /*tooltip*/ '▲▼ triangles at each detected swing');
+  let i_showRaw = rt.inputBool(false, 'Show Raw Pivots', '▲▼ triangles at each detected swing', undefined, GRP);
   rt.state['i_showRaw'] = i_showRaw;
-  let COL_RAW = rt.inputColor(color.new(color.yellow, 20), 'Raw Pivots', /*group*/ GRP);
+  let COL_RAW = rt.inputColor(color.new(color.yellow, 20), 'Raw Pivots', undefined, undefined, GRP);
   rt.state['COL_RAW'] = COL_RAW;
-  let i_showIDs = rt.inputBool(false, 'Show Pivot IDs', /*group*/ GRP, /*tooltip*/ 'Sequential labels H1,H2… / L1,L2…');
+  let i_showIDs = rt.inputBool(false, 'Show Pivot IDs', 'Sequential labels H1,H2… / L1,L2…', undefined, GRP);
   rt.state['i_showIDs'] = i_showIDs;
-  let i_showAB = rt.inputBool(false, 'Show AB Lines', /*group*/ GRP, /*tooltip*/ 'Horizontal lines from each pivot until price breaks them');
+  let i_showAB = rt.inputBool(false, 'Show AB Lines', 'Horizontal lines from each pivot until price breaks them', undefined, GRP);
   rt.state['i_showAB'] = i_showAB;
-  let COL_AB_ACTIVE = rt.inputColor(color.new(color.yellow, 50), 'Active', /*group*/ GRP);
+  let COL_AB_ACTIVE = rt.inputColor(color.new(color.yellow, 50), 'Active', undefined, undefined, GRP);
   rt.state['COL_AB_ACTIVE'] = COL_AB_ACTIVE;
-  let COL_AB_BROKEN = rt.inputColor('#32fb15', 'Broken', /*group*/ GRP);
+  let COL_AB_BROKEN = rt.inputColor('#32fb15', 'Broken', undefined, undefined, GRP);
   rt.state['COL_AB_BROKEN'] = COL_AB_BROKEN;
-  let i_showLinks = rt.inputBool(false, 'Show Links', /*group*/ GRP, /*tooltip*/ 'Diagonal lines between opposite pivots');
+  let i_showLinks = rt.inputBool(false, 'Show Links', 'Diagonal lines between opposite pivots', undefined, GRP);
   rt.state['i_showLinks'] = i_showLinks;
-  let COL_LINK = rt.inputColor(color.new('#ffa600', 20), 'Normal (orange)', /*group*/ GRP);
+  let COL_LINK = rt.inputColor(color.new('#ffa600', 20), 'Normal (orange)', undefined, undefined, GRP);
   rt.state['COL_LINK'] = COL_LINK;
-  let COL_LINK_INV_H = rt.inputColor(color.new(color.green, 20), 'Inverted H<L (green)', /*group*/ GRP);
+  let COL_LINK_INV_H = rt.inputColor(color.new(color.green, 20), 'Inverted H<L (green)', undefined, undefined, GRP);
   rt.state['COL_LINK_INV_H'] = COL_LINK_INV_H;
-  let COL_LINK_INV_L = rt.inputColor(color.new(color.red, 20), 'Inverted L>H (red)', /*group*/ GRP);
+  let COL_LINK_INV_L = rt.inputColor(color.new(color.red, 20), 'Inverted L>H (red)', undefined, undefined, GRP);
   rt.state['COL_LINK_INV_L'] = COL_LINK_INV_L;
-  let COL_LINK_WHITE = rt.inputColor(color.new(color.blue, 20), 'Anchor (blue)', /*group*/ GRP);
+  let COL_LINK_WHITE = rt.inputColor(color.new(color.blue, 20), 'Anchor (blue)', undefined, undefined, GRP);
   rt.state['COL_LINK_WHITE'] = COL_LINK_WHITE;
-  let COL_LINK_GRAY = rt.inputColor(color.new(color.gray, 20), 'No record (gray)', /*group*/ GRP);
+  let COL_LINK_GRAY = rt.inputColor(color.new(color.gray, 20), 'No record (gray)', undefined, undefined, GRP);
   rt.state['COL_LINK_GRAY'] = COL_LINK_GRAY;
-  let i_showBoxes = rt.inputBool(false, 'Show Boxes', /*group*/ GRP, /*tooltip*/ 'Boxes between H↔L pivots');
+  let i_showBoxes = rt.inputBool(false, 'Show Boxes', 'Boxes between H↔L pivots', undefined, GRP);
   rt.state['i_showBoxes'] = i_showBoxes;
-  let COL_PB_BRD = rt.inputColor(color.new(color.yellow, 30), 'Normal Border', /*group*/ GRP);
+  let COL_PB_BRD = rt.inputColor(color.new(color.yellow, 30), 'Normal Border', undefined, undefined, GRP);
   rt.state['COL_PB_BRD'] = COL_PB_BRD;
-  let COL_PB_BG = rt.inputColor(color.new(color.yellow, 90), 'Normal Fill', /*group*/ GRP);
+  let COL_PB_BG = rt.inputColor(color.new(color.yellow, 90), 'Normal Fill', undefined, undefined, GRP);
   rt.state['COL_PB_BG'] = COL_PB_BG;
-  let COL_PB_BLUE_BRD = rt.inputColor(color.new(color.blue, 30), 'Anchor Border', /*group*/ GRP);
+  let COL_PB_BLUE_BRD = rt.inputColor(color.new(color.blue, 30), 'Anchor Border', undefined, undefined, GRP);
   rt.state['COL_PB_BLUE_BRD'] = COL_PB_BLUE_BRD;
-  let COL_PB_BLUE_BG = rt.inputColor(color.new(color.blue, 90), 'Anchor Fill', /*group*/ GRP);
+  let COL_PB_BLUE_BG = rt.inputColor(color.new(color.blue, 90), 'Anchor Fill', undefined, undefined, GRP);
   rt.state['COL_PB_BLUE_BG'] = COL_PB_BLUE_BG;
   let ph = ta.pivothigh(high, i_lookback, i_lookback);
   rt.state['ph'] = ph;
@@ -295,11 +295,11 @@ function pineMain(rt) {
     let _off = _mul(nz(_atr), 0.1);
     if ((barstate.isconfirmed && (!isNa(ph)))) {
       id_h += 1;
-      rt.labelNew(rt.seriesGet(bar_index, i_lookback), _add(ph, _off), _add('H', strTostring(id_h)), /*style*/ labelStyle.style_label_down, /*textcolor*/ COL_RAW, /*color*/ color.new(color.black, 100), /*size*/ rt.size.normal);
+      rt.labelNew(rt.seriesGet(bar_index, i_lookback), _add(ph, _off), _add('H', strTostring(id_h)), color.new(color.black, 100), COL_RAW, labelStyle.style_label_down, rt.size.normal);
     }
     if ((barstate.isconfirmed && (!isNa(pl)))) {
       id_l += 1;
-      rt.labelNew(rt.seriesGet(bar_index, i_lookback), _sub(pl, _off), _add('L', strTostring(id_l)), /*style*/ labelStyle.style_label_up, /*textcolor*/ COL_RAW, /*color*/ color.new(color.black, 100), /*size*/ rt.size.normal);
+      rt.labelNew(rt.seriesGet(bar_index, i_lookback), _sub(pl, _off), _add('L', strTostring(id_l)), color.new(color.black, 100), COL_RAW, labelStyle.style_label_up, rt.size.normal);
     }
   }
   if ((barstate.isconfirmed && i_showAB)) {
@@ -342,8 +342,8 @@ function pineMain(rt) {
       _j -= 1;
     }
   }
-  rt.plotshape((i_showRaw && (!isNa(ph))), /*title*/ 'PH', /*location*/ rt.location.abovebar, /*style*/ rt.shape.triangledown, /*color*/ COL_RAW, /*size*/ rt.size.tiny, /*offset*/ _neg(i_lookback));
-  rt.plotshape((i_showRaw && (!isNa(pl))), /*title*/ 'PL', /*location*/ rt.location.belowbar, /*style*/ rt.shape.triangleup, /*color*/ COL_RAW, /*size*/ rt.size.tiny, /*offset*/ _neg(i_lookback));
+  rt.plotshape((i_showRaw && (!isNa(ph))), 'PH', rt.shape.triangledown, rt.location.abovebar, COL_RAW, _neg(i_lookback), undefined, undefined, undefined, rt.size.tiny);
+  rt.plotshape((i_showRaw && (!isNa(pl))), 'PL', rt.shape.triangleup, rt.location.belowbar, COL_RAW, _neg(i_lookback), undefined, undefined, undefined, rt.size.tiny);
 
   rt.state['ab_lines'] = ab_lines;
   rt.state['ab_levels'] = ab_levels;

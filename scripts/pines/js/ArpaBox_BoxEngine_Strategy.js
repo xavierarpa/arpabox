@@ -3,7 +3,7 @@
 
 const {
   PineRuntime, Series,
-  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum,
+  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum, _scalar,
   strTostring, str, format, ta, color, pineMath, array,
   barstate, timeframe, Strategy,
   line: lineStyle, label: labelStyle,
@@ -569,59 +569,59 @@ function pineMain(rt) {
 
   let GRP_BOX = '▸ Box Engine';
   rt.state['GRP_BOX'] = GRP_BOX;
-  let i_bxEnabled = rt.inputBool(true, 'Enable', /*group*/ GRP_BOX);
+  let i_bxEnabled = rt.inputBool(true, 'Enable', undefined, undefined, GRP_BOX);
   rt.state['i_bxEnabled'] = i_bxEnabled;
-  let i_bxBarLimit = rt.inputInt(0, 'Bar Limit', /*group*/ GRP_BOX, /*minval*/ 0, /*maxval*/ 100000, /*tooltip*/ 'Only process the last N bars. 0 = no limit.');
+  let i_bxBarLimit = rt.inputInt(0, 'Bar Limit', 0, 100000, undefined, 'Only process the last N bars. 0 = no limit.', undefined, GRP_BOX);
   rt.state['i_bxBarLimit'] = i_bxBarLimit;
-  let i_bxLookback = rt.inputInt(20, 'Swing Lookback', /*group*/ GRP_BOX, /*minval*/ 1, /*maxval*/ 100, /*tooltip*/ 'Candles on each side for swing high/low detection. 1 = most sensitive.');
+  let i_bxLookback = rt.inputInt(20, 'Swing Lookback', 1, 100, undefined, 'Candles on each side for swing high/low detection. 1 = most sensitive.', undefined, GRP_BOX);
   rt.state['i_bxLookback'] = i_bxLookback;
-  let i_bxConfirmRatio = rt.inputFloat(0.4865, 'Confirm Ratio', /*group*/ GRP_BOX, /*minval*/ 0, /*maxval*/ 1, /*step*/ 0.05, /*tooltip*/ 'Proportion of the range price must retrace to confirm (0.50 = 50%).');
+  let i_bxConfirmRatio = rt.inputFloat(0.4865, 'Confirm Ratio', 0, 1, 0.05, 'Proportion of the range price must retrace to confirm (0.50 = 50%).', undefined, GRP_BOX);
   rt.state['i_bxConfirmRatio'] = i_bxConfirmRatio;
-  let BX_BUILD_COLOR = rt.inputColor(color.new('#9d00ff', 50), 'Building', /*group*/ GRP_BOX);
+  let BX_BUILD_COLOR = rt.inputColor(color.new('#9d00ff', 50), 'Building', undefined, undefined, GRP_BOX);
   rt.state['BX_BUILD_COLOR'] = BX_BUILD_COLOR;
-  let BX_CONFIRM_COLOR = rt.inputColor(color.new('#0084ff', 50), 'Confirmed', /*group*/ GRP_BOX);
+  let BX_CONFIRM_COLOR = rt.inputColor(color.new('#0084ff', 50), 'Confirmed', undefined, undefined, GRP_BOX);
   rt.state['BX_CONFIRM_COLOR'] = BX_CONFIRM_COLOR;
-  let BX_BROKEN_COLOR = rt.inputColor(color.new('#ffffff', 90), 'Broken', /*group*/ GRP_BOX);
+  let BX_BROKEN_COLOR = rt.inputColor(color.new('#ffffff', 90), 'Broken', undefined, undefined, GRP_BOX);
   rt.state['BX_BROKEN_COLOR'] = BX_BROKEN_COLOR;
-  let BX_CONFIRM_LINE_COLOR = rt.inputColor(color.new('#fff700', 0), 'Confirm Lines', /*group*/ GRP_BOX);
+  let BX_CONFIRM_LINE_COLOR = rt.inputColor(color.new('#fff700', 0), 'Confirm Lines', undefined, undefined, GRP_BOX);
   rt.state['BX_CONFIRM_LINE_COLOR'] = BX_CONFIRM_LINE_COLOR;
-  let BX_ENTRY_COLOR = rt.inputColor(color.new(color.lime, 0), 'Entry Signal', /*group*/ GRP_BOX);
+  let BX_ENTRY_COLOR = rt.inputColor(color.new(color.lime, 0), 'Entry Signal', undefined, undefined, GRP_BOX);
   rt.state['BX_ENTRY_COLOR'] = BX_ENTRY_COLOR;
   let GRP_STRAT = '▸ Strategy';
   rt.state['GRP_STRAT'] = GRP_STRAT;
-  let i_showEntryShapes = rt.inputBool(true, 'Show Entry Markers', /*group*/ GRP_STRAT);
+  let i_showEntryShapes = rt.inputBool(true, 'Show Entry Markers', undefined, undefined, GRP_STRAT);
   rt.state['i_showEntryShapes'] = i_showEntryShapes;
-  let i_compactChartAnnotations = rt.inputBool(true, 'Compact Chart Annotations', /*group*/ GRP_STRAT, /*tooltip*/ 'Reduce overlapping by hiding TradingView order comments and moving custom labels above/below bars.');
+  let i_compactChartAnnotations = rt.inputBool(true, 'Compact Chart Annotations', 'Reduce overlapping by hiding TradingView order comments and moving custom labels above/below bars.', undefined, GRP_STRAT);
   rt.state['i_compactChartAnnotations'] = i_compactChartAnnotations;
-  let i_slMode = rt.inputString('SL By Box', 'SL Mode', /*group*/ GRP_STRAT, /*options*/ ['No SL', 'SL By Box', 'SL By Bar'], /*tooltip*/ 'No SL = do not place any stop loss.\\nSL By Box = use the signal box floor/ceiling and ratchet on each new same-direction box.\\nSL By Bar = use the bar-based stop and trailing path.');
+  let i_slMode = rt.inputString('SL By Box', 'SL Mode', ['No SL', 'SL By Box', 'SL By Bar'], 'No SL = do not place any stop loss.\\nSL By Box = use the signal box floor/ceiling and ratchet on each new same-direction box.\\nSL By Bar = use the bar-based stop and trailing path.', undefined, GRP_STRAT);
   rt.state['i_slMode'] = i_slMode;
-  let i_tpMode = rt.inputString('TP By Break Box', 'TP Mode', /*group*/ GRP_STRAT, /*options*/ ['No TP', 'TP By Break Box', 'TP By Own Structure High Line'], /*tooltip*/ 'No TP = disable take profit behavior.\\nTP By Break Box = exit at the opposite edge of the signal box.\\nTP By Own Structure High Line = use the green structure-high line painted for that entry structure once it appears.');
+  let i_tpMode = rt.inputString('TP By Break Box', 'TP Mode', ['No TP', 'TP By Break Box', 'TP By Own Structure High Line'], 'No TP = disable take profit behavior.\\nTP By Break Box = exit at the opposite edge of the signal box.\\nTP By Own Structure High Line = use the green structure-high line painted for that entry structure once it appears.', undefined, GRP_STRAT);
   rt.state['i_tpMode'] = i_tpMode;
-  let i_tpPartial = rt.inputBool(false, 'TP Partial', /*group*/ GRP_STRAT, /*tooltip*/ 'Close a percentage of the current remaining position on each qualifying TP event for the selected TP Mode.');
+  let i_tpPartial = rt.inputBool(false, 'TP Partial', 'Close a percentage of the current remaining position on each qualifying TP event for the selected TP Mode.', undefined, GRP_STRAT);
   rt.state['i_tpPartial'] = i_tpPartial;
-  let i_partialClosePctOnBreak = rt.inputInt(50, 'TP Partial %', /*group*/ GRP_STRAT, /*minval*/ 1, /*maxval*/ 100, /*tooltip*/ 'Percentage of the current remaining position to close on each TP Partial event. Example: 50% means 100 -> 50 -> 25 -> 12.5.');
+  let i_partialClosePctOnBreak = rt.inputInt(50, 'TP Partial %', 1, 100, undefined, 'Percentage of the current remaining position to close on each TP Partial event. Example: 50% means 100 -> 50 -> 25 -> 12.5.', undefined, GRP_STRAT);
   rt.state['i_partialClosePctOnBreak'] = i_partialClosePctOnBreak;
-  let i_maxAttemptsPerBox = rt.inputInt(0, 'Max Attempts per Box', /*group*/ GRP_STRAT, /*minval*/ 0, /*tooltip*/ '0 = unlimited. 1 = only the first entry signal per box is traded. 2 = at most two entries per box.');
+  let i_maxAttemptsPerBox = rt.inputInt(0, 'Max Attempts per Box', 0, undefined, undefined, '0 = unlimited. 1 = only the first entry signal per box is traded. 2 = at most two entries per box.', undefined, GRP_STRAT);
   rt.state['i_maxAttemptsPerBox'] = i_maxAttemptsPerBox;
   let GRP_GUIDE_LINES = '▸ Guide Lines';
   rt.state['GRP_GUIDE_LINES'] = GRP_GUIDE_LINES;
-  let i_showRedGuideLines = rt.inputBool(true, 'Show Red Lines', /*group*/ GRP_GUIDE_LINES, /*tooltip*/ 'Entry-base lines. They mark the deepest retrace level of an entry setup before price revisits it and promotes the setup into a green structure-high line.');
+  let i_showRedGuideLines = rt.inputBool(true, 'Show Red Lines', 'Entry-base lines. They mark the deepest retrace level of an entry setup before price revisits it and promotes the setup into a green structure-high line.', undefined, GRP_GUIDE_LINES);
   rt.state['i_showRedGuideLines'] = i_showRedGuideLines;
-  let i_showGreenGuideLines = rt.inputBool(true, 'Show Green Lines', /*group*/ GRP_GUIDE_LINES, /*tooltip*/ 'Structure-high lines. They appear after a red base line is revisited and represent the structure-high target used by the corresponding TP mode.');
+  let i_showGreenGuideLines = rt.inputBool(true, 'Show Green Lines', 'Structure-high lines. They appear after a red base line is revisited and represent the structure-high target used by the corresponding TP mode.', undefined, GRP_GUIDE_LINES);
   rt.state['i_showGreenGuideLines'] = i_showGreenGuideLines;
-  let i_showYellowGuideLines = rt.inputBool(true, 'Show Yellow Lines', /*group*/ GRP_GUIDE_LINES, /*tooltip*/ 'Entry-signal lines. They mark the high or low of the candle that produced the entry signal and stay visible until price retests that level.');
+  let i_showYellowGuideLines = rt.inputBool(true, 'Show Yellow Lines', 'Entry-signal lines. They mark the high or low of the candle that produced the entry signal and stay visible until price retests that level.', undefined, GRP_GUIDE_LINES);
   rt.state['i_showYellowGuideLines'] = i_showYellowGuideLines;
-  let i_showBlueGuideLines = rt.inputBool(true, 'Show Blue Lines', /*group*/ GRP_GUIDE_LINES, /*tooltip*/ 'Pullback-low lines. They represent confirmed or invalidated low candidates from downward pullbacks that rebound upward.');
+  let i_showBlueGuideLines = rt.inputBool(true, 'Show Blue Lines', 'Pullback-low lines. They represent confirmed or invalidated low candidates from downward pullbacks that rebound upward.', undefined, GRP_GUIDE_LINES);
   rt.state['i_showBlueGuideLines'] = i_showBlueGuideLines;
-  let i_showOrangeGuideLines = rt.inputBool(true, 'Show Orange Lines', /*group*/ GRP_GUIDE_LINES, /*tooltip*/ 'Pullback-high lines. They represent confirmed or invalidated high candidates from upward pullbacks that reverse downward.');
+  let i_showOrangeGuideLines = rt.inputBool(true, 'Show Orange Lines', 'Pullback-high lines. They represent confirmed or invalidated high candidates from upward pullbacks that reverse downward.', undefined, GRP_GUIDE_LINES);
   rt.state['i_showOrangeGuideLines'] = i_showOrangeGuideLines;
-  let i_showPurpleGuideLines = rt.inputBool(true, 'Show Purple Lines', /*group*/ GRP_GUIDE_LINES, /*tooltip*/ 'Impulse lines. They keep only chain extremes: a new opposite-side segment is drawn only when it breaks the previous impulse ceiling or floor, while newer same-side extremes extend the active segment.');
+  let i_showPurpleGuideLines = rt.inputBool(true, 'Show Purple Lines', 'Impulse lines. They keep only chain extremes: a new opposite-side segment is drawn only when it breaks the previous impulse ceiling or floor, while newer same-side extremes extend the active segment.', undefined, GRP_GUIDE_LINES);
   rt.state['i_showPurpleGuideLines'] = i_showPurpleGuideLines;
-  let i_trailEnabled = rt.inputBool(false, 'Trailing SL', /*group*/ GRP_STRAT);
+  let i_trailEnabled = rt.inputBool(false, 'Trailing SL', undefined, undefined, GRP_STRAT);
   rt.state['i_trailEnabled'] = i_trailEnabled;
-  let i_trailDelay = rt.inputInt(99999999, 'Trail: delay (bars)', /*group*/ GRP_STRAT, /*minval*/ 1, /*tooltip*/ _add('Wait this many bars after entry before activating the trail.\\n', 'Prevents the trail from moving the SL before price has run.'));
+  let i_trailDelay = rt.inputInt(99999999, 'Trail: delay (bars)', 1, undefined, undefined, _add('Wait this many bars after entry before activating the trail.\\n', 'Prevents the trail from moving the SL before price has run.'), undefined, GRP_STRAT);
   rt.state['i_trailDelay'] = i_trailDelay;
-  let i_trailBars = rt.inputInt(1, 'Trail: lookback (bars)', /*group*/ GRP_STRAT, /*minval*/ 1, /*tooltip*/ _add('Trail SL = lowest low (long) / highest high (short) of the last N bars.\\n', 'Larger = wider trail, smaller = tighter trail.'));
+  let i_trailBars = rt.inputInt(1, 'Trail: lookback (bars)', 1, undefined, undefined, _add('Trail SL = lowest low (long) / highest high (short) of the last N bars.\\n', 'Larger = wider trail, smaller = tighter trail.'), undefined, GRP_STRAT);
   rt.state['i_trailBars'] = i_trailBars;
   let redGuideLineColor = color.new(color.red, (i_showRedGuideLines ? 0 : 100));
   rt.state['redGuideLineColor'] = redGuideLineColor;
@@ -729,26 +729,26 @@ function pineMain(rt) {
         let bxBorderExp = false;
         if ((bx_dir === DIR_UP)) {
           if (_cmp(high, bx_top, '>')) {
-            bx_top = high;
+            bx_top = _scalar(high);
             bxBorderExp = true;
           }
         }
          else {
           if (_cmp(low, bx_bottom, '<')) {
-            bx_bottom = low;
+            bx_bottom = _scalar(low);
             bxBorderExp = true;
           }
         }
         if ((bx_dir === DIR_UP)) {
           if (_cmp(close, bx_extreme, '>')) {
-            bx_extreme = close;
-            bx_extremeIdx = time;
+            bx_extreme = _scalar(close);
+            bx_extremeIdx = _scalar(time);
           }
         }
          else {
           if (_cmp(close, bx_extreme, '<')) {
-            bx_extreme = close;
-            bx_extremeIdx = time;
+            bx_extreme = _scalar(close);
+            bx_extremeIdx = _scalar(time);
           }
         }
         if (bxBorderExp) {
@@ -802,9 +802,9 @@ function pineMain(rt) {
             bx_structureHighBar = null;
             bx_entryAttempts = 0;
             bx_top = bx_top;
-            bx_bottom = low;
-            bx_extreme = close;
-            bx_extremeIdx = time;
+            bx_bottom = _scalar(low);
+            bx_extreme = _scalar(close);
+            bx_extremeIdx = _scalar(time);
           }
            else {
             let eI = nz(bx_extremeIdx, time);
@@ -824,9 +824,9 @@ function pineMain(rt) {
             bx_structureHighBar = null;
             bx_entryAttempts = 0;
             bx_bottom = bx_bottom;
-            bx_top = high;
-            bx_extreme = close;
-            bx_extremeIdx = time;
+            bx_top = _scalar(high);
+            bx_extreme = _scalar(close);
+            bx_extremeIdx = _scalar(time);
           }
           bx_confirmLvl = calcConfirmLevel(rt, bx_top, bx_bottom, bx_dir, i_bxConfirmRatio);
         }
@@ -842,24 +842,24 @@ function pineMain(rt) {
             }
             if (bxConf) {
               bx_phase = PHASE_CONFIRMED;
-              bx_confirmVL = rt.lineNew(time, bx_bottom, time, bx_top, /*color*/ BX_CONFIRM_LINE_COLOR, /*style*/ BX_CONFIRM_LINE_STYLE, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
+              bx_confirmVL = rt.lineNew(time, bx_bottom, time, bx_top, BX_CONFIRM_LINE_COLOR, 1, BX_CONFIRM_LINE_STYLE, undefined, rt.xloc.bar_time);
               bx_entryRetraced = true;
               bx_lastEntryDepth = null;
               bx_entryAttempts = 0;
               if ((bx_dir === DIR_UP)) {
-                bx_retrace = low;
-                bx_retraceIdx = time;
-                bx_bestRetrace = low;
+                bx_retrace = _scalar(low);
+                bx_retraceIdx = _scalar(time);
+                bx_bestRetrace = _scalar(low);
                 bx_bestRetraceBar = bar_index;
-                bx_structureHigh = high;
+                bx_structureHigh = _scalar(high);
                 bx_structureHighBar = bar_index;
               }
                else {
-                bx_retrace = high;
-                bx_retraceIdx = time;
-                bx_bestRetrace = high;
+                bx_retrace = _scalar(high);
+                bx_retraceIdx = _scalar(time);
+                bx_bestRetrace = _scalar(high);
                 bx_bestRetraceBar = bar_index;
-                bx_structureHigh = high;
+                bx_structureHigh = _scalar(high);
                 bx_structureHighBar = bar_index;
               }
             }
@@ -876,39 +876,39 @@ function pineMain(rt) {
             rt.boxSetBorderColor(bx_boxDraw, bxBrd);
           }
            else {
-            bx_boxDraw = rt.boxNew(bx_startIdx, bx_top, time, bx_bottom, /*border_color*/ bxBrd, /*bgcolor*/ bxCol, /*border_width*/ 1, /*xloc*/ rt.xloc.bar_time);
+            bx_boxDraw = rt.boxNew(bx_startIdx, bx_top, time, bx_bottom, bxBrd, bxCol, 1, undefined, undefined, undefined, rt.xloc.bar_time);
           }
           if ((!isNa(bx_midLine))) {
             rt.lineSetXy1(bx_midLine, bx_startIdx, bx_confirmLvl);
             rt.lineSetXy2(bx_midLine, time, bx_confirmLvl);
           }
            else {
-            bx_midLine = rt.lineNew(bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, /*color*/ BX_CONFIRM_LINE_COLOR, /*style*/ BX_CONFIRM_LINE_STYLE, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
+            bx_midLine = rt.lineNew(bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, BX_CONFIRM_LINE_COLOR, 1, BX_CONFIRM_LINE_STYLE, undefined, rt.xloc.bar_time);
           }
         }
       }
        else if ((bx_phase === PHASE_CONFIRMED)) {
         if ((bx_dir === DIR_UP)) {
           if ((isNa(bx_retrace) || _cmp(low, bx_retrace, '<'))) {
-            bx_retrace = low;
-            bx_retraceIdx = time;
+            bx_retrace = _scalar(low);
+            bx_retraceIdx = _scalar(time);
           }
         }
          else {
           if ((isNa(bx_retrace) || _cmp(high, bx_retrace, '>'))) {
-            bx_retrace = high;
-            bx_retraceIdx = time;
+            bx_retrace = _scalar(high);
+            bx_retraceIdx = _scalar(time);
           }
         }
         if ((bx_dir === DIR_UP)) {
           if ((isNa(bx_bestRetrace) || _cmp(low, bx_bestRetrace, '<'))) {
-            bx_bestRetrace = low;
+            bx_bestRetrace = _scalar(low);
             bx_bestRetraceBar = bar_index;
-            bx_structureHigh = high;
+            bx_structureHigh = _scalar(high);
             bx_structureHighBar = bar_index;
           }
            else if ((isNa(bx_structureHigh) || _cmp(high, bx_structureHigh, '>'))) {
-            bx_structureHigh = high;
+            bx_structureHigh = _scalar(high);
             bx_structureHighBar = bar_index;
           }
           if (_cmp(low, bx_confirmLvl, '<=')) {
@@ -918,7 +918,7 @@ function pineMain(rt) {
             if ((isNa(bx_lastEntryDepth) || _cmp(bx_bestRetrace, bx_lastEntryDepth, '<'))) {
               bx_entrySignalUp = true;
               bx_lastEntryDepth = bx_bestRetrace;
-              let entrySignalLine = rt.lineNew(bar_index, high, bar_index, high, /*color*/ yellowGuideLineColor, /*width*/ 2);
+              let entrySignalLine = rt.lineNew(bar_index, high, bar_index, high, yellowGuideLineColor, 2);
               array.push(bx_entrySignalLines, entrySignalLine);
               array.push(bx_entrySignalLevels, high);
               array.push(bx_entrySignalDirs, DIR_UP);
@@ -931,7 +931,7 @@ function pineMain(rt) {
                 array.shift(bx_entrySignalActivationBars);
               }
               if ((!isNa(bx_bestRetraceBar))) {
-                let entryBaseLine = rt.lineNew(bx_bestRetraceBar, bx_bestRetrace, bar_index, bx_bestRetrace, /*color*/ redGuideLineColor, /*width*/ 2);
+                let entryBaseLine = rt.lineNew(bx_bestRetraceBar, bx_bestRetrace, bar_index, bx_bestRetrace, redGuideLineColor, 2);
                 array.push(bx_entryBaseLines, entryBaseLine);
                 array.push(bx_entryBaseLevels, bx_bestRetrace);
                 array.push(bx_entryBaseDirs, DIR_UP);
@@ -945,13 +945,13 @@ function pineMain(rt) {
         }
          else {
           if ((isNa(bx_bestRetrace) || _cmp(high, bx_bestRetrace, '>'))) {
-            bx_bestRetrace = high;
+            bx_bestRetrace = _scalar(high);
             bx_bestRetraceBar = bar_index;
-            bx_structureHigh = high;
+            bx_structureHigh = _scalar(high);
             bx_structureHighBar = bar_index;
           }
            else if ((isNa(bx_structureHigh) || _cmp(high, bx_structureHigh, '>'))) {
-            bx_structureHigh = high;
+            bx_structureHigh = _scalar(high);
             bx_structureHighBar = bar_index;
           }
           if (_cmp(high, bx_confirmLvl, '>=')) {
@@ -961,7 +961,7 @@ function pineMain(rt) {
             if ((isNa(bx_lastEntryDepth) || _cmp(bx_bestRetrace, bx_lastEntryDepth, '>'))) {
               bx_entrySignalDn = true;
               bx_lastEntryDepth = bx_bestRetrace;
-              let entrySignalLine = rt.lineNew(bar_index, low, bar_index, low, /*color*/ yellowGuideLineColor, /*width*/ 2);
+              let entrySignalLine = rt.lineNew(bar_index, low, bar_index, low, yellowGuideLineColor, 2);
               array.push(bx_entrySignalLines, entrySignalLine);
               array.push(bx_entrySignalLevels, low);
               array.push(bx_entrySignalDirs, DIR_DOWN);
@@ -974,7 +974,7 @@ function pineMain(rt) {
                 array.shift(bx_entrySignalActivationBars);
               }
               if ((!isNa(bx_bestRetraceBar))) {
-                let entryBaseLine = rt.lineNew(bx_bestRetraceBar, bx_bestRetrace, bar_index, bx_bestRetrace, /*color*/ redGuideLineColor, /*width*/ 2);
+                let entryBaseLine = rt.lineNew(bx_bestRetraceBar, bx_bestRetrace, bar_index, bx_bestRetrace, redGuideLineColor, 2);
                 array.push(bx_entryBaseLines, entryBaseLine);
                 array.push(bx_entryBaseLevels, bx_bestRetrace);
                 array.push(bx_entryBaseDirs, DIR_DOWN);
@@ -1017,10 +1017,10 @@ function pineMain(rt) {
               }
             }
             if (i_compactChartAnnotations) {
-              rt.labelNew(bar_index, null, partialCloseText, /*yloc*/ rt.yloc.abovebar, /*style*/ labelStyle.style_label_down, /*color*/ color.new(color.orange, 75), /*textcolor*/ color.white, /*size*/ rt.size.tiny);
+              rt.labelNew(bar_index, null, partialCloseText, color.new(color.orange, 75), color.white, labelStyle.style_label_down, rt.size.tiny, /*yloc*/ rt.yloc.abovebar);
             }
              else {
-              rt.labelNew(bar_index, high, partialCloseText, /*style*/ labelStyle.style_label_down, /*color*/ color.new(color.orange, 20), /*textcolor*/ color.white, /*size*/ rt.size.tiny);
+              rt.labelNew(bar_index, high, partialCloseText, color.new(color.orange, 20), color.white, labelStyle.style_label_down, rt.size.tiny);
             }
           }
           if (closeShortOnBreak) {
@@ -1033,10 +1033,10 @@ function pineMain(rt) {
               }
             }
             if (i_compactChartAnnotations) {
-              rt.labelNew(bar_index, null, partialCloseText, /*yloc*/ rt.yloc.belowbar, /*style*/ labelStyle.style_label_up, /*color*/ color.new(color.orange, 75), /*textcolor*/ color.white, /*size*/ rt.size.tiny);
+              rt.labelNew(bar_index, null, partialCloseText, color.new(color.orange, 75), color.white, labelStyle.style_label_up, rt.size.tiny, /*yloc*/ rt.yloc.belowbar);
             }
              else {
-              rt.labelNew(bar_index, low, partialCloseText, /*style*/ labelStyle.style_label_up, /*color*/ color.new(color.orange, 20), /*textcolor*/ color.white, /*size*/ rt.size.tiny);
+              rt.labelNew(bar_index, low, partialCloseText, color.new(color.orange, 20), color.white, labelStyle.style_label_up, rt.size.tiny);
             }
           }
           if ((!isNa(bx_boxDraw))) {
@@ -1074,9 +1074,9 @@ function pineMain(rt) {
               bx_structureHighBar = null;
               bx_entryAttempts = 0;
               bx_bottom = rP;
-              bx_top = high;
-              bx_extreme = close;
-              bx_extremeIdx = time;
+              bx_top = _scalar(high);
+              bx_extreme = _scalar(close);
+              bx_extremeIdx = _scalar(time);
             }
              else {
               let rP = nz(bx_retrace, bx_top);
@@ -1097,9 +1097,9 @@ function pineMain(rt) {
               bx_structureHighBar = null;
               bx_entryAttempts = 0;
               bx_top = rP;
-              bx_bottom = low;
-              bx_extreme = close;
-              bx_extremeIdx = time;
+              bx_bottom = _scalar(low);
+              bx_extreme = _scalar(close);
+              bx_extremeIdx = _scalar(time);
             }
           }
            else {
@@ -1121,9 +1121,9 @@ function pineMain(rt) {
               bx_structureHighBar = null;
               bx_entryAttempts = 0;
               bx_top = bx_top;
-              bx_bottom = low;
-              bx_extreme = close;
-              bx_extremeIdx = time;
+              bx_bottom = _scalar(low);
+              bx_extreme = _scalar(close);
+              bx_extremeIdx = _scalar(time);
             }
              else {
               let eI = nz(bx_extremeIdx, time);
@@ -1143,9 +1143,9 @@ function pineMain(rt) {
               bx_structureHighBar = null;
               bx_entryAttempts = 0;
               bx_bottom = bx_bottom;
-              bx_top = high;
-              bx_extreme = close;
-              bx_extremeIdx = time;
+              bx_top = _scalar(high);
+              bx_extreme = _scalar(close);
+              bx_extremeIdx = _scalar(time);
             }
           }
           bx_confirmLvl = calcConfirmLevel(rt, bx_top, bx_bottom, bx_dir, i_bxConfirmRatio);
@@ -1160,14 +1160,14 @@ function pineMain(rt) {
           rt.boxSetBorderColor(bx_boxDraw, bxBrd2);
         }
          else {
-          bx_boxDraw = rt.boxNew(bx_startIdx, bx_top, time, bx_bottom, /*border_color*/ bxBrd2, /*bgcolor*/ bxCol2, /*border_width*/ 1, /*xloc*/ rt.xloc.bar_time);
+          bx_boxDraw = rt.boxNew(bx_startIdx, bx_top, time, bx_bottom, bxBrd2, bxCol2, 1, undefined, undefined, undefined, rt.xloc.bar_time);
         }
         if ((!isNa(bx_midLine))) {
           rt.lineSetXy1(bx_midLine, bx_startIdx, bx_confirmLvl);
           rt.lineSetXy2(bx_midLine, time, bx_confirmLvl);
         }
          else {
-          bx_midLine = rt.lineNew(bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, /*color*/ BX_CONFIRM_LINE_COLOR, /*style*/ BX_CONFIRM_LINE_STYLE, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
+          bx_midLine = rt.lineNew(bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, BX_CONFIRM_LINE_COLOR, 1, BX_CONFIRM_LINE_STYLE, undefined, rt.xloc.bar_time);
         }
         if ((!isNa(bx_confirmVL))) {
           rt.lineSetY1(bx_confirmVL, bx_bottom);
@@ -1180,7 +1180,7 @@ function pineMain(rt) {
     if (_cmp(low, rt.seriesGet(low, 1), '<')) {
       if ((((!bx_pullbackLowActive) || isNa(bx_pullbackLow)) || _cmp(low, bx_pullbackLow, '<'))) {
         bx_pullbackLowActive = true;
-        bx_pullbackLow = low;
+        bx_pullbackLow = _scalar(low);
         bx_pullbackLowBar = bar_index;
       }
     }
@@ -1189,7 +1189,7 @@ function pineMain(rt) {
       let newPullbackCandidateBar = bx_pullbackLowBar;
       if (((bx_pullbackLowCandidateActive && (!isNa(bx_pullbackLowCandidate))) && (!isNa(bx_pullbackLowCandidateBar)))) {
         if (_cmp(newPullbackCandidate, bx_pullbackLowCandidate, '>')) {
-          let pullbackLowLine = rt.lineNew(bx_pullbackLowCandidateBar, bx_pullbackLowCandidate, bar_index, bx_pullbackLowCandidate, /*color*/ blueGuideLineColor, /*width*/ 2);
+          let pullbackLowLine = rt.lineNew(bx_pullbackLowCandidateBar, bx_pullbackLowCandidate, bar_index, bx_pullbackLowCandidate, blueGuideLineColor, 2);
           array.push(bx_pullbackLowLines, pullbackLowLine);
           array.push(bx_pullbackLowLevels, bx_pullbackLowCandidate);
           array.push(bx_pullbackLowActivationBars, bar_index);
@@ -1215,7 +1215,7 @@ function pineMain(rt) {
               }
             }
           }
-          let invalidatedPullbackLowLine = rt.lineNew(bx_pullbackLowCandidateBar, bx_pullbackLowCandidate, nz(invalidatedTouchBar, bar_index), bx_pullbackLowCandidate, /*color*/ blueGuideLineColor, /*style*/ lineStyle.style_dotted, /*width*/ 2);
+          let invalidatedPullbackLowLine = rt.lineNew(bx_pullbackLowCandidateBar, bx_pullbackLowCandidate, nz(invalidatedTouchBar, bar_index), bx_pullbackLowCandidate, blueGuideLineColor, 2, lineStyle.style_dotted);
           if (isNa(invalidatedTouchBar)) {
             array.push(bx_pullbackLowInvalidatedLines, invalidatedPullbackLowLine);
             array.push(bx_pullbackLowInvalidatedLevels, bx_pullbackLowCandidate);
@@ -1239,7 +1239,7 @@ function pineMain(rt) {
     if (_cmp(high, rt.seriesGet(high, 1), '>')) {
       if ((((!bx_pullbackHighActive) || isNa(bx_pullbackHigh)) || _cmp(high, bx_pullbackHigh, '>'))) {
         bx_pullbackHighActive = true;
-        bx_pullbackHigh = high;
+        bx_pullbackHigh = _scalar(high);
         bx_pullbackHighBar = bar_index;
       }
     }
@@ -1248,7 +1248,7 @@ function pineMain(rt) {
       let newPullbackHighCandidateBar = bx_pullbackHighBar;
       if (((bx_pullbackHighCandidateActive && (!isNa(bx_pullbackHighCandidate))) && (!isNa(bx_pullbackHighCandidateBar)))) {
         if (_cmp(newPullbackHighCandidate, bx_pullbackHighCandidate, '<')) {
-          let pullbackHighLine = rt.lineNew(bx_pullbackHighCandidateBar, bx_pullbackHighCandidate, bar_index, bx_pullbackHighCandidate, /*color*/ orangeGuideLineColor, /*width*/ 2);
+          let pullbackHighLine = rt.lineNew(bx_pullbackHighCandidateBar, bx_pullbackHighCandidate, bar_index, bx_pullbackHighCandidate, orangeGuideLineColor, 2);
           array.push(bx_pullbackHighLines, pullbackHighLine);
           array.push(bx_pullbackHighLevels, bx_pullbackHighCandidate);
           array.push(bx_pullbackHighActivationBars, bar_index);
@@ -1274,7 +1274,7 @@ function pineMain(rt) {
               }
             }
           }
-          let invalidatedPullbackHighLine = rt.lineNew(bx_pullbackHighCandidateBar, bx_pullbackHighCandidate, nz(invalidatedPullbackHighTouchBar, bar_index), bx_pullbackHighCandidate, /*color*/ orangeGuideLineColor, /*style*/ lineStyle.style_dotted, /*width*/ 2);
+          let invalidatedPullbackHighLine = rt.lineNew(bx_pullbackHighCandidateBar, bx_pullbackHighCandidate, nz(invalidatedPullbackHighTouchBar, bar_index), bx_pullbackHighCandidate, orangeGuideLineColor, 2, lineStyle.style_dotted);
           if (isNa(invalidatedPullbackHighTouchBar)) {
             array.push(bx_pullbackHighInvalidatedLines, invalidatedPullbackHighLine);
             array.push(bx_pullbackHighInvalidatedLevels, bx_pullbackHighCandidate);
@@ -1361,7 +1361,7 @@ function pineMain(rt) {
          else {
           purpleBreakDir = (purpleBreakUp ? DIR_UP : DIR_DOWN);
         }
-        let purpleImpulseLine = rt.lineNew(((purpleBreakDir === DIR_UP) ? purpleBlueBar : purpleOrangeBar), ((purpleBreakDir === DIR_UP) ? purpleBlueLevel : purpleOrangeLevel), ((purpleBreakDir === DIR_UP) ? purpleOrangeBar : purpleBlueBar), ((purpleBreakDir === DIR_UP) ? purpleOrangeLevel : purpleBlueLevel), /*color*/ purpleGuideLineColor, /*width*/ 3);
+        let purpleImpulseLine = rt.lineNew(((purpleBreakDir === DIR_UP) ? purpleBlueBar : purpleOrangeBar), ((purpleBreakDir === DIR_UP) ? purpleBlueLevel : purpleOrangeLevel), ((purpleBreakDir === DIR_UP) ? purpleOrangeBar : purpleBlueBar), ((purpleBreakDir === DIR_UP) ? purpleOrangeLevel : purpleBlueLevel), purpleGuideLineColor, 3);
         trackLine(rt, bx_purpleImpulseLines, purpleImpulseLine, MAX_PURPLE_IMPULSE_LINES);
         bx_purpleTrend = purpleBreakDir;
         bx_purpleStartSide = ((purpleBreakDir === DIR_UP) ? GUIDE_ORANGE : GUIDE_BLUE);
@@ -1401,14 +1401,14 @@ function pineMain(rt) {
       let entryBaseHighBar = array.get(bx_entryBaseHighBars, lineIdx);
       rt.lineSetX2(entryBaseLine, bar_index);
       if (_cmp(high, entryBaseHighLevel, '>')) {
-        entryBaseHighLevel = high;
+        entryBaseHighLevel = _scalar(high);
         entryBaseHighBar = bar_index;
         array.set(bx_entryBaseHighLevels, lineIdx, entryBaseHighLevel);
         array.set(bx_entryBaseHighBars, lineIdx, entryBaseHighBar);
       }
       let entryBaseTouched = (_cmp(bar_index, entryBaseActivationBar, '>') && ((entryBaseDir === DIR_UP) ? _cmp(low, entryBaseLevel, '<=') : _cmp(high, entryBaseLevel, '>=')));
       if (entryBaseTouched) {
-        let structureHighLine = rt.lineNew(entryBaseHighBar, entryBaseHighLevel, bar_index, entryBaseHighLevel, /*color*/ greenGuideLineColor, /*width*/ 2);
+        let structureHighLine = rt.lineNew(entryBaseHighBar, entryBaseHighLevel, bar_index, entryBaseHighLevel, greenGuideLineColor, 2);
         array.push(bx_structureHighLines, structureHighLine);
         array.push(bx_structureHighLevels, entryBaseHighLevel);
         array.push(bx_structureHighActivationBars, bar_index);
@@ -1429,7 +1429,7 @@ function pineMain(rt) {
               }
                else {
                 array.set(bx_entryTpLevels, entryMetaIdx, entryBaseHighLevel);
-                rt.strategy.exit(_add(entryId, ' Exit'), /*from_entry*/ entryId, /*stop*/ sl_current, /*limit*/ entryBaseHighLevel, /*comment*/ (i_compactChartAnnotations ? '' : ((i_slMode !== 'No SL') ? 'SL/TP' : 'TP')));
+                rt.strategy.exit(_add(entryId, ' Exit'), entryId, undefined, undefined, undefined, entryBaseHighLevel, undefined, sl_current, undefined, undefined, undefined, undefined, (i_compactChartAnnotations ? '' : ((i_slMode !== 'No SL') ? 'SL/TP' : 'TP')));
               }
             }
           }
@@ -1546,10 +1546,10 @@ function pineMain(rt) {
           }
           if (didPartialClose) {
             if (i_compactChartAnnotations) {
-              rt.labelNew(bar_index, null, partialCloseText, /*yloc*/ rt.yloc.abovebar, /*style*/ labelStyle.style_label_down, /*color*/ color.new(color.orange, 75), /*textcolor*/ color.white, /*size*/ rt.size.tiny);
+              rt.labelNew(bar_index, null, partialCloseText, color.new(color.orange, 75), color.white, labelStyle.style_label_down, rt.size.tiny, /*yloc*/ rt.yloc.abovebar);
             }
              else {
-              rt.labelNew(bar_index, structureHighLevel, partialCloseText, /*style*/ labelStyle.style_label_down, /*color*/ color.new(color.orange, 20), /*textcolor*/ color.white, /*size*/ rt.size.tiny);
+              rt.labelNew(bar_index, structureHighLevel, partialCloseText, color.new(color.orange, 20), color.white, labelStyle.style_label_down, rt.size.tiny);
             }
           }
         }
@@ -1590,7 +1590,7 @@ function pineMain(rt) {
   if ((bx_entrySignalUp && bx_canAttemptEntry)) {
     bx_entryOrderSeq += 1;
     let entryId = _add('Long ', strTostring(bx_entryOrderSeq));
-    rt.strategy.entry(entryId, rt.strategy.long, /*comment*/ entryLongComment);
+    rt.strategy.entry(entryId, rt.strategy.long, undefined, undefined, undefined, undefined, undefined, entryLongComment);
     array.push(bx_entryIds, entryId);
     array.push(bx_entryDirs, DIR_UP);
     array.push(bx_entrySignalBars, bar_index);
@@ -1601,7 +1601,7 @@ function pineMain(rt) {
   if ((bx_entrySignalDn && bx_canAttemptEntry)) {
     bx_entryOrderSeq += 1;
     let entryId = _add('Short ', strTostring(bx_entryOrderSeq));
-    rt.strategy.entry(entryId, rt.strategy.short, /*comment*/ entryShortComment);
+    rt.strategy.entry(entryId, rt.strategy.short, undefined, undefined, undefined, undefined, undefined, entryShortComment);
     array.push(bx_entryIds, entryId);
     array.push(bx_entryDirs, DIR_DOWN);
     array.push(bx_entrySignalBars, bar_index);
@@ -1648,17 +1648,17 @@ function pineMain(rt) {
         let exitTP = ((entryMetaIdx !== _neg(1)) ? array.get(bx_entryTpLevels, entryMetaIdx) : entryTP);
         let hasExitValues = (slModeHasStop || (!isNa(exitTP)));
         if (((entryIsLong && hasManagedExit) && hasExitValues)) {
-          rt.strategy.exit(_add(entryId, ' Exit'), /*from_entry*/ entryId, /*stop*/ sl_current, /*limit*/ exitTP, /*comment*/ exitOrderComment);
+          rt.strategy.exit(_add(entryId, ' Exit'), entryId, undefined, undefined, undefined, exitTP, undefined, sl_current, undefined, undefined, undefined, undefined, exitOrderComment);
         }
          else if ((hasManagedExit && hasExitValues)) {
-          rt.strategy.exit(_add(entryId, ' Exit'), /*from_entry*/ entryId, /*stop*/ sl_current, /*limit*/ exitTP, /*comment*/ exitOrderComment);
+          rt.strategy.exit(_add(entryId, ' Exit'), entryId, undefined, undefined, undefined, exitTP, undefined, sl_current, undefined, undefined, undefined, undefined, exitOrderComment);
         }
         bx_tradeSeq += 1;
         if (i_compactChartAnnotations) {
-          rt.labelNew(rt.strategy.opentrades.entry_bar_index(openIdx), null, _add('#', strTostring(bx_tradeSeq)), /*yloc*/ (entryIsLong ? rt.yloc.belowbar : rt.yloc.abovebar), /*style*/ (entryIsLong ? labelStyle.style_label_up : labelStyle.style_label_down), /*color*/ color.new(color.gray, 80), /*textcolor*/ color.white, /*size*/ rt.size.tiny);
+          rt.labelNew(rt.strategy.opentrades.entry_bar_index(openIdx), null, _add('#', strTostring(bx_tradeSeq)), color.new(color.gray, 80), color.white, (entryIsLong ? labelStyle.style_label_up : labelStyle.style_label_down), rt.size.tiny, /*yloc*/ (entryIsLong ? rt.yloc.belowbar : rt.yloc.abovebar));
         }
          else {
-          rt.labelNew(rt.strategy.opentrades.entry_bar_index(openIdx), rt.strategy.opentrades.entry_price(openIdx), _add('#', strTostring(bx_tradeSeq)), /*style*/ (entryIsLong ? labelStyle.style_label_up : labelStyle.style_label_down), /*color*/ color.new(color.gray, 50), /*textcolor*/ color.white, /*size*/ rt.size.small);
+          rt.labelNew(rt.strategy.opentrades.entry_bar_index(openIdx), rt.strategy.opentrades.entry_price(openIdx), _add('#', strTostring(bx_tradeSeq)), color.new(color.gray, 50), color.white, (entryIsLong ? labelStyle.style_label_up : labelStyle.style_label_down), rt.size.small);
         }
         prevDir = (entryIsLong ? DIR_UP : DIR_DOWN);
       }
@@ -1699,20 +1699,20 @@ function pineMain(rt) {
           let entryMetaIdx = findTrackedEntryIndexById(rt, entryId);
           let exitTP = ((entryMetaIdx !== _neg(1)) ? array.get(bx_entryTpLevels, entryMetaIdx) : null);
           if ((_cmp(rt.strategy.opentrades.size(openIdx), 0, '>') && (slModeHasStop || (!isNa(exitTP))))) {
-            rt.strategy.exit(_add(entryId, ' Exit'), /*from_entry*/ entryId, /*stop*/ sl_current, /*limit*/ exitTP, /*comment*/ exitOrderComment);
+            rt.strategy.exit(_add(entryId, ' Exit'), entryId, undefined, undefined, undefined, exitTP, undefined, sl_current, undefined, undefined, undefined, undefined, exitOrderComment);
           }
            else if ((slModeHasStop || (!isNa(exitTP)))) {
-            rt.strategy.exit(_add(entryId, ' Exit'), /*from_entry*/ entryId, /*stop*/ sl_current, /*limit*/ exitTP, /*comment*/ exitOrderComment);
+            rt.strategy.exit(_add(entryId, ' Exit'), entryId, undefined, undefined, undefined, exitTP, undefined, sl_current, undefined, undefined, undefined, undefined, exitOrderComment);
           }
         }
       }
     }
     if ((((i_trailEnabled && (!isNa(sl_trail_prev))) && (!isNa(sl_current))) && (!isNa(sl_trail_prev_bar)))) {
       let segColor = (isLong ? color.new(color.aqua, 0) : color.new(color.fuchsia, 0));
-      let trailHorizontal = rt.lineNew(sl_trail_prev_bar, sl_trail_prev, bar_index, sl_trail_prev, /*style*/ lineStyle.style_solid, /*color*/ segColor, /*width*/ 2);
+      let trailHorizontal = rt.lineNew(sl_trail_prev_bar, sl_trail_prev, bar_index, sl_trail_prev, segColor, 2, lineStyle.style_solid);
       trackLine(rt, bx_trailHistoryLines, trailHorizontal, MAX_TRAIL_HISTORY_LINES);
       if ((sl_current !== sl_trail_prev)) {
-        let trailVertical = rt.lineNew(bar_index, sl_trail_prev, bar_index, sl_current, /*style*/ lineStyle.style_solid, /*color*/ segColor, /*width*/ 2);
+        let trailVertical = rt.lineNew(bar_index, sl_trail_prev, bar_index, sl_current, segColor, 2, lineStyle.style_solid);
         trackLine(rt, bx_trailHistoryLines, trailVertical, MAX_TRAIL_HISTORY_LINES);
       }
     }
@@ -1727,7 +1727,7 @@ function pineMain(rt) {
   if (barstate.isconfirmed) {
     cleanupTrackedEntries(rt);
   }
-  rt.plot(((rt.strategy.position_size !== 0) ? sl_current : null), /*title*/ 'Active SL', /*color*/ color.new(color.red, 0), /*style*/ 'style_linebr', /*linewidth*/ 1);
+  rt.plot(((rt.strategy.position_size !== 0) ? sl_current : null), 'Active SL', color.new(color.red, 0), 1, 'style_linebr');
   if (_cmp(rt.strategy.closedtrades, bx_drawnTrades, '>')) {
     const _start = _toNum(bx_drawnTrades), _end = _toNum(_sub(rt.strategy.closedtrades, 1));
     for (let i = _start; _start <= _end ? i <= _end : i >= _end; i += _start <= _end ? 1 : -1) {
@@ -1739,19 +1739,19 @@ function pineMain(rt) {
       let profit = (isLong ? _sub(xPrice, ePrice) : _sub(ePrice, xPrice));
       let lColor = (_cmp(profit, 0, '>=') ? color.new(color.green, 0) : color.new(color.red, 0));
       let idStr = _add('#', strTostring(_add(i, 1)));
-      let tradePathLine = rt.lineNew(eBar, ePrice, xBar, xPrice, /*style*/ lineStyle.style_dotted, /*color*/ lColor, /*width*/ 2);
+      let tradePathLine = rt.lineNew(eBar, ePrice, xBar, xPrice, lColor, 2, lineStyle.style_dotted);
       trackLine(rt, bx_tradePathLines, tradePathLine, MAX_TRADE_PATH_LINES);
       if (i_compactChartAnnotations) {
-        rt.labelNew(xBar, null, _add(idStr, (_cmp(profit, 0, '>=') ? '✓' : '✗')), /*yloc*/ (isLong ? rt.yloc.abovebar : rt.yloc.belowbar), /*style*/ (isLong ? labelStyle.style_label_down : labelStyle.style_label_up), /*color*/ color.new(lColor, 80), /*textcolor*/ color.white, /*size*/ rt.size.tiny);
+        rt.labelNew(xBar, null, _add(idStr, (_cmp(profit, 0, '>=') ? '✓' : '✗')), color.new(lColor, 80), color.white, (isLong ? labelStyle.style_label_down : labelStyle.style_label_up), rt.size.tiny, /*yloc*/ (isLong ? rt.yloc.abovebar : rt.yloc.belowbar));
       }
        else {
-        rt.labelNew(xBar, xPrice, _add(idStr, (_cmp(profit, 0, '>=') ? ' ✓' : ' ✗')), /*style*/ (isLong ? labelStyle.style_label_down : labelStyle.style_label_up), /*color*/ color.new(lColor, 40), /*textcolor*/ color.white, /*size*/ rt.size.small);
+        rt.labelNew(xBar, xPrice, _add(idStr, (_cmp(profit, 0, '>=') ? ' ✓' : ' ✗')), color.new(lColor, 40), color.white, (isLong ? labelStyle.style_label_down : labelStyle.style_label_up), rt.size.small);
       }
     }
     bx_drawnTrades = rt.strategy.closedtrades;
   }
-  rt.plotshape((i_showEntryShapes && bx_entrySignalUp), /*title*/ 'Entry ▲', /*location*/ rt.location.belowbar, /*style*/ rt.shape.square, /*color*/ BX_ENTRY_COLOR, /*size*/ rt.size.tiny);
-  rt.plotshape((i_showEntryShapes && bx_entrySignalDn), /*title*/ 'Entry ▼', /*location*/ rt.location.abovebar, /*style*/ rt.shape.square, /*color*/ BX_ENTRY_COLOR, /*size*/ rt.size.tiny);
+  rt.plotshape((i_showEntryShapes && bx_entrySignalUp), 'Entry ▲', rt.shape.square, rt.location.belowbar, BX_ENTRY_COLOR, undefined, undefined, undefined, undefined, rt.size.tiny);
+  rt.plotshape((i_showEntryShapes && bx_entrySignalDn), 'Entry ▼', rt.shape.square, rt.location.abovebar, BX_ENTRY_COLOR, undefined, undefined, undefined, undefined, rt.size.tiny);
 
   rt.state['BX_CONFIRM_LINE_STYLE'] = BX_CONFIRM_LINE_STYLE;
   rt.state['PHASE_NONE'] = PHASE_NONE;

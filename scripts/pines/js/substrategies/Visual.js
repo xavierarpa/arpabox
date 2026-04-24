@@ -3,7 +3,7 @@
 
 const {
   PineRuntime, Series,
-  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum,
+  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum, _scalar,
   strTostring, str, format, ta, color, pineMath, array,
   barstate, timeframe, Strategy,
   line: lineStyle, label: labelStyle,
@@ -44,11 +44,11 @@ function pineMain(rt) {
 
   let GRP_VIS = '▸ Visual';
   rt.state['GRP_VIS'] = GRP_VIS;
-  let i_showBoxes = rt.inputBool(true, 'Show Boxes', /*group*/ GRP_VIS);
+  let i_showBoxes = rt.inputBool(true, 'Show Boxes', undefined, undefined, GRP_VIS);
   rt.state['i_showBoxes'] = i_showBoxes;
-  let i_showMA = rt.inputBool(true, 'Show MA500', /*group*/ GRP_VIS);
+  let i_showMA = rt.inputBool(true, 'Show MA500', undefined, undefined, GRP_VIS);
   rt.state['i_showMA'] = i_showMA;
-  let i_showFib = rt.inputBool(true, 'Show Fib Levels', /*group*/ GRP_VIS);
+  let i_showFib = rt.inputBool(true, 'Show Fib Levels', undefined, undefined, GRP_VIS);
   rt.state['i_showFib'] = i_showFib;
   if ((bxBreak !== 0)) {
     if ((!isNa(bx_boxDraw))) {
@@ -75,7 +75,7 @@ function pineMain(rt) {
       rt.boxSetBorderColor(bx_boxDraw, bxBrd);
     }
      else {
-      bx_boxDraw = rt.boxNew(bx_startIdx, bx_top, time, bx_bottom, /*border_color*/ bxBrd, /*bgcolor*/ bxCol, /*border_width*/ 1, /*xloc*/ rt.xloc.bar_time);
+      bx_boxDraw = rt.boxNew(bx_startIdx, bx_top, time, bx_bottom, bxBrd, bxCol, 1, undefined, undefined, undefined, rt.xloc.bar_time);
     }
     let bxMid = _add(bx_bottom, _mul(_sub(bx_top, bx_bottom), 0.5));
     if ((!isNa(bx_midLine))) {
@@ -83,7 +83,7 @@ function pineMain(rt) {
       rt.lineSetXy2(bx_midLine, time, bxMid);
     }
      else {
-      bx_midLine = rt.lineNew(bx_startIdx, bxMid, time, bxMid, /*color*/ color.new(color.yellow, 30), /*style*/ lineStyle.style_dashed, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
+      bx_midLine = rt.lineNew(bx_startIdx, bxMid, time, bxMid, color.new(color.yellow, 30), 1, lineStyle.style_dashed, undefined, rt.xloc.bar_time);
     }
   }
   if ((i_showFib && (bx_phase === PHASE_CONFIRMED))) {
@@ -98,9 +98,9 @@ function pineMain(rt) {
       rt.lineSetXy2(bx_fibLine764, time, f764);
     }
      else {
-      bx_fibLine50 = rt.lineNew(bx_startIdx, f50, time, f50, /*color*/ fibCol, /*style*/ lineStyle.style_dotted, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
-      bx_fibLine618 = rt.lineNew(bx_startIdx, f618, time, f618, /*color*/ fibCol, /*style*/ lineStyle.style_dotted, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
-      bx_fibLine764 = rt.lineNew(bx_startIdx, f764, time, f764, /*color*/ fibCol, /*style*/ lineStyle.style_dotted, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
+      bx_fibLine50 = rt.lineNew(bx_startIdx, f50, time, f50, fibCol, 1, lineStyle.style_dotted, undefined, rt.xloc.bar_time);
+      bx_fibLine618 = rt.lineNew(bx_startIdx, f618, time, f618, fibCol, 1, lineStyle.style_dotted, undefined, rt.xloc.bar_time);
+      bx_fibLine764 = rt.lineNew(bx_startIdx, f764, time, f764, fibCol, 1, lineStyle.style_dotted, undefined, rt.xloc.bar_time);
     }
   }
   if (((bx_phase !== PHASE_NONE) && (!isNa(bx_boxDraw)))) {
@@ -115,11 +115,11 @@ function pineMain(rt) {
       rt.lineSetXy2(bx_midLine, time, bxLiveMid);
     }
   }
-  rt.plot((i_showMA ? ma500 : null), 'MA500', /*color*/ color.new('#ffffff', 0), /*linewidth*/ 4);
-  rt.plotshape((sig_pendingA && (sig_dir === DIR_UP)), 'Sig A Long', /*location*/ rt.location.belowbar, /*style*/ rt.shape.labelup, /*color*/ color.new(color.teal, 20), /*text*/ 'A', /*textcolor*/ color.white, /*size*/ rt.size.small);
-  rt.plotshape((sig_pendingA && (sig_dir === DIR_DOWN)), 'Sig A Short', /*location*/ rt.location.abovebar, /*style*/ rt.shape.labeldown, /*color*/ color.new(color.red, 20), /*text*/ 'A', /*textcolor*/ color.white, /*size*/ rt.size.small);
-  rt.plotshape((sig_pendingB && (sig_dir === DIR_UP)), 'Sig B Long', /*location*/ rt.location.belowbar, /*style*/ rt.shape.labelup, /*color*/ color.new(color.teal, 40), /*text*/ 'B', /*textcolor*/ color.white, /*size*/ rt.size.small);
-  rt.plotshape((sig_pendingB && (sig_dir === DIR_DOWN)), 'Sig B Short', /*location*/ rt.location.abovebar, /*style*/ rt.shape.labeldown, /*color*/ color.new(color.red, 40), /*text*/ 'B', /*textcolor*/ color.white, /*size*/ rt.size.small);
+  rt.plot((i_showMA ? ma500 : null), 'MA500', color.new('#ffffff', 0), 4);
+  rt.plotshape((sig_pendingA && (sig_dir === DIR_UP)), 'Sig A Long', rt.shape.labelup, rt.location.belowbar, color.new(color.teal, 20), undefined, 'A', color.white, undefined, rt.size.small);
+  rt.plotshape((sig_pendingA && (sig_dir === DIR_DOWN)), 'Sig A Short', rt.shape.labeldown, rt.location.abovebar, color.new(color.red, 20), undefined, 'A', color.white, undefined, rt.size.small);
+  rt.plotshape((sig_pendingB && (sig_dir === DIR_UP)), 'Sig B Long', rt.shape.labelup, rt.location.belowbar, color.new(color.teal, 40), undefined, 'B', color.white, undefined, rt.size.small);
+  rt.plotshape((sig_pendingB && (sig_dir === DIR_DOWN)), 'Sig B Short', rt.shape.labeldown, rt.location.abovebar, color.new(color.red, 40), undefined, 'B', color.white, undefined, rt.size.small);
 
   rt.state['bx_boxDraw'] = bx_boxDraw;
   rt.state['bx_midLine'] = bx_midLine;

@@ -3,7 +3,7 @@
 
 const {
   PineRuntime, Series,
-  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum,
+  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum, _scalar,
   strTostring, str, format, ta, color, pineMath, array,
   barstate, timeframe, Strategy,
   line: lineStyle, label: labelStyle,
@@ -64,11 +64,11 @@ function pineMain(rt) {
 
   let GRP_SIG = '▸ Signals';
   rt.state['GRP_SIG'] = GRP_SIG;
-  let i_sigA = rt.inputBool(true, 'Signal A — 50% Retracement', /*group*/ GRP_SIG, /*tooltip*/ 'Entry when price retraces to 50% of confirmed box with rejection');
+  let i_sigA = rt.inputBool(true, 'Signal A — 50% Retracement', 'Entry when price retraces to 50% of confirmed box with rejection', undefined, GRP_SIG);
   rt.state['i_sigA'] = i_sigA;
-  let i_sigB = rt.inputBool(true, 'Signal B — Breakout + MA500', /*group*/ GRP_SIG, /*tooltip*/ 'Entry on box extreme breakout + MA500 cross');
+  let i_sigB = rt.inputBool(true, 'Signal B — Breakout + MA500', 'Entry on box extreme breakout + MA500 cross', undefined, GRP_SIG);
   rt.state['i_sigB'] = i_sigB;
-  let i_fragmented = rt.inputBool(false, 'Fragmented Entries (Fib)', /*group*/ GRP_SIG, /*tooltip*/ 'Splits entry into 3 orders: 0.5, 0.618, 0.764');
+  let i_fragmented = rt.inputBool(false, 'Fragmented Entries (Fib)', 'Splits entry into 3 orders: 0.5, 0.618, 0.764', undefined, GRP_SIG);
   rt.state['i_fragmented'] = i_fragmented;
   if ((barstate.isconfirmed && (bx_phase === PHASE_CONFIRMED))) {
     if ((((i_sigA && (rt.strategy.position_size === 0)) && canTrade) && inSession)) {
@@ -115,13 +115,13 @@ function pineMain(rt) {
       if (((bx_dir === DIR_UP) && maBullish)) {
         sig_pendingB = true;
         sig_dir = DIR_UP;
-        sig_entry = close;
+        sig_entry = _scalar(close);
         sig_sl = bx_bottom;
       }
        else if (((bx_dir === DIR_DOWN) && maBearish)) {
         sig_pendingB = true;
         sig_dir = DIR_DOWN;
-        sig_entry = close;
+        sig_entry = _scalar(close);
         sig_sl = bx_top;
       }
     }

@@ -3,7 +3,7 @@
 
 const {
   PineRuntime, Series,
-  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum,
+  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum, _scalar,
   strTostring, str, format, ta, color, pineMath, array,
   barstate, timeframe, Strategy,
   line: lineStyle, label: labelStyle,
@@ -270,55 +270,55 @@ function pineMain(rt) {
 
   let GRP_BOX = '▸ Box Engine';
   rt.state['GRP_BOX'] = GRP_BOX;
-  let i_bxLookback = rt.inputInt(1, 'Swing Lookback', /*group*/ GRP_BOX, /*minval*/ 1, /*maxval*/ 20);
+  let i_bxLookback = rt.inputInt(1, 'Swing Lookback', 1, 20, undefined, undefined, undefined, GRP_BOX);
   rt.state['i_bxLookback'] = i_bxLookback;
-  let i_bxConfirmRatio = rt.inputFloat(0.5, 'Confirm Ratio', /*group*/ GRP_BOX, /*minval*/ 0.1, /*maxval*/ 0.9, /*step*/ 0.05);
+  let i_bxConfirmRatio = rt.inputFloat(0.5, 'Confirm Ratio', 0.1, 0.9, 0.05, undefined, undefined, GRP_BOX);
   rt.state['i_bxConfirmRatio'] = i_bxConfirmRatio;
   let XC_GRP_RISK = '▸ Risk Management';
   rt.state['XC_GRP_RISK'] = XC_GRP_RISK;
-  let i_riskPct = rt.inputFloat(1, 'Risk % per trade', /*group*/ XC_GRP_RISK, /*minval*/ 0.1, /*maxval*/ 5, /*step*/ 0.1);
+  let i_riskPct = rt.inputFloat(1, 'Risk % per trade', 0.1, 5, 0.1, undefined, undefined, XC_GRP_RISK);
   rt.state['i_riskPct'] = i_riskPct;
   let GRP_FIL = '▸ Filters';
   rt.state['GRP_FIL'] = GRP_FIL;
-  let i_useMaFilter = rt.inputBool(true, 'MA500 Filter', /*group*/ GRP_FIL);
+  let i_useMaFilter = rt.inputBool(true, 'MA500 Filter', undefined, undefined, GRP_FIL);
   rt.state['i_useMaFilter'] = i_useMaFilter;
-  let i_maLength = rt.inputInt(500, 'MA Length', /*group*/ GRP_FIL, /*minval*/ 50);
+  let i_maLength = rt.inputInt(500, 'MA Length', 50, undefined, undefined, undefined, undefined, GRP_FIL);
   rt.state['i_maLength'] = i_maLength;
-  let i_useSession = rt.inputBool(false, 'Session Filter', /*group*/ GRP_FIL, /*tooltip*/ 'Only trade during London (09-10 UTC) and NY (15:30-16:30 UTC)');
+  let i_useSession = rt.inputBool(false, 'Session Filter', 'Only trade during London (09-10 UTC) and NY (15:30-16:30 UTC)', undefined, GRP_FIL);
   rt.state['i_useSession'] = i_useSession;
-  let i_sessionLon = rt.inputSession('0900-1000', 'London Session', /*group*/ GRP_FIL);
+  let i_sessionLon = rt.inputSession('0900-1000', 'London Session', undefined, undefined, undefined, GRP_FIL);
   rt.state['i_sessionLon'] = i_sessionLon;
-  let i_sessionNY = rt.inputSession('1530-1630', 'New York Session', /*group*/ GRP_FIL);
+  let i_sessionNY = rt.inputSession('1530-1630', 'New York Session', undefined, undefined, undefined, GRP_FIL);
   rt.state['i_sessionNY'] = i_sessionNY;
   let FL_GRP_RISK = '▸ Risk Management';
   rt.state['FL_GRP_RISK'] = FL_GRP_RISK;
-  let i_maxTrades = rt.inputInt(3, 'Max trades/day', /*group*/ FL_GRP_RISK, /*minval*/ 1, /*maxval*/ 10);
+  let i_maxTrades = rt.inputInt(3, 'Max trades/day', 1, 10, undefined, undefined, undefined, FL_GRP_RISK);
   rt.state['i_maxTrades'] = i_maxTrades;
   let RS_GRP_RISK = '▸ Risk Management';
   rt.state['RS_GRP_RISK'] = RS_GRP_RISK;
-  let i_useBE = rt.inputBool(true, 'Move SL to Breakeven', /*group*/ RS_GRP_RISK, /*tooltip*/ 'Move SL to entry when P&L > 0');
+  let i_useBE = rt.inputBool(true, 'Move SL to Breakeven', 'Move SL to entry when P&L > 0', undefined, RS_GRP_RISK);
   rt.state['i_useBE'] = i_useBE;
-  let i_useTrail = rt.inputBool(true, 'Box Trailing', /*group*/ RS_GRP_RISK, /*tooltip*/ 'Trail SL to extreme of new confirmed box');
+  let i_useTrail = rt.inputBool(true, 'Box Trailing', 'Trail SL to extreme of new confirmed box', undefined, RS_GRP_RISK);
   rt.state['i_useTrail'] = i_useTrail;
   if ((rt.strategy.position_size !== 0)) {
     if ((i_useBE && (!isNa(trade_entry)))) {
       if (((_cmp(rt.strategy.position_size, 0, '>') && _cmp(close, trade_entry, '>')) && _cmp(trade_sl, trade_entry, '<'))) {
         trade_sl = trade_entry;
-        rt.strategy.exit('SL_BE', /*stop*/ trade_entry);
+        rt.strategy.exit('SL_BE', undefined, undefined, undefined, undefined, undefined, undefined, trade_entry);
       }
        else if (((_cmp(rt.strategy.position_size, 0, '<') && _cmp(close, trade_entry, '<')) && _cmp(trade_sl, trade_entry, '>'))) {
         trade_sl = trade_entry;
-        rt.strategy.exit('SL_BE', /*stop*/ trade_entry);
+        rt.strategy.exit('SL_BE', undefined, undefined, undefined, undefined, undefined, undefined, trade_entry);
       }
     }
     if ((i_useTrail && (bx_phase === PHASE_CONFIRMED))) {
       if ((_cmp(rt.strategy.position_size, 0, '>') && _cmp(bx_bottom, trade_sl, '>'))) {
         trade_sl = bx_bottom;
-        rt.strategy.exit('SL_Trail', /*stop*/ bx_bottom);
+        rt.strategy.exit('SL_Trail', undefined, undefined, undefined, undefined, undefined, undefined, bx_bottom);
       }
        else if ((_cmp(rt.strategy.position_size, 0, '<') && _cmp(bx_top, trade_sl, '<'))) {
         trade_sl = bx_top;
-        rt.strategy.exit('SL_Trail', /*stop*/ bx_top);
+        rt.strategy.exit('SL_Trail', undefined, undefined, undefined, undefined, undefined, undefined, bx_top);
       }
     }
   }
@@ -328,19 +328,19 @@ function pineMain(rt) {
   }
   let GRP_SIG = '▸ Signals';
   rt.state['GRP_SIG'] = GRP_SIG;
-  let i_sigA = rt.inputBool(true, 'Signal A — 50% Retracement', /*group*/ GRP_SIG, /*tooltip*/ 'Entry when price retraces to 50% of confirmed box with rejection');
+  let i_sigA = rt.inputBool(true, 'Signal A — 50% Retracement', 'Entry when price retraces to 50% of confirmed box with rejection', undefined, GRP_SIG);
   rt.state['i_sigA'] = i_sigA;
-  let i_sigB = rt.inputBool(true, 'Signal B — Breakout + MA500', /*group*/ GRP_SIG, /*tooltip*/ 'Entry on box extreme breakout + MA500 cross');
+  let i_sigB = rt.inputBool(true, 'Signal B — Breakout + MA500', 'Entry on box extreme breakout + MA500 cross', undefined, GRP_SIG);
   rt.state['i_sigB'] = i_sigB;
-  let i_fragmented = rt.inputBool(false, 'Fragmented Entries (Fib)', /*group*/ GRP_SIG, /*tooltip*/ 'Splits entry into 3 orders: 0.5, 0.618, 0.764');
+  let i_fragmented = rt.inputBool(false, 'Fragmented Entries (Fib)', 'Splits entry into 3 orders: 0.5, 0.618, 0.764', undefined, GRP_SIG);
   rt.state['i_fragmented'] = i_fragmented;
   let GRP_VIS = '▸ Visual';
   rt.state['GRP_VIS'] = GRP_VIS;
-  let i_showBoxes = rt.inputBool(true, 'Show Boxes', /*group*/ GRP_VIS);
+  let i_showBoxes = rt.inputBool(true, 'Show Boxes', undefined, undefined, GRP_VIS);
   rt.state['i_showBoxes'] = i_showBoxes;
-  let i_showMA = rt.inputBool(true, 'Show MA500', /*group*/ GRP_VIS);
+  let i_showMA = rt.inputBool(true, 'Show MA500', undefined, undefined, GRP_VIS);
   rt.state['i_showMA'] = i_showMA;
-  let i_showFib = rt.inputBool(true, 'Show Fib Levels', /*group*/ GRP_VIS);
+  let i_showFib = rt.inputBool(true, 'Show Fib Levels', undefined, undefined, GRP_VIS);
   rt.state['i_showFib'] = i_showFib;
   if (barstate.isconfirmed) {
     bxBreak = 0;
@@ -386,17 +386,17 @@ function pineMain(rt) {
       let bxNewExt = false;
       if ((bx_dir === DIR_UP)) {
         if (_cmp(high, bx_top, '>')) {
-          bx_top = high;
-          bx_extreme = high;
-          bx_extremeIdx = time;
+          bx_top = _scalar(high);
+          bx_extreme = _scalar(high);
+          bx_extremeIdx = _scalar(time);
           bxNewExt = true;
         }
       }
        else {
         if (_cmp(low, bx_bottom, '<')) {
-          bx_bottom = low;
-          bx_extreme = low;
-          bx_extremeIdx = time;
+          bx_bottom = _scalar(low);
+          bx_extreme = _scalar(low);
+          bx_extremeIdx = _scalar(time);
           bxNewExt = true;
         }
       }
@@ -422,12 +422,12 @@ function pineMain(rt) {
         if (bxConf) {
           bx_phase = PHASE_CONFIRMED;
           if ((bx_dir === DIR_UP)) {
-            bx_retrace = low;
-            bx_retraceIdx = time;
+            bx_retrace = _scalar(low);
+            bx_retraceIdx = _scalar(time);
           }
            else {
-            bx_retrace = high;
-            bx_retraceIdx = time;
+            bx_retrace = _scalar(high);
+            bx_retraceIdx = _scalar(time);
           }
         }
       }
@@ -435,14 +435,14 @@ function pineMain(rt) {
      else if ((bx_phase === PHASE_CONFIRMED)) {
       if ((bx_dir === DIR_UP)) {
         if ((isNa(bx_retrace) || _cmp(low, bx_retrace, '<'))) {
-          bx_retrace = low;
-          bx_retraceIdx = time;
+          bx_retrace = _scalar(low);
+          bx_retraceIdx = _scalar(time);
         }
       }
        else {
         if ((isNa(bx_retrace) || _cmp(high, bx_retrace, '>'))) {
-          bx_retrace = high;
-          bx_retraceIdx = time;
+          bx_retrace = _scalar(high);
+          bx_retraceIdx = _scalar(time);
         }
       }
       if ((bx_dir === DIR_UP)) {
@@ -475,9 +475,9 @@ function pineMain(rt) {
             bx_retrace = null;
             bx_retraceIdx = null;
             bx_bottom = bx_rP;
-            bx_top = high;
-            bx_extreme = high;
-            bx_extremeIdx = time;
+            bx_top = _scalar(high);
+            bx_extreme = _scalar(high);
+            bx_extremeIdx = _scalar(time);
           }
            else {
             let bx_rP = nz(bx_retrace, bx_top);
@@ -491,9 +491,9 @@ function pineMain(rt) {
             bx_retrace = null;
             bx_retraceIdx = null;
             bx_top = bx_rP;
-            bx_bottom = low;
-            bx_extreme = low;
-            bx_extremeIdx = time;
+            bx_bottom = _scalar(low);
+            bx_extreme = _scalar(low);
+            bx_extremeIdx = _scalar(time);
           }
         }
          else {
@@ -508,9 +508,9 @@ function pineMain(rt) {
             bx_retrace = null;
             bx_retraceIdx = null;
             bx_top = bx_top;
-            bx_bottom = low;
-            bx_extreme = low;
-            bx_extremeIdx = time;
+            bx_bottom = _scalar(low);
+            bx_extreme = _scalar(low);
+            bx_extremeIdx = _scalar(time);
           }
            else {
             let bx_eI = nz(bx_extremeIdx, time);
@@ -523,9 +523,9 @@ function pineMain(rt) {
             bx_retrace = null;
             bx_retraceIdx = null;
             bx_bottom = bx_bottom;
-            bx_top = high;
-            bx_extreme = high;
-            bx_extremeIdx = time;
+            bx_top = _scalar(high);
+            bx_extreme = _scalar(high);
+            bx_extremeIdx = _scalar(time);
           }
         }
         bx_confirmLvl = calcConfirmLevel(rt, bx_top, bx_bottom, bx_dir, i_bxConfirmRatio);
@@ -538,37 +538,37 @@ function pineMain(rt) {
       if ((sig_dir === DIR_UP)) {
         if (i_fragmented) {
           let xc_qty3 = _div(xc_qty, 3);
-          rt.strategy.entry('SigA_50', rt.strategy.long, /*xc_qty*/ xc_qty3, /*limit*/ sig_entry);
-          rt.strategy.entry('SigA_618', rt.strategy.long, /*xc_qty*/ xc_qty3, /*limit*/ sig_entry618);
-          rt.strategy.entry('SigA_764', rt.strategy.long, /*xc_qty*/ xc_qty3, /*limit*/ sig_entry764);
+          rt.strategy.entry('SigA_50', rt.strategy.long, undefined, sig_entry, /*xc_qty*/ xc_qty3);
+          rt.strategy.entry('SigA_618', rt.strategy.long, undefined, sig_entry618, /*xc_qty*/ xc_qty3);
+          rt.strategy.entry('SigA_764', rt.strategy.long, undefined, sig_entry764, /*xc_qty*/ xc_qty3);
         }
          else {
           rt.strategy.entry('SigA', rt.strategy.long, /*xc_qty*/ xc_qty);
         }
         trade_entry = sig_entry;
         trade_sl = sig_sl;
-        rt.strategy.exit('SL_A', /*from_entry*/ (i_fragmented ? 'SigA_50' : 'SigA'), /*stop*/ sig_sl);
+        rt.strategy.exit('SL_A', (i_fragmented ? 'SigA_50' : 'SigA'), undefined, undefined, undefined, undefined, undefined, sig_sl);
         if (i_fragmented) {
-          rt.strategy.exit('SL_A618', /*from_entry*/ 'SigA_618', /*stop*/ sig_sl);
-          rt.strategy.exit('SL_A764', /*from_entry*/ 'SigA_764', /*stop*/ sig_sl);
+          rt.strategy.exit('SL_A618', 'SigA_618', undefined, undefined, undefined, undefined, undefined, sig_sl);
+          rt.strategy.exit('SL_A764', 'SigA_764', undefined, undefined, undefined, undefined, undefined, sig_sl);
         }
       }
        else {
         if (i_fragmented) {
           let xc_qty3 = _div(xc_qty, 3);
-          rt.strategy.entry('SigA_50', rt.strategy.short, /*xc_qty*/ xc_qty3, /*limit*/ sig_entry);
-          rt.strategy.entry('SigA_618', rt.strategy.short, /*xc_qty*/ xc_qty3, /*limit*/ sig_entry618);
-          rt.strategy.entry('SigA_764', rt.strategy.short, /*xc_qty*/ xc_qty3, /*limit*/ sig_entry764);
+          rt.strategy.entry('SigA_50', rt.strategy.short, undefined, sig_entry, /*xc_qty*/ xc_qty3);
+          rt.strategy.entry('SigA_618', rt.strategy.short, undefined, sig_entry618, /*xc_qty*/ xc_qty3);
+          rt.strategy.entry('SigA_764', rt.strategy.short, undefined, sig_entry764, /*xc_qty*/ xc_qty3);
         }
          else {
           rt.strategy.entry('SigA', rt.strategy.short, /*xc_qty*/ xc_qty);
         }
         trade_entry = sig_entry;
         trade_sl = sig_sl;
-        rt.strategy.exit('SL_A', /*from_entry*/ (i_fragmented ? 'SigA_50' : 'SigA'), /*stop*/ sig_sl);
+        rt.strategy.exit('SL_A', (i_fragmented ? 'SigA_50' : 'SigA'), undefined, undefined, undefined, undefined, undefined, sig_sl);
         if (i_fragmented) {
-          rt.strategy.exit('SL_A618', /*from_entry*/ 'SigA_618', /*stop*/ sig_sl);
-          rt.strategy.exit('SL_A764', /*from_entry*/ 'SigA_764', /*stop*/ sig_sl);
+          rt.strategy.exit('SL_A618', 'SigA_618', undefined, undefined, undefined, undefined, undefined, sig_sl);
+          rt.strategy.exit('SL_A764', 'SigA_764', undefined, undefined, undefined, undefined, undefined, sig_sl);
         }
       }
       dailyTrades += 1;
@@ -582,13 +582,13 @@ function pineMain(rt) {
         rt.strategy.entry('SigB', rt.strategy.long, /*xc_qty*/ xc_qty);
         trade_entry = sig_entry;
         trade_sl = sig_sl;
-        rt.strategy.exit('SL_B', /*from_entry*/ 'SigB', /*stop*/ sig_sl);
+        rt.strategy.exit('SL_B', 'SigB', undefined, undefined, undefined, undefined, undefined, sig_sl);
       }
        else {
         rt.strategy.entry('SigB', rt.strategy.short, /*xc_qty*/ xc_qty);
         trade_entry = sig_entry;
         trade_sl = sig_sl;
-        rt.strategy.exit('SL_B', /*from_entry*/ 'SigB', /*stop*/ sig_sl);
+        rt.strategy.exit('SL_B', 'SigB', undefined, undefined, undefined, undefined, undefined, sig_sl);
       }
       dailyTrades += 1;
       sig_pendingB = false;
@@ -658,13 +658,13 @@ function pineMain(rt) {
       if (((bx_dir === DIR_UP) && maBullish)) {
         sig_pendingB = true;
         sig_dir = DIR_UP;
-        sig_entry = close;
+        sig_entry = _scalar(close);
         sig_sl = bx_bottom;
       }
        else if (((bx_dir === DIR_DOWN) && maBearish)) {
         sig_pendingB = true;
         sig_dir = DIR_DOWN;
-        sig_entry = close;
+        sig_entry = _scalar(close);
         sig_sl = bx_top;
       }
     }
@@ -705,7 +705,7 @@ function pineMain(rt) {
       rt.boxSetBorderColor(bx_boxDraw, bxBrd);
     }
      else {
-      bx_boxDraw = rt.boxNew(bx_startIdx, bx_top, time, bx_bottom, /*border_color*/ bxBrd, /*bgcolor*/ bxCol, /*border_width*/ 1, /*xloc*/ rt.xloc.bar_time);
+      bx_boxDraw = rt.boxNew(bx_startIdx, bx_top, time, bx_bottom, bxBrd, bxCol, 1, undefined, undefined, undefined, rt.xloc.bar_time);
     }
     let bxMid = _add(bx_bottom, _mul(_sub(bx_top, bx_bottom), 0.5));
     if ((!isNa(bx_midLine))) {
@@ -713,7 +713,7 @@ function pineMain(rt) {
       rt.lineSetXy2(bx_midLine, time, bxMid);
     }
      else {
-      bx_midLine = rt.lineNew(bx_startIdx, bxMid, time, bxMid, /*color*/ color.new(color.yellow, 30), /*style*/ lineStyle.style_dashed, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
+      bx_midLine = rt.lineNew(bx_startIdx, bxMid, time, bxMid, color.new(color.yellow, 30), 1, lineStyle.style_dashed, undefined, rt.xloc.bar_time);
     }
   }
   if ((i_showFib && (bx_phase === PHASE_CONFIRMED))) {
@@ -728,9 +728,9 @@ function pineMain(rt) {
       rt.lineSetXy2(bx_fibLine764, time, f764);
     }
      else {
-      bx_fibLine50 = rt.lineNew(bx_startIdx, f50, time, f50, /*color*/ fibCol, /*style*/ lineStyle.style_dotted, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
-      bx_fibLine618 = rt.lineNew(bx_startIdx, f618, time, f618, /*color*/ fibCol, /*style*/ lineStyle.style_dotted, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
-      bx_fibLine764 = rt.lineNew(bx_startIdx, f764, time, f764, /*color*/ fibCol, /*style*/ lineStyle.style_dotted, /*width*/ 1, /*xloc*/ rt.xloc.bar_time);
+      bx_fibLine50 = rt.lineNew(bx_startIdx, f50, time, f50, fibCol, 1, lineStyle.style_dotted, undefined, rt.xloc.bar_time);
+      bx_fibLine618 = rt.lineNew(bx_startIdx, f618, time, f618, fibCol, 1, lineStyle.style_dotted, undefined, rt.xloc.bar_time);
+      bx_fibLine764 = rt.lineNew(bx_startIdx, f764, time, f764, fibCol, 1, lineStyle.style_dotted, undefined, rt.xloc.bar_time);
     }
   }
   if (((bx_phase !== PHASE_NONE) && (!isNa(bx_boxDraw)))) {
@@ -745,11 +745,11 @@ function pineMain(rt) {
       rt.lineSetXy2(bx_midLine, time, bxLiveMid);
     }
   }
-  rt.plot((i_showMA ? ma500 : null), 'MA500', /*color*/ color.new('#ffffff', 0), /*linewidth*/ 4);
-  rt.plotshape((sig_pendingA && (sig_dir === DIR_UP)), 'Sig A Long', /*location*/ rt.location.belowbar, /*style*/ rt.shape.labelup, /*color*/ color.new(color.teal, 20), /*text*/ 'A', /*textcolor*/ color.white, /*size*/ rt.size.small);
-  rt.plotshape((sig_pendingA && (sig_dir === DIR_DOWN)), 'Sig A Short', /*location*/ rt.location.abovebar, /*style*/ rt.shape.labeldown, /*color*/ color.new(color.red, 20), /*text*/ 'A', /*textcolor*/ color.white, /*size*/ rt.size.small);
-  rt.plotshape((sig_pendingB && (sig_dir === DIR_UP)), 'Sig B Long', /*location*/ rt.location.belowbar, /*style*/ rt.shape.labelup, /*color*/ color.new(color.teal, 40), /*text*/ 'B', /*textcolor*/ color.white, /*size*/ rt.size.small);
-  rt.plotshape((sig_pendingB && (sig_dir === DIR_DOWN)), 'Sig B Short', /*location*/ rt.location.abovebar, /*style*/ rt.shape.labeldown, /*color*/ color.new(color.red, 40), /*text*/ 'B', /*textcolor*/ color.white, /*size*/ rt.size.small);
+  rt.plot((i_showMA ? ma500 : null), 'MA500', color.new('#ffffff', 0), 4);
+  rt.plotshape((sig_pendingA && (sig_dir === DIR_UP)), 'Sig A Long', rt.shape.labelup, rt.location.belowbar, color.new(color.teal, 20), undefined, 'A', color.white, undefined, rt.size.small);
+  rt.plotshape((sig_pendingA && (sig_dir === DIR_DOWN)), 'Sig A Short', rt.shape.labeldown, rt.location.abovebar, color.new(color.red, 20), undefined, 'A', color.white, undefined, rt.size.small);
+  rt.plotshape((sig_pendingB && (sig_dir === DIR_UP)), 'Sig B Long', rt.shape.labelup, rt.location.belowbar, color.new(color.teal, 40), undefined, 'B', color.white, undefined, rt.size.small);
+  rt.plotshape((sig_pendingB && (sig_dir === DIR_DOWN)), 'Sig B Short', rt.shape.labeldown, rt.location.abovebar, color.new(color.red, 40), undefined, 'B', color.white, undefined, rt.size.small);
 
   rt.state['PHASE_NONE'] = PHASE_NONE;
   rt.state['PHASE_BUILDING'] = PHASE_BUILDING;

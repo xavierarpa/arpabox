@@ -3,7 +3,7 @@
 
 const {
   PineRuntime, Series,
-  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum,
+  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum, _scalar,
   strTostring, str, format, ta, color, pineMath, array,
   barstate, timeframe, Strategy,
   line: lineStyle, label: labelStyle,
@@ -24,29 +24,29 @@ function pineMain(rt) {
 
   let GRP_RISK = '▸ Risk Management';
   rt.state['GRP_RISK'] = GRP_RISK;
-  let i_useBE = rt.inputBool(true, 'Move SL to Breakeven', /*group*/ GRP_RISK, /*tooltip*/ 'Move SL to entry when P&L > 0');
+  let i_useBE = rt.inputBool(true, 'Move SL to Breakeven', 'Move SL to entry when P&L > 0', undefined, GRP_RISK);
   rt.state['i_useBE'] = i_useBE;
-  let i_useTrail = rt.inputBool(true, 'Box Trailing', /*group*/ GRP_RISK, /*tooltip*/ 'Trail SL to extreme of new confirmed box');
+  let i_useTrail = rt.inputBool(true, 'Box Trailing', 'Trail SL to extreme of new confirmed box', undefined, GRP_RISK);
   rt.state['i_useTrail'] = i_useTrail;
   if ((rt.strategy.position_size !== 0)) {
     if ((i_useBE && (!isNa(trade_entry)))) {
       if (((_cmp(rt.strategy.position_size, 0, '>') && _cmp(close, trade_entry, '>')) && _cmp(trade_sl, trade_entry, '<'))) {
         trade_sl = trade_entry;
-        rt.strategy.exit('SL_BE', /*stop*/ trade_entry);
+        rt.strategy.exit('SL_BE', undefined, undefined, undefined, undefined, undefined, undefined, trade_entry);
       }
        else if (((_cmp(rt.strategy.position_size, 0, '<') && _cmp(close, trade_entry, '<')) && _cmp(trade_sl, trade_entry, '>'))) {
         trade_sl = trade_entry;
-        rt.strategy.exit('SL_BE', /*stop*/ trade_entry);
+        rt.strategy.exit('SL_BE', undefined, undefined, undefined, undefined, undefined, undefined, trade_entry);
       }
     }
     if ((i_useTrail && (bx_phase === PHASE_CONFIRMED))) {
       if ((_cmp(rt.strategy.position_size, 0, '>') && _cmp(bx_bottom, trade_sl, '>'))) {
         trade_sl = bx_bottom;
-        rt.strategy.exit('SL_Trail', /*stop*/ bx_bottom);
+        rt.strategy.exit('SL_Trail', undefined, undefined, undefined, undefined, undefined, undefined, bx_bottom);
       }
        else if ((_cmp(rt.strategy.position_size, 0, '<') && _cmp(bx_top, trade_sl, '<'))) {
         trade_sl = bx_top;
-        rt.strategy.exit('SL_Trail', /*stop*/ bx_top);
+        rt.strategy.exit('SL_Trail', undefined, undefined, undefined, undefined, undefined, undefined, bx_top);
       }
     }
   }

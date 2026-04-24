@@ -3,7 +3,7 @@
 
 const {
   PineRuntime, Series,
-  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum,
+  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum, _scalar,
   strTostring, str, format, ta, color, pineMath, array,
   barstate, timeframe, Strategy,
   line: lineStyle, label: labelStyle,
@@ -189,9 +189,9 @@ function pineMain(rt) {
 
   let GRP_BOX = '▸ Box Engine';
   rt.state['GRP_BOX'] = GRP_BOX;
-  let i_bxLookback = rt.inputInt(1, 'Swing Lookback', /*group*/ GRP_BOX, /*minval*/ 1, /*maxval*/ 20);
+  let i_bxLookback = rt.inputInt(1, 'Swing Lookback', 1, 20, undefined, undefined, undefined, GRP_BOX);
   rt.state['i_bxLookback'] = i_bxLookback;
-  let i_bxConfirmRatio = rt.inputFloat(0.5, 'Confirm Ratio', /*group*/ GRP_BOX, /*minval*/ 0.1, /*maxval*/ 0.9, /*step*/ 0.05);
+  let i_bxConfirmRatio = rt.inputFloat(0.5, 'Confirm Ratio', 0.1, 0.9, 0.05, undefined, undefined, GRP_BOX);
   rt.state['i_bxConfirmRatio'] = i_bxConfirmRatio;
   if (barstate.isconfirmed) {
     bxBreak = 0;
@@ -237,17 +237,17 @@ function pineMain(rt) {
       let bxNewExt = false;
       if ((bx_dir === DIR_UP)) {
         if (_cmp(high, bx_top, '>')) {
-          bx_top = high;
-          bx_extreme = high;
-          bx_extremeIdx = time;
+          bx_top = _scalar(high);
+          bx_extreme = _scalar(high);
+          bx_extremeIdx = _scalar(time);
           bxNewExt = true;
         }
       }
        else {
         if (_cmp(low, bx_bottom, '<')) {
-          bx_bottom = low;
-          bx_extreme = low;
-          bx_extremeIdx = time;
+          bx_bottom = _scalar(low);
+          bx_extreme = _scalar(low);
+          bx_extremeIdx = _scalar(time);
           bxNewExt = true;
         }
       }
@@ -273,12 +273,12 @@ function pineMain(rt) {
         if (bxConf) {
           bx_phase = PHASE_CONFIRMED;
           if ((bx_dir === DIR_UP)) {
-            bx_retrace = low;
-            bx_retraceIdx = time;
+            bx_retrace = _scalar(low);
+            bx_retraceIdx = _scalar(time);
           }
            else {
-            bx_retrace = high;
-            bx_retraceIdx = time;
+            bx_retrace = _scalar(high);
+            bx_retraceIdx = _scalar(time);
           }
         }
       }
@@ -286,14 +286,14 @@ function pineMain(rt) {
      else if ((bx_phase === PHASE_CONFIRMED)) {
       if ((bx_dir === DIR_UP)) {
         if ((isNa(bx_retrace) || _cmp(low, bx_retrace, '<'))) {
-          bx_retrace = low;
-          bx_retraceIdx = time;
+          bx_retrace = _scalar(low);
+          bx_retraceIdx = _scalar(time);
         }
       }
        else {
         if ((isNa(bx_retrace) || _cmp(high, bx_retrace, '>'))) {
-          bx_retrace = high;
-          bx_retraceIdx = time;
+          bx_retrace = _scalar(high);
+          bx_retraceIdx = _scalar(time);
         }
       }
       if ((bx_dir === DIR_UP)) {
@@ -326,9 +326,9 @@ function pineMain(rt) {
             bx_retrace = null;
             bx_retraceIdx = null;
             bx_bottom = rP;
-            bx_top = high;
-            bx_extreme = high;
-            bx_extremeIdx = time;
+            bx_top = _scalar(high);
+            bx_extreme = _scalar(high);
+            bx_extremeIdx = _scalar(time);
           }
            else {
             let rP = nz(bx_retrace, bx_top);
@@ -342,9 +342,9 @@ function pineMain(rt) {
             bx_retrace = null;
             bx_retraceIdx = null;
             bx_top = rP;
-            bx_bottom = low;
-            bx_extreme = low;
-            bx_extremeIdx = time;
+            bx_bottom = _scalar(low);
+            bx_extreme = _scalar(low);
+            bx_extremeIdx = _scalar(time);
           }
         }
          else {
@@ -359,9 +359,9 @@ function pineMain(rt) {
             bx_retrace = null;
             bx_retraceIdx = null;
             bx_top = bx_top;
-            bx_bottom = low;
-            bx_extreme = low;
-            bx_extremeIdx = time;
+            bx_bottom = _scalar(low);
+            bx_extreme = _scalar(low);
+            bx_extremeIdx = _scalar(time);
           }
            else {
             let eI = nz(bx_extremeIdx, time);
@@ -374,9 +374,9 @@ function pineMain(rt) {
             bx_retrace = null;
             bx_retraceIdx = null;
             bx_bottom = bx_bottom;
-            bx_top = high;
-            bx_extreme = high;
-            bx_extremeIdx = time;
+            bx_top = _scalar(high);
+            bx_extreme = _scalar(high);
+            bx_extremeIdx = _scalar(time);
           }
         }
         bx_confirmLvl = calcConfirmLevel(rt, bx_top, bx_bottom, bx_dir, i_bxConfirmRatio);

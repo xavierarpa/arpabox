@@ -3,7 +3,7 @@
 
 const {
   PineRuntime, Series,
-  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum,
+  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum, _scalar,
   strTostring, str, format, ta, color, pineMath, array,
   barstate, timeframe, Strategy,
   line: lineStyle, label: labelStyle,
@@ -24,6 +24,11 @@ function f_clsLow(rt, _pl, _ref) {
 function f_colForCls(rt, _cls) {
   const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
   const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let COL_HH = rt.state['COL_HH'];
+  let COL_HL = rt.state['COL_HL'];
+  let COL_INIT = rt.state['COL_INIT'];
+  let COL_LH = rt.state['COL_LH'];
+  let COL_LL = rt.state['COL_LL'];
   const _sw = _cls;
   if (_sw === 'HH') {
     return COL_HH;
@@ -79,7 +84,7 @@ function f_drawLink(rt, _fromT, _fromV, _toT, _toV, _cls) {
   let i_showLK = rt.state['i_showLK'];
   let _ln = null;
   if ((i_showLK && (!isNa(_fromT)))) {
-    _ln = rt.lineNew(_fromT, _fromV, _toT, _toV, /*color*/ f_colForCls(rt, _cls), /*width*/ 2, /*xloc*/ rt.xloc.bar_time);
+    _ln = rt.lineNew(_fromT, _fromV, _toT, _toV, f_colForCls(rt, _cls), 2, undefined, undefined, rt.xloc.bar_time);
   }
   return _ln;
 }
@@ -91,7 +96,7 @@ function f_labelH(rt, _bi, _price, _cls, _id) {
   let _lbl = null;
   if (i_showLabels) {
     let _txt = (_cmp(_id, 0, '>') ? _add(_add(_cls, '\\n'), strTostring(_id)) : _cls);
-    _lbl = rt.labelNew(_bi, _price, _txt, /*color*/ color.new(f_colForCls(rt, _cls), 60), /*textcolor*/ color.white, /*size*/ rt.size.small, /*style*/ labelStyle.style_label_down);
+    _lbl = rt.labelNew(_bi, _price, _txt, color.new(f_colForCls(rt, _cls), 60), color.white, labelStyle.style_label_down, rt.size.small);
   }
   return _lbl;
 }
@@ -103,7 +108,7 @@ function f_labelL(rt, _bi, _price, _cls, _id) {
   let _lbl = null;
   if (i_showLabels) {
     let _txt = (_cmp(_id, 0, '>') ? _add(_add(_cls, '\\n'), strTostring(_id)) : _cls);
-    _lbl = rt.labelNew(_bi, _price, _txt, /*color*/ color.new(f_colForCls(rt, _cls), 60), /*textcolor*/ color.white, /*size*/ rt.size.small, /*style*/ labelStyle.style_label_up);
+    _lbl = rt.labelNew(_bi, _price, _txt, color.new(f_colForCls(rt, _cls), 60), color.white, labelStyle.style_label_up, rt.size.small);
   }
   return _lbl;
 }
@@ -114,7 +119,7 @@ function f_addBox(rt, _leftT, _top, _bot, _brd, _bg) {
   let sb_bots = rt.state['sb_bots'];
   let sb_boxes = rt.state['sb_boxes'];
   let sb_tops = rt.state['sb_tops'];
-  let _bx = rt.boxNew(_leftT, _top, time, _bot, /*border_color*/ _brd, /*bgcolor*/ _bg, /*border_width*/ 1, /*border_style*/ lineStyle.style_solid, /*xloc*/ rt.xloc.bar_time);
+  let _bx = rt.boxNew(_leftT, _top, time, _bot, _brd, _bg, 1, lineStyle.style_solid, undefined, undefined, rt.xloc.bar_time);
   let _k = _sub(array.size(sb_boxes), 1);
   while (_cmp(_k, 0, '>=')) {
     if ((_cmp(array.get(sb_tops, _k), _top, '<=') && _cmp(array.get(sb_bots, _k), _bot, '>='))) {
@@ -261,36 +266,36 @@ function pineMain(rt) {
   }
   let st_pBox = rt.state['st_pBox'];
 
-  rt.plot(null, /*display*/ 'none');
+  rt.plot(null, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, 'none');
   let GRP = '▸ Structure Engine';
   rt.state['GRP'] = GRP;
-  let i_lookback = rt.inputInt(1, 'Swing Lookback', /*group*/ GRP, /*minval*/ 1, /*maxval*/ 50, /*tooltip*/ 'Bars on each side to confirm pivot');
+  let i_lookback = rt.inputInt(1, 'Swing Lookback', 1, 50, undefined, 'Bars on each side to confirm pivot', undefined, GRP);
   rt.state['i_lookback'] = i_lookback;
-  let i_showLK = rt.inputBool(false, 'Show Links', /*group*/ GRP);
+  let i_showLK = rt.inputBool(false, 'Show Links', undefined, undefined, GRP);
   rt.state['i_showLK'] = i_showLK;
-  let COL_HH = rt.inputColor(color.new(color.green, 20), 'HH — Bullish breakout', /*group*/ GRP);
+  let COL_HH = rt.inputColor(color.new(color.green, 20), 'HH — Bullish breakout', undefined, undefined, GRP);
   rt.state['COL_HH'] = COL_HH;
-  let COL_HL = rt.inputColor(color.new(color.teal, 20), 'HL — Bullish retrace', /*group*/ GRP);
+  let COL_HL = rt.inputColor(color.new(color.teal, 20), 'HL — Bullish retrace', undefined, undefined, GRP);
   rt.state['COL_HL'] = COL_HL;
-  let COL_LH = rt.inputColor(color.new(color.orange, 20), 'LH — Bearish retrace', /*group*/ GRP);
+  let COL_LH = rt.inputColor(color.new(color.orange, 20), 'LH — Bearish retrace', undefined, undefined, GRP);
   rt.state['COL_LH'] = COL_LH;
-  let COL_LL = rt.inputColor(color.new(color.red, 20), 'LL — Bearish breakout', /*group*/ GRP);
+  let COL_LL = rt.inputColor(color.new(color.red, 20), 'LL — Bearish breakout', undefined, undefined, GRP);
   rt.state['COL_LL'] = COL_LL;
-  let COL_INIT = rt.inputColor(color.new(color.gray, 40), 'Initial (no ref)', /*group*/ GRP);
+  let COL_INIT = rt.inputColor(color.new(color.gray, 40), 'Initial (no ref)', undefined, undefined, GRP);
   rt.state['COL_INIT'] = COL_INIT;
-  let i_showLabels = rt.inputBool(false, 'Show Labels', /*group*/ GRP);
+  let i_showLabels = rt.inputBool(false, 'Show Labels', undefined, undefined, GRP);
   rt.state['i_showLabels'] = i_showLabels;
-  let i_showBoxes = rt.inputBool(false, 'Show Boxes', /*group*/ GRP);
+  let i_showBoxes = rt.inputBool(false, 'Show Boxes', undefined, undefined, GRP);
   rt.state['i_showBoxes'] = i_showBoxes;
-  let i_bxRetrace = rt.inputString('Latest', 'Box retrace mode', /*group*/ GRP, /*options*/ ['Latest', 'Deepest'], /*tooltip*/ '\'Latest\' uses the last LL/HH. \'Deepest\' uses the most extreme LL/HH of the leg.');
+  let i_bxRetrace = rt.inputString('Latest', 'Box retrace mode', ['Latest', 'Deepest'], '\'Latest\' uses the last LL/HH. \'Deepest\' uses the most extreme LL/HH of the leg.', undefined, GRP);
   rt.state['i_bxRetrace'] = i_bxRetrace;
-  let COL_BULL_BRD = rt.inputColor(color.new(color.green, 30), 'Bull (LL→HH) Border', /*group*/ GRP);
+  let COL_BULL_BRD = rt.inputColor(color.new(color.green, 30), 'Bull (LL→HH) Border', undefined, undefined, GRP);
   rt.state['COL_BULL_BRD'] = COL_BULL_BRD;
-  let COL_BULL_BG = rt.inputColor(color.new(color.green, 88), 'Bull (LL→HH) Fill', /*group*/ GRP);
+  let COL_BULL_BG = rt.inputColor(color.new(color.green, 88), 'Bull (LL→HH) Fill', undefined, undefined, GRP);
   rt.state['COL_BULL_BG'] = COL_BULL_BG;
-  let COL_BEAR_BRD = rt.inputColor(color.new(color.red, 30), 'Bear (HH→LL) Border', /*group*/ GRP);
+  let COL_BEAR_BRD = rt.inputColor(color.new(color.red, 30), 'Bear (HH→LL) Border', undefined, undefined, GRP);
   rt.state['COL_BEAR_BRD'] = COL_BEAR_BRD;
-  let COL_BEAR_BG = rt.inputColor(color.new(color.red, 88), 'Bear (HH→LL) Fill', /*group*/ GRP);
+  let COL_BEAR_BG = rt.inputColor(color.new(color.red, 88), 'Bear (HH→LL) Fill', undefined, undefined, GRP);
   rt.state['COL_BEAR_BG'] = COL_BEAR_BG;
   let ph = ta.pivothigh(high, i_lookback, i_lookback);
   rt.state['ph'] = ph;

@@ -3,7 +3,7 @@
 
 const {
   PineRuntime, Series,
-  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum,
+  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum, _scalar,
   strTostring, str, format, ta, color, pineMath, array,
   barstate, timeframe, Strategy,
   line: lineStyle, label: labelStyle,
@@ -28,19 +28,19 @@ function pineMain(rt) {
 
   let GRP_FIL = '▸ Filters';
   rt.state['GRP_FIL'] = GRP_FIL;
-  let i_useMaFilter = rt.inputBool(true, 'MA500 Filter', /*group*/ GRP_FIL);
+  let i_useMaFilter = rt.inputBool(true, 'MA500 Filter', undefined, undefined, GRP_FIL);
   rt.state['i_useMaFilter'] = i_useMaFilter;
-  let i_maLength = rt.inputInt(500, 'MA Length', /*group*/ GRP_FIL, /*minval*/ 50);
+  let i_maLength = rt.inputInt(500, 'MA Length', 50, undefined, undefined, undefined, undefined, GRP_FIL);
   rt.state['i_maLength'] = i_maLength;
-  let i_useSession = rt.inputBool(false, 'Session Filter', /*group*/ GRP_FIL, /*tooltip*/ 'Only trade during London (09-10 UTC) and NY (15:30-16:30 UTC)');
+  let i_useSession = rt.inputBool(false, 'Session Filter', 'Only trade during London (09-10 UTC) and NY (15:30-16:30 UTC)', undefined, GRP_FIL);
   rt.state['i_useSession'] = i_useSession;
-  let i_sessionLon = rt.inputSession('0900-1000', 'London Session', /*group*/ GRP_FIL);
+  let i_sessionLon = rt.inputSession('0900-1000', 'London Session', undefined, undefined, undefined, GRP_FIL);
   rt.state['i_sessionLon'] = i_sessionLon;
-  let i_sessionNY = rt.inputSession('1530-1630', 'New York Session', /*group*/ GRP_FIL);
+  let i_sessionNY = rt.inputSession('1530-1630', 'New York Session', undefined, undefined, undefined, GRP_FIL);
   rt.state['i_sessionNY'] = i_sessionNY;
   let GRP_RISK = '▸ Risk Management';
   rt.state['GRP_RISK'] = GRP_RISK;
-  let i_maxTrades = rt.inputInt(3, 'Max trades/day', /*group*/ GRP_RISK, /*minval*/ 1, /*maxval*/ 10);
+  let i_maxTrades = rt.inputInt(3, 'Max trades/day', 1, 10, undefined, undefined, undefined, GRP_RISK);
   rt.state['i_maxTrades'] = i_maxTrades;
   let ma500 = ta.sma(close, i_maLength);
   rt.state['ma500'] = ma500;

@@ -3,7 +3,7 @@
 
 const {
   PineRuntime, Series,
-  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum,
+  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum, _scalar,
   strTostring, str, format, ta, color, pineMath, array,
   barstate, timeframe, Strategy,
   line: lineStyle, label: labelStyle,
@@ -24,13 +24,13 @@ function pineMain(rt) {
 
   let GRP_BOX = '▸ Moving Average';
   rt.state['GRP_BOX'] = GRP_BOX;
-  let maEnabled = rt.inputBool(true, 'Enable MA', /*group*/ GRP_BOX, /*tooltip*/ 'Toggle the Moving Average overlay on/off');
+  let maEnabled = rt.inputBool(true, 'Enable MA', 'Toggle the Moving Average overlay on/off', undefined, GRP_BOX);
   rt.state['maEnabled'] = maEnabled;
-  let maLength = rt.inputInt(500, 'MA Length', /*minval*/ 1, /*group*/ GRP_BOX, /*tooltip*/ 'Number of bars used to calculate the SMA. Default 500 for macro trend filtering');
+  let maLength = rt.inputInt(500, 'MA Length', 1, undefined, undefined, 'Number of bars used to calculate the SMA. Default 500 for macro trend filtering', undefined, GRP_BOX);
   rt.state['maLength'] = maLength;
   let ma = (maEnabled ? ta.sma(close, maLength) : null);
   rt.state['ma'] = ma;
-  rt.plot(ma, 'MA', /*color*/ color.new('#ffffff', 0), /*linewidth*/ 4);
+  rt.plot(ma, 'MA', color.new('#ffffff', 0), 4);
 
 }
 

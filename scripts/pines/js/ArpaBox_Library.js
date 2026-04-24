@@ -3,7 +3,7 @@
 
 const {
   PineRuntime, Series,
-  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum,
+  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum, _scalar,
   strTostring, str, format, ta, color, pineMath, array,
   barstate, timeframe, Strategy,
   line: lineStyle, label: labelStyle,
@@ -107,8 +107,8 @@ function isRejectionCandle(rt, dir) {
 function isBullishEngulfing(rt) {
   const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
   const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
-  let curOpen = open;
-  let curClose = close;
+  let curOpen = _scalar(open);
+  let curClose = _scalar(close);
   let prevOpen = rt.seriesGet(open, 1);
   let prevClose = rt.seriesGet(close, 1);
   let prevBearish = _cmp(prevClose, prevOpen, '<');
@@ -120,8 +120,8 @@ function isBullishEngulfing(rt) {
 function isBearishEngulfing(rt) {
   const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
   const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
-  let curOpen = open;
-  let curClose = close;
+  let curOpen = _scalar(open);
+  let curClose = _scalar(close);
   let prevOpen = rt.seriesGet(open, 1);
   let prevClose = rt.seriesGet(close, 1);
   let prevBullish = _cmp(prevClose, prevOpen, '>');
