@@ -246,8 +246,87 @@ logs.delete('/backtests', (c) => {
   return c.json({ deleted });
 });
 
-// ── GET /symbols — unique symbols across all runs ───────────────────────────
+// ── Account Reports ─────────────────────────────────────────────────────────
 
+function accountReportDir(platform: string, reportId: string): string {
+  return resolve(logsBase(), platform, 'account', reportId);
+}
+
+logs.get('/account-reports', (c) => {
+  const root = logsBase();
+  const reports: Record<string, unknown>[] = [];
+  if (!existsSync(root)) return c.json(reports);
+
+  for (const platform of readdirSync(root).sort()) {
+    const pDir = resolve(root, platform);
+    if (!statSync(pDir).isDirectory()) continue;
+    const accDir = resolve(pDir, 'account');
+    if (!existsSync(accDir) || !statSync(accDir).isDirectory()) continue;
+    for (const reportId of readdirSync(accDir).sort().reverse()) {
+      const rDir = resolve(accDir, reportId);
+      if (!statSync(rDir).isDirectory()) continue;
+      const manifest = readJsonSafe<Record<string, unknown>>(resolve(rDir, 'manifest.json'));
+      const summary = readJsonSafe<Record<string, unknown>>(resolve(rDir, 'summary.json'));
+      reports.push({
+        id: reportId,
+        platform,
+        path: `${platform}/account/${reportId}`,
+        manifest: manifest ?? null,
+        summary: summary ?? null,
+      });
+    }
+  }
+  return c.json(reports);
+});
+
+logs.get('/account-reports/:platform/:id', (c) => {
+  const platform = c.req.param('platform');
+  const reportId = c.req.param('id');
+  const dir = accountReportDir(platform, reportId);
+  if (!existsSync(dir)) return c.json({ error: 'Not found' }, 404);
+
+  const manifest = readJsonSafe(resolve(dir, 'manifest.json'));
+  const summary = readJsonSafe(resolve(dir, 'summary.json'));
+  const positions = readJsonSafe(resolve(dir, 'positions.json'));
+  const pendingOrders = readJsonSafe(resolve(dir, 'pending-orders.json'));
+  const history = readJsonSafe(resolve(dir, 'history.json'));
+  const raw = readJsonSafe(resolve(dir, 'raw-report.json'));
+
+  return c.json({
+    id: reportId,
+    platform,
+    manifest: manifest ?? null,
+    summary: summary ?? null,
+    positions: positions ?? [],
+    pendingOrders: pendingOrders ?? [],
+    history: history ?? null,
+    raw: raw ?? null,
+  });
+});
+
+logs.delete('/account-reports/:platform/:id', (c) => {
+  const platform = c.req.param('platform');
+  const reportId = c.req.param('id');
+  if (!safeRelPath(platform) || !safeRelPath(reportId)) return c.json({ error: 'Invalid path' }, 400);
+  const dir = accountReportDir(platform, reportId);
+  if (!existsSync(dir)) return c.json({ error: 'Not found' }, 404);
+  rmSync(dir, { recursive: true, force: true });
+  return c.json({ status: 'deleted' });
+});
+
+logs.patch('/account-reports/:platform/:id/rename', async (c) => {
+  const platform = c.req.param('platform');
+  const reportId = c.req.param('id');
+  const { new_name } = await c.req.json<{ new_name?: string }>();
+  if (!new_name || !safeRelPath(new_name)) return c.json({ error: 'Invalid new_name' }, 400);
+  const oldDir = accountReportDir(platform, reportId);
+  if (!existsSync(oldDir)) return c.json({ error: 'Not found' }, 404);
+  const newDir = resolve(logsBase(), platform, 'account', new_name);
+  renameSync(oldDir, newDir);
+  return c.json({ id: new_name });
+});
+
+// ── GET /symbols — unique symbols across all runs ───────────────────────────
 logs.get('/symbols', (c) => {
   const root = logsBase();
   const symbols = new Set<string>();

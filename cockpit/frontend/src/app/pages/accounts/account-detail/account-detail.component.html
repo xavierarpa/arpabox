@@ -25,6 +25,14 @@
     }
   </div>
   <div class="header-actions">
+    <button mat-stroked-button
+            class="save-report-btn"
+            [disabled]="savingReport() || account()?.platform !== 'etoro'"
+            (click)="saveReport()"
+            [matTooltip]="account()?.platform === 'etoro' ? 'Save a snapshot of this account to Logs' : 'Account reports are currently supported for eToro accounts only'">
+      <mat-icon>save</mat-icon>
+      {{ savingReport() ? 'Saving…' : 'Save Report' }}
+    </button>
     <button mat-flat-button color="primary"
             class="manual-trade-btn"
             [disabled]="isReadonly()"
@@ -158,6 +166,21 @@
       </div>
     </div>
     @if (hasPositions()) {
+      @if (isMT5() && liveTicksList().length) {
+        <div class="live-ticks" [attr.data-status]="streamStatus()">
+          <span class="live-ticks-label" [matTooltip]="'Stream: ' + streamStatus()">
+            <span class="live-dot"></span>Live
+          </span>
+          @for (t of liveTicksList(); track t.symbol) {
+            <span class="live-tick">
+              <span class="live-tick-sym">{{ t.symbol }}</span>
+              <span class="live-tick-bid" matTooltip="Bid">{{ t.bid | number:'1.2-5' }}</span>
+              <span class="live-tick-sep">/</span>
+              <span class="live-tick-ask" matTooltip="Ask">{{ t.ask | number:'1.2-5' }}</span>
+            </span>
+          }
+        </div>
+      }
       @if (isMT5()) {
         <!-- MT5 Positions Table -->
         <app-data-table

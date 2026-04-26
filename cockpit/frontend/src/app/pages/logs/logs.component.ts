@@ -10,7 +10,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatChipsModule } from '@angular/material/chips';
-import { ApiService, BacktestRun } from '../../core/api.service';
+import { ApiService, BacktestRun, AccountReportListEntry } from '../../core/api.service';
 import { ConfirmDeleteAllDialogComponent } from './confirm-delete-all-dialog.component';
 
 const PERIOD_MAP: Record<string, string> = {
@@ -66,12 +66,12 @@ function shortDateRange(start?: string, end?: string): string {
     }
 
     <!-- Empty state -->
-    @if (!loading() && runs().length === 0) {
+    @if (!loading() && runs().length === 0 && accountReports().length === 0) {
       <mat-card class="empty-card">
         <mat-card-content>
           <div class="empty-state">
             <mat-icon>science</mat-icon>
-            <p>No backtest runs found.</p>
+            <p>No logs found.</p>
             <a mat-flat-button color="primary" routerLink="/backtest">
               <mat-icon>play_arrow</mat-icon>
               Run your first backtest
@@ -121,6 +121,67 @@ function shortDateRange(start?: string, end?: string): string {
           </mat-card-content>
         </mat-card>
       }
+    }
+
+    @if (accountReports().length > 0) {
+      <section class="platform-section">
+        <h2 class="platform-title">Account Reports</h2>
+        <div class="runs-list">
+          @for (rep of accountReports(); track rep.id) {
+            <mat-card class="run-card">
+              <mat-card-header>
+                <mat-icon mat-card-avatar>account_balance_wallet</mat-icon>
+                <ng-container matCardTitle>
+                  <span>{{ rep.manifest?.name || rep.id }}</span>
+                </ng-container>
+                <mat-card-subtitle>
+                  <span>{{ rep.platform }}</span>
+                  @if (rep.manifest?.environment; as env) {
+                    <span class="sep">·</span>
+                    <span class="env-tag" [class.real]="env === 'real'">{{ env }}</span>
+                  }
+                  @if (rep.manifest?.generated_at; as ts) {
+                    <span class="sep">·</span>
+                    <span class="mono">{{ formatTimestamp(ts) }}</span>
+                  }
+                </mat-card-subtitle>
+              </mat-card-header>
+              <mat-card-content>
+                @if (rep.summary; as s) {
+                  <div class="run-stats">
+                    <span>{{ s.positionCount }} positions</span>
+                    <span [class]="s.unrealizedPnl >= 0 ? 'text-profit' : 'text-loss'">
+                      P&L: {{ s.unrealizedPnl >= 0 ? '+' : '' }}{{ s.unrealizedPnl.toFixed(2) }}
+                    </span>
+                    <span>Equity: {{ s.equity.toFixed(2) }}</span>
+                  </div>
+                  @if (s.positions_without_sl > 0) {
+                    <div class="warn-line">
+                      <mat-icon>warning</mat-icon>
+                      {{ s.positions_without_sl }} without SL
+                    </div>
+                  }
+                }
+                @if (rep.manifest?.account_label; as label) {
+                  <div class="instrument-chips">
+                    <span class="instrument-chip">{{ label }}</span>
+                  </div>
+                }
+              </mat-card-content>
+              <mat-card-actions>
+                <a mat-button [routerLink]="['/logs', 'account-report', rep.platform, rep.id]">
+                  <mat-icon>visibility</mat-icon>
+                  Open
+                </a>
+                <span class="spacer"></span>
+                <button mat-icon-button class="delete-btn" (click)="deleteAccountReport(rep)">
+                  <mat-icon>delete</mat-icon>
+                </button>
+              </mat-card-actions>
+            </mat-card>
+          }
+        </div>
+      </section>
     }
 
     @for (group of groupedRuns(); track group.platform) {
@@ -304,6 +365,18 @@ function shortDateRange(start?: string, end?: string): string {
         border: 1px solid var(--ab-border, rgba(255,255,255,0.12));
       }
     }
+    .env-tag {
+      font-size: 10px; padding: 1px 6px; border-radius: 6px; text-transform: uppercase;
+      background: rgba(76, 175, 80, 0.18); color: var(--ab-profit, #4caf50);
+      &.real { background: rgba(244, 67, 54, 0.18); color: var(--ab-loss, #ef5350); }
+    }
+    .warn-line {
+      display: flex; align-items: center; gap: 6px; margin-top: 6px;
+      color: var(--ab-loss, #ef5350); font-size: 12px;
+      mat-icon { font-size: 16px; width: 16px; height: 16px; }
+    }
+    .text-profit { color: var(--ab-profit, #4caf50); }
+    .text-loss { color: var(--ab-loss, #ef5350); }
   `,
 })
 export class LogsComponent implements OnInit {
@@ -313,6 +386,7 @@ export class LogsComponent implements OnInit {
   protected loading = signal(true);
   protected error = signal<string | null>(null);
   protected runs = signal<BacktestRun[]>([]);
+  protected accountReports = signal<AccountReportListEntry[]>([]);
   protected editingRun = signal<string | null>(null);
   protected renameDraft = signal('');
 
@@ -365,6 +439,29 @@ export class LogsComponent implements OnInit {
       error: err => {
         this.error.set(err.message || 'Failed to load backtest runs');
         this.loading.set(false);
+      },
+    });
+    this.api.getAccountReports().subscribe({
+      next: reports => this.accountReports.set(reports),
+      error: () => { /* non-fatal: backtests still load */ },
+    });
+  }
+
+  protected formatTimestamp(iso: string): string {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return iso;
+    return d.toLocaleString();
+  }
+
+  protected deleteAccountReport(rep: AccountReportListEntry): void {
+    this.api.deleteAccountReport(rep.platform, rep.id).subscribe({
+      next: () => {
+        this.accountReports.update(list =>
+          list.filter(r => !(r.id === rep.id && r.platform === rep.platform)),
+        );
+      },
+      error: err => {
+        this.error.set(err.error?.detail || 'Delete failed');
       },
     });
   }

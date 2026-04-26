@@ -17,6 +17,8 @@ struct RECT {
 #include <ArpaBox/SocketServer.mqh>
 #include <ArpaBox/HttpLib.mqh>
 #include <ArpaBox/BridgeEndpoints.mqh>
+#include <ArpaBox/WebSocket.mqh>
+#include <ArpaBox/BridgeStream.mqh>
 
 #import "user32.dll"
    long GetParent(long hWnd);
@@ -61,8 +63,13 @@ input int    InpTimerMs   = 50;    // Timer interval (ms)
 // --- Globals ---
 #define RECV_BUFFER_SIZE 4096
 
-CSocketServer g_server;
-SOCKET64      g_clients[];
+CSocketServer  g_server;
+SOCKET64       g_clients[];
+
+// WebSocket streaming state
+WsBridgeClient g_wsClients[];
+string         g_streamSymCache[];   // symbols seen so far
+long           g_streamLastMsc[];    // last broadcast time_msc per symbol
 
 //+------------------------------------------------------------------+
 //| Expert initialization                                            |
@@ -122,6 +129,15 @@ void OnDeinit(const int reason) {
     }
     ArrayResize(g_clients, 0);
 
+    // Close all WebSocket clients
+    for (int i = 0; i < ArraySize(g_wsClients); i++) {
+        if (g_wsClients[i].sock != INVALID_SOCKET64) {
+            WsSendClose(g_wsClients[i].sock);
+            closesocket(g_wsClients[i].sock);
+        }
+    }
+    ArrayResize(g_wsClients, 0);
+
     // Close server
     g_server.Close();
     WSACleanup();
@@ -163,6 +179,42 @@ void OnTimer() {
             string raw = CharArrayToString(buf, 0, received);
             HttpRequest req = ParseHttpRequest(raw);
 
+            // --- WebSocket upgrade detection ---
+            if (req.path == "/ws" &&
+                IsWebSocketUpgrade(GetHeader(req, "upgrade"), GetHeader(req, "connection"))) {
+
+                // Auth: header X-Auth-Token, or fallback to ?token= query param
+                // (browsers cannot set custom headers when opening a WebSocket).
+                if (StringLen(InpAuthToken) > 0) {
+                    string token = GetHeader(req, "x-auth-token");
+                    if (StringLen(token) == 0) token = GetQueryParam(req, "token");
+                    if (token != InpAuthToken) {
+                        SendJsonResponse(sock, 401, "{\"error\":\"unauthorized\"}");
+                        closesocket(sock);
+                        ArrayRemove(g_clients, i);
+                        continue;
+                    }
+                }
+
+                string secKey = GetHeader(req, "sec-websocket-key");
+                if (StringLen(secKey) == 0 || !WsSendHandshake(sock, secKey)) {
+                    closesocket(sock);
+                    ArrayRemove(g_clients, i);
+                    continue;
+                }
+
+                // Promote the socket to a WebSocket client and seed it.
+                int wsIdx = ArraySize(g_wsClients);
+                ArrayResize(g_wsClients, wsIdx + 1);
+                StreamClientInit(g_wsClients[wsIdx], sock);
+                WsSendText(sock,
+                    "{\"type\":\"hello\",\"login\":" +
+                    IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + "}");
+
+                ArrayRemove(g_clients, i);
+                continue;
+            }
+
             if (!HandleRoute(sock, req, InpAuthToken)) {
                 // No route matched -> 404
                 string errBody = "{\"error\":\"not found\",\"path\":\"" + JsonEscape(req.path) + "\"}";
@@ -179,5 +231,87 @@ void OnTimer() {
             ArrayRemove(g_clients, i);
         }
         // received < 0 && WSAEWOULDBLOCK → no data yet, keep socket open
+    }
+
+    ProcessWsClients();
+}
+
+//+------------------------------------------------------------------+
+//| Process WebSocket clients: read frames, broadcast tick updates    |
+//+------------------------------------------------------------------+
+void ProcessWsClients() {
+    // 1) Drain inbound frames
+    for (int i = ArraySize(g_wsClients) - 1; i >= 0; i--) {
+        SOCKET64 sock = g_wsClients[i].sock;
+        int got = WsRecvAppend(sock, g_wsClients[i].inbuf, g_wsClients[i].inbufLen);
+        if (got < 0) {
+            closesocket(sock);
+            ArrayRemove(g_wsClients, i);
+            continue;
+        }
+
+        bool keep = true;
+        while (true) {
+            int opcode;
+            string payload;
+            int r = WsTryParseFrame(g_wsClients[i].inbuf, g_wsClients[i].inbufLen, opcode, payload);
+            if (r == 0) break;
+            if (r < 0)  { keep = false; break; }
+
+            if (opcode == WS_OP_TEXT) {
+                if (!StreamHandleClientText(g_wsClients[i], payload)) { keep = false; break; }
+            } else if (opcode == WS_OP_PING) {
+                char pong[];
+                int n = StringToCharArray(payload, pong, 0, WHOLE_ARRAY, CP_UTF8);
+                int plen = (n > 0) ? n - 1 : 0;
+                WsSendPong(sock, pong, plen);
+            } else if (opcode == WS_OP_CLOSE) {
+                WsSendClose(sock);
+                keep = false;
+                break;
+            }
+        }
+
+        if (!keep) {
+            closesocket(sock);
+            ArrayRemove(g_wsClients, i);
+        }
+    }
+
+    // 2) Poll subscribed symbols, broadcast new ticks
+    if (ArraySize(g_wsClients) == 0) return;
+
+    string symbols[];
+    int symCount = StreamCollectSymbols(g_wsClients, symbols);
+    for (int s = 0; s < symCount; s++) {
+        string sym = symbols[s];
+        MqlTick tick;
+        if (!SymbolInfoTick(sym, tick)) continue;
+
+        int idx = -1;
+        int cacheCount = ArraySize(g_streamSymCache);
+        for (int k = 0; k < cacheCount; k++) {
+            if (g_streamSymCache[k] == sym) { idx = k; break; }
+        }
+        if (idx < 0) {
+            // Seed the cache; skip the first observed tick so newly-subscribed
+            // symbols don't dump a stale tick on connect.
+            ArrayResize(g_streamSymCache, cacheCount + 1);
+            ArrayResize(g_streamLastMsc, cacheCount + 1);
+            g_streamSymCache[cacheCount] = sym;
+            g_streamLastMsc[cacheCount]  = tick.time_msc;
+            continue;
+        }
+        if (tick.time_msc <= g_streamLastMsc[idx]) continue;
+        g_streamLastMsc[idx] = tick.time_msc;
+
+        string payload = StreamBuildTickJson(sym, tick);
+        for (int c = ArraySize(g_wsClients) - 1; c >= 0; c--) {
+            if (!StreamSubsContains(g_wsClients[c].subs, sym)) continue;
+            if (!WsSendText(g_wsClients[c].sock, payload)) {
+                closesocket(g_wsClients[c].sock);
+                ArrayRemove(g_wsClients, c);
+            }
+        }
     }
 }

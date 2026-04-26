@@ -356,12 +356,49 @@ When creating an MT5 account:
 
 ---
 
-## Phase 5 (Future): WebSocket Streaming
+## Phase 5: WebSocket Streaming (implemented for ticks)
 
-Not in initial implementation. But the architecture supports it:
-- EA can add WebSocket server (same approach as mobjoy0)
-- Backend proxies WS connections to cockpit frontend
-- Real-time price tickers, live P&L updates
+### EA side (`/ws` endpoint)
+
+Files:
+- `scripts/platforms/metatrader5/bridge/mql5/include/ArpaBox/WebSocket.mqh` — RFC 6455 handshake + frame codec (server-side, text frames). Uses MQL5 `CryptEncode` for SHA-1 + Base64.
+- `scripts/platforms/metatrader5/bridge/mql5/include/ArpaBox/BridgeStream.mqh` — per-client subscription state and tick fanout helpers.
+- `scripts/platforms/metatrader5/bridge/mql5/ArpaBox_Bridge.mq5` — detects the `Upgrade: websocket` request on `/ws`, promotes the socket to a long-lived WS client, and runs `ProcessWsClients()` on each timer tick to drain inbound frames and broadcast new ticks.
+
+Auth: header `X-Auth-Token` is checked; falls back to `?token=` query param because browsers cannot set custom headers on `new WebSocket()`. The cockpit proxy (next section) is the only client expected to talk to the EA, so the query-param path is mostly for diagnostics.
+
+Wire protocol (text frames, JSON):
+
+```
+client → server
+  {"action":"subscribe","symbols":["XAUUSD","EURUSD"]}
+  {"action":"unsubscribe","symbols":["EURUSD"]}
+  {"action":"ping"}
+
+server → client
+  {"type":"hello","login":12345678}
+  {"type":"ack","action":"subscribe","subs":",XAUUSD,"}
+  {"type":"tick","symbol":"XAUUSD","bid":...,"ask":...,"last":...,
+   "volume":...,"time":...,"time_msc":...}
+  {"type":"pong"}
+```
+
+Tick dedup is global per symbol (a single `time_msc` cache shared across clients). Newly-subscribed symbols seed the cache and skip the first observed tick to avoid replaying a stale value on connect.
+
+### Backend proxy
+
+- `cockpit/backend/src/api/mt5-stream.ts` — registers `GET /api/mt5/accounts/:accountId/stream` as a WebSocket route via `@hono/node-ws`. On open, it looks up the per-account `TerminalInstance` (`port`, `authToken`) and opens an upstream `ws://127.0.0.1:<port>/ws` connection with `X-Auth-Token`, then bidirectionally pipes text frames.
+- `cockpit/backend/src/index.ts` — wires `createNodeWebSocket({ app })` and `injectWebSocket(server)` into the existing Hono server.
+
+### Frontend (TODO)
+
+Not yet wired in the UI; tracked in `TODO.md`. A consumer can connect with:
+
+```ts
+const ws = new WebSocket(`/api/mt5/accounts/${accountId}/stream`);
+ws.onmessage = (e) => handle(JSON.parse(e.data));
+ws.onopen = () => ws.send(JSON.stringify({ action: 'subscribe', symbols: ['XAUUSD'] }));
+```
 
 ---
 

@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, inject, signal, computed, OnInit, OnDestroy } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, signal, computed, effect, OnInit, OnDestroy } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -10,6 +10,7 @@ import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { catchError, forkJoin, of, Subscription } from 'rxjs';
 import { ApiService } from '../../../core/api.service';
+import { Mt5StreamService, MT5Tick } from '../../../core/mt5-stream.service';
 import {
   AccountEntry,
   AccountInfoResponse,
@@ -93,10 +94,23 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly snackBar = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
+  private readonly stream = inject(Mt5StreamService);
 
   private refreshTimer: ReturnType<typeof setInterval> | null = null;
   private refreshSub: Subscription | null = null;
   private accountId = '';
+  private streamAcquired = false;
+
+  /** Latest live ticks for the current account (MT5 only). Populated via WebSocket. */
+  liveTicks = signal<Map<string, MT5Tick>>(new Map());
+  /** Connection status for the live tick stream. */
+  streamStatus = signal<'idle' | 'connecting' | 'open' | 'closed'>('idle');
+  /** Live ticks as a sorted array, for template iteration. */
+  liveTicksList = computed(() => {
+    const arr = Array.from(this.liveTicks().values());
+    arr.sort((a, b) => a.symbol.localeCompare(b.symbol));
+    return arr;
+  });
 
   readonly refreshOptions = [
     { label: '5s', value: 5_000 },
@@ -521,10 +535,39 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     this.tickTimer = setInterval(() => this.updateLastUpdatedText(), 1_000);
   }
 
+  /** Bridge service signals into local component signals once the account is known. */
+  private readonly streamEffect = effect(() => {
+    // Open the stream lazily once we know this is an MT5 account.
+    if (!this.isMT5() || !this.accountId) {
+      if (this.streamAcquired) {
+        this.stream.release(this.accountId);
+        this.streamAcquired = false;
+      }
+      return;
+    }
+    if (!this.streamAcquired) {
+      this.stream.acquire(this.accountId);
+      this.streamAcquired = true;
+    }
+    // Mirror service signals locally so the template tracks them.
+    this.liveTicks.set(this.stream.ticks(this.accountId)());
+    this.streamStatus.set(this.stream.status(this.accountId)());
+
+    // Reconcile subscriptions with currently open MT5 positions.
+    const symbols = new Set<string>();
+    for (const p of this.mt5Positions()) symbols.add(p.symbol);
+    for (const o of this.mt5Orders()) symbols.add(o.symbol);
+    this.stream.setSubscriptions(this.accountId, symbols);
+  });
+
   ngOnDestroy(): void {
     if (this.refreshTimer) clearInterval(this.refreshTimer);
     if (this.tickTimer) clearInterval(this.tickTimer);
     this.refreshSub?.unsubscribe();
+    if (this.streamAcquired) {
+      this.stream.release(this.accountId);
+      this.streamAcquired = false;
+    }
   }
 
   goBack(): void {
@@ -557,6 +600,33 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         this.snackBar.open(result.message ?? 'Manual trade submitted', 'OK', { duration: 4000 });
         this.refreshData();
       }
+    });
+  }
+
+  savingReport = signal(false);
+
+  saveReport(): void {
+    const account = this.account();
+    if (!account || this.savingReport()) return;
+    if (account.platform !== 'etoro') {
+      this.snackBar.open('Account reports are currently supported for eToro accounts only', 'OK', { duration: 4000 });
+      return;
+    }
+
+    this.savingReport.set(true);
+    this.api.saveAccountReport(account.id, { includeHistory: true, maxHistoryItems: 100 }).subscribe({
+      next: (res) => {
+        this.savingReport.set(false);
+        const ref = this.snackBar.open('Account report saved to Logs', 'View', { duration: 5000 });
+        ref.onAction().subscribe(() => {
+          this.router.navigate(['/logs', 'account-report', res.platform, res.id]);
+        });
+      },
+      error: (err) => {
+        this.savingReport.set(false);
+        const msg = err?.error?.error || err?.message || 'Failed to save account report';
+        this.snackBar.open(msg, 'OK', { duration: 5000 });
+      },
     });
   }
 

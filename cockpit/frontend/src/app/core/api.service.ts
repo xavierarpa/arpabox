@@ -105,6 +105,62 @@ export interface BacktestRunResponse {
   stderr: string;
 }
 
+export interface AccountReportSaveResponse {
+  ok: boolean;
+  kind: 'account-report';
+  platform: string;
+  id: string;
+  path: string;
+  generatedAt: string;
+}
+
+export interface AccountReportManifest {
+  kind: 'account-report';
+  schema_version: number;
+  platform: string;
+  environment: string;
+  account_id: string;
+  account_label: string;
+  generated_at: string;
+  name: string;
+  history_included: boolean;
+  history_available: boolean | null;
+  history_note: string | null;
+  source: string;
+}
+
+export interface AccountReportSummary {
+  equity: number;
+  availableCash: number;
+  totalInvested: number;
+  unrealizedPnl: number;
+  totalFees: number;
+  positionCount: number;
+  positions_without_sl: number;
+  total_max_loss: number;
+  max_loss_pct_of_equity: number;
+  history_entries: number;
+}
+
+export interface AccountReportListEntry {
+  id: string;
+  platform: string;
+  path: string;
+  manifest: AccountReportManifest | null;
+  summary: AccountReportSummary | null;
+}
+
+export interface AccountReportDetail {
+  id: string;
+  platform: string;
+  manifest: AccountReportManifest | null;
+  summary: AccountReportSummary | null;
+  positions: Record<string, unknown>[];
+  pendingOrders: Record<string, unknown>[];
+  history: Record<string, unknown>[] | null;
+  raw: Record<string, unknown> | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
@@ -300,6 +356,41 @@ export class ApiService {
 
   submitManualTrade(id: string, payload: ManualTradeSubmitRequest): Observable<ManualTradeSubmitResponse> {
     return this.http.post<ManualTradeSubmitResponse>(`${this.base}/accounts/${id}/manual-trade`, payload);
+  }
+
+  // --- Account Reports ---
+
+  saveAccountReport(
+    id: string,
+    options: { name?: string; includeHistory?: boolean; maxHistoryItems?: number } = {},
+  ): Observable<AccountReportSaveResponse> {
+    return this.http.post<AccountReportSaveResponse>(
+      `${this.base}/accounts/${id}/report/save`,
+      options,
+    );
+  }
+
+  getAccountReports(): Observable<AccountReportListEntry[]> {
+    return this.http.get<AccountReportListEntry[]>(`${this.base}/logs/account-reports`);
+  }
+
+  getAccountReport(platform: string, reportId: string): Observable<AccountReportDetail> {
+    return this.http.get<AccountReportDetail>(
+      `${this.base}/logs/account-reports/${platform}/${reportId}`,
+    );
+  }
+
+  deleteAccountReport(platform: string, reportId: string): Observable<{ status: string }> {
+    return this.http.delete<{ status: string }>(
+      `${this.base}/logs/account-reports/${platform}/${reportId}`,
+    );
+  }
+
+  renameAccountReport(platform: string, reportId: string, newName: string): Observable<{ id: string }> {
+    return this.http.patch<{ id: string }>(
+      `${this.base}/logs/account-reports/${platform}/${reportId}/rename`,
+      { new_name: newName },
+    );
   }
 
   // --- Backtest Config & Run ---

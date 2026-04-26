@@ -30,8 +30,10 @@
 .header-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 10px;
 }
 
+.save-report-btn,
 .manual-trade-btn {
   min-height: 40px;
   border-radius: 12px;
@@ -583,3 +585,43 @@ h1 {
   font-weight: 600;
   font-family: var(--ab-font-mono);
 }
+
+// Live ticks strip (MT5 WebSocket stream)
+.live-ticks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  background: rgba(0, 0, 0, 0.03);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.live-ticks-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #888;
+}
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #c0392b;
+}
+.live-ticks[data-status='open'] .live-dot { background: #2ecc71; animation: liveDotPulse 2s infinite; }
+.live-ticks[data-status='connecting'] .live-dot { background: #f39c12; }
+@keyframes liveDotPulse { 0%,100% { opacity: 1 } 50% { opacity: 0.4 } }
+.live-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: 'Roboto Mono', ui-monospace, monospace;
+}
+.live-tick-sym { font-weight: 600; }
+.live-tick-bid { color: #e74c3c; }
+.live-tick-ask { color: #27ae60; }
+.live-tick-sep { color: #aaa; }
+

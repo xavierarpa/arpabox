@@ -1,7 +1,7 @@
 /** Accounts API — manage platform account configurations (ID-based, multi-account). */
 
 import { Hono } from 'hono';
-import { readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, rmSync, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
@@ -1920,20 +1920,47 @@ interface ReportPosition {
   openDateTime: string;
 }
 
-accounts.get('/:id/report', async (c) => {
-  const id = c.req.param('id');
-  const data = readToml();
-  const section = getAccountsSection(data);
-  if (!section[id]) return c.json({ error: 'Account not found' }, 404);
+interface EtoroAccountReport {
+  generatedAt: string;
+  environment: string;
+  account: { id: string; label: string; platform: string };
+  summary: {
+    equity: number;
+    availableCash: number;
+    totalInvested: number;
+    unrealizedPnl: number;
+    totalFees: number;
+    positionCount: number;
+  };
+  exposure: { symbol: string; invested: number; pnl: number; positions: number; units: number; weightPct: number }[];
+  sideDistribution: {
+    long: { amount: number; pct: number; count: number };
+    short: { amount: number; pct: number; count: number };
+  };
+  risk: { positionsWithoutSL: number; totalMaxLoss: number; maxLossPctOfEquity: number };
+  topWinners: ReportPosition[];
+  topLosers: ReportPosition[];
+  positions: ReportPosition[];
+  pendingOrders: Record<string, unknown>[];
+  history?: EtoroClosedTrade[];
+  historyAvailable?: boolean;
+  historyNote?: string;
+}
 
-  const account = toEntry(id, section[id]);
+interface BuildEtoroReportOptions {
+  includeHistory?: boolean;
+  maxHistoryItems?: number;
+}
+
+/** Builds the eToro account report. Throws on hard failures. */
+async function buildEtoroAccountReport(
+  id: string,
+  account: { label: string; platform: string; credentials: Record<string, string> },
+  options: BuildEtoroReportOptions = {},
+): Promise<EtoroAccountReport> {
   const creds = account.credentials;
-
-  if (account.platform !== 'etoro') {
-    return c.json({ error: 'Reports only supported for eToro accounts' }, 400);
-  }
   if (!creds.apiKey || !creds.userKey) {
-    return c.json({ error: 'Missing API Key or User Key' }, 400);
+    throw new Error('Missing API Key or User Key');
   }
 
   const headers = {
@@ -1942,155 +1969,289 @@ accounts.get('/:id/report', async (c) => {
     'x-user-key': creds.userKey,
   };
 
-  try {
-    // Fetch PnL data
-    const [pnlDemo, pnlReal] = await Promise.allSettled([
-      fetch('https://public-api.etoro.com/api/v1/trading/info/demo/pnl', {
-        headers: { ...headers, 'x-request-id': randomUUID() },
-        signal: AbortSignal.timeout(15_000),
-      }),
-      fetch('https://public-api.etoro.com/api/v1/trading/info/real/pnl', {
-        headers: { ...headers, 'x-request-id': randomUUID() },
-        signal: AbortSignal.timeout(15_000),
-      }),
-    ]);
+  // Fetch PnL data
+  const [pnlDemo, pnlReal] = await Promise.allSettled([
+    fetch('https://public-api.etoro.com/api/v1/trading/info/demo/pnl', {
+      headers: { ...headers, 'x-request-id': randomUUID() },
+      signal: AbortSignal.timeout(15_000),
+    }),
+    fetch('https://public-api.etoro.com/api/v1/trading/info/real/pnl', {
+      headers: { ...headers, 'x-request-id': randomUUID() },
+      signal: AbortSignal.timeout(15_000),
+    }),
+  ]);
 
-    let pnlData: Record<string, unknown> | null = null;
-    let pnlEnv = '';
-    for (const [env, result] of [['demo', pnlDemo], ['real', pnlReal]] as const) {
-      if (result.status === 'fulfilled' && result.value.ok) {
-        pnlData = (await result.value.json()) as Record<string, unknown>;
-        pnlEnv = env;
-        break;
+  let pnlData: Record<string, unknown> | null = null;
+  let pnlEnv = '';
+  for (const [env, result] of [['demo', pnlDemo], ['real', pnlReal]] as const) {
+    if (result.status === 'fulfilled' && result.value.ok) {
+      pnlData = (await result.value.json()) as Record<string, unknown>;
+      pnlEnv = env;
+      break;
+    }
+  }
+  if (!pnlData) throw new Error('Could not fetch PnL data from eToro');
+
+  const cp = pnlData.clientPortfolio as Record<string, unknown>;
+  if (!cp) throw new Error('No portfolio data');
+
+  // Enrich instruments
+  const imap = await getInstrumentMap(headers);
+  const rawPositions = (cp.positions as Array<Record<string, unknown>>) ?? [];
+  enrichPositions(rawPositions, imap);
+
+  // Also include mirror positions
+  for (const m of (cp.mirrors as Array<Record<string, unknown>>) ?? []) {
+    const mirrorPos = (m.positions as Array<Record<string, unknown>>) ?? [];
+    enrichPositions(mirrorPos, imap);
+    rawPositions.push(...mirrorPos);
+  }
+
+  // Build normalized positions
+  const positions: ReportPosition[] = rawPositions.map((p) => {
+    const amount = (p.amount as number) ?? 0;
+    const pnl = ((p.unrealizedPnL as Record<string, number>)?.pnL) ?? 0;
+    const openRate = (p.openRate as number) ?? 0;
+    const isBuy = p.isBuy as boolean;
+    const sl = (p.stopLossRate as number) ?? 0;
+    const noSL = p.isNoStopLoss as boolean;
+    const hasSL = !noSL && sl > 0;
+    const units = (p.units as number) ?? 0;
+    const slDistance = hasSL ? Math.abs(openRate - sl) : 0;
+    const maxLoss = hasSL ? slDistance * units : amount;
+    return {
+      instrumentID: (p.instrumentID as number) ?? 0,
+      symbolFull: (p.symbolFull as string) || (p.instrumentDisplayName as string) || `#${p.instrumentID}`,
+      isBuy,
+      amount,
+      units,
+      leverage: (p.leverage as number) ?? 1,
+      openRate,
+      pnl,
+      pnlPct: amount ? (pnl / amount) * 100 : 0,
+      fees: ((p.totalFees as number) ?? 0) + ((p.totalExternalFees as number) ?? 0),
+      hasSL,
+      slDistance,
+      maxLoss,
+      openDateTime: (p.openDateTime as string) ?? '',
+    };
+  });
+
+  // Pending orders snapshot (raw eToro shape, kept for completeness)
+  const pendingOrdersRaw: Record<string, unknown>[] = [];
+  for (const o of (cp.ordersForOpen as Array<Record<string, unknown>>) ?? []) {
+    if (((o.mirrorID as number) ?? 0) === 0) pendingOrdersRaw.push(o);
+  }
+  for (const o of (cp.orders as Array<Record<string, unknown>>) ?? []) {
+    pendingOrdersRaw.push(o);
+  }
+
+  const credit = (cp.credit as number) ?? 0;
+  let pendingAmount = 0;
+  for (const o of pendingOrdersRaw) pendingAmount += (o.amount as number) ?? 0;
+
+  const availableCash = credit - pendingAmount;
+  const totalInvested = positions.reduce((s, p) => s + p.amount, 0);
+  const unrealizedPnl = positions.reduce((s, p) => s + p.pnl, 0);
+  const equity = availableCash + totalInvested + unrealizedPnl;
+  const totalFees = positions.reduce((s, p) => s + p.fees, 0);
+
+  // Exposure breakdown by symbol
+  const bySymbol = new Map<string, { amount: number; pnl: number; count: number; units: number }>();
+  for (const p of positions) {
+    const key = p.symbolFull;
+    const cur = bySymbol.get(key) ?? { amount: 0, pnl: 0, count: 0, units: 0 };
+    cur.amount += p.amount;
+    cur.pnl += p.pnl;
+    cur.count += 1;
+    cur.units += p.units;
+    bySymbol.set(key, cur);
+  }
+  const exposure = [...bySymbol.entries()]
+    .map(([symbol, d]) => ({
+      symbol,
+      invested: d.amount,
+      pnl: d.pnl,
+      positions: d.count,
+      units: d.units,
+      weightPct: totalInvested ? (d.amount / totalInvested) * 100 : 0,
+    }))
+    .sort((a, b) => b.invested - a.invested);
+
+  const longAmount = positions.filter(p => p.isBuy).reduce((s, p) => s + p.amount, 0);
+  const shortAmount = positions.filter(p => !p.isBuy).reduce((s, p) => s + p.amount, 0);
+
+  const withoutSL = positions.filter(p => !p.hasSL).length;
+  const totalMaxLoss = positions.reduce((s, p) => s + p.maxLoss, 0);
+
+  const sorted = [...positions].sort((a, b) => b.pnl - a.pnl);
+  const topWinners = sorted.slice(0, 5).filter(p => p.pnl > 0);
+  const topLosers = sorted.slice(-5).filter(p => p.pnl < 0).reverse();
+
+  const report: EtoroAccountReport = {
+    generatedAt: new Date().toISOString(),
+    environment: pnlEnv,
+    account: { id, label: account.label, platform: account.platform },
+    summary: {
+      equity,
+      availableCash,
+      totalInvested,
+      unrealizedPnl,
+      totalFees,
+      positionCount: positions.length,
+    },
+    exposure,
+    sideDistribution: {
+      long: { amount: longAmount, pct: totalInvested ? (longAmount / totalInvested) * 100 : 0, count: positions.filter(p => p.isBuy).length },
+      short: { amount: shortAmount, pct: totalInvested ? (shortAmount / totalInvested) * 100 : 0, count: positions.filter(p => !p.isBuy).length },
+    },
+    risk: {
+      positionsWithoutSL: withoutSL,
+      totalMaxLoss,
+      maxLossPctOfEquity: equity ? (totalMaxLoss / equity) * 100 : 0,
+    },
+    topWinners,
+    topLosers,
+    positions,
+    pendingOrders: pendingOrdersRaw,
+  };
+
+  // Optional: include closed-trade history
+  if (options.includeHistory) {
+    try {
+      const historyRaw = await fetchEtoroTradeHistory(headers);
+      const trades = normalizeEtoroClosedTrades(historyRaw, imap);
+      const max = options.maxHistoryItems ?? 100;
+      report.history = trades.slice(0, max);
+      report.historyAvailable = true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      report.history = [];
+      report.historyAvailable = false;
+      if (msg.includes('InsufficientPermissions')) {
+        report.historyNote = 'History is not available for this eToro token.';
+      } else {
+        report.historyNote = msg;
       }
     }
-    if (!pnlData) return c.json({ error: 'Could not fetch PnL data from eToro' }, 502);
+  }
 
-    const cp = pnlData.clientPortfolio as Record<string, unknown>;
-    if (!cp) return c.json({ error: 'No portfolio data' }, 502);
+  return report;
+}
 
-    // Enrich instruments
-    const imap = await getInstrumentMap(headers);
-    const rawPositions = (cp.positions as Array<Record<string, unknown>>) ?? [];
-    enrichPositions(rawPositions, imap);
+accounts.get('/:id/report', async (c) => {
+  const id = c.req.param('id');
+  const data = readToml();
+  const section = getAccountsSection(data);
+  if (!section[id]) return c.json({ error: 'Account not found' }, 404);
 
-    // Also include mirror positions
-    for (const m of (cp.mirrors as Array<Record<string, unknown>>) ?? []) {
-      const mirrorPos = (m.positions as Array<Record<string, unknown>>) ?? [];
-      enrichPositions(mirrorPos, imap);
-      rawPositions.push(...mirrorPos);
-    }
+  const account = toEntry(id, section[id]);
 
-    // Build normalized positions
-    const positions: ReportPosition[] = rawPositions.map((p) => {
-      const amount = (p.amount as number) ?? 0;
-      const pnl = ((p.unrealizedPnL as Record<string, number>)?.pnL) ?? 0;
-      const openRate = (p.openRate as number) ?? 0;
-      const closeRate = ((p.unrealizedPnL as Record<string, number>)?.closeRate) ?? openRate;
-      const isBuy = p.isBuy as boolean;
-      const sl = (p.stopLossRate as number) ?? 0;
-      const noSL = p.isNoStopLoss as boolean;
-      const hasSL = !noSL && sl > 0;
-      const units = (p.units as number) ?? 0;
-      const slDistance = hasSL ? Math.abs(openRate - sl) : 0;
-      const maxLoss = hasSL ? slDistance * units : amount; // no SL = could lose full amount
-      return {
-        instrumentID: (p.instrumentID as number) ?? 0,
-        symbolFull: (p.symbolFull as string) || (p.instrumentDisplayName as string) || `#${p.instrumentID}`,
-        isBuy,
-        amount,
-        units,
-        leverage: (p.leverage as number) ?? 1,
-        openRate,
-        pnl,
-        pnlPct: amount ? (pnl / amount) * 100 : 0,
-        fees: ((p.totalFees as number) ?? 0) + ((p.totalExternalFees as number) ?? 0),
-        hasSL,
-        slDistance,
-        maxLoss,
-        openDateTime: (p.openDateTime as string) ?? '',
-      };
+  if (account.platform !== 'etoro') {
+    return c.json({ error: 'Reports only supported for eToro accounts' }, 400);
+  }
+
+  try {
+    const report = await buildEtoroAccountReport(id, account);
+    return c.json(report);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg === 'Missing API Key or User Key') return c.json({ error: msg }, 400);
+    return c.json({ error: `Report generation failed: ${msg}` }, 502);
+  }
+});
+
+// ── POST /:id/report/save — persist report under logs/<platform>/account/<id> ─
+
+interface SaveReportRequest {
+  name?: string;
+  includeHistory?: boolean;
+  maxHistoryItems?: number;
+}
+
+/** Convert ISO timestamp to a filesystem-safe report ID prefix. */
+function reportTimestampPrefix(iso: string): string {
+  // 2026-04-21T15:45:00.000Z -> 2026-04-21_154500
+  const m = iso.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})/);
+  if (!m) return iso.replace(/[^0-9a-zA-Z]/g, '_');
+  return `${m[1]}_${m[2]}${m[3]}${m[4]}`;
+}
+
+function logsBaseDir(): string {
+  const s = getSettings();
+  const base = (s.arpaboxConfig as Record<string, Record<string, string>>).logs?.base_dir ?? 'logs';
+  return resolve(s.workspaceRoot, base);
+}
+
+accounts.post('/:id/report/save', async (c) => {
+  const id = c.req.param('id');
+  const data = readToml();
+  const section = getAccountsSection(data);
+  if (!section[id]) return c.json({ error: 'Account not found' }, 404);
+
+  const account = toEntry(id, section[id]);
+  if (account.platform !== 'etoro') {
+    return c.json({ error: 'Reports only supported for eToro accounts' }, 400);
+  }
+
+  let body: SaveReportRequest = {};
+  try { body = await c.req.json<SaveReportRequest>(); } catch { /* allow empty body */ }
+
+  try {
+    const report = await buildEtoroAccountReport(id, account, {
+      includeHistory: body.includeHistory ?? false,
+      maxHistoryItems: body.maxHistoryItems ?? 100,
     });
 
-    // Credit & computed values
-    const credit = (cp.credit as number) ?? 0;
-    let pendingOrders = 0;
-    for (const o of (cp.ordersForOpen as Array<Record<string, unknown>>) ?? []) {
-      if (((o.mirrorID as number) ?? 0) === 0) pendingOrders += (o.amount as number) ?? 0;
+    const platform = account.platform;
+    const env = report.environment || 'demo';
+    const prefix = reportTimestampPrefix(report.generatedAt);
+    const reportId = `${prefix}_${env}_${id}`;
+    const dir = resolve(logsBaseDir(), platform, 'account', reportId);
+    mkdirSync(dir, { recursive: true });
+
+    const manifest = {
+      kind: 'account-report',
+      schema_version: 1,
+      platform,
+      environment: env,
+      account_id: id,
+      account_label: account.label,
+      generated_at: report.generatedAt,
+      name: body.name?.trim() || `${prefix.replace('_', ' ')} ${account.label || id}`,
+      history_included: !!body.includeHistory,
+      history_available: report.historyAvailable ?? null,
+      history_note: report.historyNote ?? null,
+      source: 'api/accounts/:id/report',
+    };
+
+    writeFileSync(resolve(dir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf-8');
+    writeFileSync(resolve(dir, 'summary.json'), JSON.stringify({
+      ...report.summary,
+      positions_without_sl: report.risk.positionsWithoutSL,
+      total_max_loss: report.risk.totalMaxLoss,
+      max_loss_pct_of_equity: report.risk.maxLossPctOfEquity,
+      history_entries: report.history?.length ?? 0,
+    }, null, 2), 'utf-8');
+    writeFileSync(resolve(dir, 'positions.json'), JSON.stringify(report.positions, null, 2), 'utf-8');
+    writeFileSync(resolve(dir, 'pending-orders.json'), JSON.stringify(report.pendingOrders, null, 2), 'utf-8');
+    if (report.history) {
+      writeFileSync(resolve(dir, 'history.json'), JSON.stringify(report.history, null, 2), 'utf-8');
     }
-    for (const o of (cp.orders as Array<Record<string, unknown>>) ?? []) {
-      pendingOrders += (o.amount as number) ?? 0;
-    }
-    const availableCash = credit - pendingOrders;
-    const totalInvested = positions.reduce((s, p) => s + p.amount, 0);
-    const unrealizedPnl = positions.reduce((s, p) => s + p.pnl, 0);
-    const equity = availableCash + totalInvested + unrealizedPnl;
-    const totalFees = positions.reduce((s, p) => s + p.fees, 0);
-
-    // Exposure breakdown by symbol
-    const bySymbol = new Map<string, { amount: number; pnl: number; count: number; units: number }>();
-    for (const p of positions) {
-      const key = p.symbolFull;
-      const cur = bySymbol.get(key) ?? { amount: 0, pnl: 0, count: 0, units: 0 };
-      cur.amount += p.amount;
-      cur.pnl += p.pnl;
-      cur.count += 1;
-      cur.units += p.units;
-      bySymbol.set(key, cur);
-    }
-    const exposure = [...bySymbol.entries()]
-      .map(([symbol, d]) => ({
-        symbol,
-        invested: d.amount,
-        pnl: d.pnl,
-        positions: d.count,
-        units: d.units,
-        weightPct: totalInvested ? (d.amount / totalInvested) * 100 : 0,
-      }))
-      .sort((a, b) => b.invested - a.invested);
-
-    // Side distribution
-    const longAmount = positions.filter(p => p.isBuy).reduce((s, p) => s + p.amount, 0);
-    const shortAmount = positions.filter(p => !p.isBuy).reduce((s, p) => s + p.amount, 0);
-
-    // Risk overview
-    const withoutSL = positions.filter(p => !p.hasSL).length;
-    const totalMaxLoss = positions.reduce((s, p) => s + p.maxLoss, 0);
-
-    // Top winners and losers
-    const sorted = [...positions].sort((a, b) => b.pnl - a.pnl);
-    const topWinners = sorted.slice(0, 5).filter(p => p.pnl > 0);
-    const topLosers = sorted.slice(-5).filter(p => p.pnl < 0).reverse();
+    writeFileSync(resolve(dir, 'raw-report.json'), JSON.stringify(report, null, 2), 'utf-8');
 
     return c.json({
-      generatedAt: new Date().toISOString(),
-      environment: pnlEnv,
-      account: { id, label: account.label, platform: account.platform },
-      summary: {
-        equity,
-        availableCash,
-        totalInvested,
-        unrealizedPnl,
-        totalFees,
-        positionCount: positions.length,
-      },
-      exposure,
-      sideDistribution: {
-        long: { amount: longAmount, pct: totalInvested ? (longAmount / totalInvested) * 100 : 0, count: positions.filter(p => p.isBuy).length },
-        short: { amount: shortAmount, pct: totalInvested ? (shortAmount / totalInvested) * 100 : 0, count: positions.filter(p => !p.isBuy).length },
-      },
-      risk: {
-        positionsWithoutSL: withoutSL,
-        totalMaxLoss,
-        maxLossPctOfEquity: equity ? (totalMaxLoss / equity) * 100 : 0,
-      },
-      topWinners,
-      topLosers,
-      positions,
+      ok: true,
+      kind: 'account-report',
+      platform,
+      id: reportId,
+      path: `${platform}/account/${reportId}`,
+      generatedAt: report.generatedAt,
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    return c.json({ error: `Report generation failed: ${msg}` }, 502);
+    if (msg === 'Missing API Key or User Key') return c.json({ error: msg }, 400);
+    return c.json({ error: `Report save failed: ${msg}` }, 502);
   }
 });
 

@@ -3,6 +3,7 @@ import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { serveStatic } from '@hono/node-server/serve-static';
+import { createNodeWebSocket } from '@hono/node-ws';
 import { getSettings } from './config.js';
 import health from './api/health.js';
 import config from './api/config.js';
@@ -14,9 +15,11 @@ import pines from './api/pines.js';
 import simulator from './api/simulator.js';
 import tools from './api/tools.js';
 import mt5 from './api/mt5.js';
+import { registerMt5StreamRoutes } from './api/mt5-stream.js';
 import { shutdownTerminalManager, autoRegisterMt5Accounts, autoConnectMt5AccountsOnStartup } from './mt5/index.js';
 const app = new Hono();
 const settings = getSettings();
+const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
 // ── CORS ────────────────────────────────────────────────────────────────────
 app.use('*', cors({ origin: settings.corsOrigins }));
 // ── API Routes ──────────────────────────────────────────────────────────────
@@ -30,6 +33,8 @@ app.route('/api/pines', pines);
 app.route('/api', simulator); // /api/simulator/*
 app.route('/api/tools', tools);
 app.route('/api/mt5', mt5);
+// ── WebSocket routes ────────────────────────────────────────────────────────
+registerMt5StreamRoutes(app, upgradeWebSocket);
 // ── Static — serve Angular dist ─────────────────────────────────────────────
 app.use('/*', serveStatic({ root: '../frontend/dist/frontend/browser' }));
 // ── Fallback → index.html (Angular SPA) ─────────────────────────────────────
@@ -37,7 +42,8 @@ app.get('*', serveStatic({ root: '../frontend/dist/frontend/browser', path: 'ind
 // ── Start ───────────────────────────────────────────────────────────────────
 const port = settings.port;
 console.log(`ArpaBox Cockpit → http://localhost:${port}`);
-serve({ fetch: app.fetch, port });
+const server = serve({ fetch: app.fetch, port });
+injectWebSocket(server);
 void (async () => {
     try {
         // Run MT5 startup phases in order. Auto-connect must see the final
