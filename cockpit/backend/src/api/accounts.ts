@@ -2166,12 +2166,205 @@ accounts.get('/:id/report', async (c) => {
   }
 });
 
+// ── MT5 account report builder (mirrors EtoroAccountReport shape) ─────────────
+
+interface BuildMt5ReportOptions {
+  includeHistory?: boolean;
+  maxHistoryItems?: number;
+  /** Number of days back to fetch closed deals when `includeHistory` is true. */
+  historyDays?: number;
+}
+
+interface Mt5AccountReport extends EtoroAccountReport {
+  history?: EtoroClosedTrade[];
+}
+
+/** Build a snapshot report for an MT5 account. Throws on bridge failures. */
+async function buildMt5AccountReport(
+  id: string,
+  account: AccountEntry,
+  options: BuildMt5ReportOptions = {},
+): Promise<Mt5AccountReport> {
+  const creds = account.credentials;
+  if (!creds.login || !creds.server) {
+    throw new Error('Missing MT5 credentials (login, server)');
+  }
+
+  const connectResult = await autoConnect(id, parseInt(creds.login, 10), creds.server, creds.password);
+  if (!connectResult.ok) {
+    throw new Error(connectResult.detail || 'MT5 auto-connect failed');
+  }
+
+  const tm = getTerminalManager();
+  const instance = tm.getInstance(id);
+  if (!instance || (instance.status !== 'running' && instance.status !== 'unhealthy')) {
+    throw new Error('Terminal not running after auto-connect.');
+  }
+
+  const historyDays = Math.max(1, Math.min(365 * 5, options.historyDays ?? 30));
+  const historyFrom = Math.floor(Date.now() / 1000) - historyDays * 24 * 60 * 60;
+
+  const [accountInfo, positions, orders] = await Promise.all([
+    bridgeCall<AccountInfoResponse>(instance, '/api/account-info'),
+    bridgeCall<PositionResponse[]>(instance, '/api/positions'),
+    bridgeCall<OrderResponse[]>(instance, '/api/orders'),
+  ]);
+
+  const detectedEnv = /demo/i.test(accountInfo.server ?? creds.server) ? 'demo' : 'real';
+  const equity = accountInfo.equity;
+  const availableCash = accountInfo.free_margin;
+
+  const reportPositions: ReportPosition[] = (positions ?? []).map((p) => {
+    const isBuy = p.type === 'buy';
+    const notional = p.volume * p.open_price;
+    const hasSL = !!p.sl && p.sl > 0;
+    const slDistance = hasSL ? Math.abs(p.open_price - p.sl) : 0;
+    // Approximate max loss: volume × |open_price - sl|. For non-FX symbols this
+    // ignores contract_size / tick_value, but it's a useful first-order estimate.
+    const maxLoss = hasSL ? p.volume * slDistance : 0;
+    const pnlPct = notional > 0 ? (p.profit / notional) * 100 : 0;
+    return {
+      instrumentID: 0,
+      symbolFull: p.symbol,
+      isBuy,
+      amount: notional,
+      units: p.volume,
+      leverage: accountInfo.leverage || 1,
+      openRate: p.open_price,
+      pnl: p.profit,
+      pnlPct,
+      fees: p.swap,
+      hasSL,
+      slDistance,
+      maxLoss,
+      openDateTime: new Date(p.open_time * 1000).toISOString(),
+    };
+  });
+
+  const totalInvested = reportPositions.reduce((acc, p) => acc + p.amount, 0);
+  const unrealizedPnl = reportPositions.reduce((acc, p) => acc + p.pnl, 0);
+  const totalFees = reportPositions.reduce((acc, p) => acc + p.fees, 0);
+  const longAmount = reportPositions.filter((p) => p.isBuy).reduce((acc, p) => acc + p.amount, 0);
+  const shortAmount = reportPositions.filter((p) => !p.isBuy).reduce((acc, p) => acc + p.amount, 0);
+  const withoutSL = reportPositions.filter((p) => !p.hasSL).length;
+  const totalMaxLoss = reportPositions.reduce((acc, p) => acc + p.maxLoss, 0);
+
+  // Per-symbol exposure aggregation
+  const exposureMap = new Map<string, { invested: number; pnl: number; positions: number; units: number }>();
+  for (const p of reportPositions) {
+    const key = p.symbolFull;
+    const cur = exposureMap.get(key) ?? { invested: 0, pnl: 0, positions: 0, units: 0 };
+    cur.invested += p.amount;
+    cur.pnl += p.pnl;
+    cur.positions += 1;
+    cur.units += p.units;
+    exposureMap.set(key, cur);
+  }
+  const exposure = Array.from(exposureMap.entries())
+    .map(([symbol, v]) => ({
+      symbol,
+      invested: v.invested,
+      pnl: v.pnl,
+      positions: v.positions,
+      units: v.units,
+      weightPct: totalInvested > 0 ? (v.invested / totalInvested) * 100 : 0,
+    }))
+    .sort((a, b) => b.invested - a.invested);
+
+  const sortedByPnl = [...reportPositions].sort((a, b) => b.pnl - a.pnl);
+  const topWinners = sortedByPnl.slice(0, 5);
+  const topLosers = sortedByPnl.slice(-5).reverse();
+
+  const pendingOrdersRaw: Record<string, unknown>[] = (orders ?? []).map((o) => ({
+    ticket: o.ticket,
+    symbolFull: o.symbol,
+    instrumentID: 0,
+    amount: o.volume_current * o.open_price,
+    executionRate: o.open_price,
+    type: o.type,
+    sl: o.sl,
+    tp: o.tp,
+    magic: o.magic,
+    comment: o.comment,
+    timeSetup: o.time_setup,
+  }));
+
+  const report: Mt5AccountReport = {
+    generatedAt: new Date().toISOString(),
+    environment: detectedEnv,
+    account: { id, label: account.label, platform: account.platform },
+    summary: {
+      equity,
+      availableCash,
+      totalInvested,
+      unrealizedPnl,
+      totalFees,
+      positionCount: reportPositions.length,
+    },
+    exposure,
+    sideDistribution: {
+      long: { amount: longAmount, pct: totalInvested ? (longAmount / totalInvested) * 100 : 0, count: reportPositions.filter((p) => p.isBuy).length },
+      short: { amount: shortAmount, pct: totalInvested ? (shortAmount / totalInvested) * 100 : 0, count: reportPositions.filter((p) => !p.isBuy).length },
+    },
+    risk: {
+      positionsWithoutSL: withoutSL,
+      totalMaxLoss,
+      maxLossPctOfEquity: equity ? (totalMaxLoss / equity) * 100 : 0,
+    },
+    topWinners,
+    topLosers,
+    positions: reportPositions,
+    pendingOrders: pendingOrdersRaw,
+  };
+
+  if (options.includeHistory) {
+    try {
+      const deals = await bridgeCall<Mt5DealHistoryResponse[]>(
+        instance,
+        `/api/history/deals?from=${historyFrom}`,
+      );
+      const max = Math.max(1, options.maxHistoryItems ?? 100);
+      const closed = (deals ?? [])
+        .filter((d) => d.entry === 'out' || d.entry === 'inout')
+        .sort((l, r) => r.time - l.time)
+        .slice(0, max);
+
+      // Map MT5 deals into the EtoroClosedTrade shape consumed by the report viewer.
+      const history = closed.map((d) => ({
+        positionId: d.ticket,
+        instrumentId: 0,
+        symbolFull: d.symbol,
+        isBuy: d.type === 'buy',
+        leverage: accountInfo.leverage || 1,
+        units: d.volume,
+        initialInvestment: d.volume * d.price,
+        netProfit: d.profit + d.swap + d.commission,
+        openDateTime: '',
+        closeDateTime: new Date(d.time * 1000).toISOString(),
+        closeReason: d.entry,
+      })) as unknown as EtoroClosedTrade[];
+
+      report.history = history;
+      report.historyAvailable = true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      report.history = [];
+      report.historyAvailable = false;
+      report.historyNote = msg;
+    }
+  }
+
+  return report;
+}
+
 // ── POST /:id/report/save — persist report under logs/<platform>/account/<id> ─
 
 interface SaveReportRequest {
   name?: string;
   includeHistory?: boolean;
   maxHistoryItems?: number;
+  /** MT5 only: number of days back to scan for closed deals. */
+  historyDays?: number;
 }
 
 /** Convert ISO timestamp to a filesystem-safe report ID prefix. */
@@ -2195,18 +2388,24 @@ accounts.post('/:id/report/save', async (c) => {
   if (!section[id]) return c.json({ error: 'Account not found' }, 404);
 
   const account = toEntry(id, section[id]);
-  if (account.platform !== 'etoro') {
-    return c.json({ error: 'Reports only supported for eToro accounts' }, 400);
+  if (account.platform !== 'etoro' && account.platform !== 'mt5') {
+    return c.json({ error: `Reports not supported for platform: ${account.platform}` }, 400);
   }
 
   let body: SaveReportRequest = {};
   try { body = await c.req.json<SaveReportRequest>(); } catch { /* allow empty body */ }
 
   try {
-    const report = await buildEtoroAccountReport(id, account, {
-      includeHistory: body.includeHistory ?? false,
-      maxHistoryItems: body.maxHistoryItems ?? 100,
-    });
+    const report = account.platform === 'mt5'
+      ? await buildMt5AccountReport(id, account, {
+          includeHistory: body.includeHistory ?? false,
+          maxHistoryItems: body.maxHistoryItems ?? 100,
+          historyDays: body.historyDays ?? 30,
+        })
+      : await buildEtoroAccountReport(id, account, {
+          includeHistory: body.includeHistory ?? false,
+          maxHistoryItems: body.maxHistoryItems ?? 100,
+        });
 
     const platform = account.platform;
     const env = report.environment || 'demo';

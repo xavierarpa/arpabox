@@ -362,7 +362,7 @@ export class ApiService {
 
   saveAccountReport(
     id: string,
-    options: { name?: string; includeHistory?: boolean; maxHistoryItems?: number } = {},
+    options: { name?: string; includeHistory?: boolean; maxHistoryItems?: number; historyDays?: number } = {},
   ): Observable<AccountReportSaveResponse> {
     return this.http.post<AccountReportSaveResponse>(
       `${this.base}/accounts/${id}/report/save`,

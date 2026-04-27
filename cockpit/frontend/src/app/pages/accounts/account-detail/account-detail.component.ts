@@ -26,6 +26,11 @@ import {
   getPlatformDef,
 } from '../models/account.models';
 import { ManualTradeDialogComponent } from '../manual-trade-dialog/manual-trade-dialog.component';
+import {
+  SaveReportDialogComponent,
+  SaveReportDialogData,
+  SaveReportDialogResult,
+} from '../save-report-dialog/save-report-dialog.component';
 import { DataTableComponent, DataTableColumn } from '../../../shared/components/data-table';
 
 // ── Formatting helpers ─────────────────────────────────────────────────────
@@ -608,25 +613,49 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   saveReport(): void {
     const account = this.account();
     if (!account || this.savingReport()) return;
-    if (account.platform !== 'etoro') {
-      this.snackBar.open('Account reports are currently supported for eToro accounts only', 'OK', { duration: 4000 });
+    if (account.platform !== 'etoro' && account.platform !== 'mt5') {
+      this.snackBar.open(`Account reports not supported for platform: ${account.platform}`, 'OK', { duration: 4000 });
       return;
     }
 
-    this.savingReport.set(true);
-    this.api.saveAccountReport(account.id, { includeHistory: true, maxHistoryItems: 100 }).subscribe({
-      next: (res) => {
-        this.savingReport.set(false);
-        const ref = this.snackBar.open('Account report saved to Logs', 'View', { duration: 5000 });
-        ref.onAction().subscribe(() => {
-          this.router.navigate(['/logs', 'account-report', res.platform, res.id]);
-        });
+    const dialogRef = this.dialog.open<
+      SaveReportDialogComponent,
+      SaveReportDialogData,
+      SaveReportDialogResult | null
+    >(SaveReportDialogComponent, {
+      data: {
+        accountId: account.id,
+        accountLabel: account.label,
+        platform: account.platform,
       },
-      error: (err) => {
-        this.savingReport.set(false);
-        const msg = err?.error?.error || err?.message || 'Failed to save account report';
-        this.snackBar.open(msg, 'OK', { duration: 5000 });
-      },
+      width: '460px',
+      maxWidth: 'calc(100vw - 32px)',
+      autoFocus: 'first-tabbable',
+    });
+
+    dialogRef.afterClosed().subscribe((opts) => {
+      if (!opts) return;
+
+      this.savingReport.set(true);
+      this.api.saveAccountReport(account.id, {
+        name: opts.name,
+        includeHistory: opts.includeHistory,
+        maxHistoryItems: opts.maxHistoryItems,
+        historyDays: opts.historyDays,
+      }).subscribe({
+        next: (res) => {
+          this.savingReport.set(false);
+          const ref = this.snackBar.open('Account report saved to Logs', 'View', { duration: 5000 });
+          ref.onAction().subscribe(() => {
+            this.router.navigate(['/logs', 'account-report', res.platform, res.id]);
+          });
+        },
+        error: (err) => {
+          this.savingReport.set(false);
+          const msg = err?.error?.error || err?.message || 'Failed to save account report';
+          this.snackBar.open(msg, 'OK', { duration: 5000 });
+        },
+      });
     });
   }
 

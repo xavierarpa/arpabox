@@ -27,9 +27,9 @@
   <div class="header-actions">
     <button mat-stroked-button
             class="save-report-btn"
-            [disabled]="savingReport() || account()?.platform !== 'etoro'"
+            [disabled]="savingReport() || !account()"
             (click)="saveReport()"
-            [matTooltip]="account()?.platform === 'etoro' ? 'Save a snapshot of this account to Logs' : 'Account reports are currently supported for eToro accounts only'">
+            matTooltip="Generate a snapshot report from this account and save it to Logs">
       <mat-icon>save</mat-icon>
       {{ savingReport() ? 'Saving…' : 'Save Report' }}
     </button>
