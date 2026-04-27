@@ -32,8 +32,13 @@ node_modules/
 # Local build caches
 cockpit/frontend/.angular/
 *.tsbuildinfo
+cli/dist/
+packages/*/dist/
 
 # User logs (centralized in logs/)
 logs/**
 !logs/**/
 !logs/**/.gitkeep
+
+# MetaEditor compile logs (next to .mq5 sources)
+scripts/pines/mq5/**/*.log

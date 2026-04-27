@@ -168,8 +168,11 @@ export async function autoConnectMt5AccountsOnStartup(): Promise<void> {
   const context = loadStartupContext();
   if (!context) return;
 
+  // Sequential on purpose. Provisioning a fresh portable copies the entire MT5
+  // data dir (multi-GB) and spawns MetaEditor + terminal64.exe; running all of
+  // that in parallel saturates the disk and libuv worker pool, which starves
+  // the HTTP handlers and makes /api/accounts time out from the frontend.
   let connected = 0;
-
   for (const [id, acct] of Object.entries(context.accounts)) {
     if (acct.platform !== 'mt5' || !acct.enabled) continue;
 
@@ -179,12 +182,18 @@ export async function autoConnectMt5AccountsOnStartup(): Promise<void> {
     const password = secrets.password;
     if (!login || !server) continue;
 
-    const result = await autoConnect(id, login, server, password);
-    if (result.ok) {
-      connected++;
-      console.log(`[MT5] Startup auto-connect ${acct.label ?? id}: ${result.detail}`);
-    } else {
-      console.log(`[MT5] Startup auto-connect ${acct.label ?? id} failed: ${result.detail}`);
+    const label = acct.label ?? id;
+    try {
+      const result = await autoConnect(id, login, server, password);
+      if (result.ok) {
+        connected++;
+        console.log(`[MT5] Startup auto-connect ${label}: ${result.detail}`);
+      } else {
+        console.log(`[MT5] Startup auto-connect ${label} failed: ${result.detail}`);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.log(`[MT5] Startup auto-connect ${label} crashed: ${msg}`);
     }
   }
 

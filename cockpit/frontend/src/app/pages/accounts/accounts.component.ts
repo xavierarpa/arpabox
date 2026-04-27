@@ -7,6 +7,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { DecimalPipe } from '@angular/common';
 import { Subscription } from 'rxjs';
+import { timeout } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
 import { AccountEntry, AccountInfoResponse, EtoroClientPortfolio, getPlatformDef } from './models/account.models';
 import { AccountDialogComponent, AccountDialogData } from './account-dialog/account-dialog.component';
@@ -48,6 +49,15 @@ const ETORO_REFRESH_MS = 30_000;
     @if (loading()) {
       <div class="loading-state">
         <mat-spinner diameter="36"></mat-spinner>
+      </div>
+    } @else if (loadError()) {
+      <div class="empty-state">
+        <mat-icon class="empty-icon">error_outline</mat-icon>
+        <p>{{ loadError() }}</p>
+        <button mat-stroked-button (click)="retryLoad()">
+          <mat-icon>refresh</mat-icon>
+          Retry
+        </button>
       </div>
     } @else if (!accounts().length) {
       <div class="empty-state">
@@ -102,7 +112,9 @@ const ETORO_REFRESH_MS = 30_000;
                     } @else if (bridgeStates().get(acc.id) === 'checking') {
                       <span class="bridge-badge checking">bridge checking</span>
                     } @else if (acc.enabled) {
-                      <span class="bridge-badge disconnected">bridge offline</span>
+                      <span class="bridge-badge disconnected"
+                            [matTooltip]="bridgeDetails().get(acc.id) ?? 'Bridge unreachable'"
+                            matTooltipPosition="above">bridge offline</span>
                     }
                   }
                 </div>
@@ -373,9 +385,11 @@ export class AccountsComponent implements OnDestroy {
   private etoroRefreshTimer: ReturnType<typeof setInterval> | null = null;
 
   loading = signal(true);
+  loadError = signal<string | null>(null);
   accounts = signal<AccountEntry[]>([]);
   summaries = signal<Map<string, AccountSummary>>(new Map());
   bridgeStates = signal<Map<string, Mt5BridgeState>>(new Map());
+  bridgeDetails = signal<Map<string, string>>(new Map());
 
   constructor() {
     this.loadAccounts();
@@ -455,20 +469,30 @@ export class AccountsComponent implements OnDestroy {
     });
   }
 
+  retryLoad(): void {
+    this.loadAccounts();
+  }
+
   private loadAccounts(): void {
     this.loading.set(true);
-    this.api.getAccounts().subscribe({
+    this.loadError.set(null);
+    this.api.getAccounts().pipe(timeout(10_000)).subscribe({
       next: data => {
         this.accounts.set(data);
         this.loading.set(false);
         this.pruneState(data);
         this.fetchSummaries(data);
       },
-      error: () => {
+      error: err => {
         this.accounts.set([]);
         this.summaries.set(new Map());
         this.bridgeStates.set(new Map());
+        this.bridgeDetails.set(new Map());
         this.loading.set(false);
+        const msg = err?.name === 'TimeoutError'
+          ? 'Backend did not respond in 10s. Is the cockpit server running?'
+          : (err?.message ?? 'Failed to load accounts');
+        this.loadError.set(msg);
       },
     });
   }
@@ -511,13 +535,20 @@ export class AccountsComponent implements OnDestroy {
             const updatedStates = new Map(this.bridgeStates());
             updatedStates.set(acc.id, 'connected');
             this.bridgeStates.set(updatedStates);
+            const updatedDetails = new Map(this.bridgeDetails());
+            updatedDetails.delete(acc.id);
+            this.bridgeDetails.set(updatedDetails);
           }
         },
-        error: () => {
+        error: (err: { message?: string; error?: { error?: string } }) => {
           if (acc.platform === 'mt5') {
             const updatedStates = new Map(this.bridgeStates());
             updatedStates.set(acc.id, 'offline');
             this.bridgeStates.set(updatedStates);
+            const detail = err?.error?.error ?? err?.message ?? 'Bridge unreachable';
+            const updatedDetails = new Map(this.bridgeDetails());
+            updatedDetails.set(acc.id, detail);
+            this.bridgeDetails.set(updatedDetails);
           }
         },
       });
@@ -540,6 +571,12 @@ export class AccountsComponent implements OnDestroy {
       if (!activeMt5Ids.has(id)) nextBridgeStates.delete(id);
     }
     this.bridgeStates.set(nextBridgeStates);
+
+    const nextBridgeDetails = new Map(this.bridgeDetails());
+    for (const id of nextBridgeDetails.keys()) {
+      if (!activeMt5Ids.has(id)) nextBridgeDetails.delete(id);
+    }
+    this.bridgeDetails.set(nextBridgeDetails);
 
     for (const [id, sub] of this.infoSubs.entries()) {
       if (!activeIds.has(id)) {

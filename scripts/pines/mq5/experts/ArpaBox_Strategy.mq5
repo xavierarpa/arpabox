@@ -6,15 +6,13 @@
 #property link      ""
 #property version   "1.00"
 
-#property indicator_chart_window
-#property indicator_buffers 2
-#property indicator_plots   1
+#property strict
 
-#property indicator_label1  "MA500"
-#property indicator_type1   DRAW_LINE
-#property indicator_color1  clrWhite
-#property indicator_style1  STYLE_SOLID
-#property indicator_width1  2
+#include <Trade/Trade.mqh>
+
+#define MAGIC_NUMBER 202604
+
+CTrade trade;
 
 // ======================================================================
 // INPUTS
@@ -22,35 +20,35 @@
 
 
 input group "GRP_BOX"
-input int    InpBxLookback        = 1                // Swing Lookback
-input double InpBxConfirmRatio    = 0.5              // Confirm Ratio
+input int    InpBxLookback        = 1              ;  // Swing Lookback
+input double InpBxConfirmRatio    = 0.5            ;  // Confirm Ratio
 
 input group "XC_GRP_RISK"
-input double InpRiskPct           = 1                // Risk % per trade
+input double InpRiskPct           = 1              ;  // Risk % per trade
 
 input group "GRP_FIL"
-input bool   InpUseMaFilter       = true             // MA500 Filter
-input int    InpMaLength          = 500              // MA Length
-input bool   InpUseSession        = false            // Session Filter
-input string InpSessionLon        = "0900-1000"      // London Session
-input string InpSessionNY         = "1530-1630"      // New York Session
+input bool   InpUseMaFilter       = true           ;  // MA500 Filter
+input int    InpMaLength          = 500            ;  // MA Length
+input bool   InpUseSession        = false          ;  // Session Filter
+input string InpSessionLon        = "0900-1000"    ;  // London Session
+input string InpSessionNY         = "1530-1630"    ;  // New York Session
 
 input group "FL_GRP_RISK"
-input int    InpMaxTrades         = 3                // Max trades/day
+input int    InpMaxTrades         = 3              ;  // Max trades/day
 
 input group "RS_GRP_RISK"
-input bool   InpUseBE             = true             // Move SL to Breakeven
-input bool   InpUseTrail          = true             // Box Trailing
+input bool   InpUseBE             = true           ;  // Move SL to Breakeven
+input bool   InpUseTrail          = true           ;  // Box Trailing
 
 input group "GRP_SIG"
-input bool   InpSigA              = true             // Signal A — 50% Retracement
-input bool   InpSigB              = true             // Signal B — Breakout + MA500
-input bool   InpFragmented        = false            // Fragmented Entries (Fib)
+input bool   InpSigA              = true           ;  // Signal A — 50% Retracement
+input bool   InpSigB              = true           ;  // Signal B — Breakout + MA500
+input bool   InpFragmented        = false          ;  // Fragmented Entries (Fib)
 
 input group "GRP_VIS"
-input bool   InpShowBoxes         = true             // Show Boxes
-input bool   InpShowMA            = true             // Show MA500
-input bool   InpShowFib           = true             // Show Fib Levels
+input bool   InpShowBoxes         = true           ;  // Show Boxes
+input bool   InpShowMA            = true           ;  // Show MA500
+input bool   InpShowFib           = true           ;  // Show Fib Levels
 
 // ======================================================================
 // CONSTANTS
@@ -62,23 +60,12 @@ input bool   InpShowFib           = true             // Show Fib Levels
 #define DIR_DOWN       -1
 
 // ======================================================================
-// BUFFERS
-// ======================================================================
-double MA500Buffer[];
-double MA500Aux[];
-
-// ======================================================================
 // GLOBAL STATE
 // ======================================================================
 int    g_boxCount   = 0;
 int    g_lineCount  = 0;
 int    g_labelCount = 0;
 
-int     PHASE_NONE           = 0;
-int     PHASE_BUILDING       = 1;
-int     PHASE_CONFIRMED      = 2;
-int     DIR_UP               = 1;
-int     DIR_DOWN             = (-1);
 int     bx_phase             = PHASE_NONE;
 int     bx_dir               = 0;
 double  bx_top               = 0.0;
@@ -111,6 +98,8 @@ string  bx_midLine           = "";
 string  bx_fibLine50         = "";
 string  bx_fibLine618        = "";
 string  bx_fibLine764        = "";
+
+datetime g_lastBarTime = 0;
 
 // ======================================================================
 // PURE FUNCTIONS
@@ -162,13 +151,159 @@ double AB_nz(double val, double fallback = 0.0)
    return (val == EMPTY_VALUE || val == DBL_MAX) ? fallback : val;
 }
 
+// Cached iMA-handle SMA on close. Reuses a single handle per length.
+double AB_SMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1;
+   int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0)
+   {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_SMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1);
+      ArrayResize(keys, n + 1);
+      handles[n] = h;
+      keys[n] = len;
+      idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// Cached iMA-handle EMA on close.
+double AB_EMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_EMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// Cached iMA-handle RMA (Wilder's smoothing) on close.
+double AB_RMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_SMMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// Cached iATR handle.
+double AB_ATR(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iATR(_Symbol, _Period, len);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// ta.crossover/crossunder using close[0] and close[1] approximation.
+bool AB_Crossover(double a, double b)
+{
+   static double prevA = EMPTY_VALUE; static double prevB = EMPTY_VALUE;
+   bool res = (prevA != EMPTY_VALUE) && (prevA <= prevB) && (a > b);
+   prevA = a; prevB = b;
+   return res;
+}
+
+bool AB_Crossunder(double a, double b)
+{
+   static double prevA = EMPTY_VALUE; static double prevB = EMPTY_VALUE;
+   bool res = (prevA != EMPTY_VALUE) && (prevA >= prevB) && (a < b);
+   prevA = a; prevB = b;
+   return res;
+}
+
+// Generic dynamic-array helpers for Pine array.push / array.remove / array.pop.
+template<typename T>
+void AB_ArrayPush(T &arr[], T val)
+{
+   int n = ArraySize(arr);
+   ArrayResize(arr, n + 1);
+   arr[n] = val;
+}
+
+template<typename T>
+void AB_ArrayRemoveAt(T &arr[], int idx)
+{
+   int n = ArraySize(arr);
+   if(idx < 0 || idx >= n) return;
+   for(int k = idx; k < n - 1; k++) arr[k] = arr[k + 1];
+   ArrayResize(arr, n - 1);
+}
+
+template<typename T>
+T AB_ArrayPop(T &arr[])
+{
+   int n = ArraySize(arr);
+   T val;
+   if(n <= 0) return val;
+   val = arr[n - 1];
+   ArrayResize(arr, n - 1);
+   return val;
+}
+
+
+bool AB_InSession(string sess, string tz)
+{
+   // sess format: "HHMM-HHMM" (e.g. "0900-1000"). 'tz' is informational only.
+   if(StringLen(sess) < 9) return false;
+   int startH = (int)StringToInteger(StringSubstr(sess, 0, 2));
+   int startM = (int)StringToInteger(StringSubstr(sess, 2, 2));
+   int endH   = (int)StringToInteger(StringSubstr(sess, 5, 2));
+   int endM   = (int)StringToInteger(StringSubstr(sess, 7, 2));
+   MqlDateTime dt;
+   TimeToStruct(TimeCurrent(), dt);
+   int now    = dt.hour * 60 + dt.min;
+   int startV = startH * 60 + startM;
+   int endV   = endH   * 60 + endM;
+   if(startV <= endV) return (now >= startV && now < endV);
+   // session crosses midnight
+   return (now >= startV || now < endV);
+}
+
 // ======================================================================
 // DRAWING HELPERS
 // ======================================================================
 
-void AB_CreateBox(string name, datetime t1, double price1,
-                   datetime t2, double price2,
-                   color bgCol, color brdCol, int width = 1)
+string AB_CreateBox(string name, datetime t1, double price1,
+                     datetime t2, double price2,
+                     color bgCol, color brdCol, int width = 1)
 {
    if(ObjectFind(0, name) < 0)
    {
@@ -180,7 +315,7 @@ void AB_CreateBox(string name, datetime t1, double price1,
       ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
       ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
       ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
-      return;
+      return name;
    }
    ObjectSetInteger(0, name, OBJPROP_TIME, 0, t1);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 0, price1);
@@ -188,11 +323,12 @@ void AB_CreateBox(string name, datetime t1, double price1,
    ObjectSetDouble(0, name, OBJPROP_PRICE, 1, price2);
    ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
    ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
+   return name;
 }
 
-void AB_CreateLine(string name, datetime t1, double price1,
-                    datetime t2, double price2,
-                    color clr, ENUM_LINE_STYLE style = STYLE_DASH, int width = 1)
+string AB_CreateLine(string name, datetime t1, double price1,
+                      datetime t2, double price2,
+                      color clr, ENUM_LINE_STYLE style = STYLE_DASH, int width = 1)
 {
    if(ObjectFind(0, name) < 0)
    {
@@ -209,9 +345,10 @@ void AB_CreateLine(string name, datetime t1, double price1,
    ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
    ObjectSetInteger(0, name, OBJPROP_STYLE, style);
    ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+   return name;
 }
 
-void AB_CreateLabel(string name, datetime t, double price, string text,
+string AB_CreateLabel(string name, datetime t, double price, string text,
                      color clr, ENUM_ANCHOR_POINT anchor = ANCHOR_LOWER)
 {
    if(ObjectFind(0, name) >= 0) ObjectDelete(0, name);
@@ -221,6 +358,7 @@ void AB_CreateLabel(string name, datetime t, double price, string text,
    ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 7);
    ObjectSetInteger(0, name, OBJPROP_ANCHOR, anchor);
    ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
+   return name;
 }
 
 void AB_DeleteObject(string name)
@@ -229,16 +367,192 @@ void AB_DeleteObject(string name)
       ObjectDelete(0, name);
 }
 
+// ======================================================================
+// STRATEGY HELPERS (CTrade)
+// ======================================================================
+double AB_NormalizeLot(double lot)
+{
+   double minLot  = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN);
+   double maxLot  = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX);
+   double stepLot = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_STEP);
+   if(lot <= 0.0) return 0.0;
+   if(stepLot > 0) lot = MathFloor(lot / stepLot) * stepLot;
+   if(minLot  > 0 && lot < minLot) lot = minLot;
+   if(maxLot  > 0 && lot > maxLot) lot = maxLot;
+   return NormalizeDouble(lot, 2);
+}
+
+double AB_LotForRisk(double riskPct, double entryPrice, double stopPrice)
+{
+   double dist = MathAbs(entryPrice - stopPrice);
+   if(dist <= 0.0) return 0.0;
+   double equity     = AccountInfoDouble(ACCOUNT_EQUITY);
+   double riskAmount = equity * riskPct / 100.0;
+   double tickValue  = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_VALUE);
+   double tickSize   = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
+   if(tickValue <= 0.0 || tickSize <= 0.0) return 0.0;
+   double lossPerLot = (dist / tickSize) * tickValue;
+   if(lossPerLot <= 0.0) return 0.0;
+   return AB_NormalizeLot(riskAmount / lossPerLot);
+}
+
+ulong AB_FindPosition(string id)
+{
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong ticket = PositionGetTicket(i);
+      if(ticket == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) != MAGIC_NUMBER) continue;
+      if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
+      if(id == "" || PositionGetString(POSITION_COMMENT) == id) return ticket;
+   }
+   return 0;
+}
+
+double AB_PositionSize()
+{
+   double net = 0.0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) != MAGIC_NUMBER) continue;
+      if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
+      double v = PositionGetDouble(POSITION_VOLUME);
+      net += (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? v : -v;
+   }
+   return net;
+}
+
+int AB_OpenTradesCount()
+{
+   int n = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) != MAGIC_NUMBER) continue;
+      if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
+      n++;
+   }
+   return n;
+}
+
+bool AB_SelectOurPositionByIndex(int idx)
+{
+   int seen = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) != MAGIC_NUMBER) continue;
+      if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
+      if(seen == idx) return PositionSelectByTicket(t);
+      seen++;
+   }
+   return false;
+}
+
+string AB_OpenTradeEntryId(int idx)
+{
+   return AB_SelectOurPositionByIndex(idx) ? PositionGetString(POSITION_COMMENT) : "";
+}
+
+double AB_OpenTradeEntryPrice(int idx)
+{
+   return AB_SelectOurPositionByIndex(idx) ? PositionGetDouble(POSITION_PRICE_OPEN) : 0.0;
+}
+
+double AB_OpenTradeSize(int idx)
+{
+   if(!AB_SelectOurPositionByIndex(idx)) return 0.0;
+   double v = PositionGetDouble(POSITION_VOLUME);
+   return (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? v : -v;
+}
+
+void AB_StrategyEntry(string id, int dir, double qty, double limit, double stop)
+{
+   double rawPrice = (limit > 0)
+      ? limit
+      : ((dir == ORDER_TYPE_BUY) ? SymbolInfoDouble(_Symbol, SYMBOL_ASK)
+                                  : SymbolInfoDouble(_Symbol, SYMBOL_BID));
+   double price = NormalizeDouble(rawPrice, _Digits);
+   double sl    = (stop > 0) ? NormalizeDouble(stop, _Digits) : 0.0;
+   double lot   = AB_NormalizeLot((qty > 0) ? qty : SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN));
+   if(lot <= 0.0) return;
+
+   bool useLimit = (limit > 0);
+   if(useLimit)
+   {
+      if(dir == ORDER_TYPE_BUY)  trade.BuyLimit (lot, price, _Symbol, sl, 0.0, ORDER_TIME_GTC, 0, id);
+      else                        trade.SellLimit(lot, price, _Symbol, sl, 0.0, ORDER_TIME_GTC, 0, id);
+   }
+   else
+   {
+      if(dir == ORDER_TYPE_BUY)  trade.Buy (lot, _Symbol, price, sl, 0.0, id);
+      else                        trade.Sell(lot, _Symbol, price, sl, 0.0, id);
+   }
+}
+
+void AB_StrategyExit(string id, string fromEntry, double stop, double limit)
+{
+   ulong ticket = AB_FindPosition(fromEntry);
+   if(ticket == 0) return;
+   if(!PositionSelectByTicket(ticket)) return;
+
+   double curSL = PositionGetDouble(POSITION_SL);
+   double curTP = PositionGetDouble(POSITION_TP);
+   double sl = (stop  > 0) ? NormalizeDouble(stop,  _Digits) : curSL;
+   double tp = (limit > 0) ? NormalizeDouble(limit, _Digits) : curTP;
+
+   // Skip no-op modifications (broker rejects them with "no changes" error).
+   if(MathAbs(sl - curSL) < _Point && MathAbs(tp - curTP) < _Point) return;
+   trade.PositionModify(ticket, sl, tp);
+}
+
+void AB_StrategyClose(string id, double qtyPercent, string comment)
+{
+   ulong ticket = AB_FindPosition(id);
+   if(ticket == 0) return;
+   if(qtyPercent <= 0.0 || qtyPercent >= 100.0) { trade.PositionClose(ticket); return; }
+   if(!PositionSelectByTicket(ticket)) return;
+   double v = AB_NormalizeLot(PositionGetDouble(POSITION_VOLUME) * qtyPercent / 100.0);
+   if(v <= 0.0) return;
+   trade.PositionClosePartial(ticket, v);
+}
+
+void AB_StrategyCloseAll()
+{
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) != MAGIC_NUMBER) continue;
+      if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
+      trade.PositionClose(t);
+   }
+}
+
+// ======================================================================
+// TUPLE-RETURN STRUCTS
+// ======================================================================
+struct AB_T_updateFibLevels
+{
+   double e0;
+   double e1;
+   double e2;
+};
+
 double isSwingLow(int lb)
 {
    bool result = false;
-   if((bar_index >= (lb * 2)))
+   if((Bars(_Symbol, _Period) - 1 >= (lb * 2)))
    {
-      double pivotLow = low[i - (lb)];
+      double pivotLow = iLow(_Symbol, _Period, lb);
       bool isLowest = true;
       for(int j = 0; j <= (lb * 2); j += 1)
       {
-         if((low[i - (j)] < pivotLow))
+         if((iLow(_Symbol, _Period, j) < pivotLow))
          {
             isLowest = false;
             break;
@@ -252,13 +566,13 @@ double isSwingLow(int lb)
 double isSwingHigh(int lb)
 {
    bool result = false;
-   if((bar_index >= (lb * 2)))
+   if((Bars(_Symbol, _Period) - 1 >= (lb * 2)))
    {
-      double pivotHigh = high[i - (lb)];
+      double pivotHigh = iHigh(_Symbol, _Period, lb);
       bool isHighest = true;
       for(int j = 0; j <= (lb * 2); j += 1)
       {
-         if((high[i - (j)] > pivotHigh))
+         if((iHigh(_Symbol, _Period, j) > pivotHigh))
          {
             isHighest = false;
             break;
@@ -275,31 +589,31 @@ double calcConfirmLevel(double bTop, double bBottom, int dir, double ratio)
    return ((dir == DIR_UP) ? (bTop - (h * ratio)) : (bBottom + (h * ratio)));
 }
 
-void isRejectionCandle(int dir)
+bool isRejectionCandle(int dir)
 {
-   double body = math.abs((close - open));
-   double range_hl = (high - low);
+   double body = MathAbs((iClose(_Symbol, _Period, 0) - iOpen(_Symbol, _Period, 0)));
+   double range_hl = (iHigh(_Symbol, _Period, 0) - iLow(_Symbol, _Period, 0));
    if((range_hl == 0))
    {
-      false;
+      return false;
    }
    else
    {
       double bodyRatio = (body / range_hl);
       if((dir == DIR_UP))
       {
-         double lowerWick = (math.min(open, close) - low);
-         (((lowerWick / range_hl) > 0.5) && (bodyRatio < 0.4));
+         double lowerWick = (MathMin(iOpen(_Symbol, _Period, 0), iClose(_Symbol, _Period, 0)) - iLow(_Symbol, _Period, 0));
+         return (((lowerWick / range_hl) > 0.5) && (bodyRatio < 0.4));
       }
       else
       {
-         double upperWick = (high - math.max(open, close));
-         (((upperWick / range_hl) > 0.5) && (bodyRatio < 0.4));
+         double upperWick = (iHigh(_Symbol, _Period, 0) - MathMax(iOpen(_Symbol, _Period, 0), iClose(_Symbol, _Period, 0)));
+         return (((upperWick / range_hl) > 0.5) && (bodyRatio < 0.4));
       }
    }
 }
 
-double updateFibLevels(double _top, double _bottom, int _dir)
+AB_T_updateFibLevels updateFibLevels(double _top, double _bottom, int _dir)
 {
    double _h = (_top - _bottom);
    double _f50 = EMPTY_VALUE;
@@ -317,592 +631,557 @@ double updateFibLevels(double _top, double _bottom, int _dir)
       _f618 = (_bottom + (_h * 0.618));
       _f764 = (_bottom + (_h * 0.764));
    }
-   return /* [_f50, _f618, _f764] */;
+   AB_T_updateFibLevels _r;
+   _r.e0 = _f50;
+   _r.e1 = _f618;
+   _r.e2 = _f764;
+   return _r;
 }
 
 double calcQty(double entryPrice, double slPrice)
 {
-   double riskAmount = (/* strategy.equity */ * (InpRiskPct / 100));
-   double slDist = math.abs((entryPrice - slPrice));
+   double riskAmount = (AccountInfoDouble(ACCOUNT_EQUITY) * (InpRiskPct / 100));
+   double slDist = MathAbs((entryPrice - slPrice));
    return ((slDist > 0) ? (riskAmount / slDist) : EMPTY_VALUE);
 }
 
 // ======================================================================
-// INITIALIZATION
+// LIFECYCLE
 // ======================================================================
 int OnInit()
 {
-   SetIndexBuffer(0, MA500Buffer, INDICATOR_DATA);
-   SetIndexBuffer(1, MA500Aux,    INDICATOR_CALCULATIONS);
-
-   PlotIndexSetString(0, PLOT_LABEL, "MA500");
-   PlotIndexSetInteger(0, PLOT_DRAW_BEGIN, 500);
-
-   IndicatorSetString(INDICATOR_SHORTNAME, "ArpaBox Strategy");
-   IndicatorSetInteger(INDICATOR_DIGITS, _Digits);
-
+   trade.SetExpertMagicNumber(MAGIC_NUMBER);
+   trade.SetTypeFillingBySymbol(_Symbol);
+   g_lastBarTime = 0;
    return(INIT_SUCCEEDED);
 }
 
-//+------------------------------------------------------------------+
 void OnDeinit(const int reason)
 {
-   ObjectsDeleteAll(0, "AB_");
+   // TODO Phase 4: clean up chart objects we own
 }
 
-// ======================================================================
-// MAIN CALCULATION
-// ======================================================================
-int OnCalculate(const int rates_total,
-                const int prev_calculated,
-                const datetime &time[],
-                const double &open[],
-                const double &high[],
-                const double &low[],
-                const double &close[],
-                const long &tick_volume[],
-                const long &volume[],
-                const int &spread[])
+void OnTick()
 {
-   if(rates_total < 2) return(0);
+   // New-bar guard — Pine evaluates once per closed bar.
+   datetime barTime = iTime(_Symbol, _Period, 0);
+   if(barTime == g_lastBarTime) return;
+   g_lastBarTime = barTime;
 
-   int limit = (prev_calculated == 0) ? 0 : prev_calculated - 1;
-
-   // ── MA 500 ─────────────────────────────────────
-   for(int i = limit; i < rates_total; i++)
+   if((AB_PositionSize() != 0))
    {
-      if(i >= 499)
+      if((InpUseBE && !(trade_entry == EMPTY_VALUE)))
       {
-         double sum = 0;
-         for(int j = i - 499; j <= i; j++) sum += close[j];
-         MA500Buffer[i] = sum / 500.0;
+         if((((AB_PositionSize() > 0) && (iClose(_Symbol, _Period, 0) > trade_entry)) && (trade_sl < trade_entry)))
+         {
+            trade_sl = trade_entry;
+            AB_StrategyExit("SL_BE", "", trade_entry, 0);
+         }
+         else if((((AB_PositionSize() < 0) && (iClose(_Symbol, _Period, 0) < trade_entry)) && (trade_sl > trade_entry)))
+         {
+            trade_sl = trade_entry;
+            AB_StrategyExit("SL_BE", "", trade_entry, 0);
+         }
       }
-      else
+      if((InpUseTrail && (bx_phase == PHASE_CONFIRMED)))
       {
-         MA500Buffer[i] = EMPTY_VALUE;
+         if(((AB_PositionSize() > 0) && (bx_bottom > trade_sl)))
+         {
+            trade_sl = bx_bottom;
+            AB_StrategyExit("SL_Trail", "", bx_bottom, 0);
+         }
+         else if(((AB_PositionSize() < 0) && (bx_top < trade_sl)))
+         {
+            trade_sl = bx_top;
+            AB_StrategyExit("SL_Trail", "", bx_top, 0);
+         }
       }
    }
-
-   // ── Main bar loop ──────────────────────────────
-   for(int i = limit; i < rates_total; i++)
+   if((AB_PositionSize() == 0))
    {
-      if((/* strategy.position_size */ != 0))
+      trade_entry = EMPTY_VALUE;
+      trade_sl = EMPTY_VALUE;
+   }
+   if(true)
+   {
+      bxBreak = 0;
+      if((bx_phase == PHASE_NONE))
       {
-         if((InpUseBE && !(trade_entry == EMPTY_VALUE)))
+         double bxFoundLow = isSwingLow(InpBxLookback);
+         double bxFoundHigh = isSwingHigh(InpBxLookback);
+         if((bxFoundLow && !bxFoundHigh))
          {
-            if((((/* strategy.position_size */ > 0) && (close > trade_entry)) && (trade_sl < trade_entry)))
-            {
-               trade_sl = trade_entry;
-               strategy.exit("SL_BE");
-            }
-            else if((((/* strategy.position_size */ < 0) && (close < trade_entry)) && (trade_sl > trade_entry)))
-            {
-               trade_sl = trade_entry;
-               strategy.exit("SL_BE");
-            }
+            double bx_aP = iLow(_Symbol, _Period, InpBxLookback);
+            double bx_aI = iTime(_Symbol, _Period, InpBxLookback);
+            bx_phase = PHASE_BUILDING;
+            bx_dir = DIR_UP;
+            bx_anchor = bx_aP;
+            bx_startIdx = bx_aI;
+            bx_barsSince = 0;
+            bx_locked = false;
+            bx_retrace = EMPTY_VALUE;
+            bx_retraceIdx = EMPTY_VALUE;
+            bx_bottom = bx_aP;
+            bx_top = bx_aP;
+            bx_extreme = bx_aP;
+            bx_extremeIdx = bx_aI;
+            bx_confirmLvl = calcConfirmLevel(bx_aP, bx_aP, DIR_UP, InpBxConfirmRatio);
          }
-         if((InpUseTrail && (bx_phase == PHASE_CONFIRMED)))
+         else if((bxFoundHigh && !bxFoundLow))
          {
-            if(((/* strategy.position_size */ > 0) && (bx_bottom > trade_sl)))
-            {
-               trade_sl = bx_bottom;
-               strategy.exit("SL_Trail");
-            }
-            else if(((/* strategy.position_size */ < 0) && (bx_top < trade_sl)))
-            {
-               trade_sl = bx_top;
-               strategy.exit("SL_Trail");
-            }
+            double bx_aP = iHigh(_Symbol, _Period, InpBxLookback);
+            double bx_aI = iTime(_Symbol, _Period, InpBxLookback);
+            bx_phase = PHASE_BUILDING;
+            bx_dir = DIR_DOWN;
+            bx_anchor = bx_aP;
+            bx_startIdx = bx_aI;
+            bx_barsSince = 0;
+            bx_locked = false;
+            bx_retrace = EMPTY_VALUE;
+            bx_retraceIdx = EMPTY_VALUE;
+            bx_top = bx_aP;
+            bx_bottom = bx_aP;
+            bx_extreme = bx_aP;
+            bx_extremeIdx = bx_aI;
+            bx_confirmLvl = calcConfirmLevel(bx_aP, bx_aP, DIR_DOWN, InpBxConfirmRatio);
          }
       }
-      if((/* strategy.position_size */ == 0))
+      else if((bx_phase == PHASE_BUILDING))
       {
-         trade_entry = EMPTY_VALUE;
-         trade_sl = EMPTY_VALUE;
-      }
-      if(true)
-      {
-         bxBreak = 0;
-         if((bx_phase == PHASE_NONE))
+         bool bxNewExt = false;
+         if((bx_dir == DIR_UP))
          {
-            double bxFoundLow = isSwingLow(InpBxLookback);
-            double bxFoundHigh = isSwingHigh(InpBxLookback);
-            if((bxFoundLow && !bxFoundHigh))
+            if((iHigh(_Symbol, _Period, 0) > bx_top))
             {
-               double bx_aP = low[i - (InpBxLookback)];
-               double bx_aI = time[i - (InpBxLookback)];
-               bx_phase = PHASE_BUILDING;
-               bx_dir = DIR_UP;
-               bx_anchor = bx_aP;
-               bx_startIdx = bx_aI;
-               bx_barsSince = 0;
-               bx_locked = false;
-               bx_retrace = EMPTY_VALUE;
-               bx_retraceIdx = EMPTY_VALUE;
-               bx_bottom = bx_aP;
-               bx_top = bx_aP;
-               bx_extreme = bx_aP;
-               bx_extremeIdx = bx_aI;
-               bx_confirmLvl = calcConfirmLevel(bx_aP, bx_aP, DIR_UP, InpBxConfirmRatio);
-            }
-            else if((bxFoundHigh && !bxFoundLow))
-            {
-               double bx_aP = high[i - (InpBxLookback)];
-               double bx_aI = time[i - (InpBxLookback)];
-               bx_phase = PHASE_BUILDING;
-               bx_dir = DIR_DOWN;
-               bx_anchor = bx_aP;
-               bx_startIdx = bx_aI;
-               bx_barsSince = 0;
-               bx_locked = false;
-               bx_retrace = EMPTY_VALUE;
-               bx_retraceIdx = EMPTY_VALUE;
-               bx_top = bx_aP;
-               bx_bottom = bx_aP;
-               bx_extreme = bx_aP;
-               bx_extremeIdx = bx_aI;
-               bx_confirmLvl = calcConfirmLevel(bx_aP, bx_aP, DIR_DOWN, InpBxConfirmRatio);
+               bx_top = iHigh(_Symbol, _Period, 0);
+               bx_extreme = iHigh(_Symbol, _Period, 0);
+               bx_extremeIdx = iTime(_Symbol, _Period, 0);
+               bxNewExt = true;
             }
          }
-         else if((bx_phase == PHASE_BUILDING))
+         else
          {
-            bool bxNewExt = false;
+            if((iLow(_Symbol, _Period, 0) < bx_bottom))
+            {
+               bx_bottom = iLow(_Symbol, _Period, 0);
+               bx_extreme = iLow(_Symbol, _Period, 0);
+               bx_extremeIdx = iTime(_Symbol, _Period, 0);
+               bxNewExt = true;
+            }
+         }
+         if(bxNewExt)
+         {
+            bx_barsSince = 0;
+            bx_locked = false;
+         }
+         else
+         {
+            bx_barsSince += 1;
+         }
+         if((!bx_locked && (bx_barsSince >= InpBxLookback)))
+         {
+            bx_locked = true;
+         }
+         if(bx_locked)
+         {
+            bx_confirmLvl = calcConfirmLevel(bx_top, bx_bottom, bx_dir, InpBxConfirmRatio);
+            bool bxConf = false;
             if((bx_dir == DIR_UP))
             {
-               if((high > bx_top))
-               {
-                  bx_top = high;
-                  bx_extreme = high;
-                  bx_extremeIdx = time;
-                  bxNewExt = true;
-               }
+               bxConf = (iLow(_Symbol, _Period, 0) <= bx_confirmLvl);
             }
             else
             {
-               if((low < bx_bottom))
-               {
-                  bx_bottom = low;
-                  bx_extreme = low;
-                  bx_extremeIdx = time;
-                  bxNewExt = true;
-               }
+               bxConf = (iHigh(_Symbol, _Period, 0) >= bx_confirmLvl);
             }
-            if(bxNewExt)
+            if(bxConf)
             {
-               bx_barsSince = 0;
-               bx_locked = false;
-            }
-            else
-            {
-               bx_barsSince += 1;
-            }
-            if((!bx_locked && (bx_barsSince >= InpBxLookback)))
-            {
-               bx_locked = true;
-            }
-            if(bx_locked)
-            {
-               bx_confirmLvl = calcConfirmLevel(bx_top, bx_bottom, bx_dir, InpBxConfirmRatio);
-               bool bxConf = false;
+               bx_phase = PHASE_CONFIRMED;
                if((bx_dir == DIR_UP))
                {
-                  bxConf = (low <= bx_confirmLvl);
+                  bx_retrace = iLow(_Symbol, _Period, 0);
+                  bx_retraceIdx = iTime(_Symbol, _Period, 0);
                }
                else
                {
-                  bxConf = (high >= bx_confirmLvl);
-               }
-               if(bxConf)
-               {
-                  bx_phase = PHASE_CONFIRMED;
-                  if((bx_dir == DIR_UP))
-                  {
-                     bx_retrace = low;
-                     bx_retraceIdx = time;
-                  }
-                  else
-                  {
-                     bx_retrace = high;
-                     bx_retraceIdx = time;
-                  }
+                  bx_retrace = iHigh(_Symbol, _Period, 0);
+                  bx_retraceIdx = iTime(_Symbol, _Period, 0);
                }
             }
          }
-         else if((bx_phase == PHASE_CONFIRMED))
+      }
+      else if((bx_phase == PHASE_CONFIRMED))
+      {
+         if((bx_dir == DIR_UP))
          {
-            if((bx_dir == DIR_UP))
+            if(((bx_retrace == EMPTY_VALUE) || (iLow(_Symbol, _Period, 0) < bx_retrace)))
             {
-               if(((bx_retrace == EMPTY_VALUE) || (low < bx_retrace)))
+               bx_retrace = iLow(_Symbol, _Period, 0);
+               bx_retraceIdx = iTime(_Symbol, _Period, 0);
+            }
+         }
+         else
+         {
+            if(((bx_retrace == EMPTY_VALUE) || (iHigh(_Symbol, _Period, 0) > bx_retrace)))
+            {
+               bx_retrace = iHigh(_Symbol, _Period, 0);
+               bx_retraceIdx = iTime(_Symbol, _Period, 0);
+            }
+         }
+         if((bx_dir == DIR_UP))
+         {
+            if((iClose(_Symbol, _Period, 0) > bx_top))
+            {
+               bxBreak = 1;
+            }
+            else if((iClose(_Symbol, _Period, 0) < bx_bottom))
+            {
+               bxBreak = (-1);
+            }
+         }
+         else
+         {
+            if((iClose(_Symbol, _Period, 0) < bx_bottom))
+            {
+               bxBreak = 1;
+            }
+            else if((iClose(_Symbol, _Period, 0) > bx_top))
+            {
+               bxBreak = (-1);
+            }
+         }
+         if((bxBreak != 0))
+         {
+            if((bxBreak == 1))
+            {
+               if((bx_dir == DIR_UP))
                {
-                  bx_retrace = low;
-                  bx_retraceIdx = time;
+                  double bx_rP = AB_nz(bx_retrace, bx_bottom);
+                  double bx_rI = AB_nz(bx_retraceIdx, iTime(_Symbol, _Period, 0));
+                  bx_phase = PHASE_BUILDING;
+                  bx_dir = DIR_UP;
+                  bx_anchor = bx_rP;
+                  bx_startIdx = bx_rI;
+                  bx_barsSince = 0;
+                  bx_locked = false;
+                  bx_retrace = EMPTY_VALUE;
+                  bx_retraceIdx = EMPTY_VALUE;
+                  bx_bottom = bx_rP;
+                  bx_top = iHigh(_Symbol, _Period, 0);
+                  bx_extreme = iHigh(_Symbol, _Period, 0);
+                  bx_extremeIdx = iTime(_Symbol, _Period, 0);
+               }
+               else
+               {
+                  double bx_rP = AB_nz(bx_retrace, bx_top);
+                  double bx_rI = AB_nz(bx_retraceIdx, iTime(_Symbol, _Period, 0));
+                  bx_phase = PHASE_BUILDING;
+                  bx_dir = DIR_DOWN;
+                  bx_anchor = bx_rP;
+                  bx_startIdx = bx_rI;
+                  bx_barsSince = 0;
+                  bx_locked = false;
+                  bx_retrace = EMPTY_VALUE;
+                  bx_retraceIdx = EMPTY_VALUE;
+                  bx_top = bx_rP;
+                  bx_bottom = iLow(_Symbol, _Period, 0);
+                  bx_extreme = iLow(_Symbol, _Period, 0);
+                  bx_extremeIdx = iTime(_Symbol, _Period, 0);
                }
             }
             else
             {
-               if(((bx_retrace == EMPTY_VALUE) || (high > bx_retrace)))
+               if((bx_dir == DIR_UP))
                {
-                  bx_retrace = high;
-                  bx_retraceIdx = time;
-               }
-            }
-            if((bx_dir == DIR_UP))
-            {
-               if((close > bx_top))
-               {
-                  bxBreak = 1;
-               }
-               else if((close < bx_bottom))
-               {
-                  bxBreak = (-1);
-               }
-            }
-            else
-            {
-               if((close < bx_bottom))
-               {
-                  bxBreak = 1;
-               }
-               else if((close > bx_top))
-               {
-                  bxBreak = (-1);
-               }
-            }
-            if((bxBreak != 0))
-            {
-               if((bxBreak == 1))
-               {
-                  if((bx_dir == DIR_UP))
-                  {
-                     double bx_rP = AB_nz(bx_retrace, bx_bottom);
-                     double bx_rI = AB_nz(bx_retraceIdx, time);
-                     bx_phase = PHASE_BUILDING;
-                     bx_dir = DIR_UP;
-                     bx_anchor = bx_rP;
-                     bx_startIdx = bx_rI;
-                     bx_barsSince = 0;
-                     bx_locked = false;
-                     bx_retrace = EMPTY_VALUE;
-                     bx_retraceIdx = EMPTY_VALUE;
-                     bx_bottom = bx_rP;
-                     bx_top = high;
-                     bx_extreme = high;
-                     bx_extremeIdx = time;
-                  }
-                  else
-                  {
-                     double bx_rP = AB_nz(bx_retrace, bx_top);
-                     double bx_rI = AB_nz(bx_retraceIdx, time);
-                     bx_phase = PHASE_BUILDING;
-                     bx_dir = DIR_DOWN;
-                     bx_anchor = bx_rP;
-                     bx_startIdx = bx_rI;
-                     bx_barsSince = 0;
-                     bx_locked = false;
-                     bx_retrace = EMPTY_VALUE;
-                     bx_retraceIdx = EMPTY_VALUE;
-                     bx_top = bx_rP;
-                     bx_bottom = low;
-                     bx_extreme = low;
-                     bx_extremeIdx = time;
-                  }
+                  double bx_eI = AB_nz(bx_extremeIdx, iTime(_Symbol, _Period, 0));
+                  bx_phase = PHASE_BUILDING;
+                  bx_dir = DIR_DOWN;
+                  bx_anchor = bx_top;
+                  bx_startIdx = bx_eI;
+                  bx_barsSince = 0;
+                  bx_locked = false;
+                  bx_retrace = EMPTY_VALUE;
+                  bx_retraceIdx = EMPTY_VALUE;
+                  bx_top = bx_top;
+                  bx_bottom = iLow(_Symbol, _Period, 0);
+                  bx_extreme = iLow(_Symbol, _Period, 0);
+                  bx_extremeIdx = iTime(_Symbol, _Period, 0);
                }
                else
                {
-                  if((bx_dir == DIR_UP))
-                  {
-                     double bx_eI = AB_nz(bx_extremeIdx, time);
-                     bx_phase = PHASE_BUILDING;
-                     bx_dir = DIR_DOWN;
-                     bx_anchor = bx_top;
-                     bx_startIdx = bx_eI;
-                     bx_barsSince = 0;
-                     bx_locked = false;
-                     bx_retrace = EMPTY_VALUE;
-                     bx_retraceIdx = EMPTY_VALUE;
-                     bx_top = bx_top;
-                     bx_bottom = low;
-                     bx_extreme = low;
-                     bx_extremeIdx = time;
-                  }
-                  else
-                  {
-                     double bx_eI = AB_nz(bx_extremeIdx, time);
-                     bx_phase = PHASE_BUILDING;
-                     bx_dir = DIR_UP;
-                     bx_anchor = bx_bottom;
-                     bx_startIdx = bx_eI;
-                     bx_barsSince = 0;
-                     bx_locked = false;
-                     bx_retrace = EMPTY_VALUE;
-                     bx_retraceIdx = EMPTY_VALUE;
-                     bx_bottom = bx_bottom;
-                     bx_top = high;
-                     bx_extreme = high;
-                     bx_extremeIdx = time;
-                  }
+                  double bx_eI = AB_nz(bx_extremeIdx, iTime(_Symbol, _Period, 0));
+                  bx_phase = PHASE_BUILDING;
+                  bx_dir = DIR_UP;
+                  bx_anchor = bx_bottom;
+                  bx_startIdx = bx_eI;
+                  bx_barsSince = 0;
+                  bx_locked = false;
+                  bx_retrace = EMPTY_VALUE;
+                  bx_retraceIdx = EMPTY_VALUE;
+                  bx_bottom = bx_bottom;
+                  bx_top = iHigh(_Symbol, _Period, 0);
+                  bx_extreme = iHigh(_Symbol, _Period, 0);
+                  bx_extremeIdx = iTime(_Symbol, _Period, 0);
                }
-               bx_confirmLvl = calcConfirmLevel(bx_top, bx_bottom, bx_dir, InpBxConfirmRatio);
             }
+            bx_confirmLvl = calcConfirmLevel(bx_top, bx_bottom, bx_dir, InpBxConfirmRatio);
          }
       }
-      if((sig_pendingA && true))
+   }
+   if((sig_pendingA && true))
+   {
+      double xc_qty = calcQty(sig_entry, sig_sl);
+      if((!(xc_qty == EMPTY_VALUE) && (xc_qty > 0)))
       {
-         double xc_qty = calcQty(sig_entry, sig_sl);
-         if((!(xc_qty == EMPTY_VALUE) && (xc_qty > 0)))
+         if((sig_dir == DIR_UP))
          {
-            if((sig_dir == DIR_UP))
+            if(InpFragmented)
             {
-               if(InpFragmented)
-               {
-                  double xc_qty3 = (xc_qty / 3);
-                  strategy.entry("SigA_50", /* strategy.long */);
-                  strategy.entry("SigA_618", /* strategy.long */);
-                  strategy.entry("SigA_764", /* strategy.long */);
-               }
-               else
-               {
-                  strategy.entry("SigA", /* strategy.long */);
-               }
-               trade_entry = sig_entry;
-               trade_sl = sig_sl;
-               strategy.exit("SL_A");
-               if(InpFragmented)
-               {
-                  strategy.exit("SL_A618");
-                  strategy.exit("SL_A764");
-               }
+               double xc_qty3 = (xc_qty / 3);
+               AB_StrategyEntry("SigA_50", ORDER_TYPE_BUY, xc_qty3, sig_entry, 0);
+               AB_StrategyEntry("SigA_618", ORDER_TYPE_BUY, xc_qty3, sig_entry618, 0);
+               AB_StrategyEntry("SigA_764", ORDER_TYPE_BUY, xc_qty3, sig_entry764, 0);
             }
             else
             {
-               if(InpFragmented)
-               {
-                  double xc_qty3 = (xc_qty / 3);
-                  strategy.entry("SigA_50", /* strategy.short */);
-                  strategy.entry("SigA_618", /* strategy.short */);
-                  strategy.entry("SigA_764", /* strategy.short */);
-               }
-               else
-               {
-                  strategy.entry("SigA", /* strategy.short */);
-               }
-               trade_entry = sig_entry;
-               trade_sl = sig_sl;
-               strategy.exit("SL_A");
-               if(InpFragmented)
-               {
-                  strategy.exit("SL_A618");
-                  strategy.exit("SL_A764");
-               }
+               AB_StrategyEntry("SigA", ORDER_TYPE_BUY, xc_qty, 0, 0);
             }
-            dailyTrades += 1;
-            sig_pendingA = false;
-         }
-      }
-      if((sig_pendingB && true))
-      {
-         double xc_qty = calcQty(sig_entry, sig_sl);
-         if((!(xc_qty == EMPTY_VALUE) && (xc_qty > 0)))
-         {
-            if((sig_dir == DIR_UP))
+            trade_entry = sig_entry;
+            trade_sl = sig_sl;
+            AB_StrategyExit("SL_A", (InpFragmented ? "SigA_50" : "SigA"), sig_sl, 0);
+            if(InpFragmented)
             {
-               strategy.entry("SigB", /* strategy.long */);
-               trade_entry = sig_entry;
-               trade_sl = sig_sl;
-               strategy.exit("SL_B");
+               AB_StrategyExit("SL_A618", "SigA_618", sig_sl, 0);
+               AB_StrategyExit("SL_A764", "SigA_764", sig_sl, 0);
+            }
+         }
+         else
+         {
+            if(InpFragmented)
+            {
+               double xc_qty3 = (xc_qty / 3);
+               AB_StrategyEntry("SigA_50", ORDER_TYPE_SELL, xc_qty3, sig_entry, 0);
+               AB_StrategyEntry("SigA_618", ORDER_TYPE_SELL, xc_qty3, sig_entry618, 0);
+               AB_StrategyEntry("SigA_764", ORDER_TYPE_SELL, xc_qty3, sig_entry764, 0);
             }
             else
             {
-               strategy.entry("SigB", /* strategy.short */);
-               trade_entry = sig_entry;
-               trade_sl = sig_sl;
-               strategy.exit("SL_B");
+               AB_StrategyEntry("SigA", ORDER_TYPE_SELL, xc_qty, 0, 0);
             }
-            dailyTrades += 1;
-            sig_pendingB = false;
-         }
-      }
-      double ma500 = ta.sma(close, InpMaLength);
-      double maBullish = (!InpUseMaFilter || (close > ma500));
-      double maBearish = (!InpUseMaFilter || (close < ma500));
-      double inLondon = /* time(timeframe.period, InpSessionLon, "UTC") */;
-      double inNY = /* time(timeframe.period, InpSessionNY, "UTC") */;
-      double inSession = (!InpUseSession || ((inLondon > 0) || (inNY > 0)));
-      double isNewDay = (ta.change(/* time("D") */) != 0);
-      if(isNewDay)
-      {
-         dailyTrades = 0;
-      }
-      double canTrade = (dailyTrades < InpMaxTrades);
-      if((true && (bx_phase == PHASE_CONFIRMED)))
-      {
-         if((((InpSigA && (/* strategy.position_size */ == 0)) && canTrade) && inSession))
-         {
-            // TODO: tuple unpack — f50, f618, f764 = updateFibLevels(bx_top, bx_bottom, bx_dir)
-            // double f50 = ???;  // element [0]
-            // double f618 = ???;  // element [1]
-            // double f764 = ???;  // element [2]
-            bx_fib50 = f50;
-            bx_fib618 = f618;
-            bx_fib764 = f764;
-            if(((bx_dir == DIR_UP) && maBullish))
+            trade_entry = sig_entry;
+            trade_sl = sig_sl;
+            AB_StrategyExit("SL_A", (InpFragmented ? "SigA_50" : "SigA"), sig_sl, 0);
+            if(InpFragmented)
             {
-               double sg_touchedZone = ((low <= f50) && (close > f50));
-               double sg_rejected = (isRejectionCandle(DIR_UP) || ((close > open) && (close > f50)));
-               if((sg_touchedZone && sg_rejected))
-               {
-                  sig_pendingA = true;
-                  sig_dir = DIR_UP;
-                  if(InpFragmented)
-                  {
-                     sig_entry = f50;
-                     sig_entry618 = f618;
-                     sig_entry764 = f764;
-                  }
-                  else
-                  {
-                     sig_entry = f50;
-                  }
-                  sig_sl = bx_bottom;
-               }
-            }
-            else if(((bx_dir == DIR_DOWN) && maBearish))
-            {
-               double sg_touchedZone = ((high >= f50) && (close < f50));
-               double sg_rejected = (isRejectionCandle(DIR_DOWN) || ((close < open) && (close < f50)));
-               if((sg_touchedZone && sg_rejected))
-               {
-                  sig_pendingA = true;
-                  sig_dir = DIR_DOWN;
-                  if(InpFragmented)
-                  {
-                     sig_entry = f50;
-                     sig_entry618 = f618;
-                     sig_entry764 = f764;
-                  }
-                  else
-                  {
-                     sig_entry = f50;
-                  }
-                  sig_sl = bx_top;
-               }
+               AB_StrategyExit("SL_A618", "SigA_618", sig_sl, 0);
+               AB_StrategyExit("SL_A764", "SigA_764", sig_sl, 0);
             }
          }
-         if(((((InpSigB && (bxBreak == 1)) && (/* strategy.position_size */ == 0)) && canTrade) && inSession))
+         dailyTrades += 1;
+         sig_pendingA = false;
+      }
+   }
+   if((sig_pendingB && true))
+   {
+      double xc_qty = calcQty(sig_entry, sig_sl);
+      if((!(xc_qty == EMPTY_VALUE) && (xc_qty > 0)))
+      {
+         if((sig_dir == DIR_UP))
          {
-            if(((bx_dir == DIR_UP) && maBullish))
+            AB_StrategyEntry("SigB", ORDER_TYPE_BUY, xc_qty, 0, 0);
+            trade_entry = sig_entry;
+            trade_sl = sig_sl;
+            AB_StrategyExit("SL_B", "SigB", sig_sl, 0);
+         }
+         else
+         {
+            AB_StrategyEntry("SigB", ORDER_TYPE_SELL, xc_qty, 0, 0);
+            trade_entry = sig_entry;
+            trade_sl = sig_sl;
+            AB_StrategyExit("SL_B", "SigB", sig_sl, 0);
+         }
+         dailyTrades += 1;
+         sig_pendingB = false;
+      }
+   }
+   double ma500 = AB_SMA((int)(InpMaLength));
+   double maBullish = (!InpUseMaFilter || (iClose(_Symbol, _Period, 0) > ma500));
+   double maBearish = (!InpUseMaFilter || (iClose(_Symbol, _Period, 0) < ma500));
+   double inLondon = AB_InSession(InpSessionLon, "UTC");
+   double inNY = AB_InSession(InpSessionNY, "UTC");
+   double inSession = (!InpUseSession || ((inLondon > 0) || (inNY > 0)));
+   double isNewDay = ((iTime(_Symbol, _Period, 0) - iTime(_Symbol, _Period, 0)) != 0);
+   if(isNewDay)
+   {
+      dailyTrades = 0;
+   }
+   double canTrade = (dailyTrades < InpMaxTrades);
+   if((true && (bx_phase == PHASE_CONFIRMED)))
+   {
+      if((((InpSigA && (AB_PositionSize() == 0)) && canTrade) && inSession))
+      {
+         AB_T_updateFibLevels _tup_0 = updateFibLevels(bx_top, bx_bottom, bx_dir);
+         double f50 = _tup_0.e0;
+         double f618 = _tup_0.e1;
+         double f764 = _tup_0.e2;
+         bx_fib50 = f50;
+         bx_fib618 = f618;
+         bx_fib764 = f764;
+         if(((bx_dir == DIR_UP) && maBullish))
+         {
+            double sg_touchedZone = ((iLow(_Symbol, _Period, 0) <= f50) && (iClose(_Symbol, _Period, 0) > f50));
+            double sg_rejected = (isRejectionCandle(DIR_UP) || ((iClose(_Symbol, _Period, 0) > iOpen(_Symbol, _Period, 0)) && (iClose(_Symbol, _Period, 0) > f50)));
+            if((sg_touchedZone && sg_rejected))
             {
-               sig_pendingB = true;
+               sig_pendingA = true;
                sig_dir = DIR_UP;
-               sig_entry = close;
+               if(InpFragmented)
+               {
+                  sig_entry = f50;
+                  sig_entry618 = f618;
+                  sig_entry764 = f764;
+               }
+               else
+               {
+                  sig_entry = f50;
+               }
                sig_sl = bx_bottom;
             }
-            else if(((bx_dir == DIR_DOWN) && maBearish))
+         }
+         else if(((bx_dir == DIR_DOWN) && maBearish))
+         {
+            double sg_touchedZone = ((iHigh(_Symbol, _Period, 0) >= f50) && (iClose(_Symbol, _Period, 0) < f50));
+            double sg_rejected = (isRejectionCandle(DIR_DOWN) || ((iClose(_Symbol, _Period, 0) < iOpen(_Symbol, _Period, 0)) && (iClose(_Symbol, _Period, 0) < f50)));
+            if((sg_touchedZone && sg_rejected))
             {
-               sig_pendingB = true;
+               sig_pendingA = true;
                sig_dir = DIR_DOWN;
-               sig_entry = close;
+               if(InpFragmented)
+               {
+                  sig_entry = f50;
+                  sig_entry618 = f618;
+                  sig_entry764 = f764;
+               }
+               else
+               {
+                  sig_entry = f50;
+               }
                sig_sl = bx_top;
             }
          }
       }
-      if((true && (bxBreak != 0)))
+      if(((((InpSigB && (bxBreak == 1)) && (AB_PositionSize() == 0)) && canTrade) && inSession))
       {
-         sig_pendingA = false;
-      }
-      if(((true && sig_pendingA) && !(bx_fib764 == EMPTY_VALUE)))
-      {
-         if(((sig_dir == DIR_UP) && (close < bx_fib764)))
+         if(((bx_dir == DIR_UP) && maBullish))
          {
-            sig_pendingA = false;
+            sig_pendingB = true;
+            sig_dir = DIR_UP;
+            sig_entry = iClose(_Symbol, _Period, 0);
+            sig_sl = bx_bottom;
          }
-         else if(((sig_dir == DIR_DOWN) && (close > bx_fib764)))
+         else if(((bx_dir == DIR_DOWN) && maBearish))
          {
-            sig_pendingA = false;
-         }
-      }
-      if((bxBreak != 0))
-      {
-         if(!(bx_boxDraw == EMPTY_VALUE))
-         {
-            ObjectSetInteger(0, bx_boxDraw, OBJPROP_BGCOLOR, AB_ApplyAlpha(clrGray, 80));
-            ObjectSetInteger(0, bx_boxDraw, OBJPROP_COLOR, AB_ApplyAlpha(clrGray, 40));
-         }
-         bx_boxDraw = EMPTY_VALUE;
-         bx_midLine = EMPTY_VALUE;
-         AB_DeleteObject(bx_fibLine50);
-         AB_DeleteObject(bx_fibLine618);
-         AB_DeleteObject(bx_fibLine764);
-         bx_fibLine50 = EMPTY_VALUE;
-         bx_fibLine618 = EMPTY_VALUE;
-         bx_fibLine764 = EMPTY_VALUE;
-      }
-      if((InpShowBoxes && (bx_phase != PHASE_NONE)))
-      {
-         double bxCol = ((bx_phase == PHASE_BUILDING) ? AB_ApplyAlpha(C'128,0,128', 75) : AB_ApplyAlpha(clrBlue, 70));
-         double bxBrd = ((bx_phase == PHASE_BUILDING) ? AB_ApplyAlpha(C'128,0,128', 30) : AB_ApplyAlpha(clrBlue, 20));
-         if(!(bx_boxDraw == EMPTY_VALUE))
-         {
-            ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, time);
-            ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 0, bx_top);
-            ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 1, bx_bottom);
-            ObjectSetInteger(0, bx_boxDraw, OBJPROP_BGCOLOR, bxCol);
-            ObjectSetInteger(0, bx_boxDraw, OBJPROP_COLOR, bxBrd);
-         }
-         else
-         {
-            bx_boxDraw = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), bx_startIdx, bx_top, time, bx_bottom, bxCol, bxBrd);
-         }
-         double bxMid = (bx_bottom + ((bx_top - bx_bottom) * 0.5));
-         if(!(bx_midLine == EMPTY_VALUE))
-         {
-            ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 0, bxMid);
-            ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, time); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 1, bxMid);
-         }
-         else
-         {
-            bx_midLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_startIdx, bxMid, time, bxMid, AB_ApplyAlpha(clrYellow, 30), STYLE_DASH, 1);
-         }
-      }
-      if((InpShowFib && (bx_phase == PHASE_CONFIRMED)))
-      {
-         // TODO: tuple unpack — f50, f618, f764 = updateFibLevels(bx_top, bx_bottom, bx_dir)
-         // double f50 = ???;  // element [0]
-         // double f618 = ???;  // element [1]
-         // double f764 = ???;  // element [2]
-         double fibCol = AB_ApplyAlpha(clrOrange, 40);
-         if(!(bx_fibLine50 == EMPTY_VALUE))
-         {
-            ObjectSetInteger(0, bx_fibLine50, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_fibLine50, OBJPROP_PRICE, 0, f50);
-            ObjectSetInteger(0, bx_fibLine50, OBJPROP_TIME, 1, time); ObjectSetDouble(0, bx_fibLine50, OBJPROP_PRICE, 1, f50);
-            ObjectSetInteger(0, bx_fibLine618, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_fibLine618, OBJPROP_PRICE, 0, f618);
-            ObjectSetInteger(0, bx_fibLine618, OBJPROP_TIME, 1, time); ObjectSetDouble(0, bx_fibLine618, OBJPROP_PRICE, 1, f618);
-            ObjectSetInteger(0, bx_fibLine764, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_fibLine764, OBJPROP_PRICE, 0, f764);
-            ObjectSetInteger(0, bx_fibLine764, OBJPROP_TIME, 1, time); ObjectSetDouble(0, bx_fibLine764, OBJPROP_PRICE, 1, f764);
-         }
-         else
-         {
-            bx_fibLine50 = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_startIdx, f50, time, f50, fibCol, STYLE_DOT, 1);
-            bx_fibLine618 = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_startIdx, f618, time, f618, fibCol, STYLE_DOT, 1);
-            bx_fibLine764 = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_startIdx, f764, time, f764, fibCol, STYLE_DOT, 1);
-         }
-      }
-      if(((bx_phase != PHASE_NONE) && !(bx_boxDraw == EMPTY_VALUE)))
-      {
-         double bxLiveTop = ((bx_dir == DIR_UP) ? math.max(bx_top, high) : bx_top);
-         double bxLiveBottom = ((bx_dir == DIR_DOWN) ? math.min(bx_bottom, low) : bx_bottom);
-         ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, time);
-         ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 0, bxLiveTop);
-         ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 1, bxLiveBottom);
-         if(!(bx_midLine == EMPTY_VALUE))
-         {
-            double bxLiveMid = (bxLiveBottom + ((bxLiveTop - bxLiveBottom) * 0.5));
-            ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 0, bxLiveMid);
-            ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, time); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 1, bxLiveMid);
+            sig_pendingB = true;
+            sig_dir = DIR_DOWN;
+            sig_entry = iClose(_Symbol, _Period, 0);
+            sig_sl = bx_top;
          }
       }
    }
-
-   return(rates_total);
+   if((true && (bxBreak != 0)))
+   {
+      sig_pendingA = false;
+   }
+   if(((true && sig_pendingA) && !(bx_fib764 == EMPTY_VALUE)))
+   {
+      if(((sig_dir == DIR_UP) && (iClose(_Symbol, _Period, 0) < bx_fib764)))
+      {
+         sig_pendingA = false;
+      }
+      else if(((sig_dir == DIR_DOWN) && (iClose(_Symbol, _Period, 0) > bx_fib764)))
+      {
+         sig_pendingA = false;
+      }
+   }
+   if((bxBreak != 0))
+   {
+      if(!(bx_boxDraw == EMPTY_VALUE))
+      {
+         ObjectSetInteger(0, bx_boxDraw, OBJPROP_BGCOLOR, AB_ApplyAlpha(clrGray, 80));
+         ObjectSetInteger(0, bx_boxDraw, OBJPROP_COLOR, AB_ApplyAlpha(clrGray, 40));
+      }
+      bx_boxDraw = EMPTY_VALUE;
+      bx_midLine = EMPTY_VALUE;
+      AB_DeleteObject(bx_fibLine50);
+      AB_DeleteObject(bx_fibLine618);
+      AB_DeleteObject(bx_fibLine764);
+      bx_fibLine50 = EMPTY_VALUE;
+      bx_fibLine618 = EMPTY_VALUE;
+      bx_fibLine764 = EMPTY_VALUE;
+   }
+   if((InpShowBoxes && (bx_phase != PHASE_NONE)))
+   {
+      double bxCol = ((bx_phase == PHASE_BUILDING) ? AB_ApplyAlpha(C'128,0,128', 75) : AB_ApplyAlpha(clrBlue, 70));
+      double bxBrd = ((bx_phase == PHASE_BUILDING) ? AB_ApplyAlpha(C'128,0,128', 30) : AB_ApplyAlpha(clrBlue, 20));
+      if(!(bx_boxDraw == EMPTY_VALUE))
+      {
+         ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, iTime(_Symbol, _Period, 0));
+         ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 0, bx_top);
+         ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 1, bx_bottom);
+         ObjectSetInteger(0, bx_boxDraw, OBJPROP_BGCOLOR, bxCol);
+         ObjectSetInteger(0, bx_boxDraw, OBJPROP_COLOR, bxBrd);
+      }
+      else
+      {
+         bx_boxDraw = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), bx_startIdx, bx_top, iTime(_Symbol, _Period, 0), bx_bottom, bxCol, bxBrd);
+      }
+      double bxMid = (bx_bottom + ((bx_top - bx_bottom) * 0.5));
+      if(!(bx_midLine == EMPTY_VALUE))
+      {
+         ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 0, bxMid);
+         ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, iTime(_Symbol, _Period, 0)); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 1, bxMid);
+      }
+      else
+      {
+         bx_midLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_startIdx, bxMid, iTime(_Symbol, _Period, 0), bxMid, AB_ApplyAlpha(clrYellow, 30), STYLE_DASH, 1);
+      }
+   }
+   if((InpShowFib && (bx_phase == PHASE_CONFIRMED)))
+   {
+      AB_T_updateFibLevels _tup_1 = updateFibLevels(bx_top, bx_bottom, bx_dir);
+      double f50 = _tup_1.e0;
+      double f618 = _tup_1.e1;
+      double f764 = _tup_1.e2;
+      double fibCol = AB_ApplyAlpha(clrOrange, 40);
+      if(!(bx_fibLine50 == EMPTY_VALUE))
+      {
+         ObjectSetInteger(0, bx_fibLine50, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_fibLine50, OBJPROP_PRICE, 0, f50);
+         ObjectSetInteger(0, bx_fibLine50, OBJPROP_TIME, 1, iTime(_Symbol, _Period, 0)); ObjectSetDouble(0, bx_fibLine50, OBJPROP_PRICE, 1, f50);
+         ObjectSetInteger(0, bx_fibLine618, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_fibLine618, OBJPROP_PRICE, 0, f618);
+         ObjectSetInteger(0, bx_fibLine618, OBJPROP_TIME, 1, iTime(_Symbol, _Period, 0)); ObjectSetDouble(0, bx_fibLine618, OBJPROP_PRICE, 1, f618);
+         ObjectSetInteger(0, bx_fibLine764, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_fibLine764, OBJPROP_PRICE, 0, f764);
+         ObjectSetInteger(0, bx_fibLine764, OBJPROP_TIME, 1, iTime(_Symbol, _Period, 0)); ObjectSetDouble(0, bx_fibLine764, OBJPROP_PRICE, 1, f764);
+      }
+      else
+      {
+         bx_fibLine50 = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_startIdx, f50, iTime(_Symbol, _Period, 0), f50, fibCol, STYLE_DOT, 1);
+         bx_fibLine618 = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_startIdx, f618, iTime(_Symbol, _Period, 0), f618, fibCol, STYLE_DOT, 1);
+         bx_fibLine764 = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_startIdx, f764, iTime(_Symbol, _Period, 0), f764, fibCol, STYLE_DOT, 1);
+      }
+   }
+   if(((bx_phase != PHASE_NONE) && !(bx_boxDraw == EMPTY_VALUE)))
+   {
+      double bxLiveTop = ((bx_dir == DIR_UP) ? MathMax(bx_top, iHigh(_Symbol, _Period, 0)) : bx_top);
+      double bxLiveBottom = ((bx_dir == DIR_DOWN) ? MathMin(bx_bottom, iLow(_Symbol, _Period, 0)) : bx_bottom);
+      ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, iTime(_Symbol, _Period, 0));
+      ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 0, bxLiveTop);
+      ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 1, bxLiveBottom);
+      if(!(bx_midLine == EMPTY_VALUE))
+      {
+         double bxLiveMid = (bxLiveBottom + ((bxLiveTop - bxLiveBottom) * 0.5));
+         ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 0, bxLiveMid);
+         ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, iTime(_Symbol, _Period, 0)); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 1, bxLiveMid);
+      }
+   }
 }
 

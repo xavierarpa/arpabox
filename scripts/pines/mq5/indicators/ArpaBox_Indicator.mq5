@@ -22,56 +22,56 @@
 
 
 input group "BX_GRP_BOX"
-input bool   InpBxEnabled         = true             // Enable
-input int    InpBxBarLimit        = 100              // Bar Limit
-input int    InpBxLookback        = 1                // Swing Lookback
-input double InpBxConfirmRatio    = 0.5              // Confirm Ratio
-input color  Inp_BX_BUILD_COLOR   = AB_ApplyAlpha("#000000", 50)  // Building
-input color  Inp_BX_CONFIRM_COLOR = AB_ApplyAlpha("#ffffff", 50)  // Confirmed
-input color  Inp_BX_BROKEN_COLOR  = AB_ApplyAlpha("#ffffff", 90)  // Broken
-input color  Inp_BX_CONFIRM_LINE_COLOR = AB_ApplyAlpha("#ffffff", 0)  // Confirm Lines
-input bool   InpBxShowEntries     = true             // Show Entry Signals
-input color  Inp_BX_ENTRY_COLOR   = AB_ApplyAlpha(clrLime, 0)  // Entry Signal
+input bool   InpBxEnabled         = true           ;  // Enable
+input int    InpBxBarLimit        = 100            ;  // Bar Limit
+input int    InpBxLookback        = 1              ;  // Swing Lookback
+input double InpBxConfirmRatio    = 0.5            ;  // Confirm Ratio
+input color  Inp_BX_BUILD_COLOR   = clrGray        ;  // Building
+input color  Inp_BX_CONFIRM_COLOR = clrGray        ;  // Confirmed
+input color  Inp_BX_BROKEN_COLOR  = clrGray        ;  // Broken
+input color  Inp_BX_CONFIRM_LINE_COLOR = clrGray        ;  // Confirm Lines
+input bool   InpBxShowEntries     = true           ;  // Show Entry Signals
+input color  Inp_BX_ENTRY_COLOR   = clrGray        ;  // Entry Signal
 
 input group "MV_GRP_BOX"
-input bool   Inp_maEnabled        = true             // Enable MA
-input int    Inp_maLength         = 500              // MA Length
+input bool   Inp_maEnabled        = true           ;  // Enable MA
+input int    Inp_maLength         = 500            ;  // MA Length
 
 input group "PV_GRP"
-input int    Inp_pv_i_lookback    = 1                // Swing Lookback
-input bool   InpShowRaw           = false            // Show Raw Pivots
-input color  Inp_COL_RAW          = AB_ApplyAlpha(clrYellow, 20)  // Raw Pivots
-input bool   InpShowIDs           = false            // Show Pivot IDs
-input bool   InpShowAB            = false            // Show AB Lines
-input color  Inp_COL_AB_ACTIVE    = AB_ApplyAlpha(clrYellow, 50)  // Active
-input color  Inp_COL_AB_BROKEN    = "#84fd73"        // Broken
-input bool   InpShowLinks         = false            // Show Links
-input color  Inp_COL_LINK         = AB_ApplyAlpha("#ffa600", 20)  // Normal (orange)
-input color  Inp_COL_LINK_INV_H   = AB_ApplyAlpha(clrGreen, 20)  // Inverted H<L (green)
-input color  Inp_COL_LINK_INV_L   = AB_ApplyAlpha(clrRed, 20)  // Inverted L>H (red)
-input color  Inp_COL_LINK_WHITE   = AB_ApplyAlpha(clrBlue, 20)  // Anchor (blue)
-input color  Inp_COL_LINK_GRAY    = AB_ApplyAlpha(clrGray, 20)  // No record (gray)
-input bool   Inp_pv_i_showBoxes   = false            // Show Boxes
-input color  Inp_COL_PB_BRD       = AB_ApplyAlpha(clrYellow, 30)  // Normal Border
-input color  Inp_COL_PB_BG        = AB_ApplyAlpha(clrYellow, 90)  // Normal Fill
-input color  Inp_COL_PB_BLUE_BRD  = AB_ApplyAlpha(clrBlue, 30)  // Anchor Border
-input color  Inp_COL_PB_BLUE_BG   = AB_ApplyAlpha(clrBlue, 90)  // Anchor Fill
+input int    Inp_pv_i_lookback    = 1              ;  // Swing Lookback
+input bool   InpShowRaw           = false          ;  // Show Raw Pivots
+input color  Inp_COL_RAW          = clrGray        ;  // Raw Pivots
+input bool   InpShowIDs           = false          ;  // Show Pivot IDs
+input bool   InpShowAB            = false          ;  // Show AB Lines
+input color  Inp_COL_AB_ACTIVE    = clrGray        ;  // Active
+input color  Inp_COL_AB_BROKEN    = C'132,253,115' ;  // Broken
+input bool   InpShowLinks         = false          ;  // Show Links
+input color  Inp_COL_LINK         = clrGray        ;  // Normal (orange)
+input color  Inp_COL_LINK_INV_H   = clrGray        ;  // Inverted H<L (green)
+input color  Inp_COL_LINK_INV_L   = clrGray        ;  // Inverted L>H (red)
+input color  Inp_COL_LINK_WHITE   = clrGray        ;  // Anchor (blue)
+input color  Inp_COL_LINK_GRAY    = clrGray        ;  // No record (gray)
+input bool   Inp_pv_i_showBoxes   = false          ;  // Show Boxes
+input color  Inp_COL_PB_BRD       = clrGray        ;  // Normal Border
+input color  Inp_COL_PB_BG        = clrGray        ;  // Normal Fill
+input color  Inp_COL_PB_BLUE_BRD  = clrGray        ;  // Anchor Border
+input color  Inp_COL_PB_BLUE_BG   = clrGray        ;  // Anchor Fill
 
 input group "ST_GRP"
-input int    Inp_st_i_lookback    = 1                // Swing Lookback
-input bool   InpShowLK            = false            // Show Links
-input color  Inp_COL_HH           = AB_ApplyAlpha(clrGreen, 20)  // HH — Bullish breakout
-input color  Inp_COL_HL           = AB_ApplyAlpha(clrTeal, 20)  // HL — Bullish retrace
-input color  Inp_COL_LH           = AB_ApplyAlpha(clrOrange, 20)  // LH — Bearish retrace
-input color  Inp_COL_LL           = AB_ApplyAlpha(clrRed, 20)  // LL — Bearish breakout
-input color  Inp_COL_INIT         = AB_ApplyAlpha(clrGray, 40)  // Initial (no ref)
-input bool   InpShowLabels        = false            // Show Labels
-input bool   Inp_st_i_showBoxes   = false            // Show Boxes
-input string InpBxRetrace         = "Latest"         // Box retrace mode
-input color  Inp_COL_BULL_BRD     = AB_ApplyAlpha(clrGreen, 30)  // Bull (LL→HH) Border
-input color  Inp_COL_BULL_BG      = AB_ApplyAlpha(clrGreen, 88)  // Bull (LL→HH) Fill
-input color  Inp_COL_BEAR_BRD     = AB_ApplyAlpha(clrRed, 30)  // Bear (HH→LL) Border
-input color  Inp_COL_BEAR_BG      = AB_ApplyAlpha(clrRed, 88)  // Bear (HH→LL) Fill
+input int    Inp_st_i_lookback    = 1              ;  // Swing Lookback
+input bool   InpShowLK            = false          ;  // Show Links
+input color  Inp_COL_HH           = clrGray        ;  // HH — Bullish breakout
+input color  Inp_COL_HL           = clrGray        ;  // HL — Bullish retrace
+input color  Inp_COL_LH           = clrGray        ;  // LH — Bearish retrace
+input color  Inp_COL_LL           = clrGray        ;  // LL — Bearish breakout
+input color  Inp_COL_INIT         = clrGray        ;  // Initial (no ref)
+input bool   InpShowLabels        = false          ;  // Show Labels
+input bool   Inp_st_i_showBoxes   = false          ;  // Show Boxes
+input string InpBxRetrace         = "Latest"       ;  // Box retrace mode
+input color  Inp_COL_BULL_BRD     = clrGray        ;  // Bull (LL→HH) Border
+input color  Inp_COL_BULL_BG      = clrGray        ;  // Bull (LL→HH) Fill
+input color  Inp_COL_BEAR_BRD     = clrGray        ;  // Bear (HH→LL) Border
+input color  Inp_COL_BEAR_BG      = clrGray        ;  // Bear (HH→LL) Fill
 
 // ======================================================================
 // CONSTANTS
@@ -95,12 +95,7 @@ int    g_boxCount   = 0;
 int    g_lineCount  = 0;
 int    g_labelCount = 0;
 
-string  BX_CONFIRM_LINE_STYLE = STYLE_SOLID;
-int     PHASE_NONE           = 0;
-int     PHASE_BUILDING       = 1;
-int     PHASE_CONFIRMED      = 2;
-int     DIR_UP               = 1;
-int     DIR_DOWN             = (-1);
+ENUM_LINE_STYLE BX_CONFIRM_LINE_STYLE = STYLE_SOLID;
 int     bx_phase             = PHASE_NONE;
 int     bx_dir               = 0;
 double  bx_top               = 0.0;
@@ -118,9 +113,9 @@ string  bx_boxDraw           = "";
 string  bx_midLine           = "";
 string  bx_confirmVL         = "";
 bool    bx_entryRetraced     = false;
-double  ab_lines             = array.new_line();
-double  ab_levels            = array.new_float();
-double  ab_supp              = array.new_bool();
+string ab_lines[];
+double ab_levels[];
+bool ab_supp[];
 int     id_h                 = 0;
 int     id_l                 = 0;
 double  lastH                = 0.0;
@@ -137,9 +132,9 @@ int     anchorLB             = 0;
 int     anchorLT             = 0;
 double  deepestL             = 0.0;
 double  highestH             = 0.0;
-double  pb_boxes             = array.new_box();
-double  pb_tops              = array.new_float();
-double  pb_bots              = array.new_float();
+string pb_boxes[];
+double pb_tops[];
+double pb_bots[];
 int     st_dir               = 0;
 double  st_swH               = 0.0;
 int     st_swHt              = 0;
@@ -152,16 +147,16 @@ double  st_swLprev           = 0.0;
 string  st_pLbl              = "";
 string  st_pLK               = "";
 string  st_pCls              = "";
-double  ids                  = array.from(0, 0, 0, 0);
+int ids[];
 string  st_clsH              = "";
 string  st_clsL              = "";
 double  st_deepL             = 0.0;
 int     st_deepLt            = 0;
 double  st_deepH             = 0.0;
 int     st_deepHt            = 0;
-double  sb_boxes             = array.new_box();
-double  sb_tops              = array.new_float();
-double  sb_bots              = array.new_float();
+string sb_boxes[];
+double sb_tops[];
+double sb_bots[];
 double  st_pBoxTop           = 0.0;
 double  st_pBoxBot           = 0.0;
 string  st_pBox              = "";
@@ -216,13 +211,159 @@ double AB_nz(double val, double fallback = 0.0)
    return (val == EMPTY_VALUE || val == DBL_MAX) ? fallback : val;
 }
 
+// Cached iMA-handle SMA on close. Reuses a single handle per length.
+double AB_SMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1;
+   int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0)
+   {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_SMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1);
+      ArrayResize(keys, n + 1);
+      handles[n] = h;
+      keys[n] = len;
+      idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// Cached iMA-handle EMA on close.
+double AB_EMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_EMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// Cached iMA-handle RMA (Wilder's smoothing) on close.
+double AB_RMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_SMMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// Cached iATR handle.
+double AB_ATR(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iATR(_Symbol, _Period, len);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// ta.crossover/crossunder using close[0] and close[1] approximation.
+bool AB_Crossover(double a, double b)
+{
+   static double prevA = EMPTY_VALUE; static double prevB = EMPTY_VALUE;
+   bool res = (prevA != EMPTY_VALUE) && (prevA <= prevB) && (a > b);
+   prevA = a; prevB = b;
+   return res;
+}
+
+bool AB_Crossunder(double a, double b)
+{
+   static double prevA = EMPTY_VALUE; static double prevB = EMPTY_VALUE;
+   bool res = (prevA != EMPTY_VALUE) && (prevA >= prevB) && (a < b);
+   prevA = a; prevB = b;
+   return res;
+}
+
+// Generic dynamic-array helpers for Pine array.push / array.remove / array.pop.
+template<typename T>
+void AB_ArrayPush(T &arr[], T val)
+{
+   int n = ArraySize(arr);
+   ArrayResize(arr, n + 1);
+   arr[n] = val;
+}
+
+template<typename T>
+void AB_ArrayRemoveAt(T &arr[], int idx)
+{
+   int n = ArraySize(arr);
+   if(idx < 0 || idx >= n) return;
+   for(int k = idx; k < n - 1; k++) arr[k] = arr[k + 1];
+   ArrayResize(arr, n - 1);
+}
+
+template<typename T>
+T AB_ArrayPop(T &arr[])
+{
+   int n = ArraySize(arr);
+   T val;
+   if(n <= 0) return val;
+   val = arr[n - 1];
+   ArrayResize(arr, n - 1);
+   return val;
+}
+
+
+bool AB_InSession(string sess, string tz)
+{
+   // sess format: "HHMM-HHMM" (e.g. "0900-1000"). 'tz' is informational only.
+   if(StringLen(sess) < 9) return false;
+   int startH = (int)StringToInteger(StringSubstr(sess, 0, 2));
+   int startM = (int)StringToInteger(StringSubstr(sess, 2, 2));
+   int endH   = (int)StringToInteger(StringSubstr(sess, 5, 2));
+   int endM   = (int)StringToInteger(StringSubstr(sess, 7, 2));
+   MqlDateTime dt;
+   TimeToStruct(TimeCurrent(), dt);
+   int now    = dt.hour * 60 + dt.min;
+   int startV = startH * 60 + startM;
+   int endV   = endH   * 60 + endM;
+   if(startV <= endV) return (now >= startV && now < endV);
+   // session crosses midnight
+   return (now >= startV || now < endV);
+}
+
 // ======================================================================
 // DRAWING HELPERS
 // ======================================================================
 
-void AB_CreateBox(string name, datetime t1, double price1,
-                   datetime t2, double price2,
-                   color bgCol, color brdCol, int width = 1)
+string AB_CreateBox(string name, datetime t1, double price1,
+                     datetime t2, double price2,
+                     color bgCol, color brdCol, int width = 1)
 {
    if(ObjectFind(0, name) < 0)
    {
@@ -234,7 +375,7 @@ void AB_CreateBox(string name, datetime t1, double price1,
       ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
       ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
       ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
-      return;
+      return name;
    }
    ObjectSetInteger(0, name, OBJPROP_TIME, 0, t1);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 0, price1);
@@ -242,11 +383,12 @@ void AB_CreateBox(string name, datetime t1, double price1,
    ObjectSetDouble(0, name, OBJPROP_PRICE, 1, price2);
    ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
    ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
+   return name;
 }
 
-void AB_CreateLine(string name, datetime t1, double price1,
-                    datetime t2, double price2,
-                    color clr, ENUM_LINE_STYLE style = STYLE_DASH, int width = 1)
+string AB_CreateLine(string name, datetime t1, double price1,
+                      datetime t2, double price2,
+                      color clr, ENUM_LINE_STYLE style = STYLE_DASH, int width = 1)
 {
    if(ObjectFind(0, name) < 0)
    {
@@ -263,9 +405,10 @@ void AB_CreateLine(string name, datetime t1, double price1,
    ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
    ObjectSetInteger(0, name, OBJPROP_STYLE, style);
    ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+   return name;
 }
 
-void AB_CreateLabel(string name, datetime t, double price, string text,
+string AB_CreateLabel(string name, datetime t, double price, string text,
                      color clr, ENUM_ANCHOR_POINT anchor = ANCHOR_LOWER)
 {
    if(ObjectFind(0, name) >= 0) ObjectDelete(0, name);
@@ -275,6 +418,7 @@ void AB_CreateLabel(string name, datetime t, double price, string text,
    ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 7);
    ObjectSetInteger(0, name, OBJPROP_ANCHOR, anchor);
    ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
+   return name;
 }
 
 void AB_DeleteObject(string name)
@@ -286,13 +430,13 @@ void AB_DeleteObject(string name)
 double isSwingLow(int lb)
 {
    bool result = false;
-   if((bar_index >= (lb * 2)))
+   if((Bars(_Symbol, _Period) - 1 >= (lb * 2)))
    {
-      double pivotLow = low[i - (lb)];
+      double pivotLow = iLow(_Symbol, _Period, lb);
       bool isLowest = true;
       for(int j = 0; j <= (lb * 2); j += 1)
       {
-         if((low[i - (j)] < pivotLow))
+         if((iLow(_Symbol, _Period, j) < pivotLow))
          {
             isLowest = false;
             break;
@@ -306,13 +450,13 @@ double isSwingLow(int lb)
 double isSwingHigh(int lb)
 {
    bool result = false;
-   if((bar_index >= (lb * 2)))
+   if((Bars(_Symbol, _Period) - 1 >= (lb * 2)))
    {
-      double pivotHigh = high[i - (lb)];
+      double pivotHigh = iHigh(_Symbol, _Period, lb);
       bool isHighest = true;
       for(int j = 0; j <= (lb * 2); j += 1)
       {
-         if((high[i - (j)] > pivotHigh))
+         if((iHigh(_Symbol, _Period, j) > pivotHigh))
          {
             isHighest = false;
             break;
@@ -329,12 +473,12 @@ double calcConfirmLevel(double bTop, double bBottom, int dir, double ratio)
    return ((dir == DIR_UP) ? (bTop - (h * ratio)) : (bBottom + (h * ratio)));
 }
 
-double pv_f_addBox(int _leftT, double pv__top, double pv__bot, color _brd, color _bg)
+void pv_f_addBox(int _leftT, double pv__top, double pv__bot, color _brd, color _bg)
 {
-   double pv__bx = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), _leftT, pv__top, time, pv__bot, _bg, _brd);
-   ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = pb_boxes;
-   ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = pb_tops;
-   return ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = pb_bots;
+   string pv__bx = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), _leftT, pv__top, iTime(_Symbol, _Period, 0), pv__bot, _bg, _brd);
+   AB_ArrayPush(pb_boxes, pv__bx);
+   AB_ArrayPush(pb_tops, pv__top);
+   AB_ArrayPush(pb_bots, pv__bot);
 }
 
 double f_findBreak(double _level, bool _isSupp)
@@ -344,7 +488,7 @@ double f_findBreak(double _level, bool _isSupp)
    {
       for(int k = (Inp_pv_i_lookback - 1); k <= 0; k += 1)
       {
-         double _broken = (_isSupp ? (low[i - (k)] < _level) : (high[i - (k)] > _level));
+         double _broken = (_isSupp ? (iLow(_Symbol, _Period, k) < _level) : (iHigh(_Symbol, _Period, k) > _level));
          if(_broken)
          {
             _breakK = k;
@@ -357,18 +501,18 @@ double f_findBreak(double _level, bool _isSupp)
 
 void f_addAB(double _level, bool _isSupp)
 {
-   double _ln = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), time[i - (Inp_pv_i_lookback)], _level, time, _level, Inp_COL_AB_ACTIVE, STYLE_SOLID, 1);
+   string _ln = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), iTime(_Symbol, _Period, Inp_pv_i_lookback), _level, iTime(_Symbol, _Period, 0), _level, Inp_COL_AB_ACTIVE, STYLE_SOLID, 1);
    double _breakK = f_findBreak(_level, _isSupp);
    if((_breakK >= 0))
    {
-      ObjectSetInteger(0, _ln, OBJPROP_TIME, 1, time[i - (_breakK)]);
+      ObjectSetInteger(0, _ln, OBJPROP_TIME, 1, iTime(_Symbol, _Period, _breakK));
       ObjectSetInteger(0, _ln, OBJPROP_COLOR, Inp_COL_AB_BROKEN);
    }
    else
    {
-      ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = ab_lines;
-      ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = ab_levels;
-      ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = ab_supp;
+      AB_ArrayPush(ab_lines, _ln);
+      AB_ArrayPush(ab_levels, _level);
+      AB_ArrayPush(ab_supp, _isSupp);
    }
 }
 
@@ -377,78 +521,78 @@ double pv_f_drawLink(int _x1, double _y1, int _x2, double _y2, color pv__col)
    return AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), _x1, _y1, _x2, _y2, pv__col, STYLE_DASH, 2);
 }
 
-double f_clsHigh(double _ph, double _ref)
+string f_clsHigh(double _ph, double _ref)
 {
    return ((_ref == EMPTY_VALUE) ? "High" : ((_ph > _ref) ? "HH" : "LH"));
 }
 
-double f_clsLow(double _pl, double _ref)
+string f_clsLow(double _pl, double _ref)
 {
    return ((_ref == EMPTY_VALUE) ? "Low" : ((_pl > _ref) ? "HL" : "LL"));
 }
 
-void f_colForCls(string st__cls)
+double f_colForCls(string st__cls)
 {
-   auto _sw_val = st__cls;
+   double _sw_val = st__cls;
    if(_sw_val == "HH")
    {
-      Inp_COL_HH;
+      return Inp_COL_HH;
    }
    else if(_sw_val == "HL")
    {
-      Inp_COL_HL;
+      return Inp_COL_HL;
    }
    else if(_sw_val == "LH")
    {
-      Inp_COL_LH;
+      return Inp_COL_LH;
    }
    else if(_sw_val == "LL")
    {
-      Inp_COL_LL;
+      return Inp_COL_LL;
    }
    else
    {
-      Inp_COL_INIT;
+      return Inp_COL_INIT;
    }
 }
 
-void f_idxCls(string st__cls)
+int f_idxCls(string st__cls)
 {
-   auto _sw_val = st__cls;
+   double _sw_val = st__cls;
    if(_sw_val == "HH")
    {
-      0;
+      return 0;
    }
    else if(_sw_val == "HL")
    {
-      1;
+      return 1;
    }
    else if(_sw_val == "LH")
    {
-      2;
+      return 2;
    }
    else if(_sw_val == "LL")
    {
-      3;
+      return 3;
    }
    else
    {
-      0;
+      return 0;
    }
 }
 
 double f_incCls(string st__cls)
 {
    int _i = f_idxCls(st__cls);
-   int _v = (array[ids] + 1);
-   array[ids] = _i;
+   int _v = (ids[_i] + 1);
+   ids[_i] = _v;
    return _v;
 }
 
-double f_decCls(string st__cls)
+void f_decCls(string st__cls)
 {
    int _i = f_idxCls(st__cls);
-   return array[ids] = _i;
+   ids[_i] = (ids[_i] - 1);
 }
 
 double st_f_drawLink(int _fromT, double _fromV, int _toT, double _toV, string st__cls)
@@ -466,7 +610,7 @@ double f_labelH(int _bi, double _price, string st__cls, int st__id)
    string _lbl = EMPTY_VALUE;
    if(InpShowLabels)
    {
-      double _txt = ((st__id > 0) ? ((st__cls + "\n") + str.tostring(st__id)) : st__cls);
+      double _txt = ((st__id > 0) ? ((st__cls + "\n") + (string)(st__id)) : st__cls);
       _lbl = AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), _bi, _price, _txt, AB_ApplyAlpha(f_colForCls(st__cls), 60));
    }
    return _lbl;
@@ -477,40 +621,40 @@ double f_labelL(int _bi, double _price, string st__cls, int st__id)
    string _lbl = EMPTY_VALUE;
    if(InpShowLabels)
    {
-      double _txt = ((st__id > 0) ? ((st__cls + "\n") + str.tostring(st__id)) : st__cls);
+      double _txt = ((st__id > 0) ? ((st__cls + "\n") + (string)(st__id)) : st__cls);
       _lbl = AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), _bi, _price, _txt, AB_ApplyAlpha(f_colForCls(st__cls), 60));
    }
    return _lbl;
 }
 
-double st_f_addBox(int _leftT, double st__top, double st__bot, color _brd, color _bg)
+void st_f_addBox(int _leftT, double st__top, double st__bot, color _brd, color _bg)
 {
-   double st__bx = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), _leftT, st__top, time, st__bot, _bg, _brd);
-   int _k = (ArraySize(array) - 1);
+   string st__bx = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), _leftT, st__top, iTime(_Symbol, _Period, 0), st__bot, _bg, _brd);
+   int _k = (ArraySize(sb_boxes) - 1);
    while((_k >= 0))
    {
-      if(((array[sb_tops] <= st__top) && (array[sb_bots] >= st__bot)))
+      if(((sb_tops[_k] <= st__top) && (sb_bots[_k] >= st__bot)))
       {
-         AB_DeleteObject(array[sb_boxes]);
-         ArrayRemove(array, sb_boxes, 1);
-         ArrayRemove(array, sb_tops, 1);
-         ArrayRemove(array, sb_bots, 1);
+         AB_DeleteObject(sb_boxes[_k]);
+         AB_ArrayRemoveAt(sb_boxes, _k);
+         AB_ArrayRemoveAt(sb_tops, _k);
+         AB_ArrayRemoveAt(sb_bots, _k);
       }
       _k -= 1;
    }
-   ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = sb_boxes;
-   ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = sb_tops;
-   return ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = sb_bots;
+   AB_ArrayPush(sb_boxes, st__bx);
+   AB_ArrayPush(sb_tops, st__top);
+   AB_ArrayPush(sb_bots, st__bot);
 }
 
 double f_isContained(double st__top, double st__bot)
 {
    bool _hit = false;
-   if((ArraySize(array) > 0))
+   if((ArraySize(sb_tops) > 0))
    {
-      for(int _k = 0; _k <= (ArraySize(array) - 1); _k += 1)
+      for(int _k = 0; _k <= (ArraySize(sb_tops) - 1); _k += 1)
       {
-         if(((array[sb_tops] >= st__top) && (array[sb_bots] <= st__bot)))
+         if(((sb_tops[_k] >= st__top) && (sb_bots[_k] <= st__bot)))
          {
             _hit = true;
             break;
@@ -579,8 +723,8 @@ int OnCalculate(const int rates_total,
    // ── Main bar loop ──────────────────────────────
    for(int i = limit; i < rates_total; i++)
    {
-      double ma = (Inp_maEnabled ? ta.sma(close, Inp_maLength) : EMPTY_VALUE);
-      double bx_inRange = ((InpBxBarLimit == 0) || (bar_index >= (last_bar_index - InpBxBarLimit)));
+      double ma = (Inp_maEnabled ? AB_SMA((int)(Inp_maLength)) : EMPTY_VALUE);
+      double bx_inRange = ((InpBxBarLimit == 0) || (i >= ((rates_total - 1) - InpBxBarLimit)));
       bool bx_entrySignalUp = false;
       bool bx_entrySignalDn = false;
       if(true)
@@ -661,36 +805,36 @@ int OnCalculate(const int rates_total,
                bool bxBorderExp = false;
                if((bx_dir == DIR_UP))
                {
-                  if((high > bx_top))
+                  if((high[i] > bx_top))
                   {
-                     bx_top = high;
+                     bx_top = high[i];
                      bxBorderExp = true;
                   }
                }
                else
                {
-                  if((low < bx_bottom))
+                  if((low[i] < bx_bottom))
                   {
-                     bx_bottom = low;
+                     bx_bottom = low[i];
                      bxBorderExp = true;
                   }
                }
                bool bxNewExt = false;
                if((bx_dir == DIR_UP))
                {
-                  if((close > bx_extreme))
+                  if((close[i] > bx_extreme))
                   {
-                     bx_extreme = close;
-                     bx_extremeIdx = time;
+                     bx_extreme = close[i];
+                     bx_extremeIdx = time[i];
                      bxNewExt = true;
                   }
                }
                else
                {
-                  if((close < bx_extreme))
+                  if((close[i] < bx_extreme))
                   {
-                     bx_extreme = close;
-                     bx_extremeIdx = time;
+                     bx_extreme = close[i];
+                     bx_extremeIdx = time[i];
                      bxNewExt = true;
                   }
                }
@@ -708,11 +852,11 @@ int OnCalculate(const int rates_total,
                   bx_locked = true;
                }
                bool bxBuildBreak = false;
-               if(((bx_dir == DIR_UP) && (low < bx_bottom)))
+               if(((bx_dir == DIR_UP) && (low[i] < bx_bottom)))
                {
                   bxBuildBreak = true;
                }
-               else if(((bx_dir == DIR_DOWN) && (high > bx_top)))
+               else if(((bx_dir == DIR_DOWN) && (high[i] > bx_top)))
                {
                   bxBuildBreak = true;
                }
@@ -720,25 +864,25 @@ int OnCalculate(const int rates_total,
                {
                   if(!(bx_boxDraw == EMPTY_VALUE))
                   {
-                     ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, time);
+                     ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, time[i]);
                      ObjectSetInteger(0, bx_boxDraw, OBJPROP_BGCOLOR, Inp_BX_BROKEN_COLOR);
                      ObjectSetInteger(0, bx_boxDraw, OBJPROP_COLOR, AB_ApplyAlpha(Inp_BX_BROKEN_COLOR, 20));
                   }
                   if(!(bx_midLine == EMPTY_VALUE))
                   {
-                     ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, time);
+                     ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, time[i]);
                   }
                   if(!(bx_confirmVL == EMPTY_VALUE))
                   {
-                     line.set_y1(bx_confirmVL, bx_bottom);
-                     line.set_y2(bx_confirmVL, bx_top);
+                     /* line.set_y1 */;
+                     /* line.set_y2 */;
                   }
                   bx_boxDraw = EMPTY_VALUE;
                   bx_midLine = EMPTY_VALUE;
                   bx_confirmVL = EMPTY_VALUE;
                   if((bx_dir == DIR_UP))
                   {
-                     double bx_eI = AB_nz(bx_extremeIdx, time);
+                     double bx_eI = AB_nz(bx_extremeIdx, time[i]);
                      bx_phase = PHASE_BUILDING;
                      bx_dir = DIR_DOWN;
                      bx_anchor = bx_top;
@@ -749,13 +893,13 @@ int OnCalculate(const int rates_total,
                      bx_retraceIdx = EMPTY_VALUE;
                      bx_entryRetraced = false;
                      bx_top = bx_top;
-                     bx_bottom = low;
-                     bx_extreme = close;
-                     bx_extremeIdx = time;
+                     bx_bottom = low[i];
+                     bx_extreme = close[i];
+                     bx_extremeIdx = time[i];
                   }
                   else
                   {
-                     double bx_eI = AB_nz(bx_extremeIdx, time);
+                     double bx_eI = AB_nz(bx_extremeIdx, time[i]);
                      bx_phase = PHASE_BUILDING;
                      bx_dir = DIR_UP;
                      bx_anchor = bx_bottom;
@@ -766,9 +910,9 @@ int OnCalculate(const int rates_total,
                      bx_retraceIdx = EMPTY_VALUE;
                      bx_entryRetraced = false;
                      bx_bottom = bx_bottom;
-                     bx_top = high;
-                     bx_extreme = close;
-                     bx_extremeIdx = time;
+                     bx_top = high[i];
+                     bx_extreme = close[i];
+                     bx_extremeIdx = time[i];
                   }
                   bx_confirmLvl = calcConfirmLevel(bx_top, bx_bottom, bx_dir, InpBxConfirmRatio);
                }
@@ -780,26 +924,26 @@ int OnCalculate(const int rates_total,
                      bool bxConf = false;
                      if((bx_dir == DIR_UP))
                      {
-                        bxConf = (low <= bx_confirmLvl);
+                        bxConf = (low[i] <= bx_confirmLvl);
                      }
                      else
                      {
-                        bxConf = (high >= bx_confirmLvl);
+                        bxConf = (high[i] >= bx_confirmLvl);
                      }
                      if(bxConf)
                      {
                         bx_phase = PHASE_CONFIRMED;
-                        bx_confirmVL = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), time, bx_bottom, time, bx_top, Inp_BX_CONFIRM_LINE_COLOR, BX_CONFIRM_LINE_STYLE, 1);
+                        bx_confirmVL = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), time[i], bx_bottom, time[i], bx_top, Inp_BX_CONFIRM_LINE_COLOR, BX_CONFIRM_LINE_STYLE, 1);
                         bx_entryRetraced = true;
                         if((bx_dir == DIR_UP))
                         {
-                           bx_retrace = low;
-                           bx_retraceIdx = time;
+                           bx_retrace = low[i];
+                           bx_retraceIdx = time[i];
                         }
                         else
                         {
-                           bx_retrace = high;
-                           bx_retraceIdx = time;
+                           bx_retrace = high[i];
+                           bx_retraceIdx = time[i];
                         }
                      }
                   }
@@ -810,7 +954,7 @@ int OnCalculate(const int rates_total,
                   double bxBrd = AB_ApplyAlpha(bxCol, 20);
                   if(!(bx_boxDraw == EMPTY_VALUE))
                   {
-                     ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, time);
+                     ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, time[i]);
                      ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 0, bx_top);
                      ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 1, bx_bottom);
                      ObjectSetInteger(0, bx_boxDraw, OBJPROP_BGCOLOR, bxCol);
@@ -818,16 +962,16 @@ int OnCalculate(const int rates_total,
                   }
                   else
                   {
-                     bx_boxDraw = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), bx_startIdx, bx_top, time, bx_bottom, bxCol, bxBrd);
+                     bx_boxDraw = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), bx_startIdx, bx_top, time[i], bx_bottom, bxCol, bxBrd);
                   }
                   if(!(bx_midLine == EMPTY_VALUE))
                   {
                      ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 0, bx_confirmLvl);
-                     ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, time); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 1, bx_confirmLvl);
+                     ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, time[i]); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 1, bx_confirmLvl);
                   }
                   else
                   {
-                     bx_midLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, Inp_BX_CONFIRM_LINE_COLOR, BX_CONFIRM_LINE_STYLE, 1);
+                     bx_midLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_startIdx, bx_confirmLvl, time[i], bx_confirmLvl, Inp_BX_CONFIRM_LINE_COLOR, BX_CONFIRM_LINE_STYLE, 1);
                   }
                }
             }
@@ -835,29 +979,29 @@ int OnCalculate(const int rates_total,
             {
                if((bx_dir == DIR_UP))
                {
-                  if(((bx_retrace == EMPTY_VALUE) || (low < bx_retrace)))
+                  if(((bx_retrace == EMPTY_VALUE) || (low[i] < bx_retrace)))
                   {
-                     bx_retrace = low;
-                     bx_retraceIdx = time;
+                     bx_retrace = low[i];
+                     bx_retraceIdx = time[i];
                   }
                }
                else
                {
-                  if(((bx_retrace == EMPTY_VALUE) || (high > bx_retrace)))
+                  if(((bx_retrace == EMPTY_VALUE) || (high[i] > bx_retrace)))
                   {
-                     bx_retrace = high;
-                     bx_retraceIdx = time;
+                     bx_retrace = high[i];
+                     bx_retraceIdx = time[i];
                   }
                }
                if(InpBxShowEntries)
                {
                   if((bx_dir == DIR_UP))
                   {
-                     if((low <= bx_confirmLvl))
+                     if((low[i] <= bx_confirmLvl))
                      {
                         bx_entryRetraced = true;
                      }
-                     if((bx_entryRetraced && (high > high[i - (1)])))
+                     if((bx_entryRetraced && (high[i] > high[i - (1)])))
                      {
                         bx_entrySignalUp = true;
                         bx_entryRetraced = false;
@@ -865,11 +1009,11 @@ int OnCalculate(const int rates_total,
                   }
                   else
                   {
-                     if((high >= bx_confirmLvl))
+                     if((high[i] >= bx_confirmLvl))
                      {
                         bx_entryRetraced = true;
                      }
-                     if((bx_entryRetraced && (low < low[i - (1)])))
+                     if((bx_entryRetraced && (low[i] < low[i - (1)])))
                      {
                         bx_entrySignalDn = true;
                         bx_entryRetraced = false;
@@ -879,22 +1023,22 @@ int OnCalculate(const int rates_total,
                int bxBreak = 0;
                if((bx_dir == DIR_UP))
                {
-                  if((high > bx_top))
+                  if((high[i] > bx_top))
                   {
                      bxBreak = 1;
                   }
-                  else if((low < bx_bottom))
+                  else if((low[i] < bx_bottom))
                   {
                      bxBreak = (-1);
                   }
                }
                else
                {
-                  if((low < bx_bottom))
+                  if((low[i] < bx_bottom))
                   {
                      bxBreak = 1;
                   }
-                  else if((high > bx_top))
+                  else if((high[i] > bx_top))
                   {
                      bxBreak = (-1);
                   }
@@ -903,18 +1047,18 @@ int OnCalculate(const int rates_total,
                {
                   if(!(bx_boxDraw == EMPTY_VALUE))
                   {
-                     ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, time);
+                     ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, time[i]);
                      ObjectSetInteger(0, bx_boxDraw, OBJPROP_BGCOLOR, Inp_BX_BROKEN_COLOR);
                      ObjectSetInteger(0, bx_boxDraw, OBJPROP_COLOR, AB_ApplyAlpha(Inp_BX_BROKEN_COLOR, 20));
                   }
                   if(!(bx_midLine == EMPTY_VALUE))
                   {
-                     ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, time);
+                     ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, time[i]);
                   }
                   if(!(bx_confirmVL == EMPTY_VALUE))
                   {
-                     line.set_y1(bx_confirmVL, bx_bottom);
-                     line.set_y2(bx_confirmVL, bx_top);
+                     /* line.set_y1 */;
+                     /* line.set_y2 */;
                   }
                   bx_boxDraw = EMPTY_VALUE;
                   bx_midLine = EMPTY_VALUE;
@@ -924,7 +1068,7 @@ int OnCalculate(const int rates_total,
                      if((bx_dir == DIR_UP))
                      {
                         double bx_rP = AB_nz(bx_retrace, bx_bottom);
-                        double bx_rI = AB_nz(bx_retraceIdx, time);
+                        double bx_rI = AB_nz(bx_retraceIdx, time[i]);
                         bx_phase = PHASE_BUILDING;
                         bx_dir = DIR_UP;
                         bx_anchor = bx_rP;
@@ -935,14 +1079,14 @@ int OnCalculate(const int rates_total,
                         bx_retraceIdx = EMPTY_VALUE;
                         bx_entryRetraced = false;
                         bx_bottom = bx_rP;
-                        bx_top = high;
-                        bx_extreme = close;
-                        bx_extremeIdx = time;
+                        bx_top = high[i];
+                        bx_extreme = close[i];
+                        bx_extremeIdx = time[i];
                      }
                      else
                      {
                         double bx_rP = AB_nz(bx_retrace, bx_top);
-                        double bx_rI = AB_nz(bx_retraceIdx, time);
+                        double bx_rI = AB_nz(bx_retraceIdx, time[i]);
                         bx_phase = PHASE_BUILDING;
                         bx_dir = DIR_DOWN;
                         bx_anchor = bx_rP;
@@ -953,16 +1097,16 @@ int OnCalculate(const int rates_total,
                         bx_retraceIdx = EMPTY_VALUE;
                         bx_entryRetraced = false;
                         bx_top = bx_rP;
-                        bx_bottom = low;
-                        bx_extreme = close;
-                        bx_extremeIdx = time;
+                        bx_bottom = low[i];
+                        bx_extreme = close[i];
+                        bx_extremeIdx = time[i];
                      }
                   }
                   else
                   {
                      if((bx_dir == DIR_UP))
                      {
-                        double bx_eI = AB_nz(bx_extremeIdx, time);
+                        double bx_eI = AB_nz(bx_extremeIdx, time[i]);
                         bx_phase = PHASE_BUILDING;
                         bx_dir = DIR_DOWN;
                         bx_anchor = bx_top;
@@ -973,13 +1117,13 @@ int OnCalculate(const int rates_total,
                         bx_retraceIdx = EMPTY_VALUE;
                         bx_entryRetraced = false;
                         bx_top = bx_top;
-                        bx_bottom = low;
-                        bx_extreme = close;
-                        bx_extremeIdx = time;
+                        bx_bottom = low[i];
+                        bx_extreme = close[i];
+                        bx_extremeIdx = time[i];
                      }
                      else
                      {
-                        double bx_eI = AB_nz(bx_extremeIdx, time);
+                        double bx_eI = AB_nz(bx_extremeIdx, time[i]);
                         bx_phase = PHASE_BUILDING;
                         bx_dir = DIR_UP;
                         bx_anchor = bx_bottom;
@@ -990,9 +1134,9 @@ int OnCalculate(const int rates_total,
                         bx_retraceIdx = EMPTY_VALUE;
                         bx_entryRetraced = false;
                         bx_bottom = bx_bottom;
-                        bx_top = high;
-                        bx_extreme = close;
-                        bx_extremeIdx = time;
+                        bx_top = high[i];
+                        bx_extreme = close[i];
+                        bx_extremeIdx = time[i];
                      }
                   }
                   bx_confirmLvl = calcConfirmLevel(bx_top, bx_bottom, bx_dir, InpBxConfirmRatio);
@@ -1001,7 +1145,7 @@ int OnCalculate(const int rates_total,
                double bxBrd2 = AB_ApplyAlpha(bxCol2, 20);
                if(!(bx_boxDraw == EMPTY_VALUE))
                {
-                  ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, time);
+                  ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, time[i]);
                   ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 0, bx_top);
                   ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 1, bx_bottom);
                   ObjectSetInteger(0, bx_boxDraw, OBJPROP_BGCOLOR, bxCol2);
@@ -1009,28 +1153,28 @@ int OnCalculate(const int rates_total,
                }
                else
                {
-                  bx_boxDraw = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), bx_startIdx, bx_top, time, bx_bottom, bxCol2, bxBrd2);
+                  bx_boxDraw = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), bx_startIdx, bx_top, time[i], bx_bottom, bxCol2, bxBrd2);
                }
                if(!(bx_midLine == EMPTY_VALUE))
                {
                   ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 0, bx_confirmLvl);
-                  ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, time); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 1, bx_confirmLvl);
+                  ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, time[i]); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 1, bx_confirmLvl);
                }
                else
                {
-                  bx_midLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, Inp_BX_CONFIRM_LINE_COLOR, BX_CONFIRM_LINE_STYLE, 1);
+                  bx_midLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_startIdx, bx_confirmLvl, time[i], bx_confirmLvl, Inp_BX_CONFIRM_LINE_COLOR, BX_CONFIRM_LINE_STYLE, 1);
                }
                if(!(bx_confirmVL == EMPTY_VALUE))
                {
-                  line.set_y1(bx_confirmVL, bx_bottom);
-                  line.set_y2(bx_confirmVL, bx_top);
+                  /* line.set_y1 */;
+                  /* line.set_y2 */;
                }
             }
          }
       }
-      double pv_ph = ta.pivothigh(high, Inp_pv_i_lookback, Inp_pv_i_lookback);
-      double pv_pl = ta.pivotlow(low, Inp_pv_i_lookback, Inp_pv_i_lookback);
-      double pv__pivBI = bar_index[i - (Inp_pv_i_lookback)];
+      double pv_ph = AB_IsSwingHigh(high, i, Inp_pv_i_lookback, rates_total);
+      double pv_pl = AB_IsSwingLow(low, i, Inp_pv_i_lookback, rates_total);
+      double pv__pivBI = (i - (Inp_pv_i_lookback));
       double pv__pivT = time[i - (Inp_pv_i_lookback)];
       if((true && !(pv_ph == EMPTY_VALUE)))
       {
@@ -1045,7 +1189,7 @@ int OnCalculate(const int rates_total,
             }
             if(((Inp_pv_i_showBoxes && !pv__inverted) && pv__beatsRecord))
             {
-               pv_f_addBox(math.min(lastLT, pv__pivT), pv_ph, lastL, Inp_COL_PB_BRD, Inp_COL_PB_BG);
+               pv_f_addBox(MathMin(lastLT, pv__pivT), pv_ph, lastL, Inp_COL_PB_BRD, Inp_COL_PB_BG);
             }
          }
          if(((highestH == EMPTY_VALUE) || (pv_ph > highestH)))
@@ -1064,7 +1208,7 @@ int OnCalculate(const int rates_total,
             }
             if((Inp_pv_i_showBoxes && (pv_ph > anchorL)))
             {
-               pv_f_addBox(math.min(anchorLT, pv__pivT), pv_ph, anchorL, Inp_COL_PB_BLUE_BRD, Inp_COL_PB_BLUE_BG);
+               pv_f_addBox(MathMin(anchorLT, pv__pivT), pv_ph, anchorL, Inp_COL_PB_BLUE_BRD, Inp_COL_PB_BLUE_BG);
             }
          }
          lastH = pv_ph;
@@ -1093,7 +1237,7 @@ int OnCalculate(const int rates_total,
             }
             if(((Inp_pv_i_showBoxes && !pv__inverted) && pv__beatsRecord))
             {
-               pv_f_addBox(math.min(lastHT, pv__pivT), lastH, pv_pl, Inp_COL_PB_BRD, Inp_COL_PB_BG);
+               pv_f_addBox(MathMin(lastHT, pv__pivT), lastH, pv_pl, Inp_COL_PB_BRD, Inp_COL_PB_BG);
             }
          }
          if(((deepestL == EMPTY_VALUE) || (pv_pl < deepestL)))
@@ -1112,7 +1256,7 @@ int OnCalculate(const int rates_total,
             }
             if((Inp_pv_i_showBoxes && (anchorH > pv_pl)))
             {
-               pv_f_addBox(math.min(anchorHT, pv__pivT), anchorH, pv_pl, Inp_COL_PB_BLUE_BRD, Inp_COL_PB_BLUE_BG);
+               pv_f_addBox(MathMin(anchorHT, pv__pivT), anchorH, pv_pl, Inp_COL_PB_BLUE_BRD, Inp_COL_PB_BLUE_BG);
             }
          }
          lastL = pv_pl;
@@ -1130,17 +1274,17 @@ int OnCalculate(const int rates_total,
       }
       if(InpShowIDs)
       {
-         double _atr = ta.atr(14);
+         double _atr = AB_ATR((int)(14));
          double _off = (AB_nz(_atr, 0.0) * 0.1);
          if((true && !(pv_ph == EMPTY_VALUE)))
          {
             id_h += 1;
-            AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index[i - (Inp_pv_i_lookback)], (pv_ph + _off), ("H" + str.tostring(id_h)), AB_ApplyAlpha(clrBlack, 100));
+            AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), (i - (Inp_pv_i_lookback)), (pv_ph + _off), ("H" + (string)(id_h)), AB_ApplyAlpha(clrBlack, 100));
          }
          if((true && !(pv_pl == EMPTY_VALUE)))
          {
             id_l += 1;
-            AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index[i - (Inp_pv_i_lookback)], (pv_pl - _off), ("L" + str.tostring(id_l)), AB_ApplyAlpha(clrBlack, 100));
+            AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), (i - (Inp_pv_i_lookback)), (pv_pl - _off), ("L" + (string)(id_l)), AB_ApplyAlpha(clrBlack, 100));
          }
       }
       if((true && InpShowAB))
@@ -1156,45 +1300,45 @@ int OnCalculate(const int rates_total,
       }
       if((true && InpShowAB))
       {
-         int _i = (ArraySize(array) - 1);
+         int _i = (ArraySize(ab_lines) - 1);
          while((_i >= 0))
          {
-            double _ln = array[ab_lines];
-            double _lv = array[ab_levels];
-            double _sp = array[ab_supp];
-            ObjectSetInteger(0, _ln, OBJPROP_TIME, 1, time);
-            double _broken = (_sp ? (low < _lv) : (high > _lv));
+            string _ln = ab_lines[_i];
+            double _lv = ab_levels[_i];
+            bool _sp = ab_supp[_i];
+            ObjectSetInteger(0, _ln, OBJPROP_TIME, 1, time[i]);
+            double _broken = (_sp ? (low[i] < _lv) : (high[i] > _lv));
             if(_broken)
             {
                ObjectSetInteger(0, _ln, OBJPROP_COLOR, Inp_COL_AB_BROKEN);
-               ArrayRemove(array, ab_lines, 1);
-               ArrayRemove(array, ab_levels, 1);
-               ArrayRemove(array, ab_supp, 1);
+               AB_ArrayRemoveAt(ab_lines, _i);
+               AB_ArrayRemoveAt(ab_levels, _i);
+               AB_ArrayRemoveAt(ab_supp, _i);
             }
             _i -= 1;
          }
       }
       if(true)
       {
-         int pv__j = (ArraySize(array) - 1);
+         int pv__j = (ArraySize(pb_boxes) - 1);
          while((pv__j >= 0))
          {
-            double pv__bx = array[pb_boxes];
-            double pv__top = array[pb_tops];
-            double pv__bot = array[pb_bots];
-            ObjectSetInteger(0, pv__bx, OBJPROP_TIME, 1, time);
-            if(((high > pv__top) || (low < pv__bot)))
+            string pv__bx = pb_boxes[pv__j];
+            double pv__top = pb_tops[pv__j];
+            double pv__bot = pb_bots[pv__j];
+            ObjectSetInteger(0, pv__bx, OBJPROP_TIME, 1, time[i]);
+            if(((high[i] > pv__top) || (low[i] < pv__bot)))
             {
-               ArrayRemove(array, pb_boxes, 1);
-               ArrayRemove(array, pb_tops, 1);
-               ArrayRemove(array, pb_bots, 1);
+               AB_ArrayRemoveAt(pb_boxes, pv__j);
+               AB_ArrayRemoveAt(pb_tops, pv__j);
+               AB_ArrayRemoveAt(pb_bots, pv__j);
             }
             pv__j -= 1;
          }
       }
-      double st_ph = ta.pivothigh(high, Inp_st_i_lookback, Inp_st_i_lookback);
-      double st_pl = ta.pivotlow(low, Inp_st_i_lookback, Inp_st_i_lookback);
-      double st__pivBI = bar_index[i - (Inp_st_i_lookback)];
+      double st_ph = AB_IsSwingHigh(high, i, Inp_st_i_lookback, rates_total);
+      double st_pl = AB_IsSwingLow(low, i, Inp_st_i_lookback, rates_total);
+      double st__pivBI = (i - (Inp_st_i_lookback));
       double st__pivT = time[i - (Inp_st_i_lookback)];
       if((true && !(st_ph == EMPTY_VALUE)))
       {
@@ -1236,10 +1380,10 @@ int OnCalculate(const int rates_total,
                double st__boxBotT = (((InpBxRetrace == "Deepest") && !(st_deepLt == EMPTY_VALUE)) ? st_deepLt : st_swLt);
                if(!f_isContained(st_ph, st__boxBot))
                {
-                  st_f_addBox(math.min(st__boxBotT, st__pivT), st_ph, st__boxBot, Inp_COL_BULL_BRD, Inp_COL_BULL_BG);
+                  st_f_addBox(MathMin(st__boxBotT, st__pivT), st_ph, st__boxBot, Inp_COL_BULL_BRD, Inp_COL_BULL_BG);
                   st_pBoxTop = st_ph;
                   st_pBoxBot = st__boxBot;
-                  st_pBox = array.last(sb_boxes);
+                  st_pBox = sb_boxes[ArraySize(sb_boxes) - 1];
                   st_deepL = EMPTY_VALUE;
                   st_deepLt = EMPTY_VALUE;
                }
@@ -1266,15 +1410,15 @@ int OnCalculate(const int rates_total,
                   {
                      AB_DeleteObject(st_pBox);
                   }
-                  if((ArraySize(array) > 0))
+                  if((ArraySize(sb_tops) > 0))
                   {
-                     for(int _k = 0; _k <= (ArraySize(array) - 1); _k += 1)
+                     for(int _k = 0; _k <= (ArraySize(sb_tops) - 1); _k += 1)
                      {
-                        if(((array[sb_tops] == st_pBoxTop) && (array[sb_bots] == st_pBoxBot)))
+                        if(((sb_tops[_k] == st_pBoxTop) && (sb_bots[_k] == st_pBoxBot)))
                         {
-                           ArrayRemove(array, sb_boxes, 1);
-                           ArrayRemove(array, sb_tops, 1);
-                           ArrayRemove(array, sb_bots, 1);
+                           AB_ArrayRemoveAt(sb_boxes, _k);
+                           AB_ArrayRemoveAt(sb_tops, _k);
+                           AB_ArrayRemoveAt(sb_bots, _k);
                            break;
                         }
                      }
@@ -1300,10 +1444,10 @@ int OnCalculate(const int rates_total,
                   double st__boxBotT = (((InpBxRetrace == "Deepest") && !(st_deepLt == EMPTY_VALUE)) ? st_deepLt : st_swLt);
                   if(!f_isContained(st_ph, st__boxBot))
                   {
-                     st_f_addBox(math.min(st__boxBotT, st__pivT), st_ph, st__boxBot, Inp_COL_BULL_BRD, Inp_COL_BULL_BG);
+                     st_f_addBox(MathMin(st__boxBotT, st__pivT), st_ph, st__boxBot, Inp_COL_BULL_BRD, Inp_COL_BULL_BG);
                      st_pBoxTop = st_ph;
                      st_pBoxBot = st__boxBot;
-                     st_pBox = array.last(sb_boxes);
+                     st_pBox = sb_boxes[ArraySize(sb_boxes) - 1];
                      st_deepL = EMPTY_VALUE;
                      st_deepLt = EMPTY_VALUE;
                   }
@@ -1354,10 +1498,10 @@ int OnCalculate(const int rates_total,
                double st__boxTopT = (((InpBxRetrace == "Deepest") && !(st_deepHt == EMPTY_VALUE)) ? st_deepHt : st_swHt);
                if(!f_isContained(st__boxTop, st_pl))
                {
-                  st_f_addBox(math.min(st__boxTopT, st__pivT), st__boxTop, st_pl, Inp_COL_BEAR_BRD, Inp_COL_BEAR_BG);
+                  st_f_addBox(MathMin(st__boxTopT, st__pivT), st__boxTop, st_pl, Inp_COL_BEAR_BRD, Inp_COL_BEAR_BG);
                   st_pBoxTop = st__boxTop;
                   st_pBoxBot = st_pl;
-                  st_pBox = array.last(sb_boxes);
+                  st_pBox = sb_boxes[ArraySize(sb_boxes) - 1];
                   st_deepH = EMPTY_VALUE;
                   st_deepHt = EMPTY_VALUE;
                }
@@ -1384,15 +1528,15 @@ int OnCalculate(const int rates_total,
                   {
                      AB_DeleteObject(st_pBox);
                   }
-                  if((ArraySize(array) > 0))
+                  if((ArraySize(sb_tops) > 0))
                   {
-                     for(int _k = 0; _k <= (ArraySize(array) - 1); _k += 1)
+                     for(int _k = 0; _k <= (ArraySize(sb_tops) - 1); _k += 1)
                      {
-                        if(((array[sb_tops] == st_pBoxTop) && (array[sb_bots] == st_pBoxBot)))
+                        if(((sb_tops[_k] == st_pBoxTop) && (sb_bots[_k] == st_pBoxBot)))
                         {
-                           ArrayRemove(array, sb_boxes, 1);
-                           ArrayRemove(array, sb_tops, 1);
-                           ArrayRemove(array, sb_bots, 1);
+                           AB_ArrayRemoveAt(sb_boxes, _k);
+                           AB_ArrayRemoveAt(sb_tops, _k);
+                           AB_ArrayRemoveAt(sb_bots, _k);
                            break;
                         }
                      }
@@ -1418,10 +1562,10 @@ int OnCalculate(const int rates_total,
                   double st__boxTopT = (((InpBxRetrace == "Deepest") && !(st_deepHt == EMPTY_VALUE)) ? st_deepHt : st_swHt);
                   if(!f_isContained(st__boxTop, st_pl))
                   {
-                     st_f_addBox(math.min(st__boxTopT, st__pivT), st__boxTop, st_pl, Inp_COL_BEAR_BRD, Inp_COL_BEAR_BG);
+                     st_f_addBox(MathMin(st__boxTopT, st__pivT), st__boxTop, st_pl, Inp_COL_BEAR_BRD, Inp_COL_BEAR_BG);
                      st_pBoxTop = st__boxTop;
                      st_pBoxBot = st_pl;
-                     st_pBox = array.last(sb_boxes);
+                     st_pBox = sb_boxes[ArraySize(sb_boxes) - 1];
                      st_deepH = EMPTY_VALUE;
                      st_deepHt = EMPTY_VALUE;
                   }
@@ -1434,39 +1578,39 @@ int OnCalculate(const int rates_total,
       }
       if(true)
       {
-         int st__j = (ArraySize(array) - 1);
+         int st__j = (ArraySize(sb_boxes) - 1);
          while((st__j >= 0))
          {
-            double st__bx = array[sb_boxes];
-            double st__top = array[sb_tops];
-            double st__bot = array[sb_bots];
-            ObjectSetInteger(0, st__bx, OBJPROP_TIME, 1, time);
-            if(((high > st__top) || (low < st__bot)))
+            string st__bx = sb_boxes[st__j];
+            double st__top = sb_tops[st__j];
+            double st__bot = sb_bots[st__j];
+            ObjectSetInteger(0, st__bx, OBJPROP_TIME, 1, time[i]);
+            if(((high[i] > st__top) || (low[i] < st__bot)))
             {
-               ArrayRemove(array, sb_boxes, 1);
-               ArrayRemove(array, sb_tops, 1);
-               ArrayRemove(array, sb_bots, 1);
+               AB_ArrayRemoveAt(sb_boxes, st__j);
+               AB_ArrayRemoveAt(sb_tops, st__j);
+               AB_ArrayRemoveAt(sb_bots, st__j);
             }
             st__j -= 1;
          }
       }
       if((((InpBxEnabled && bx_inRange) && (bx_phase != PHASE_NONE)) && !(bx_boxDraw == EMPTY_VALUE)))
       {
-         double bxLiveTop = (((bx_phase == PHASE_BUILDING) && (bx_dir == DIR_UP)) ? math.max(bx_top, high) : bx_top);
-         double bxLiveBottom = (((bx_phase == PHASE_BUILDING) && (bx_dir == DIR_DOWN)) ? math.min(bx_bottom, low) : bx_bottom);
-         ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, time);
+         double bxLiveTop = (((bx_phase == PHASE_BUILDING) && (bx_dir == DIR_UP)) ? MathMax(bx_top, high[i]) : bx_top);
+         double bxLiveBottom = (((bx_phase == PHASE_BUILDING) && (bx_dir == DIR_DOWN)) ? MathMin(bx_bottom, low[i]) : bx_bottom);
+         ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, time[i]);
          ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 0, bxLiveTop);
          ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 1, bxLiveBottom);
          if(!(bx_confirmVL == EMPTY_VALUE))
          {
-            line.set_y1(bx_confirmVL, bxLiveBottom);
-            line.set_y2(bx_confirmVL, bxLiveTop);
+            /* line.set_y1 */;
+            /* line.set_y2 */;
          }
          if(!(bx_midLine == EMPTY_VALUE))
          {
             double bxLiveConfirm = ((bx_dir == DIR_UP) ? (bxLiveTop - ((bxLiveTop - bxLiveBottom) * InpBxConfirmRatio)) : (bxLiveBottom + ((bxLiveTop - bxLiveBottom) * InpBxConfirmRatio)));
             ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 0, bxLiveConfirm);
-            ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, time); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 1, bxLiveConfirm);
+            ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, time[i]); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 1, bxLiveConfirm);
          }
       }
    }

@@ -14,17 +14,33 @@ export declare class MQ5Generator {
     private _inputs;
     private _inputMethodCalls;
     private _indicatorName;
+    private _isStrategy;
     private _hasMa500;
     private _bufferCount;
     private _plotCount;
     private _boxCounterVar;
     private _lineCounterVar;
     private _labelCounterVar;
+    private _inFuncDef;
+    private _currentFuncParams;
+    /** Map from func name -> tuple arity (for funcs whose body terminates with ArrayLit). */
+    private _tupleReturnFuncs;
+    /** Funcs whose body terminates in a returnable expression (incl. via if/else). */
+    private _returnableFuncs;
+    /** Element MQL5 type for declared Pine arrays (e.g. ab_lines -> string). */
+    private _arrayElemTypes;
     private emit;
     private emitRaw;
     private blockOpen;
     private blockClose;
     generate(prog: Program, _settings?: Record<string, unknown>): string;
+    private generateIndicator;
+    private generateEA;
+    private emitEAProperties;
+    private emitEAOnInit;
+    private emitEAOnDeinit;
+    private emitEAOnTick;
+    private emitStrategyHelpers;
     private collectMetadata;
     private isInputCall;
     private extractIndicatorName;
@@ -35,6 +51,9 @@ export declare class MQ5Generator {
     private inputTypeToMql5;
     private pineInputNameToMql5;
     private genInputDefault;
+    /** MQL5 `input` defaults must be compile-time constants. Replace function calls
+     * and hex literals with safe fallbacks so the file at least parses. */
+    private sanitizeInputDefault;
     private extractKwargStr;
     private extractFirstArgStr;
     private emitConstants;
@@ -43,7 +62,12 @@ export declare class MQ5Generator {
     private genStruct;
     private emitHelperFunctions;
     private emitDrawingHelpers;
+    private emitTupleStructs;
     private genFuncDef;
+    /** Emit a function body where the terminal expression of every branch becomes a return. */
+    private emitFuncBodyAsReturning;
+    private emitSwitchReturning;
+    private emitIfStmtReturning;
     private inferFuncReturnType;
     private emitOnInit;
     private emitOnDeinit;
@@ -56,6 +80,7 @@ export declare class MQ5Generator {
     private genWhile;
     private genSwitch;
     private genTupleUnpack;
+    private _tupleCounter;
     genExpr(node: Node): string;
     private translateDotAccess;
     private genFuncCall;
@@ -70,11 +95,24 @@ export declare class MQ5Generator {
     private genSwitchExpr;
     private genIfExpr;
     private mql5Name;
+    /** Pine series builtin → MQL5 series accessor function (EA / OnTick mode). */
+    private _eaSeriesFn;
     private pineTypeToMql5;
+    /**
+     * If `node` is a Pine array declaration (e.g. `var float[] xs = array.new_float()`
+     * or `var int[] ids = array.from(0, 0, 0)`), return the MQL5 element type. Otherwise null.
+     */
+    private arrayDeclInfo;
+    /**
+     * Return MQL5 brace-initialiser literal for `array.from(a, b, c)`, e.g. `{0, 0, 0, 0}`.
+     * Returns null for `array.new_*()` (no initial elements) and non-array values.
+     */
+    private arrayInitializerLiteral;
     private inferMql5Type;
     private inferTypeFromExpr;
     private mql5DefaultForType;
     private genVarDefault;
+    private isPineArrayInit;
     private isStringConstant;
 }
 /** Public entry: generate MQL5 source from a Pine AST. */

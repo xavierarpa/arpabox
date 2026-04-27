@@ -3,8 +3,12 @@
 // Each MT5 account gets its own portable terminal instance with the Bridge EA.
 // The EA embeds an HTTP server, so no Python bridge is needed per-account.
 
-import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
+import { spawn, execFile, type ChildProcess } from 'node:child_process';
+import { promisify } from 'node:util';
 import { cp, mkdir, access, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
+
+const execFileAsync = promisify(execFile);
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { randomBytes } from 'node:crypto';
@@ -85,8 +89,16 @@ export class TerminalManager {
 
   async provision(account: Mt5Account): Promise<TerminalInstance> {
     const existing = this.instances.get(account.id);
-    // If already fully provisioned (has portableDir), return as-is
+    // If already fully provisioned (has portableDir), refresh credentials and
+    // regenerate ini/set files so the latest password/server propagate to MT5.
     if (existing && existing.portableDir) {
+      existing.account = account;
+      try {
+        await generateIniFile(account, existing.portableDir);
+        await generateSetFile(existing.port, existing.authToken, TIMER_MS, existing.portableDir);
+      } catch (err) {
+        console.warn(`[TerminalManager] Failed to refresh config for ${account.id}:`, err);
+      }
       return existing;
     }
     // If a manual/stub instance exists without portableDir, remove it first
@@ -131,10 +143,28 @@ export class TerminalManager {
 
     instance.status = 'starting';
 
+    // Always regenerate ini/set with the current account credentials, so password
+    // updates and template changes (e.g. [Login] block) propagate even when the
+    // portable was provisioned in a previous cockpit run.
+    // Manual instances (externally-running EAs) don't carry full credentials and
+    // aren't owned by us, so skip regeneration for them.
+    if (!instance.manual && 'password' in instance.account && instance.portableDir) {
+      try {
+        await generateIniFile(instance.account, instance.portableDir);
+        await generateSetFile(instance.port, instance.authToken, TIMER_MS, instance.portableDir);
+      } catch (err) {
+        console.warn(`[TerminalManager] Failed to regenerate config for ${accountId}:`, err);
+      }
+    }
+
     // If the managed portable is already open, MT5 ignores the new /config startup
     // request and keeps the old EA inputs. Force a restart so the latest bridge.set
     // values (port and auth token) actually take effect.
     await this.killPortableProcess(instance.portableDir);
+
+    // Strip cached login state so the [Login] block in bridge.ini is honored.
+    // Without this MT5 prefers the cached `accounts.dat` and pops the Login dialog.
+    this.stripLoginCache(instance.portableDir);
 
     // Use the terminal64.exe inside the portable dir — /portable makes MT5
     // look for data relative to the executable location, not cwd.
@@ -162,8 +192,9 @@ export class TerminalManager {
       }
     });
 
-    // Wait for EA to come online — first launch may take longer (broker handshake, history download)
-    const ready = await this.waitForHealth(instance, 60_000);
+    // Wait for EA to come online. 20s is plenty for an already-provisioned
+    // portable; longer waits during boot just block other accounts.
+    const ready = await this.waitForHealth(instance, 20_000);
     instance.status = ready ? 'running' : 'unhealthy';
   }
 
@@ -244,7 +275,7 @@ export class TerminalManager {
   private async killPortableProcess(portableDir: string): Promise<void> {
     const terminalExe = join(portableDir, 'terminal64.exe');
     try {
-      execFileSync('powershell.exe', [
+      await execFileAsync('powershell.exe', [
         '-NoProfile',
         '-Command',
         [
@@ -253,9 +284,28 @@ export class TerminalManager {
           'Where-Object { $_.ExecutablePath -eq $targetExe } |',
           'ForEach-Object { Stop-Process -Id $_.ProcessId -Force }',
         ].join(' '),
-      ], { timeout: 15_000, stdio: 'ignore' });
+      ], { timeout: 15_000 });
     } catch {
       // Ignore process lookup failures and continue.
+    }
+  }
+
+  /**
+   * Remove cached login state so MT5 honors the [Login] block in bridge.ini.
+   * Without this, MT5 prefers `accounts.dat` and pops the Login dialog
+   * instead of logging in silently with our provisioned credentials.
+   */
+  private stripLoginCache(portableDir: string): void {
+    const targets = [
+      join(portableDir, 'config', 'accounts.dat'),
+      join(portableDir, 'bases'),
+    ];
+    for (const target of targets) {
+      try {
+        rmSync(target, { recursive: true, force: true });
+      } catch {
+        // Best-effort: ignore missing files or locked handles.
+      }
     }
   }
 
@@ -382,20 +432,34 @@ export class TerminalManager {
     const eaPath = join(instance.portableDir, 'MQL5', 'Experts', 'ArpaBox', 'ArpaBox_Bridge.mq5');
     const includePath = join(instance.portableDir, 'MQL5');
     const metaeditor = join(MT5_INSTALL_DIR, 'MetaEditor64.exe');
+    const ex5 = eaPath.replace('.mq5', '.ex5');
+
+    // Skip recompile when the .ex5 is already up to date with the .mq5 source.
+    // MetaEditor compilation is slow (>30s on cold start), so this is a major
+    // startup speedup for already-provisioned terminals.
+    try {
+      const [ex5Stat, mq5Stat] = await Promise.all([stat(ex5), stat(eaPath)]);
+      if (ex5Stat.mtimeMs >= mq5Stat.mtimeMs) {
+        return;
+      }
+    } catch {
+      // .ex5 missing or unreadable — fall through and compile.
+    }
 
     // MetaEditor is a GUI process — Node's spawn/execFile return immediately.
     // Use PowerShell's Start-Process -Wait to truly block until it finishes.
+    // Use the async variant so the Node event loop keeps serving HTTP while compiling.
     const psArgs = `/compile:"${eaPath}" /include:"${includePath}" /log`;
     try {
-      execFileSync('powershell.exe', [
+      await execFileAsync('powershell.exe', [
         '-NoProfile', '-Command',
         `Start-Process -FilePath '${metaeditor}' -ArgumentList '${psArgs}' -Wait -NoNewWindow`,
-      ], { timeout: 60_000, stdio: 'ignore' });
-    } catch (err: any) {
-      throw new Error(`MetaEditor process error: ${err.message}`);
+      ], { timeout: 120_000 });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`MetaEditor process error: ${msg}`);
     }
 
-    const ex5 = eaPath.replace('.mq5', '.ex5');
     try {
       await access(ex5);
     } catch {

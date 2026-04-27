@@ -12,6 +12,91 @@ import type {
   IndicatorDecl, PlotCall, PlotShapeCall, ExprStmt,
 } from '../pine-lib/ast.js';
 
+const SERIES_BUILTINS = new Set(['high', 'low', 'open', 'close', 'volume', 'time']);
+
+/** Pine calls whose MQL5 emission yields no value (void). Used to avoid `return <void>`. */
+function isVoidExpr(node: Node): boolean {
+  if (node.kind === 'FuncCall') {
+    const f = exprToStr((node as FuncCall).func);
+    if (/^array\.(push|set|clear|remove|unshift|shift|pop|insert|fill|sort|reverse|concat|copy_to)$/.test(f)) return true;
+    if (/^(box|line|label)\.(delete|set_.+)$/.test(f)) return true;
+    if (/^(plot|plotshape|plotchar|plotbar|plotcandle|hline|bgcolor|barcolor|fill|alert|alertcondition|log\.\w+)$/.test(f)) return true;
+    if (f === 'strategy.entry' || f === 'strategy.exit' || f === 'strategy.close' || f === 'strategy.cancel') return true;
+  }
+  if (node.kind === 'MethodCall') {
+    const mc = node as MethodCall;
+    const obj = exprToStr(mc.obj);
+    if ((obj === 'array' || obj === 'array_mod') && /^(push|set|clear|remove|unshift|shift|pop|insert|fill|sort|reverse|concat|copy_to)$/.test(mc.method)) return true;
+    if ((obj === 'box' || obj === 'line' || obj === 'label') && (mc.method === 'delete' || mc.method.startsWith('set_'))) return true;
+  }
+  return false;
+}
+
+function terminalExpr(stmts: Node[]): Node | null {
+  if (!stmts.length) return null;
+  const last = stmts[stmts.length - 1];
+  if (last.kind === 'ExprStmt') {
+    const e = (last as ExprStmt).expr;
+    if (isVoidExpr(e)) return null;
+    return e;
+  }
+  if (last.kind === 'IfStmt') {
+    const ifs = last as IfStmt;
+    return terminalExpr(ifs.body) ?? terminalExpr(ifs.elseBody);
+  }
+  if (last.kind === 'SwitchStmt') {
+    const sw = last as SwitchStmt;
+    for (const [, body] of sw.cases) {
+      const t = terminalExpr(body);
+      if (t) return t;
+    }
+  }
+  return null;
+}
+
+function allBranchesTerminateWithExpr(stmts: Node[]): boolean {
+  if (!stmts.length) return false;
+  const last = stmts[stmts.length - 1];
+  if (last.kind === 'ExprStmt') return !isVoidExpr((last as ExprStmt).expr);
+  if (last.kind === 'IfStmt') {
+    const ifs = last as IfStmt;
+    if (!allBranchesTerminateWithExpr(ifs.body)) return false;
+    for (const [, body] of ifs.elseifClauses) {
+      if (!allBranchesTerminateWithExpr(body)) return false;
+    }
+    if (ifs.elseBody.length === 0) return false;
+    return allBranchesTerminateWithExpr(ifs.elseBody);
+  }
+  if (last.kind === 'SwitchStmt') {
+    const sw = last as SwitchStmt;
+    let hasDefault = false;
+    for (const [cond, body] of sw.cases) {
+      if (cond === null) hasDefault = true;
+      if (!allBranchesTerminateWithExpr(body)) return false;
+    }
+    return hasDefault;
+  }
+  return false;
+}
+
+function inferExprMql5Type(node: Node): string {
+  if (node.kind === 'BoolLit') return 'bool';
+  if (node.kind === 'NumberLit') return (node as NumberLit).isInt ? 'int' : 'double';
+  if (node.kind === 'StringLit') return 'string';
+  if (node.kind === 'BinOp') {
+    const b = node as BinOp;
+    if (['==','!=','<','>','<=','>=','and','or'].includes(b.op)) return 'bool';
+    return 'double';
+  }
+  if (node.kind === 'UnaryOp') {
+    const u = node as UnaryOp;
+    if (u.op === 'not') return 'bool';
+    return 'double';
+  }
+  if (node.kind === 'TernaryOp') return inferExprMql5Type((node as TernaryOp).thenVal);
+  return 'double';
+}
+
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 function exprToStr(node: Node): string {
@@ -37,12 +122,23 @@ export class MQ5Generator {
   private _inputs: VarDecl[] = [];
   private _inputMethodCalls = new Map<string, MethodCall>();
   private _indicatorName = 'PineIndicator';
+  private _isStrategy = false;
   private _hasMa500 = false;
   private _bufferCount = 0;
   private _plotCount = 0;
   private _boxCounterVar = 'g_boxCount';
   private _lineCounterVar = 'g_lineCount';
   private _labelCounterVar = 'g_labelCount';
+
+  // Function-scope tracking (Phase-5 codegen fixes)
+  private _inFuncDef = false;
+  private _currentFuncParams: Set<string> = new Set();
+  /** Map from func name -> tuple arity (for funcs whose body terminates with ArrayLit). */
+  private _tupleReturnFuncs: Map<string, number> = new Map();
+  /** Funcs whose body terminates in a returnable expression (incl. via if/else). */
+  private _returnableFuncs: Map<string, string> = new Map();
+  /** Element MQL5 type for declared Pine arrays (e.g. ab_lines -> string). */
+  private _arrayElemTypes: Map<string, string> = new Map();
 
   // ─── Emit helpers ───────────────────────────────────────────────────
 
@@ -65,6 +161,11 @@ export class MQ5Generator {
   generate(prog: Program, _settings?: Record<string, unknown>): string {
     this.lines = [];
     this.collectMetadata(prog);
+    if (this._isStrategy) return this.generateEA(prog);
+    return this.generateIndicator(prog);
+  }
+
+  private generateIndicator(prog: Program): string {
     this.emitHeader();
     this.emitProperties();
     this.emitInputs(prog);
@@ -79,6 +180,8 @@ export class MQ5Generator {
     this.emitHelperFunctions();
     this.emitDrawingHelpers();
 
+    this.emitTupleStructs();
+
     for (const s of prog.statements) {
       if (s.kind === 'FuncDef') this.genFuncDef(s as FuncDef);
     }
@@ -90,12 +193,283 @@ export class MQ5Generator {
     return this.lines.join('\n') + '\n';
   }
 
+  private generateEA(prog: Program): string {
+    this.emitHeader();
+    this.emitEAProperties();
+    this.emitInputs(prog);
+    this.emitConstants();
+    this.emitGlobalState(prog);
+    this.emit('datetime g_lastBarTime = 0;');
+    this.emit();
+
+    for (const s of prog.statements) {
+      if (s.kind === 'TypeDecl') this.genStruct(s as TypeDecl);
+    }
+
+    this.emitHelperFunctions();
+    this.emitDrawingHelpers();
+    this.emitStrategyHelpers();
+
+    this.emitTupleStructs();
+
+    for (const s of prog.statements) {
+      if (s.kind === 'FuncDef') this.genFuncDef(s as FuncDef);
+    }
+
+    this.emitEAOnInit();
+    this.emitEAOnDeinit();
+    this.emitEAOnTick(prog);
+
+    return this.lines.join('\n') + '\n';
+  }
+
+  // ─── EA-only emitters ───────────────────────────────────────────────
+
+  private emitEAProperties(): void {
+    this.emitRaw('#property strict');
+    this.emit();
+    this.emitRaw('#include <Trade/Trade.mqh>');
+    this.emit();
+    this.emitRaw('#define MAGIC_NUMBER 202604');
+    this.emit();
+    this.emitRaw('CTrade trade;');
+    this.emit();
+  }
+
+  private emitEAOnInit(): void {
+    this.emit('// ' + '='.repeat(70));
+    this.emit('// LIFECYCLE');
+    this.emit('// ' + '='.repeat(70));
+    this.emit('int OnInit()');
+    this.blockOpen();
+    this.emit('trade.SetExpertMagicNumber(MAGIC_NUMBER);');
+    this.emit('trade.SetTypeFillingBySymbol(_Symbol);');
+    this.emit('g_lastBarTime = 0;');
+    this.emit('return(INIT_SUCCEEDED);');
+    this.blockClose();
+    this.emit();
+  }
+
+  private emitEAOnDeinit(): void {
+    this.emit('void OnDeinit(const int reason)');
+    this.blockOpen();
+    this.emit('// TODO Phase 4: clean up chart objects we own');
+    this.blockClose();
+    this.emit();
+  }
+
+  private emitEAOnTick(prog: Program): void {
+    this.emit('void OnTick()');
+    this.blockOpen();
+    this.emit('// New-bar guard — Pine evaluates once per closed bar.');
+    this.emit('datetime barTime = iTime(_Symbol, _Period, 0);');
+    this.emit('if(barTime == g_lastBarTime) return;');
+    this.emit('g_lastBarTime = barTime;');
+    this.emit();
+
+    for (const stmt of prog.statements) {
+      if (['TypeDecl', 'FuncDef', 'IndicatorDecl', 'PlotCall', 'PlotShapeCall'].includes(stmt.kind)) continue;
+      if (stmt.kind === 'VarDecl') {
+        const d = stmt as VarDecl;
+        if (d.value && this.isInputCall(d.value)) continue;
+        if (d.isVar) continue;
+        if (this.isStringConstant(d)) continue;
+      }
+      this.genStmt(stmt);
+    }
+
+    this.blockClose();
+    this.emit();
+  }
+
+  // ─── Strategy helpers (CTrade) ──────────────────────────────────────
+
+  private emitStrategyHelpers(): void {
+    this.emit('// ' + '='.repeat(70));
+    this.emit('// STRATEGY HELPERS (CTrade)');
+    this.emit('// ' + '='.repeat(70));
+    this.emitRaw(`double AB_NormalizeLot(double lot)
+{
+   double minLot  = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN);
+   double maxLot  = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX);
+   double stepLot = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_STEP);
+   if(lot <= 0.0) return 0.0;
+   if(stepLot > 0) lot = MathFloor(lot / stepLot) * stepLot;
+   if(minLot  > 0 && lot < minLot) lot = minLot;
+   if(maxLot  > 0 && lot > maxLot) lot = maxLot;
+   return NormalizeDouble(lot, 2);
+}
+
+double AB_LotForRisk(double riskPct, double entryPrice, double stopPrice)
+{
+   double dist = MathAbs(entryPrice - stopPrice);
+   if(dist <= 0.0) return 0.0;
+   double equity     = AccountInfoDouble(ACCOUNT_EQUITY);
+   double riskAmount = equity * riskPct / 100.0;
+   double tickValue  = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_VALUE);
+   double tickSize   = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
+   if(tickValue <= 0.0 || tickSize <= 0.0) return 0.0;
+   double lossPerLot = (dist / tickSize) * tickValue;
+   if(lossPerLot <= 0.0) return 0.0;
+   return AB_NormalizeLot(riskAmount / lossPerLot);
+}
+
+ulong AB_FindPosition(string id)
+{
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong ticket = PositionGetTicket(i);
+      if(ticket == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) != MAGIC_NUMBER) continue;
+      if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
+      if(id == "" || PositionGetString(POSITION_COMMENT) == id) return ticket;
+   }
+   return 0;
+}
+
+double AB_PositionSize()
+{
+   double net = 0.0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) != MAGIC_NUMBER) continue;
+      if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
+      double v = PositionGetDouble(POSITION_VOLUME);
+      net += (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? v : -v;
+   }
+   return net;
+}
+
+int AB_OpenTradesCount()
+{
+   int n = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) != MAGIC_NUMBER) continue;
+      if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
+      n++;
+   }
+   return n;
+}
+
+bool AB_SelectOurPositionByIndex(int idx)
+{
+   int seen = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) != MAGIC_NUMBER) continue;
+      if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
+      if(seen == idx) return PositionSelectByTicket(t);
+      seen++;
+   }
+   return false;
+}
+
+string AB_OpenTradeEntryId(int idx)
+{
+   return AB_SelectOurPositionByIndex(idx) ? PositionGetString(POSITION_COMMENT) : "";
+}
+
+double AB_OpenTradeEntryPrice(int idx)
+{
+   return AB_SelectOurPositionByIndex(idx) ? PositionGetDouble(POSITION_PRICE_OPEN) : 0.0;
+}
+
+double AB_OpenTradeSize(int idx)
+{
+   if(!AB_SelectOurPositionByIndex(idx)) return 0.0;
+   double v = PositionGetDouble(POSITION_VOLUME);
+   return (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? v : -v;
+}
+
+void AB_StrategyEntry(string id, int dir, double qty, double limit, double stop)
+{
+   double rawPrice = (limit > 0)
+      ? limit
+      : ((dir == ORDER_TYPE_BUY) ? SymbolInfoDouble(_Symbol, SYMBOL_ASK)
+                                  : SymbolInfoDouble(_Symbol, SYMBOL_BID));
+   double price = NormalizeDouble(rawPrice, _Digits);
+   double sl    = (stop > 0) ? NormalizeDouble(stop, _Digits) : 0.0;
+   double lot   = AB_NormalizeLot((qty > 0) ? qty : SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN));
+   if(lot <= 0.0) return;
+
+   bool useLimit = (limit > 0);
+   if(useLimit)
+   {
+      if(dir == ORDER_TYPE_BUY)  trade.BuyLimit (lot, price, _Symbol, sl, 0.0, ORDER_TIME_GTC, 0, id);
+      else                        trade.SellLimit(lot, price, _Symbol, sl, 0.0, ORDER_TIME_GTC, 0, id);
+   }
+   else
+   {
+      if(dir == ORDER_TYPE_BUY)  trade.Buy (lot, _Symbol, price, sl, 0.0, id);
+      else                        trade.Sell(lot, _Symbol, price, sl, 0.0, id);
+   }
+}
+
+void AB_StrategyExit(string id, string fromEntry, double stop, double limit)
+{
+   ulong ticket = AB_FindPosition(fromEntry);
+   if(ticket == 0) return;
+   if(!PositionSelectByTicket(ticket)) return;
+
+   double curSL = PositionGetDouble(POSITION_SL);
+   double curTP = PositionGetDouble(POSITION_TP);
+   double sl = (stop  > 0) ? NormalizeDouble(stop,  _Digits) : curSL;
+   double tp = (limit > 0) ? NormalizeDouble(limit, _Digits) : curTP;
+
+   // Skip no-op modifications (broker rejects them with "no changes" error).
+   if(MathAbs(sl - curSL) < _Point && MathAbs(tp - curTP) < _Point) return;
+   trade.PositionModify(ticket, sl, tp);
+}
+
+void AB_StrategyClose(string id, double qtyPercent, string comment)
+{
+   ulong ticket = AB_FindPosition(id);
+   if(ticket == 0) return;
+   if(qtyPercent <= 0.0 || qtyPercent >= 100.0) { trade.PositionClose(ticket); return; }
+   if(!PositionSelectByTicket(ticket)) return;
+   double v = AB_NormalizeLot(PositionGetDouble(POSITION_VOLUME) * qtyPercent / 100.0);
+   if(v <= 0.0) return;
+   trade.PositionClosePartial(ticket, v);
+}
+
+void AB_StrategyCloseAll()
+{
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) != MAGIC_NUMBER) continue;
+      if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
+      trade.PositionClose(t);
+   }
+}`);
+    this.emit();
+  }
+
   // ─── Metadata collection ────────────────────────────────────────────
 
   private collectMetadata(prog: Program): void {
     for (const stmt of prog.statements) {
       if (stmt.kind === 'TypeDecl') this._typeNames.add((stmt as TypeDecl).name);
-      else if (stmt.kind === 'FuncDef') this._funcNames.add((stmt as FuncDef).name);
+      else if (stmt.kind === 'FuncDef') {
+        const fd = stmt as FuncDef;
+        this._funcNames.add(fd.name);
+        // Detect tuple-returning funcs: body terminates with ExprStmt whose expr is ArrayLit.
+        if (fd.body.length) {
+          const last = fd.body[fd.body.length - 1];
+          if (last.kind === 'ExprStmt' && (last as ExprStmt).expr.kind === 'ArrayLit') {
+            const arr = (last as ExprStmt).expr as ArrayLit;
+            this._tupleReturnFuncs.set(fd.name, arr.elements.length);
+          }
+        }
+      }
       else if (stmt.kind === 'VarDecl') {
         const d = stmt as VarDecl;
         if (d.isVar) this._varNames.add(d.name);
@@ -108,7 +482,9 @@ export class MQ5Generator {
       } else if (stmt.kind === 'Assignment' && (stmt as Assignment).target.kind === 'Identifier') {
         this._toplevelNames.add(((stmt as Assignment).target as Identifier).name);
       } else if (stmt.kind === 'IndicatorDecl') {
-        this.extractIndicatorName(stmt as IndicatorDecl);
+        const decl = stmt as IndicatorDecl;
+        this.extractIndicatorName(decl);
+        if (decl.declKind === 'strategy') this._isStrategy = true;
       }
 
       if (stmt.kind === 'PlotCall') {
@@ -202,9 +578,9 @@ export class MQ5Generator {
 
       const mq5Type = this.inputTypeToMql5(mc.method);
       const mq5Name = this.pineInputNameToMql5(d.name);
-      const defaultVal = this.genInputDefault(mc);
+      const defaultVal = this.sanitizeInputDefault(this.genInputDefault(mc), mc.method);
       const title = this.extractFirstArgStr(mc) ?? d.name;
-      this.emit(`input ${mq5Type} ${mq5Name.padEnd(20)} = ${defaultVal.padEnd(15)}  // ${title}`);
+      this.emit(`input ${mq5Type} ${mq5Name.padEnd(20)} = ${defaultVal.padEnd(15)};  // ${title}`);
     }
     this.emit();
   }
@@ -229,6 +605,28 @@ export class MQ5Generator {
     if (mc.args.length) return this.genExpr(mc.args[0]);
     if (mc.kwargs['defval']) return this.genExpr(mc.kwargs['defval']);
     return '0';
+  }
+
+  /** MQL5 `input` defaults must be compile-time constants. Replace function calls
+   * and hex literals with safe fallbacks so the file at least parses. */
+  private sanitizeInputDefault(val: string, method: string): string {
+    const trimmed = val.trim();
+    // Hex color literal "#rrggbb" → MQL5 C'r,g,b'
+    const hexMatch = trimmed.match(/^"#([0-9a-fA-F]{6})"$/);
+    if (hexMatch) {
+      const r = parseInt(hexMatch[1].slice(0, 2), 16);
+      const g = parseInt(hexMatch[1].slice(2, 4), 16);
+      const b = parseInt(hexMatch[1].slice(4, 6), 16);
+      return `C'${r},${g},${b}'`;
+    }
+    // Function call (e.g. AB_ApplyAlpha(...)) is not a compile-time constant.
+    if (/[A-Za-z_]\w*\s*\(/.test(trimmed)) {
+      if (method === 'color') return 'clrGray';
+      if (method === 'string' || method === 'session') return '""';
+      if (method === 'bool') return 'false';
+      return '0';
+    }
+    return trimmed;
   }
 
   private extractKwargStr(mc: MethodCall, key: string): string | null {
@@ -287,9 +685,23 @@ export class MQ5Generator {
       if (!d.isVar) continue;
       if (this._typeNames.has(d.name)) continue;
       if (d.value && this.isInputCall(d.value)) continue;
+      // Skip duplicates of predefined #define constants emitted by emitConstants.
+      if (['PHASE_NONE', 'PHASE_BUILDING', 'PHASE_CONFIRMED', 'DIR_UP', 'DIR_DOWN'].includes(d.name)) continue;
 
       const mq5Type = this.inferMql5Type(d);
       const mq5Name = this.mql5Name(d.name);
+      // Pine native array declaration: `var float[] xs = array.new_float()` or `array.from(...)`
+      const arrInfo = this.arrayDeclInfo(d);
+      if (arrInfo) {
+        this._arrayElemTypes.set(d.name, arrInfo.elem);
+        const init = this.arrayInitializerLiteral(d.value);
+        const decl = init
+          ? `${arrInfo.elem} ${mq5Name}[] = ${init};`
+          : `${arrInfo.elem} ${mq5Name}[];`;
+        this.emit(decl);
+        continue;
+      }
+
       const def = this.genVarDefault(d);
       this.emit(`${mq5Type.padEnd(7)} ${mq5Name.padEnd(20)} = ${def};`);
     }
@@ -368,6 +780,159 @@ export class MQ5Generator {
    return (val == EMPTY_VALUE || val == DBL_MAX) ? fallback : val;
 }`);
     this.emit();
+
+    this.emitRaw(`// Cached iMA-handle SMA on close. Reuses a single handle per length.
+double AB_SMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1;
+   int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0)
+   {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_SMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1);
+      ArrayResize(keys, n + 1);
+      handles[n] = h;
+      keys[n] = len;
+      idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}`);
+    this.emit();
+
+    this.emitRaw(`// Cached iMA-handle EMA on close.
+double AB_EMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_EMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}`);
+    this.emit();
+
+    this.emitRaw(`// Cached iMA-handle RMA (Wilder's smoothing) on close.
+double AB_RMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_SMMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}`);
+    this.emit();
+
+    this.emitRaw(`// Cached iATR handle.
+double AB_ATR(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iATR(_Symbol, _Period, len);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}`);
+    this.emit();
+
+    this.emitRaw(`// ta.crossover/crossunder using close[0] and close[1] approximation.
+bool AB_Crossover(double a, double b)
+{
+   static double prevA = EMPTY_VALUE; static double prevB = EMPTY_VALUE;
+   bool res = (prevA != EMPTY_VALUE) && (prevA <= prevB) && (a > b);
+   prevA = a; prevB = b;
+   return res;
+}
+
+bool AB_Crossunder(double a, double b)
+{
+   static double prevA = EMPTY_VALUE; static double prevB = EMPTY_VALUE;
+   bool res = (prevA != EMPTY_VALUE) && (prevA >= prevB) && (a < b);
+   prevA = a; prevB = b;
+   return res;
+}`);
+    this.emit();
+
+    this.emitRaw(`// Generic dynamic-array helpers for Pine array.push / array.remove / array.pop.
+template<typename T>
+void AB_ArrayPush(T &arr[], T val)
+{
+   int n = ArraySize(arr);
+   ArrayResize(arr, n + 1);
+   arr[n] = val;
+}
+
+template<typename T>
+void AB_ArrayRemoveAt(T &arr[], int idx)
+{
+   int n = ArraySize(arr);
+   if(idx < 0 || idx >= n) return;
+   for(int k = idx; k < n - 1; k++) arr[k] = arr[k + 1];
+   ArrayResize(arr, n - 1);
+}
+
+template<typename T>
+T AB_ArrayPop(T &arr[])
+{
+   int n = ArraySize(arr);
+   T val;
+   if(n <= 0) return val;
+   val = arr[n - 1];
+   ArrayResize(arr, n - 1);
+   return val;
+}`);
+    this.emit();
+    this.emit();
+
+    this.emitRaw(`bool AB_InSession(string sess, string tz)
+{
+   // sess format: "HHMM-HHMM" (e.g. "0900-1000"). 'tz' is informational only.
+   if(StringLen(sess) < 9) return false;
+   int startH = (int)StringToInteger(StringSubstr(sess, 0, 2));
+   int startM = (int)StringToInteger(StringSubstr(sess, 2, 2));
+   int endH   = (int)StringToInteger(StringSubstr(sess, 5, 2));
+   int endM   = (int)StringToInteger(StringSubstr(sess, 7, 2));
+   MqlDateTime dt;
+   TimeToStruct(TimeCurrent(), dt);
+   int now    = dt.hour * 60 + dt.min;
+   int startV = startH * 60 + startM;
+   int endV   = endH   * 60 + endM;
+   if(startV <= endV) return (now >= startV && now < endV);
+   // session crosses midnight
+   return (now >= startV || now < endV);
+}`);
+    this.emit();
   }
 
   // ─── Drawing helpers ────────────────────────────────────────────────
@@ -378,9 +943,9 @@ export class MQ5Generator {
     this.emit('// ' + '='.repeat(70));
     this.emit();
 
-    this.emitRaw(`void AB_CreateBox(string name, datetime t1, double price1,
-                   datetime t2, double price2,
-                   color bgCol, color brdCol, int width = 1)
+    this.emitRaw(`string AB_CreateBox(string name, datetime t1, double price1,
+                     datetime t2, double price2,
+                     color bgCol, color brdCol, int width = 1)
 {
    if(ObjectFind(0, name) < 0)
    {
@@ -392,7 +957,7 @@ export class MQ5Generator {
       ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
       ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
       ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
-      return;
+      return name;
    }
    ObjectSetInteger(0, name, OBJPROP_TIME, 0, t1);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 0, price1);
@@ -400,12 +965,13 @@ export class MQ5Generator {
    ObjectSetDouble(0, name, OBJPROP_PRICE, 1, price2);
    ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
    ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
+   return name;
 }`);
     this.emit();
 
-    this.emitRaw(`void AB_CreateLine(string name, datetime t1, double price1,
-                    datetime t2, double price2,
-                    color clr, ENUM_LINE_STYLE style = STYLE_DASH, int width = 1)
+    this.emitRaw(`string AB_CreateLine(string name, datetime t1, double price1,
+                      datetime t2, double price2,
+                      color clr, ENUM_LINE_STYLE style = STYLE_DASH, int width = 1)
 {
    if(ObjectFind(0, name) < 0)
    {
@@ -422,10 +988,11 @@ export class MQ5Generator {
    ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
    ObjectSetInteger(0, name, OBJPROP_STYLE, style);
    ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+   return name;
 }`);
     this.emit();
 
-    this.emitRaw(`void AB_CreateLabel(string name, datetime t, double price, string text,
+    this.emitRaw(`string AB_CreateLabel(string name, datetime t, double price, string text,
                      color clr, ENUM_ANCHOR_POINT anchor = ANCHOR_LOWER)
 {
    if(ObjectFind(0, name) >= 0) ObjectDelete(0, name);
@@ -435,6 +1002,7 @@ export class MQ5Generator {
    ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 7);
    ObjectSetInteger(0, name, OBJPROP_ANCHOR, anchor);
    ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
+   return name;
 }`);
     this.emit();
 
@@ -446,32 +1014,152 @@ export class MQ5Generator {
     this.emit();
   }
 
+  // ─── Tuple-return structs ────────────────────────────────────────────────
+
+  private emitTupleStructs(): void {
+    if (this._tupleReturnFuncs.size === 0) return;
+    this.emit('// ' + '='.repeat(70));
+    this.emit('// TUPLE-RETURN STRUCTS');
+    this.emit('// ' + '='.repeat(70));
+    for (const [name, arity] of this._tupleReturnFuncs) {
+      this.emit(`struct AB_T_${name}`);
+      this.blockOpen();
+      for (let i = 0; i < arity; i++) this.emit(`double e${i};`);
+      this.blockClose(true);
+    }
+    this.emit();
+  }
+
   // ─── User functions ─────────────────────────────────────────────────
 
   private genFuncDef(node: FuncDef): void {
     const retType = this.inferFuncReturnType(node);
+    const tupleArity = this._tupleReturnFuncs.get(node.name);
     const params = node.params.map(([name, hint]) => {
       const t = hint ? this.pineTypeToMql5(hint) : 'double';
       return `${t} ${this.mql5Name(name)}`;
     }).join(', ');
 
+    // Set scope flags so genExpr routes series builtins through iHigh/iLow/...
+    const savedInFunc = this._inFuncDef;
+    const savedParams = this._currentFuncParams;
+    this._inFuncDef = true;
+    this._currentFuncParams = new Set(node.params.map(([n]) => n));
+
     this.emit(`${retType} ${node.name}(${params})`);
     this.blockOpen();
 
-    for (const s of node.body) this.genStmt(s);
-
-    // Convert last ExprStmt → return
-    if (node.body.length && node.body[node.body.length - 1].kind === 'ExprStmt') {
-      const last = this.lines.pop()!;
-      this.emit(`return ${last.trim().replace(/;$/, '')};`);
+    if (tupleArity) {
+      // Body without the trailing ArrayLit ExprStmt; we'll emit it as a struct return.
+      const bodyMinus = node.body.slice(0, -1);
+      for (const s of bodyMinus) this.genStmt(s);
+      const last = node.body[node.body.length - 1] as ExprStmt;
+      const arr = last.expr as ArrayLit;
+      this.emit(`${retType} _r;`);
+      arr.elements.forEach((el, i) => {
+        this.emit(`_r.e${i} = ${this.genExpr(el)};`);
+      });
+      this.emit('return _r;');
+    } else if (this._returnableFuncs.has(node.name)) {
+      this.emitFuncBodyAsReturning(node.body);
+    } else {
+      for (const s of node.body) this.genStmt(s);
+      // Legacy: if last stmt was simple ExprStmt convert to return.
+      if (retType !== 'void' && node.body.length && node.body[node.body.length - 1].kind === 'ExprStmt') {
+        const lastLine = this.lines.pop()!;
+        this.emit(`return ${lastLine.trim().replace(/;$/, '')};`);
+      }
     }
 
     this.blockClose();
     this.emit();
+
+    this._inFuncDef = savedInFunc;
+    this._currentFuncParams = savedParams;
+  }
+
+  /** Emit a function body where the terminal expression of every branch becomes a return. */
+  private emitFuncBodyAsReturning(stmts: Node[]): void {
+    if (!stmts.length) return;
+    for (let i = 0; i < stmts.length - 1; i++) this.genStmt(stmts[i]);
+    const last = stmts[stmts.length - 1];
+    if (last.kind === 'ExprStmt') {
+      this.emit(`return ${this.genExpr((last as ExprStmt).expr)};`);
+    } else if (last.kind === 'IfStmt') {
+      this.emitIfStmtReturning(last as IfStmt);
+    } else if (last.kind === 'SwitchStmt') {
+      this.emitSwitchReturning(last as SwitchStmt);
+    } else {
+      this.genStmt(last);
+    }
+  }
+
+  private emitSwitchReturning(node: SwitchStmt): void {
+    if (node.expr) {
+      const valType = this.inferTypeFromExpr(node.expr);
+      this.emit(`${valType} _sw_val = ${this.genExpr(node.expr)};`);
+    }
+    let first = true;
+    for (const [cond, body] of node.cases) {
+      if (cond === null) {
+        this.emit('else');
+      } else if (node.expr) {
+        this.emit(first ? `if(_sw_val == ${this.genExpr(cond)})` : `else if(_sw_val == ${this.genExpr(cond)})`);
+        first = false;
+      } else {
+        this.emit(first ? `if(${this.genExpr(cond)})` : `else if(${this.genExpr(cond)})`);
+        first = false;
+      }
+      this.blockOpen();
+      this.emitFuncBodyAsReturning(body);
+      this.blockClose();
+    }
+  }
+
+  private emitIfStmtReturning(node: IfStmt): void {
+    this.emit(`if(${this.genExpr(node.cond)})`);
+    this.blockOpen();
+    this.emitFuncBodyAsReturning(node.body);
+    this.blockClose();
+    for (const [c, b] of node.elseifClauses) {
+      this.emit(`else if(${this.genExpr(c)})`);
+      this.blockOpen();
+      this.emitFuncBodyAsReturning(b);
+      this.blockClose();
+    }
+    if (node.elseBody.length) {
+      this.emit('else');
+      this.blockOpen();
+      this.emitFuncBodyAsReturning(node.elseBody);
+      this.blockClose();
+    }
   }
 
   private inferFuncReturnType(node: FuncDef): string {
-    if (node.body.length && node.body[node.body.length - 1].kind === 'ExprStmt') return 'double';
+    if (this._tupleReturnFuncs.has(node.name)) return `AB_T_${node.name}`;
+    const cached = this._returnableFuncs.get(node.name);
+    if (cached) return cached;
+    if (!node.body.length) return 'void';
+    const last = node.body[node.body.length - 1];
+    if (last.kind === 'ExprStmt') {
+      const e = (last as ExprStmt).expr;
+      if (isVoidExpr(e)) return 'void';
+      const t = inferExprMql5Type(e);
+      this._returnableFuncs.set(node.name, t);
+      return t;
+    }
+    if (last.kind === 'IfStmt' && allBranchesTerminateWithExpr([last])) {
+      const term = terminalExpr([last]);
+      const t = term ? inferExprMql5Type(term) : 'double';
+      this._returnableFuncs.set(node.name, t);
+      return t;
+    }
+    if (last.kind === 'SwitchStmt' && allBranchesTerminateWithExpr([last])) {
+      const term = terminalExpr([last]);
+      const t = term ? inferExprMql5Type(term) : 'double';
+      this._returnableFuncs.set(node.name, t);
+      return t;
+    }
     return 'void';
   }
 
@@ -646,7 +1334,8 @@ export class MQ5Generator {
 
   private genSwitch(node: SwitchStmt): void {
     if (node.expr) {
-      this.emit(`auto _sw_val = ${this.genExpr(node.expr)};`);
+      const valType = this.inferTypeFromExpr(node.expr);
+      this.emit(`${valType} _sw_val = ${this.genExpr(node.expr)};`);
     }
     let first = true;
     for (const [cond, body] of node.cases) {
@@ -666,12 +1355,30 @@ export class MQ5Generator {
   }
 
   private genTupleUnpack(node: TupleUnpack): void {
+    // If RHS is a call to a function (known tuple func or external), expand via struct.
+    if (node.value.kind === 'FuncCall') {
+      const fc = node.value as FuncCall;
+      const fname = exprToStr(fc.func);
+      const isKnown = this._tupleReturnFuncs.has(fname);
+      // For unknown funcs (declared in another translation unit), assume `AB_T_<fname>` struct exists.
+      if (isKnown || /^[A-Za-z_][A-Za-z0-9_]*$/.test(fname)) {
+        const callExpr = this.genExpr(node.value);
+        const tmp = `_tup_${this._tupleCounter++}`;
+        this.emit(`AB_T_${fname} ${tmp} = ${callExpr};`);
+        node.names.forEach((n, i) => {
+          this.emit(`double ${this.mql5Name(n)} = ${tmp}.e${i};`);
+        });
+        return;
+      }
+    }
     const val = this.genExpr(node.value);
-    this.emit(`// TODO: tuple unpack — ${node.names.join(', ')} = ${val}`);
+    this.emit(`// TODO: tuple unpack \u2014 ${node.names.join(', ')} = ${val}`);
     for (let i = 0; i < node.names.length; i++) {
       this.emit(`// double ${this.mql5Name(node.names[i])} = ???;  // element [${i}]`);
     }
   }
+
+  private _tupleCounter = 0;
 
   // ─── Expressions ────────────────────────────────────────────────────
 
@@ -688,10 +1395,62 @@ export class MQ5Generator {
         const els = (node as ArrayLit).elements.map(e => this.genExpr(e)).join(', ');
         return `/* [${els}] */`;
       }
-      case 'Identifier': return this.mql5Name((node as Identifier).name);
+      case 'Identifier': {
+        const name = (node as Identifier).name;
+        // Strategy/EA mode: no &high[] arrays in OnTick scope.
+        if (this._isStrategy) {
+          const fn = this._eaSeriesFn(name);
+          if (fn) return `${fn}(_Symbol, _Period, 0)`;
+          if (name === 'bar_index') return 'Bars(_Symbol, _Period) - 1';
+        }
+        // Inside user FuncDef bodies (indicator or EA): no `i` and no array params.
+        if (this._inFuncDef && SERIES_BUILTINS.has(name) && !this._currentFuncParams.has(name)) {
+          const fn = this._eaSeriesFn(name);
+          if (fn) return `${fn}(_Symbol, _Period, 0)`;
+        }
+        if (this._inFuncDef && name === 'bar_index' && !this._currentFuncParams.has(name)) {
+          return 'Bars(_Symbol, _Period) - 1';
+        }
+        // Indicator OnCalculate scope: naked series builtin -> `high[i]` etc.
+        if (!this._isStrategy && !this._inFuncDef && SERIES_BUILTINS.has(name)) {
+          return `${name}[i]`;
+        }
+        if (!this._isStrategy && !this._inFuncDef && name === 'bar_index') {
+          return 'i';
+        }
+        if (!this._isStrategy && !this._inFuncDef && name === 'last_bar_index') {
+          return '(rates_total - 1)';
+        }
+        return this.mql5Name(name);
+      }
       case 'DotAccess': return this.translateDotAccess(node as DotAccess);
       case 'IndexAccess': {
         const ia = node as IndexAccess;
+        const objName = exprToStr(ia.obj);
+        // Pine `bar_index[N]` -> bar_index minus N.
+        if (objName === 'bar_index') {
+          if (this._isStrategy || this._inFuncDef) {
+            return `(Bars(_Symbol, _Period) - 1 - (${this.genExpr(ia.index)}))`;
+          }
+          return `(i - (${this.genExpr(ia.index)}))`;
+        }
+        // Pine native arrays declared at module scope: `arr[i]` -> `arr[i]` (direct).
+        if (this._arrayElemTypes.has(objName)) {
+          return `${objName}[${this.genExpr(ia.index)}]`;
+        }
+        if (this._isStrategy) {
+          const fn = this._eaSeriesFn(objName);
+          if (fn) return `${fn}(_Symbol, _Period, ${this.genExpr(ia.index)})`;
+        }
+        // Inside user FuncDef bodies: route series builtins to iHigh/iLow/...
+        if (this._inFuncDef && SERIES_BUILTINS.has(objName) && !this._currentFuncParams.has(objName)) {
+          const fn = this._eaSeriesFn(objName);
+          if (fn) return `${fn}(_Symbol, _Period, ${this.genExpr(ia.index)})`;
+        }
+        // Indicator OnCalculate scope: `low[N]` -> `low[i - (N)]` directly (no nested [i]).
+        if (!this._isStrategy && !this._inFuncDef && SERIES_BUILTINS.has(objName)) {
+          return `${objName}[i - (${this.genExpr(ia.index)})]`;
+        }
         return `${this.genExpr(ia.obj)}[i - (${this.genExpr(ia.index)})]`;
       }
       case 'FuncCall': return this.genFuncCall(node as FuncCall);
@@ -748,6 +1507,13 @@ export class MQ5Generator {
     if (obj === 'label') return `/* label.${member} */`;
 
     if (obj === 'barstate') {
+      if (this._isStrategy) {
+        const bm: Record<string, string> = {
+          islast: 'true', isfirst: 'false', isconfirmed: 'true',
+          isnew: 'true', isrealtime: 'true',
+        };
+        return bm[member] ?? `/* barstate.${member} */`;
+      }
       const bm: Record<string, string> = {
         islast: '(i == rates_total - 1)', isfirst: '(i == 0)',
         isconfirmed: 'true', isnew: '(i > prev_calculated - 1)', isrealtime: 'false',
@@ -764,7 +1530,18 @@ export class MQ5Generator {
       return mm[member] ?? `Math${member.charAt(0).toUpperCase()}${member.slice(1)}`;
     }
 
-    if (obj === 'strategy') return `/* strategy.${member} */`;
+    if (obj === 'strategy') {
+      const sm: Record<string, string> = {
+        long: 'ORDER_TYPE_BUY',
+        short: 'ORDER_TYPE_SELL',
+        position_size: 'AB_PositionSize()',
+        opentrades: 'AB_OpenTradesCount()',
+        equity: 'AccountInfoDouble(ACCOUNT_EQUITY)',
+        initial_capital: 'AccountInfoDouble(ACCOUNT_BALANCE)',
+        netprofit: '(AccountInfoDouble(ACCOUNT_EQUITY) - AccountInfoDouble(ACCOUNT_BALANCE))',
+      };
+      return sm[member] ?? `/* strategy.${member} */`;
+    }
 
     return `${this.mql5Name(obj)}.${member}`;
   }
@@ -777,10 +1554,23 @@ export class MQ5Generator {
     const kwargs = Object.fromEntries(Object.entries(node.kwargs).map(([k, v]) => [k, this.genExpr(v)]));
 
     if (funcStr === 'ta.sma') {
-      const src = args[0] ?? 'close[i]';
       const len = args[1] ?? '14';
-      return `/* ta.sma(${src}, ${len}) — implement with iMA or loop */`;
+      return `AB_SMA((int)(${len}))`;
     }
+    if (funcStr === 'ta.ema') {
+      const len = args[1] ?? '14';
+      return `AB_EMA((int)(${len}))`;
+    }
+    if (funcStr === 'ta.rma') {
+      const len = args[1] ?? '14';
+      return `AB_RMA((int)(${len}))`;
+    }
+    if (funcStr === 'ta.atr') {
+      const len = args[0] ?? '14';
+      return `AB_ATR((int)(${len}))`;
+    }
+    if (funcStr === 'ta.crossover') return `AB_Crossover(${args[0] ?? '0'}, ${args[1] ?? '0'})`;
+    if (funcStr === 'ta.crossunder') return `AB_Crossunder(${args[0] ?? '0'}, ${args[1] ?? '0'})`;
     if (funcStr === 'ta.pivothigh') return `AB_IsSwingHigh(high, i, ${args[1] ?? '1'}, rates_total)`;
     if (funcStr === 'ta.pivotlow') return `AB_IsSwingLow(low, i, ${args[1] ?? '1'}, rates_total)`;
     if (funcStr === 'ta.change') {
@@ -789,11 +1579,49 @@ export class MQ5Generator {
     }
     if (funcStr === 'nz') return `AB_nz(${args[0] ?? '0'}, ${args[1] ?? '0.0'})`;
     if (funcStr === 'na') return `(${args[0] ?? '0'} == EMPTY_VALUE)`;
+    if (funcStr === 'time') {
+      // Pine `time(timeframe.period, sess, tz)` → bool session test.
+      // Pine `time("D")` or `time(timeframe.period)` → datetime of current bar.
+      if (args.length >= 2) {
+        const sess = args[1] ?? '""';
+        const tz = args[2] ?? '"UTC"';
+        return `AB_InSession(${sess}, ${tz})`;
+      }
+      return 'iTime(_Symbol, _Period, 0)';
+    }
     if (funcStr.startsWith('math.')) {
       const fname = funcStr.split('.').pop()!;
       return `Math${fname.charAt(0).toUpperCase()}${fname.slice(1)}(${args.join(', ')})`;
     }
     if (funcStr === 'color.new') return `AB_ApplyAlpha(${args[0] ?? 'clrWhite'}, ${args[1] ?? '0'})`;
+
+    // ── strategy.* → CTrade-backed helpers ──────────────────────────
+    if (funcStr === 'strategy.entry') {
+      const id = args[0] ?? '""';
+      const dir = args[1] ?? 'ORDER_TYPE_BUY';
+      const qty = kwargs['xc_qty'] ?? kwargs['qty'] ?? args[2] ?? '0';
+      const limit = kwargs['limit'] ?? '0';
+      const stop = kwargs['stop'] ?? '0';
+      return `AB_StrategyEntry(${id}, ${dir}, ${qty}, ${limit}, ${stop})`;
+    }
+    if (funcStr === 'strategy.exit') {
+      const id = args[0] ?? '""';
+      const fromEntry = kwargs['from_entry'] ?? '""';
+      const stop = kwargs['stop'] ?? '0';
+      const limit = kwargs['limit'] ?? '0';
+      return `AB_StrategyExit(${id}, ${fromEntry}, ${stop}, ${limit})`;
+    }
+    if (funcStr === 'strategy.close') {
+      const id = args[0] ?? '""';
+      const qtyPct = kwargs['qty_percent'] ?? '100.0';
+      const comment = kwargs['comment'] ?? '""';
+      return `AB_StrategyClose(${id}, ${qtyPct}, ${comment})`;
+    }
+    if (funcStr === 'strategy.close_all') return 'AB_StrategyCloseAll()';
+    if (funcStr === 'strategy.cancel') return `/* strategy.cancel(${args[0] ?? ''}) — pending orders not yet supported */`;
+    if (funcStr === 'strategy.opentrades.entry_id') return `AB_OpenTradeEntryId(${args[0] ?? '0'})`;
+    if (funcStr === 'strategy.opentrades.entry_price') return `AB_OpenTradeEntryPrice(${args[0] ?? '0'})`;
+    if (funcStr === 'strategy.opentrades.size') return `AB_OpenTradeSize(${args[0] ?? '0'})`;
     if (['box.new', 'box_mod.new'].includes(funcStr)) return this.genBoxNew(args, kwargs);
     if (funcStr.startsWith('box.set_') || funcStr.startsWith('box_mod.set_'))
       return this.genBoxSet(args, kwargs, funcStr.split('set_').pop()!);
@@ -825,10 +1653,25 @@ export class MQ5Generator {
     if (node.method === 'new' && this._typeNames.has(objStr))
       return `/* ${objStr}::new(${args.join(', ')}) */`;
 
+    // Pine `array.X(arr, ...)` MethodCall form → delegate to genArrayCall.
+    if (objStr === 'array' || objStr === 'array_mod') {
+      return this.genArrayCall(`${objStr}.${node.method}`, args);
+    }
+
     // Drawing methods → delegate to func call
     if (['new', 'delete', 'set_right', 'set_top', 'set_bottom', 'set_left',
          'set_bgcolor', 'set_border_color', 'set_xy1', 'set_xy2', 'set_x2',
+         'set_x1', 'set_y1', 'set_y2',
          'set_color', 'set_style'].includes(node.method)) {
+      const funcStr = `${objStr}.${node.method}`;
+      return this.genFuncCall({
+        kind: 'FuncCall', func: { kind: 'Identifier', name: funcStr, line: 0, col: 0 } as Identifier,
+        args: node.args, kwargs: node.kwargs, line: 0, col: 0,
+      } as FuncCall);
+    }
+
+    // Namespaced calls (strategy.*, ta.*, math.*, color.*, str.*) → route through genFuncCall
+    if (['strategy', 'ta', 'math', 'color', 'str'].includes(objStr)) {
       const funcStr = `${objStr}.${node.method}`;
       return this.genFuncCall({
         kind: 'FuncCall', func: { kind: 'Identifier', name: funcStr, line: 0, col: 0 } as Identifier,
@@ -907,21 +1750,30 @@ export class MQ5Generator {
 
   private genArrayCall(funcStr: string, args: string[]): string {
     const method = funcStr.split('.').pop()!;
-    if (method.startsWith('new_')) return `/* ${funcStr} — use MQL5 dynamic array */`;
-    if (method === 'push') return `ArrayResize(${args[0] ?? 'arr'}, ArraySize(${args[0] ?? 'arr'}) + 1); ${args[0] ?? 'arr'}[ArraySize(${args[0] ?? 'arr'}) - 1] = ${args[1] ?? '0'}`;
-    if (method === 'get') return `${args[0] ?? 'arr'}[${args[1] ?? '0'}]`;
-    if (method === 'remove') return `ArrayRemove(${args[0] ?? 'arr'}, ${args[1] ?? '0'}, 1)`;
-    if (method === 'size') return `ArraySize(${args[0] ?? 'arr'})`;
+    const a = args[0] ?? 'arr';
+    if (method.startsWith('new_')) return `/* ${funcStr}() — array initialised in declaration */`;
+    if (method === 'from') return `{ ${args.join(', ')} }`;
+    if (method === 'push') return `AB_ArrayPush(${a}, ${args[1] ?? '0'})`;
+    if (method === 'remove') return `AB_ArrayRemoveAt(${a}, ${args[1] ?? '0'})`;
+    if (method === 'get') return `${a}[${args[1] ?? '0'}]`;
+    if (method === 'set') return `${a}[${args[1] ?? '0'}] = ${args[2] ?? '0'}`;
+    if (method === 'size') return `ArraySize(${a})`;
+    if (method === 'last') return `${a}[ArraySize(${a}) - 1]`;
+    if (method === 'first') return `${a}[0]`;
+    if (method === 'clear') return `ArrayResize(${a}, 0)`;
+    if (method === 'pop') return `AB_ArrayPop(${a})`;
     return `/* ${funcStr}(${args.join(', ')}) */`;
   }
 
   private genArrayMethod(obj: string, method: string, args: string[]): string {
-    if (method === 'push') return `ArrayResize(${obj}, ArraySize(${obj}) + 1); ${obj}[ArraySize(${obj}) - 1] = ${args[0] ?? '0'}`;
+    if (method === 'push') return `AB_ArrayPush(${obj}, ${args[0] ?? '0'})`;
+    if (method === 'remove') return `AB_ArrayRemoveAt(${obj}, ${args[0] ?? '0'})`;
     if (method === 'get') return `${obj}[${args[0] ?? '0'}]`;
-    if (method === 'remove') return `ArrayRemove(${obj}, ${args[0] ?? '0'}, 1)`;
-    if (method === 'size') return `ArraySize(${obj})`;
-    if (method === 'clear') return `ArrayResize(${obj}, 0)`;
     if (method === 'set') return `${obj}[${args[0] ?? '0'}] = ${args[1] ?? '0'}`;
+    if (method === 'size') return `ArraySize(${obj})`;
+    if (method === 'last') return `${obj}[ArraySize(${obj}) - 1]`;
+    if (method === 'first') return `${obj}[0]`;
+    if (method === 'clear') return `ArrayResize(${obj}, 0)`;
     return `${obj}.${method}(${args.join(', ')})`;
   }
 
@@ -974,6 +1826,15 @@ export class MQ5Generator {
     return reserved.has(name) ? `_${name}` : name;
   }
 
+  /** Pine series builtin → MQL5 series accessor function (EA / OnTick mode). */
+  private _eaSeriesFn(name: string): string | null {
+    const m: Record<string, string> = {
+      close: 'iClose', open: 'iOpen', high: 'iHigh', low: 'iLow',
+      volume: 'iVolume', time: 'iTime',
+    };
+    return m[name] ?? null;
+  }
+
   private pineTypeToMql5(pineType: string | null): string {
     if (!pineType) return 'double';
     const m: Record<string, string> = {
@@ -983,8 +1844,58 @@ export class MQ5Generator {
     return m[pineType] ?? 'double';
   }
 
+  /**
+   * If `node` is a Pine array declaration (e.g. `var float[] xs = array.new_float()`
+   * or `var int[] ids = array.from(0, 0, 0)`), return the MQL5 element type. Otherwise null.
+   */
+  private arrayDeclInfo(node: VarDecl): { elem: string } | null {
+    if (node.typeHint && node.typeHint.endsWith('[]')) {
+      const base = node.typeHint.slice(0, -2);
+      return { elem: this.pineTypeToMql5(base) };
+    }
+    if (node.value && this.isPineArrayInit(node.value)) {
+      // Infer element type from constructor name, e.g. `array.new_float()`.
+      const fs = node.value.kind === 'FuncCall' ? exprToStr((node.value as FuncCall).func) : '';
+      if (fs === 'array.new_int') return { elem: 'int' };
+      if (fs === 'array.new_float') return { elem: 'double' };
+      if (fs === 'array.new_bool') return { elem: 'bool' };
+      if (fs === 'array.new_string') return { elem: 'string' };
+      if (fs === 'array.new_color') return { elem: 'color' };
+      if (fs === 'array.new_box' || fs === 'array.new_line' || fs === 'array.new_label')
+        return { elem: 'string' };
+      if (fs === 'array.from') {
+        const fc = node.value as FuncCall;
+        const first = fc.args[0];
+        if (first) return { elem: this.inferTypeFromExpr(first) };
+        return { elem: 'double' };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Return MQL5 brace-initialiser literal for `array.from(a, b, c)`, e.g. `{0, 0, 0, 0}`.
+   * Returns null for `array.new_*()` (no initial elements) and non-array values.
+   */
+  private arrayInitializerLiteral(value: Node | null): string | null {
+    if (!value || value.kind !== 'FuncCall') return null;
+    const fc = value as FuncCall;
+    const fs = exprToStr(fc.func);
+    if (fs !== 'array.from' && fs !== 'array_mod.from') return null;
+    const elems = fc.args.map(a => this.genExpr(a));
+    return `{ ${elems.join(', ')} }`;
+  }
+
   private inferMql5Type(node: VarDecl): string {
-    if (node.typeHint) return this.pineTypeToMql5(node.typeHint);
+    if (node.typeHint) {
+      // Pine `var string FOO = line.style_solid` is actually an enum constant in MQL5.
+      if (node.typeHint === 'string' && node.value) {
+        const v = exprToStr(node.value);
+        if (v.startsWith('line.style_')) return 'ENUM_LINE_STYLE';
+        if (v.startsWith('label.style_')) return 'ENUM_OBJECT';
+      }
+      return this.pineTypeToMql5(node.typeHint);
+    }
     if (node.value) return this.inferTypeFromExpr(node.value);
     return 'double';
   }
@@ -995,13 +1906,31 @@ export class MQ5Generator {
     if (node.kind === 'BoolLit') return 'bool';
     if (node.kind === 'NaLit') return 'double';
     if (node.kind === 'FuncCall') {
-      const f = exprToStr((node as FuncCall).func);
+      const fc = node as FuncCall;
+      const f = exprToStr(fc.func);
+      // Pine `array.get(arr, i)` / `array.last(arr)` / `array.first(arr)` -> arr's element type.
+      if ((f === 'array.get' || f === 'array.last' || f === 'array.first' ||
+           f === 'array_mod.get' || f === 'array_mod.last' || f === 'array_mod.first') && fc.args[0]) {
+        const arrName = exprToStr(fc.args[0]);
+        const elem = this._arrayElemTypes.get(arrName);
+        if (elem) return elem;
+      }
       if (f.includes('color')) return 'color';
       if (f.startsWith('box.') || f.startsWith('line.') || f.startsWith('label.')) return 'string';
+      if (f === 'AB_CreateBox' || f === 'AB_CreateLine' || f === 'AB_CreateLabel') return 'string';
     }
     if (node.kind === 'MethodCall') {
       const mc = node as MethodCall;
-      if (exprToStr(mc.obj) === 'input') {
+      const objStr = exprToStr(mc.obj);
+      // `array.get(arr, i)` MethodCall form.
+      if ((objStr === 'array' || objStr === 'array_mod') &&
+          (mc.method === 'get' || mc.method === 'last' || mc.method === 'first') && mc.args[0]) {
+        const arrName = exprToStr(mc.args[0]);
+        const elem = this._arrayElemTypes.get(arrName);
+        if (elem) return elem;
+      }
+      if ((objStr === 'box' || objStr === 'line' || objStr === 'label') && mc.method === 'new') return 'string';
+      if (objStr === 'input') {
         const tm: Record<string, string> = { bool: 'bool', int: 'int', float: 'double', string: 'string', color: 'color' };
         return tm[mc.method] ?? 'double';
       }
@@ -1019,9 +1948,23 @@ export class MQ5Generator {
   private genVarDefault(node: VarDecl): string {
     if (node.value) {
       if (node.value.kind === 'NaLit') return this.mql5DefaultForType(this.inferMql5Type(node));
+      // Pine array constructors cannot initialize MQL5 globals (no `array` namespace).
+      if (this.isPineArrayInit(node.value)) return this.mql5DefaultForType(this.inferMql5Type(node));
       return this.genExpr(node.value);
     }
     return this.mql5DefaultForType(this.inferMql5Type(node));
+  }
+
+  private isPineArrayInit(node: Node): boolean {
+    if (node.kind === 'FuncCall') {
+      const fs = exprToStr((node as FuncCall).func);
+      return fs.startsWith('array.') || fs.startsWith('array_mod.');
+    }
+    if (node.kind === 'MethodCall') {
+      const obj = exprToStr((node as MethodCall).obj);
+      return obj === 'array' || obj === 'array_mod';
+    }
+    return false;
   }
 
   private isStringConstant(node: VarDecl): boolean {

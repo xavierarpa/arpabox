@@ -67,7 +67,7 @@ export class BacktestComponent implements OnInit {
   config = signal<BacktestConfigResponse | null>(null);
 
   // Form fields
-  source = signal('etoro');
+  source = signal('yahoo');
   selectedSymbols = signal<string[]>([]);
   customSymbols = signal('');
   strategy = signal('');
@@ -244,7 +244,7 @@ export class BacktestComponent implements OnInit {
 
   private _applyDefaults(cfg: BacktestConfigResponse): void {
     const d = cfg.defaults;
-    this.source.set((d['source'] as string) ?? 'etoro');
+    this.source.set((d['source'] as string) ?? 'yahoo');
     this.selectedSymbols.set((d['symbols'] as string[]) ?? []);
     this.period.set((d['period'] as string) ?? '1m');
     this.count.set((d['count'] as number) ?? 1000);

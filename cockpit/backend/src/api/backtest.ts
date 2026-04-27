@@ -79,7 +79,7 @@ backtest.get('/backtest/config', (c) => {
   const bt = cfg.backtest ?? {};
 
   const defaults: Record<string, unknown> = {
-    source: bt.source ?? 'etoro', symbols: bt.symbols ?? ['GOLD.24-7'],
+    source: bt.source ?? 'yahoo', symbols: bt.symbols ?? ['GOLD.24-7'],
     period: bt.period ?? '1m', count: bt.count ?? 1000,
     range_mode: bt.range_mode ?? 'count', range_period: bt.range_period ?? '1y',
     range_start: bt.range_start ?? '', range_end: bt.range_end ?? '',
@@ -108,9 +108,9 @@ backtest.get('/backtest/config', (c) => {
 
   return c.json({
     defaults, sources: [
-      { id: 'etoro', label: 'eToro API', enabled: true },
+      { id: 'etoro', label: 'eToro API (not implemented)', enabled: false },
       { id: 'yahoo', label: 'Yahoo Finance', enabled: true },
-      { id: 'mt5', label: 'MetaTrader 5', enabled: true },
+      { id: 'mt5', label: 'MetaTrader 5 (not implemented)', enabled: false },
     ],
     symbols, scripts, timeframes: Object.keys(TIMEFRAME_MAP), sessions,
     range_capabilities: RANGE_CAPABILITIES,

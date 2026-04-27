@@ -284,18 +284,23 @@ async function detectEtoroEnvironmentAndPnl(
 }
 
 async function detectEtoroReadonly(headers: Record<string, string>): Promise<boolean> {
+  // Probe the actual trading-execution endpoint with a deliberately invalid payload.
+  // Status interpretation:
+  //   401/403 -> token lacks trading scope (real read-only).
+  //   400/422 -> token has trading scope but the payload is invalid (write-capable).
+  //   Anything else -> assume not read-only (avoid false positives that block UI).
   try {
-    const probeRes = await fetch('https://public-api.etoro.com/api/v1/watchlists', {
+    const probeRes = await fetch('https://public-api.etoro.com/api/v1/trading/execution/demo', {
       method: 'POST',
       headers: {
         ...headers,
         'x-request-id': randomUUID(),
         'Content-Type': 'application/json',
       },
-      body: '{"name":""}',
+      body: '{}',
       signal: AbortSignal.timeout(10_000),
     });
-    return probeRes.status === 403;
+    return probeRes.status === 401 || probeRes.status === 403;
   } catch {
     return false;
   }

@@ -68,11 +68,12 @@ export async function autoConnect(
   }
 
   // Phase 2 — Provision a portable terminal
-  if (!password) {
+  const credCheck = validateCredentials(login, server, password);
+  if (!credCheck.ok) {
     return {
       ok: false,
       method: 'failed',
-      detail: 'No running EA detected and password is required for auto-provisioning. Add the password in account credentials or start the EA manually.',
+      detail: credCheck.detail,
     };
   }
 
@@ -80,7 +81,7 @@ export async function autoConnect(
     const mt5Account: Mt5Account = {
       id: accountId,
       login,
-      password,
+      password: password as string,
       server,
       symbol: 'XAUUSD',
       period: 'M1',
@@ -115,6 +116,48 @@ export async function autoConnect(
 }
 
 // --- Internals ---
+
+interface CredentialCheck { ok: boolean; detail: string }
+
+/**
+ * Validate MT5 credentials before launching a portable terminal.
+ * We can't authenticate against the broker without launching the terminal,
+ * but we can catch obviously malformed values that guarantee a failed login.
+ */
+function validateCredentials(login: number, server: string, password: string | undefined): CredentialCheck {
+  if (!password || !password.trim()) {
+    return {
+      ok: false,
+      detail: 'No running EA detected and password is required for auto-provisioning. Add the password in account credentials or start the EA manually.',
+    };
+  }
+  if (password.length < 4) {
+    return {
+      ok: false,
+      detail: `Password is too short (${password.length} chars). MT5 passwords are typically 8+ characters. Verify the credentials file.`,
+    };
+  }
+  if (!Number.isFinite(login) || login <= 0) {
+    return {
+      ok: false,
+      detail: `Login must be a positive integer (got ${login}). Verify the credentials file.`,
+    };
+  }
+  if (!server || !server.trim()) {
+    return {
+      ok: false,
+      detail: 'Server name is empty. MT5 requires a broker server identifier (e.g. "MetaQuotes-Demo"). Verify the credentials file.',
+    };
+  }
+  // Server names are usually "Broker-Group" or "Broker-LiveN". Reject obvious junk like spaces/quotes.
+  if (/[\s"']/.test(server)) {
+    return {
+      ok: false,
+      detail: `Server name "${server}" contains whitespace or quotes — MT5 will reject it. Verify the credentials file.`,
+    };
+  }
+  return { ok: true, detail: '' };
+}
 
 interface ScanHit { port: number; health: HealthResponse }
 

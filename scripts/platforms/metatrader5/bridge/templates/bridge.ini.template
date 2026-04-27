@@ -11,6 +11,16 @@ Password={{PASSWORD}}
 Server={{SERVER}}
 ProxyEnable=0
 
+; Force MT5 to attempt automatic broker login on startup using the [Login]
+; block below (instead of showing the Login dialog) and to not persist
+; credentials across restarts (we provision them every launch).
+[Login]
+Login={{LOGIN}}
+Password={{PASSWORD}}
+Server={{SERVER}}
+AutoConfiguration=false
+KeepPrivate=1
+
 [Experts]
 AllowLiveTrading=1
 AllowDllImport=1
