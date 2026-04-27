@@ -22,8 +22,8 @@
 
 
 input group "GRP_BOX"
-input bool   Inp_maEnabled        = true             // Enable MA
-input int    Inp_maLength         = 500              // MA Length
+input bool   Inp_maEnabled        = true           ;  // Enable MA
+input int    Inp_maLength         = 500            ;  // MA Length
 
 // ======================================================================
 // CONSTANTS
@@ -98,13 +98,159 @@ double AB_nz(double val, double fallback = 0.0)
    return (val == EMPTY_VALUE || val == DBL_MAX) ? fallback : val;
 }
 
+// Cached iMA-handle SMA on close. Reuses a single handle per length.
+double AB_SMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1;
+   int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0)
+   {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_SMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1);
+      ArrayResize(keys, n + 1);
+      handles[n] = h;
+      keys[n] = len;
+      idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// Cached iMA-handle EMA on close.
+double AB_EMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_EMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// Cached iMA-handle RMA (Wilder's smoothing) on close.
+double AB_RMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_SMMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// Cached iATR handle.
+double AB_ATR(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iATR(_Symbol, _Period, len);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// ta.crossover/crossunder using close[0] and close[1] approximation.
+bool AB_Crossover(double a, double b)
+{
+   static double prevA = EMPTY_VALUE; static double prevB = EMPTY_VALUE;
+   bool res = (prevA != EMPTY_VALUE) && (prevA <= prevB) && (a > b);
+   prevA = a; prevB = b;
+   return res;
+}
+
+bool AB_Crossunder(double a, double b)
+{
+   static double prevA = EMPTY_VALUE; static double prevB = EMPTY_VALUE;
+   bool res = (prevA != EMPTY_VALUE) && (prevA >= prevB) && (a < b);
+   prevA = a; prevB = b;
+   return res;
+}
+
+// Generic dynamic-array helpers for Pine array.push / array.remove / array.pop.
+template<typename T>
+void AB_ArrayPush(T &arr[], T val)
+{
+   int n = ArraySize(arr);
+   ArrayResize(arr, n + 1);
+   arr[n] = val;
+}
+
+template<typename T>
+void AB_ArrayRemoveAt(T &arr[], int idx)
+{
+   int n = ArraySize(arr);
+   if(idx < 0 || idx >= n) return;
+   for(int k = idx; k < n - 1; k++) arr[k] = arr[k + 1];
+   ArrayResize(arr, n - 1);
+}
+
+template<typename T>
+T AB_ArrayPop(T &arr[])
+{
+   int n = ArraySize(arr);
+   T val;
+   if(n <= 0) return val;
+   val = arr[n - 1];
+   ArrayResize(arr, n - 1);
+   return val;
+}
+
+
+bool AB_InSession(string sess, string tz)
+{
+   // sess format: "HHMM-HHMM" (e.g. "0900-1000"). 'tz' is informational only.
+   if(StringLen(sess) < 9) return false;
+   int startH = (int)StringToInteger(StringSubstr(sess, 0, 2));
+   int startM = (int)StringToInteger(StringSubstr(sess, 2, 2));
+   int endH   = (int)StringToInteger(StringSubstr(sess, 5, 2));
+   int endM   = (int)StringToInteger(StringSubstr(sess, 7, 2));
+   MqlDateTime dt;
+   TimeToStruct(TimeCurrent(), dt);
+   int now    = dt.hour * 60 + dt.min;
+   int startV = startH * 60 + startM;
+   int endV   = endH   * 60 + endM;
+   if(startV <= endV) return (now >= startV && now < endV);
+   // session crosses midnight
+   return (now >= startV || now < endV);
+}
+
 // ======================================================================
 // DRAWING HELPERS
 // ======================================================================
 
-void AB_CreateBox(string name, datetime t1, double price1,
-                   datetime t2, double price2,
-                   color bgCol, color brdCol, int width = 1)
+string AB_CreateBox(string name, datetime t1, double price1,
+                     datetime t2, double price2,
+                     color bgCol, color brdCol, int width = 1)
 {
    if(ObjectFind(0, name) < 0)
    {
@@ -116,7 +262,7 @@ void AB_CreateBox(string name, datetime t1, double price1,
       ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
       ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
       ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
-      return;
+      return name;
    }
    ObjectSetInteger(0, name, OBJPROP_TIME, 0, t1);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 0, price1);
@@ -124,11 +270,12 @@ void AB_CreateBox(string name, datetime t1, double price1,
    ObjectSetDouble(0, name, OBJPROP_PRICE, 1, price2);
    ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
    ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
+   return name;
 }
 
-void AB_CreateLine(string name, datetime t1, double price1,
-                    datetime t2, double price2,
-                    color clr, ENUM_LINE_STYLE style = STYLE_DASH, int width = 1)
+string AB_CreateLine(string name, datetime t1, double price1,
+                      datetime t2, double price2,
+                      color clr, ENUM_LINE_STYLE style = STYLE_DASH, int width = 1)
 {
    if(ObjectFind(0, name) < 0)
    {
@@ -145,9 +292,10 @@ void AB_CreateLine(string name, datetime t1, double price1,
    ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
    ObjectSetInteger(0, name, OBJPROP_STYLE, style);
    ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+   return name;
 }
 
-void AB_CreateLabel(string name, datetime t, double price, string text,
+string AB_CreateLabel(string name, datetime t, double price, string text,
                      color clr, ENUM_ANCHOR_POINT anchor = ANCHOR_LOWER)
 {
    if(ObjectFind(0, name) >= 0) ObjectDelete(0, name);
@@ -157,6 +305,7 @@ void AB_CreateLabel(string name, datetime t, double price, string text,
    ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 7);
    ObjectSetInteger(0, name, OBJPROP_ANCHOR, anchor);
    ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
+   return name;
 }
 
 void AB_DeleteObject(string name)
@@ -224,7 +373,7 @@ int OnCalculate(const int rates_total,
    // ── Main bar loop ──────────────────────────────
    for(int i = limit; i < rates_total; i++)
    {
-      double ma = (Inp_maEnabled ? ta.sma(close, Inp_maLength) : EMPTY_VALUE);
+      double ma = (Inp_maEnabled ? AB_SMA((int)(Inp_maLength)) : EMPTY_VALUE);
    }
 
    return(rates_total);

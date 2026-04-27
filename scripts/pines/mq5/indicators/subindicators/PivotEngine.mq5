@@ -16,24 +16,24 @@
 
 
 input group "GRP"
-input int    InpLookback          = 1                // Swing Lookback
-input bool   InpShowRaw           = false            // Show Raw Pivots
-input color  Inp_COL_RAW          = AB_ApplyAlpha(clrYellow, 20)  // Raw Pivots
-input bool   InpShowIDs           = false            // Show Pivot IDs
-input bool   InpShowAB            = false            // Show AB Lines
-input color  Inp_COL_AB_ACTIVE    = AB_ApplyAlpha(clrYellow, 50)  // Active
-input color  Inp_COL_AB_BROKEN    = "#32fb15"        // Broken
-input bool   InpShowLinks         = false            // Show Links
-input color  Inp_COL_LINK         = AB_ApplyAlpha("#ffa600", 20)  // Normal (orange)
-input color  Inp_COL_LINK_INV_H   = AB_ApplyAlpha(clrGreen, 20)  // Inverted H<L (green)
-input color  Inp_COL_LINK_INV_L   = AB_ApplyAlpha(clrRed, 20)  // Inverted L>H (red)
-input color  Inp_COL_LINK_WHITE   = AB_ApplyAlpha(clrBlue, 20)  // Anchor (blue)
-input color  Inp_COL_LINK_GRAY    = AB_ApplyAlpha(clrGray, 20)  // No record (gray)
-input bool   InpShowBoxes         = false            // Show Boxes
-input color  Inp_COL_PB_BRD       = AB_ApplyAlpha(clrYellow, 30)  // Normal Border
-input color  Inp_COL_PB_BG        = AB_ApplyAlpha(clrYellow, 90)  // Normal Fill
-input color  Inp_COL_PB_BLUE_BRD  = AB_ApplyAlpha(clrBlue, 30)  // Anchor Border
-input color  Inp_COL_PB_BLUE_BG   = AB_ApplyAlpha(clrBlue, 90)  // Anchor Fill
+input int    InpLookback          = 1              ;  // Swing Lookback
+input bool   InpShowRaw           = false          ;  // Show Raw Pivots
+input color  Inp_COL_RAW          = clrGray        ;  // Raw Pivots
+input bool   InpShowIDs           = false          ;  // Show Pivot IDs
+input bool   InpShowAB            = false          ;  // Show AB Lines
+input color  Inp_COL_AB_ACTIVE    = clrGray        ;  // Active
+input color  Inp_COL_AB_BROKEN    = C'50,251,21'   ;  // Broken
+input bool   InpShowLinks         = false          ;  // Show Links
+input color  Inp_COL_LINK         = clrGray        ;  // Normal (orange)
+input color  Inp_COL_LINK_INV_H   = clrGray        ;  // Inverted H<L (green)
+input color  Inp_COL_LINK_INV_L   = clrGray        ;  // Inverted L>H (red)
+input color  Inp_COL_LINK_WHITE   = clrGray        ;  // Anchor (blue)
+input color  Inp_COL_LINK_GRAY    = clrGray        ;  // No record (gray)
+input bool   InpShowBoxes         = false          ;  // Show Boxes
+input color  Inp_COL_PB_BRD       = clrGray        ;  // Normal Border
+input color  Inp_COL_PB_BG        = clrGray        ;  // Normal Fill
+input color  Inp_COL_PB_BLUE_BRD  = clrGray        ;  // Anchor Border
+input color  Inp_COL_PB_BLUE_BG   = clrGray        ;  // Anchor Fill
 
 // ======================================================================
 // CONSTANTS
@@ -51,9 +51,9 @@ int    g_boxCount   = 0;
 int    g_lineCount  = 0;
 int    g_labelCount = 0;
 
-double  ab_lines             = array.new_line();
-double  ab_levels            = array.new_float();
-double  ab_supp              = array.new_bool();
+string ab_lines[];
+double ab_levels[];
+bool ab_supp[];
 int     id_h                 = 0;
 int     id_l                 = 0;
 double  lastH                = 0.0;
@@ -70,9 +70,9 @@ int     anchorLB             = 0;
 int     anchorLT             = 0;
 double  deepestL             = 0.0;
 double  highestH             = 0.0;
-double  pb_boxes             = array.new_box();
-double  pb_tops              = array.new_float();
-double  pb_bots              = array.new_float();
+string pb_boxes[];
+double pb_tops[];
+double pb_bots[];
 
 // ======================================================================
 // PURE FUNCTIONS
@@ -124,13 +124,159 @@ double AB_nz(double val, double fallback = 0.0)
    return (val == EMPTY_VALUE || val == DBL_MAX) ? fallback : val;
 }
 
+// Cached iMA-handle SMA on close. Reuses a single handle per length.
+double AB_SMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1;
+   int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0)
+   {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_SMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1);
+      ArrayResize(keys, n + 1);
+      handles[n] = h;
+      keys[n] = len;
+      idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// Cached iMA-handle EMA on close.
+double AB_EMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_EMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// Cached iMA-handle RMA (Wilder's smoothing) on close.
+double AB_RMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_SMMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// Cached iATR handle.
+double AB_ATR(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iATR(_Symbol, _Period, len);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// ta.crossover/crossunder using close[0] and close[1] approximation.
+bool AB_Crossover(double a, double b)
+{
+   static double prevA = EMPTY_VALUE; static double prevB = EMPTY_VALUE;
+   bool res = (prevA != EMPTY_VALUE) && (prevA <= prevB) && (a > b);
+   prevA = a; prevB = b;
+   return res;
+}
+
+bool AB_Crossunder(double a, double b)
+{
+   static double prevA = EMPTY_VALUE; static double prevB = EMPTY_VALUE;
+   bool res = (prevA != EMPTY_VALUE) && (prevA >= prevB) && (a < b);
+   prevA = a; prevB = b;
+   return res;
+}
+
+// Generic dynamic-array helpers for Pine array.push / array.remove / array.pop.
+template<typename T>
+void AB_ArrayPush(T &arr[], T val)
+{
+   int n = ArraySize(arr);
+   ArrayResize(arr, n + 1);
+   arr[n] = val;
+}
+
+template<typename T>
+void AB_ArrayRemoveAt(T &arr[], int idx)
+{
+   int n = ArraySize(arr);
+   if(idx < 0 || idx >= n) return;
+   for(int k = idx; k < n - 1; k++) arr[k] = arr[k + 1];
+   ArrayResize(arr, n - 1);
+}
+
+template<typename T>
+T AB_ArrayPop(T &arr[])
+{
+   int n = ArraySize(arr);
+   T val;
+   if(n <= 0) return val;
+   val = arr[n - 1];
+   ArrayResize(arr, n - 1);
+   return val;
+}
+
+
+bool AB_InSession(string sess, string tz)
+{
+   // sess format: "HHMM-HHMM" (e.g. "0900-1000"). 'tz' is informational only.
+   if(StringLen(sess) < 9) return false;
+   int startH = (int)StringToInteger(StringSubstr(sess, 0, 2));
+   int startM = (int)StringToInteger(StringSubstr(sess, 2, 2));
+   int endH   = (int)StringToInteger(StringSubstr(sess, 5, 2));
+   int endM   = (int)StringToInteger(StringSubstr(sess, 7, 2));
+   MqlDateTime dt;
+   TimeToStruct(TimeCurrent(), dt);
+   int now    = dt.hour * 60 + dt.min;
+   int startV = startH * 60 + startM;
+   int endV   = endH   * 60 + endM;
+   if(startV <= endV) return (now >= startV && now < endV);
+   // session crosses midnight
+   return (now >= startV || now < endV);
+}
+
 // ======================================================================
 // DRAWING HELPERS
 // ======================================================================
 
-void AB_CreateBox(string name, datetime t1, double price1,
-                   datetime t2, double price2,
-                   color bgCol, color brdCol, int width = 1)
+string AB_CreateBox(string name, datetime t1, double price1,
+                     datetime t2, double price2,
+                     color bgCol, color brdCol, int width = 1)
 {
    if(ObjectFind(0, name) < 0)
    {
@@ -142,7 +288,7 @@ void AB_CreateBox(string name, datetime t1, double price1,
       ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
       ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
       ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
-      return;
+      return name;
    }
    ObjectSetInteger(0, name, OBJPROP_TIME, 0, t1);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 0, price1);
@@ -150,11 +296,12 @@ void AB_CreateBox(string name, datetime t1, double price1,
    ObjectSetDouble(0, name, OBJPROP_PRICE, 1, price2);
    ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
    ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
+   return name;
 }
 
-void AB_CreateLine(string name, datetime t1, double price1,
-                    datetime t2, double price2,
-                    color clr, ENUM_LINE_STYLE style = STYLE_DASH, int width = 1)
+string AB_CreateLine(string name, datetime t1, double price1,
+                      datetime t2, double price2,
+                      color clr, ENUM_LINE_STYLE style = STYLE_DASH, int width = 1)
 {
    if(ObjectFind(0, name) < 0)
    {
@@ -171,9 +318,10 @@ void AB_CreateLine(string name, datetime t1, double price1,
    ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
    ObjectSetInteger(0, name, OBJPROP_STYLE, style);
    ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+   return name;
 }
 
-void AB_CreateLabel(string name, datetime t, double price, string text,
+string AB_CreateLabel(string name, datetime t, double price, string text,
                      color clr, ENUM_ANCHOR_POINT anchor = ANCHOR_LOWER)
 {
    if(ObjectFind(0, name) >= 0) ObjectDelete(0, name);
@@ -183,6 +331,7 @@ void AB_CreateLabel(string name, datetime t, double price, string text,
    ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 7);
    ObjectSetInteger(0, name, OBJPROP_ANCHOR, anchor);
    ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
+   return name;
 }
 
 void AB_DeleteObject(string name)
@@ -191,12 +340,12 @@ void AB_DeleteObject(string name)
       ObjectDelete(0, name);
 }
 
-double f_addBox(int _leftT, double _top, double _bot, color _brd, color _bg)
+void f_addBox(int _leftT, double _top, double _bot, color _brd, color _bg)
 {
-   double _bx = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), _leftT, _top, time, _bot, _bg, _brd);
-   ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = pb_boxes;
-   ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = pb_tops;
-   return ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = pb_bots;
+   string _bx = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), _leftT, _top, iTime(_Symbol, _Period, 0), _bot, _bg, _brd);
+   AB_ArrayPush(pb_boxes, _bx);
+   AB_ArrayPush(pb_tops, _top);
+   AB_ArrayPush(pb_bots, _bot);
 }
 
 double f_findBreak(double _level, bool _isSupp)
@@ -206,7 +355,7 @@ double f_findBreak(double _level, bool _isSupp)
    {
       for(int k = (InpLookback - 1); k <= 0; k += 1)
       {
-         double _broken = (_isSupp ? (low[i - (k)] < _level) : (high[i - (k)] > _level));
+         double _broken = (_isSupp ? (iLow(_Symbol, _Period, k) < _level) : (iHigh(_Symbol, _Period, k) > _level));
          if(_broken)
          {
             _breakK = k;
@@ -219,18 +368,18 @@ double f_findBreak(double _level, bool _isSupp)
 
 void f_addAB(double _level, bool _isSupp)
 {
-   double _ln = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), time[i - (InpLookback)], _level, time, _level, Inp_COL_AB_ACTIVE, STYLE_SOLID, 1);
+   string _ln = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), iTime(_Symbol, _Period, InpLookback), _level, iTime(_Symbol, _Period, 0), _level, Inp_COL_AB_ACTIVE, STYLE_SOLID, 1);
    double _breakK = f_findBreak(_level, _isSupp);
    if((_breakK >= 0))
    {
-      ObjectSetInteger(0, _ln, OBJPROP_TIME, 1, time[i - (_breakK)]);
+      ObjectSetInteger(0, _ln, OBJPROP_TIME, 1, iTime(_Symbol, _Period, _breakK));
       ObjectSetInteger(0, _ln, OBJPROP_COLOR, Inp_COL_AB_BROKEN);
    }
    else
    {
-      ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = ab_lines;
-      ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = ab_levels;
-      ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = ab_supp;
+      AB_ArrayPush(ab_lines, _ln);
+      AB_ArrayPush(ab_levels, _level);
+      AB_ArrayPush(ab_supp, _isSupp);
    }
 }
 
@@ -277,9 +426,9 @@ int OnCalculate(const int rates_total,
    // ── Main bar loop ──────────────────────────────
    for(int i = limit; i < rates_total; i++)
    {
-      double ph = ta.pivothigh(high, InpLookback, InpLookback);
-      double pl = ta.pivotlow(low, InpLookback, InpLookback);
-      double _pivBI = bar_index[i - (InpLookback)];
+      double ph = AB_IsSwingHigh(high, i, InpLookback, rates_total);
+      double pl = AB_IsSwingLow(low, i, InpLookback, rates_total);
+      double _pivBI = (i - (InpLookback));
       double _pivT = time[i - (InpLookback)];
       if((true && !(ph == EMPTY_VALUE)))
       {
@@ -294,7 +443,7 @@ int OnCalculate(const int rates_total,
             }
             if(((InpShowBoxes && !_inverted) && _beatsRecord))
             {
-               f_addBox(math.min(lastLT, _pivT), ph, lastL, Inp_COL_PB_BRD, Inp_COL_PB_BG);
+               f_addBox(MathMin(lastLT, _pivT), ph, lastL, Inp_COL_PB_BRD, Inp_COL_PB_BG);
             }
          }
          if(((highestH == EMPTY_VALUE) || (ph > highestH)))
@@ -313,7 +462,7 @@ int OnCalculate(const int rates_total,
             }
             if((InpShowBoxes && (ph > anchorL)))
             {
-               f_addBox(math.min(anchorLT, _pivT), ph, anchorL, Inp_COL_PB_BLUE_BRD, Inp_COL_PB_BLUE_BG);
+               f_addBox(MathMin(anchorLT, _pivT), ph, anchorL, Inp_COL_PB_BLUE_BRD, Inp_COL_PB_BLUE_BG);
             }
          }
          lastH = ph;
@@ -342,7 +491,7 @@ int OnCalculate(const int rates_total,
             }
             if(((InpShowBoxes && !_inverted) && _beatsRecord))
             {
-               f_addBox(math.min(lastHT, _pivT), lastH, pl, Inp_COL_PB_BRD, Inp_COL_PB_BG);
+               f_addBox(MathMin(lastHT, _pivT), lastH, pl, Inp_COL_PB_BRD, Inp_COL_PB_BG);
             }
          }
          if(((deepestL == EMPTY_VALUE) || (pl < deepestL)))
@@ -361,7 +510,7 @@ int OnCalculate(const int rates_total,
             }
             if((InpShowBoxes && (anchorH > pl)))
             {
-               f_addBox(math.min(anchorHT, _pivT), anchorH, pl, Inp_COL_PB_BLUE_BRD, Inp_COL_PB_BLUE_BG);
+               f_addBox(MathMin(anchorHT, _pivT), anchorH, pl, Inp_COL_PB_BLUE_BRD, Inp_COL_PB_BLUE_BG);
             }
          }
          lastL = pl;
@@ -379,17 +528,17 @@ int OnCalculate(const int rates_total,
       }
       if(InpShowIDs)
       {
-         double _atr = ta.atr(14);
+         double _atr = AB_ATR((int)(14));
          double _off = (AB_nz(_atr, 0.0) * 0.1);
          if((true && !(ph == EMPTY_VALUE)))
          {
             id_h += 1;
-            AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index[i - (InpLookback)], (ph + _off), ("H" + str.tostring(id_h)), AB_ApplyAlpha(clrBlack, 100));
+            AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), (i - (InpLookback)), (ph + _off), ("H" + (string)(id_h)), AB_ApplyAlpha(clrBlack, 100));
          }
          if((true && !(pl == EMPTY_VALUE)))
          {
             id_l += 1;
-            AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index[i - (InpLookback)], (pl - _off), ("L" + str.tostring(id_l)), AB_ApplyAlpha(clrBlack, 100));
+            AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), (i - (InpLookback)), (pl - _off), ("L" + (string)(id_l)), AB_ApplyAlpha(clrBlack, 100));
          }
       }
       if((true && InpShowAB))
@@ -405,38 +554,38 @@ int OnCalculate(const int rates_total,
       }
       if((true && InpShowAB))
       {
-         int _i = (ArraySize(array) - 1);
+         int _i = (ArraySize(ab_lines) - 1);
          while((_i >= 0))
          {
-            double _ln = array[ab_lines];
-            double _lv = array[ab_levels];
-            double _sp = array[ab_supp];
-            ObjectSetInteger(0, _ln, OBJPROP_TIME, 1, time);
-            double _broken = (_sp ? (low < _lv) : (high > _lv));
+            string _ln = ab_lines[_i];
+            double _lv = ab_levels[_i];
+            bool _sp = ab_supp[_i];
+            ObjectSetInteger(0, _ln, OBJPROP_TIME, 1, time[i]);
+            double _broken = (_sp ? (low[i] < _lv) : (high[i] > _lv));
             if(_broken)
             {
                ObjectSetInteger(0, _ln, OBJPROP_COLOR, Inp_COL_AB_BROKEN);
-               ArrayRemove(array, ab_lines, 1);
-               ArrayRemove(array, ab_levels, 1);
-               ArrayRemove(array, ab_supp, 1);
+               AB_ArrayRemoveAt(ab_lines, _i);
+               AB_ArrayRemoveAt(ab_levels, _i);
+               AB_ArrayRemoveAt(ab_supp, _i);
             }
             _i -= 1;
          }
       }
       if(true)
       {
-         int _j = (ArraySize(array) - 1);
+         int _j = (ArraySize(pb_boxes) - 1);
          while((_j >= 0))
          {
-            double _bx = array[pb_boxes];
-            double _top = array[pb_tops];
-            double _bot = array[pb_bots];
-            ObjectSetInteger(0, _bx, OBJPROP_TIME, 1, time);
-            if(((high > _top) || (low < _bot)))
+            string _bx = pb_boxes[_j];
+            double _top = pb_tops[_j];
+            double _bot = pb_bots[_j];
+            ObjectSetInteger(0, _bx, OBJPROP_TIME, 1, time[i]);
+            if(((high[i] > _top) || (low[i] < _bot)))
             {
-               ArrayRemove(array, pb_boxes, 1);
-               ArrayRemove(array, pb_tops, 1);
-               ArrayRemove(array, pb_bots, 1);
+               AB_ArrayRemoveAt(pb_boxes, _j);
+               AB_ArrayRemoveAt(pb_tops, _j);
+               AB_ArrayRemoveAt(pb_bots, _j);
             }
             _j -= 1;
          }

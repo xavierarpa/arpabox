@@ -6,9 +6,13 @@
 #property link      ""
 #property version   "1.00"
 
-#property indicator_chart_window
-#property indicator_buffers 0
-#property indicator_plots   0
+#property strict
+
+#include <Trade/Trade.mqh>
+
+#define MAGIC_NUMBER 202604
+
+CTrade trade;
 
 // ======================================================================
 // INPUTS
@@ -16,37 +20,37 @@
 
 
 input group "GRP_BOX"
-input bool   InpBxEnabled         = true             // Enable
-input int    InpBxBarLimit        = 0                // Bar Limit
-input int    InpBxLookback        = 20               // Swing Lookback
-input double InpBxConfirmRatio    = 0.4865           // Confirm Ratio
-input color  Inp_BX_BUILD_COLOR   = AB_ApplyAlpha("#9d00ff", 50)  // Building
-input color  Inp_BX_CONFIRM_COLOR = AB_ApplyAlpha("#0084ff", 50)  // Confirmed
-input color  Inp_BX_BROKEN_COLOR  = AB_ApplyAlpha("#ffffff", 90)  // Broken
-input color  Inp_BX_CONFIRM_LINE_COLOR = AB_ApplyAlpha("#fff700", 0)  // Confirm Lines
-input color  Inp_BX_ENTRY_COLOR   = AB_ApplyAlpha(clrLime, 0)  // Entry Signal
+input bool   InpBxEnabled         = true           ;  // Enable
+input int    InpBxBarLimit        = 0              ;  // Bar Limit
+input int    InpBxLookback        = 20             ;  // Swing Lookback
+input double InpBxConfirmRatio    = 0.4865         ;  // Confirm Ratio
+input color  Inp_BX_BUILD_COLOR   = clrGray        ;  // Building
+input color  Inp_BX_CONFIRM_COLOR = clrGray        ;  // Confirmed
+input color  Inp_BX_BROKEN_COLOR  = clrGray        ;  // Broken
+input color  Inp_BX_CONFIRM_LINE_COLOR = clrGray        ;  // Confirm Lines
+input color  Inp_BX_ENTRY_COLOR   = clrGray        ;  // Entry Signal
 
 input group "GRP_STRAT"
-input bool   InpShowEntryShapes   = true             // Show Entry Markers
-input bool   InpCompactChartAnnotations = true             // Compact Chart Annotations
-input string InpSlMode            = "SL By Box"      // SL Mode
-input string InpTpMode            = "TP By Break Box"  // TP Mode
-input bool   InpTpPartial         = false            // TP Partial
-input int    InpPartialClosePctOnBreak = 50               // TP Partial %
-input int    InpMaxAttemptsPerBox = 0                // Max Attempts per Box
+input bool   InpShowEntryShapes   = true           ;  // Show Entry Markers
+input bool   InpCompactChartAnnotations = true           ;  // Compact Chart Annotations
+input string InpSlMode            = "SL By Box"    ;  // SL Mode
+input string InpTpMode            = "TP By Break Box";  // TP Mode
+input bool   InpTpPartial         = false          ;  // TP Partial
+input int    InpPartialClosePctOnBreak = 50             ;  // TP Partial %
+input int    InpMaxAttemptsPerBox = 0              ;  // Max Attempts per Box
 
 input group "GRP_GUIDE_LINES"
-input bool   InpShowRedGuideLines = true             // Show Red Lines
-input bool   InpShowGreenGuideLines = true             // Show Green Lines
-input bool   InpShowYellowGuideLines = true             // Show Yellow Lines
-input bool   InpShowBlueGuideLines = true             // Show Blue Lines
-input bool   InpShowOrangeGuideLines = true             // Show Orange Lines
-input bool   InpShowPurpleGuideLines = true             // Show Purple Lines
+input bool   InpShowRedGuideLines = true           ;  // Show Red Lines
+input bool   InpShowGreenGuideLines = true           ;  // Show Green Lines
+input bool   InpShowYellowGuideLines = true           ;  // Show Yellow Lines
+input bool   InpShowBlueGuideLines = true           ;  // Show Blue Lines
+input bool   InpShowOrangeGuideLines = true           ;  // Show Orange Lines
+input bool   InpShowPurpleGuideLines = true           ;  // Show Purple Lines
 
 input group "GRP_STRAT"
-input bool   InpTrailEnabled      = false            // Trailing SL
-input int    InpTrailDelay        = 99999999         // Trail: delay (bars)
-input int    InpTrailBars         = 1                // Trail: lookback (bars)
+input bool   InpTrailEnabled      = false          ;  // Trailing SL
+input int    InpTrailDelay        = 99999999       ;  // Trail: delay (bars)
+input int    InpTrailBars         = 1              ;  // Trail: lookback (bars)
 
 // ======================================================================
 // CONSTANTS
@@ -64,12 +68,7 @@ int    g_boxCount   = 0;
 int    g_lineCount  = 0;
 int    g_labelCount = 0;
 
-string  BX_CONFIRM_LINE_STYLE = STYLE_SOLID;
-int     PHASE_NONE           = 0;
-int     PHASE_BUILDING       = 1;
-int     PHASE_CONFIRMED      = 2;
-int     DIR_UP               = 1;
-int     DIR_DOWN             = (-1);
+ENUM_LINE_STYLE BX_CONFIRM_LINE_STYLE = STYLE_SOLID;
 int     GUIDE_BLUE           = 1;
 int     GUIDE_ORANGE         = (-1);
 int     MAX_PULLBACK_LOW_LINES = 160;
@@ -126,43 +125,45 @@ int     bx_purpleOppositeBar = 0;
 int     bx_entryAttempts     = 0;
 int     bx_drawnTrades       = 0;
 int     bx_tradeSeq          = 0;
-double  bx_entryBaseLines    = array.new_line();
-double  bx_entryBaseLevels   = array.new_float();
-double  bx_entryBaseDirs     = array.new_int();
-double  bx_entryBaseActivationBars = array.new_int();
-double  bx_entryBaseHighLevels = array.new_float();
-double  bx_entryBaseHighBars = array.new_int();
-double  bx_trailHistoryLines = array.new_line();
-double  bx_tradePathLines    = array.new_line();
-double  bx_entrySignalLines  = array.new_line();
-double  bx_entrySignalLevels = array.new_float();
-double  bx_entrySignalDirs   = array.new_int();
-double  bx_entrySignalActivationBars = array.new_int();
-double  bx_pullbackLowLines  = array.new_line();
-double  bx_pullbackLowInvalidatedLines = array.new_line();
-double  bx_pullbackLowLevels = array.new_float();
-double  bx_pullbackLowActivationBars = array.new_int();
-double  bx_pullbackLowInvalidatedLevels = array.new_float();
-double  bx_pullbackLowInvalidatedActivationBars = array.new_int();
-double  bx_pullbackHighLines = array.new_line();
-double  bx_pullbackHighInvalidatedLines = array.new_line();
-double  bx_pullbackHighLevels = array.new_float();
-double  bx_pullbackHighActivationBars = array.new_int();
-double  bx_pullbackHighInvalidatedLevels = array.new_float();
-double  bx_pullbackHighInvalidatedActivationBars = array.new_int();
-double  bx_purpleImpulseLines = array.new_line();
-double  bx_structureHighLines = array.new_line();
-double  bx_structureHighLevels = array.new_float();
-double  bx_structureHighActivationBars = array.new_int();
+double  bx_entryBaseLines    = 0.0;
+double  bx_entryBaseLevels   = 0.0;
+double  bx_entryBaseDirs     = 0.0;
+double  bx_entryBaseActivationBars = 0.0;
+double  bx_entryBaseHighLevels = 0.0;
+double  bx_entryBaseHighBars = 0.0;
+double  bx_trailHistoryLines = 0.0;
+double  bx_tradePathLines    = 0.0;
+double  bx_entrySignalLines  = 0.0;
+double  bx_entrySignalLevels = 0.0;
+double  bx_entrySignalDirs   = 0.0;
+double  bx_entrySignalActivationBars = 0.0;
+double  bx_pullbackLowLines  = 0.0;
+double  bx_pullbackLowInvalidatedLines = 0.0;
+double  bx_pullbackLowLevels = 0.0;
+double  bx_pullbackLowActivationBars = 0.0;
+double  bx_pullbackLowInvalidatedLevels = 0.0;
+double  bx_pullbackLowInvalidatedActivationBars = 0.0;
+double  bx_pullbackHighLines = 0.0;
+double  bx_pullbackHighInvalidatedLines = 0.0;
+double  bx_pullbackHighLevels = 0.0;
+double  bx_pullbackHighActivationBars = 0.0;
+double  bx_pullbackHighInvalidatedLevels = 0.0;
+double  bx_pullbackHighInvalidatedActivationBars = 0.0;
+double  bx_purpleImpulseLines = 0.0;
+double  bx_structureHighLines = 0.0;
+double  bx_structureHighLevels = 0.0;
+double  bx_structureHighActivationBars = 0.0;
 double  sl_current           = 0.0;
 double  sl_trail_prev        = 0.0;
 int     sl_trail_prev_bar    = 0;
 int     bx_entryOrderSeq     = 0;
-double  bx_entryIds          = array.new_string();
-double  bx_entryDirs         = array.new_int();
-double  bx_entrySignalBars   = array.new_int();
-double  bx_entryTpLevels     = array.new_float();
-double  bx_entryGreenStartLevels = array.new_float();
+double  bx_entryIds          = 0.0;
+double  bx_entryDirs         = 0.0;
+double  bx_entrySignalBars   = 0.0;
+double  bx_entryTpLevels     = 0.0;
+double  bx_entryGreenStartLevels = 0.0;
+
+datetime g_lastBarTime = 0;
 
 // ======================================================================
 // PURE FUNCTIONS
@@ -214,13 +215,159 @@ double AB_nz(double val, double fallback = 0.0)
    return (val == EMPTY_VALUE || val == DBL_MAX) ? fallback : val;
 }
 
+// Cached iMA-handle SMA on close. Reuses a single handle per length.
+double AB_SMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1;
+   int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0)
+   {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_SMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1);
+      ArrayResize(keys, n + 1);
+      handles[n] = h;
+      keys[n] = len;
+      idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// Cached iMA-handle EMA on close.
+double AB_EMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_EMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// Cached iMA-handle RMA (Wilder's smoothing) on close.
+double AB_RMA(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iMA(_Symbol, _Period, len, 0, MODE_SMMA, PRICE_CLOSE);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// Cached iATR handle.
+double AB_ATR(int len)
+{
+   static int handles[];
+   static int keys[];
+   if(len <= 0) return 0.0;
+   int idx = -1; int n = ArraySize(keys);
+   for(int k = 0; k < n; k++) if(keys[k] == len) { idx = k; break; }
+   if(idx < 0) {
+      int h = iATR(_Symbol, _Period, len);
+      if(h == INVALID_HANDLE) return 0.0;
+      ArrayResize(handles, n + 1); ArrayResize(keys, n + 1);
+      handles[n] = h; keys[n] = len; idx = n;
+   }
+   double buf[1];
+   if(CopyBuffer(handles[idx], 0, 0, 1, buf) <= 0) return 0.0;
+   return buf[0];
+}
+
+// ta.crossover/crossunder using close[0] and close[1] approximation.
+bool AB_Crossover(double a, double b)
+{
+   static double prevA = EMPTY_VALUE; static double prevB = EMPTY_VALUE;
+   bool res = (prevA != EMPTY_VALUE) && (prevA <= prevB) && (a > b);
+   prevA = a; prevB = b;
+   return res;
+}
+
+bool AB_Crossunder(double a, double b)
+{
+   static double prevA = EMPTY_VALUE; static double prevB = EMPTY_VALUE;
+   bool res = (prevA != EMPTY_VALUE) && (prevA >= prevB) && (a < b);
+   prevA = a; prevB = b;
+   return res;
+}
+
+// Generic dynamic-array helpers for Pine array.push / array.remove / array.pop.
+template<typename T>
+void AB_ArrayPush(T &arr[], T val)
+{
+   int n = ArraySize(arr);
+   ArrayResize(arr, n + 1);
+   arr[n] = val;
+}
+
+template<typename T>
+void AB_ArrayRemoveAt(T &arr[], int idx)
+{
+   int n = ArraySize(arr);
+   if(idx < 0 || idx >= n) return;
+   for(int k = idx; k < n - 1; k++) arr[k] = arr[k + 1];
+   ArrayResize(arr, n - 1);
+}
+
+template<typename T>
+T AB_ArrayPop(T &arr[])
+{
+   int n = ArraySize(arr);
+   T val;
+   if(n <= 0) return val;
+   val = arr[n - 1];
+   ArrayResize(arr, n - 1);
+   return val;
+}
+
+
+bool AB_InSession(string sess, string tz)
+{
+   // sess format: "HHMM-HHMM" (e.g. "0900-1000"). 'tz' is informational only.
+   if(StringLen(sess) < 9) return false;
+   int startH = (int)StringToInteger(StringSubstr(sess, 0, 2));
+   int startM = (int)StringToInteger(StringSubstr(sess, 2, 2));
+   int endH   = (int)StringToInteger(StringSubstr(sess, 5, 2));
+   int endM   = (int)StringToInteger(StringSubstr(sess, 7, 2));
+   MqlDateTime dt;
+   TimeToStruct(TimeCurrent(), dt);
+   int now    = dt.hour * 60 + dt.min;
+   int startV = startH * 60 + startM;
+   int endV   = endH   * 60 + endM;
+   if(startV <= endV) return (now >= startV && now < endV);
+   // session crosses midnight
+   return (now >= startV || now < endV);
+}
+
 // ======================================================================
 // DRAWING HELPERS
 // ======================================================================
 
-void AB_CreateBox(string name, datetime t1, double price1,
-                   datetime t2, double price2,
-                   color bgCol, color brdCol, int width = 1)
+string AB_CreateBox(string name, datetime t1, double price1,
+                     datetime t2, double price2,
+                     color bgCol, color brdCol, int width = 1)
 {
    if(ObjectFind(0, name) < 0)
    {
@@ -232,7 +379,7 @@ void AB_CreateBox(string name, datetime t1, double price1,
       ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
       ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
       ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
-      return;
+      return name;
    }
    ObjectSetInteger(0, name, OBJPROP_TIME, 0, t1);
    ObjectSetDouble(0, name, OBJPROP_PRICE, 0, price1);
@@ -240,11 +387,12 @@ void AB_CreateBox(string name, datetime t1, double price1,
    ObjectSetDouble(0, name, OBJPROP_PRICE, 1, price2);
    ObjectSetInteger(0, name, OBJPROP_COLOR, brdCol);
    ObjectSetInteger(0, name, OBJPROP_BGCOLOR, bgCol);
+   return name;
 }
 
-void AB_CreateLine(string name, datetime t1, double price1,
-                    datetime t2, double price2,
-                    color clr, ENUM_LINE_STYLE style = STYLE_DASH, int width = 1)
+string AB_CreateLine(string name, datetime t1, double price1,
+                      datetime t2, double price2,
+                      color clr, ENUM_LINE_STYLE style = STYLE_DASH, int width = 1)
 {
    if(ObjectFind(0, name) < 0)
    {
@@ -261,9 +409,10 @@ void AB_CreateLine(string name, datetime t1, double price1,
    ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
    ObjectSetInteger(0, name, OBJPROP_STYLE, style);
    ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+   return name;
 }
 
-void AB_CreateLabel(string name, datetime t, double price, string text,
+string AB_CreateLabel(string name, datetime t, double price, string text,
                      color clr, ENUM_ANCHOR_POINT anchor = ANCHOR_LOWER)
 {
    if(ObjectFind(0, name) >= 0) ObjectDelete(0, name);
@@ -273,6 +422,7 @@ void AB_CreateLabel(string name, datetime t, double price, string text,
    ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 7);
    ObjectSetInteger(0, name, OBJPROP_ANCHOR, anchor);
    ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
+   return name;
 }
 
 void AB_DeleteObject(string name)
@@ -281,16 +431,182 @@ void AB_DeleteObject(string name)
       ObjectDelete(0, name);
 }
 
+// ======================================================================
+// STRATEGY HELPERS (CTrade)
+// ======================================================================
+double AB_NormalizeLot(double lot)
+{
+   double minLot  = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN);
+   double maxLot  = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX);
+   double stepLot = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_STEP);
+   if(lot <= 0.0) return 0.0;
+   if(stepLot > 0) lot = MathFloor(lot / stepLot) * stepLot;
+   if(minLot  > 0 && lot < minLot) lot = minLot;
+   if(maxLot  > 0 && lot > maxLot) lot = maxLot;
+   return NormalizeDouble(lot, 2);
+}
+
+double AB_LotForRisk(double riskPct, double entryPrice, double stopPrice)
+{
+   double dist = MathAbs(entryPrice - stopPrice);
+   if(dist <= 0.0) return 0.0;
+   double equity     = AccountInfoDouble(ACCOUNT_EQUITY);
+   double riskAmount = equity * riskPct / 100.0;
+   double tickValue  = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_VALUE);
+   double tickSize   = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
+   if(tickValue <= 0.0 || tickSize <= 0.0) return 0.0;
+   double lossPerLot = (dist / tickSize) * tickValue;
+   if(lossPerLot <= 0.0) return 0.0;
+   return AB_NormalizeLot(riskAmount / lossPerLot);
+}
+
+ulong AB_FindPosition(string id)
+{
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong ticket = PositionGetTicket(i);
+      if(ticket == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) != MAGIC_NUMBER) continue;
+      if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
+      if(id == "" || PositionGetString(POSITION_COMMENT) == id) return ticket;
+   }
+   return 0;
+}
+
+double AB_PositionSize()
+{
+   double net = 0.0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) != MAGIC_NUMBER) continue;
+      if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
+      double v = PositionGetDouble(POSITION_VOLUME);
+      net += (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? v : -v;
+   }
+   return net;
+}
+
+int AB_OpenTradesCount()
+{
+   int n = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) != MAGIC_NUMBER) continue;
+      if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
+      n++;
+   }
+   return n;
+}
+
+bool AB_SelectOurPositionByIndex(int idx)
+{
+   int seen = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) != MAGIC_NUMBER) continue;
+      if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
+      if(seen == idx) return PositionSelectByTicket(t);
+      seen++;
+   }
+   return false;
+}
+
+string AB_OpenTradeEntryId(int idx)
+{
+   return AB_SelectOurPositionByIndex(idx) ? PositionGetString(POSITION_COMMENT) : "";
+}
+
+double AB_OpenTradeEntryPrice(int idx)
+{
+   return AB_SelectOurPositionByIndex(idx) ? PositionGetDouble(POSITION_PRICE_OPEN) : 0.0;
+}
+
+double AB_OpenTradeSize(int idx)
+{
+   if(!AB_SelectOurPositionByIndex(idx)) return 0.0;
+   double v = PositionGetDouble(POSITION_VOLUME);
+   return (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? v : -v;
+}
+
+void AB_StrategyEntry(string id, int dir, double qty, double limit, double stop)
+{
+   double rawPrice = (limit > 0)
+      ? limit
+      : ((dir == ORDER_TYPE_BUY) ? SymbolInfoDouble(_Symbol, SYMBOL_ASK)
+                                  : SymbolInfoDouble(_Symbol, SYMBOL_BID));
+   double price = NormalizeDouble(rawPrice, _Digits);
+   double sl    = (stop > 0) ? NormalizeDouble(stop, _Digits) : 0.0;
+   double lot   = AB_NormalizeLot((qty > 0) ? qty : SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN));
+   if(lot <= 0.0) return;
+
+   bool useLimit = (limit > 0);
+   if(useLimit)
+   {
+      if(dir == ORDER_TYPE_BUY)  trade.BuyLimit (lot, price, _Symbol, sl, 0.0, ORDER_TIME_GTC, 0, id);
+      else                        trade.SellLimit(lot, price, _Symbol, sl, 0.0, ORDER_TIME_GTC, 0, id);
+   }
+   else
+   {
+      if(dir == ORDER_TYPE_BUY)  trade.Buy (lot, _Symbol, price, sl, 0.0, id);
+      else                        trade.Sell(lot, _Symbol, price, sl, 0.0, id);
+   }
+}
+
+void AB_StrategyExit(string id, string fromEntry, double stop, double limit)
+{
+   ulong ticket = AB_FindPosition(fromEntry);
+   if(ticket == 0) return;
+   if(!PositionSelectByTicket(ticket)) return;
+
+   double curSL = PositionGetDouble(POSITION_SL);
+   double curTP = PositionGetDouble(POSITION_TP);
+   double sl = (stop  > 0) ? NormalizeDouble(stop,  _Digits) : curSL;
+   double tp = (limit > 0) ? NormalizeDouble(limit, _Digits) : curTP;
+
+   // Skip no-op modifications (broker rejects them with "no changes" error).
+   if(MathAbs(sl - curSL) < _Point && MathAbs(tp - curTP) < _Point) return;
+   trade.PositionModify(ticket, sl, tp);
+}
+
+void AB_StrategyClose(string id, double qtyPercent, string comment)
+{
+   ulong ticket = AB_FindPosition(id);
+   if(ticket == 0) return;
+   if(qtyPercent <= 0.0 || qtyPercent >= 100.0) { trade.PositionClose(ticket); return; }
+   if(!PositionSelectByTicket(ticket)) return;
+   double v = AB_NormalizeLot(PositionGetDouble(POSITION_VOLUME) * qtyPercent / 100.0);
+   if(v <= 0.0) return;
+   trade.PositionClosePartial(ticket, v);
+}
+
+void AB_StrategyCloseAll()
+{
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) != MAGIC_NUMBER) continue;
+      if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
+      trade.PositionClose(t);
+   }
+}
+
 double isSwingLow(int lb)
 {
    bool result = false;
-   if((bar_index >= (lb * 2)))
+   if((Bars(_Symbol, _Period) - 1 >= (lb * 2)))
    {
-      double pivotLow = low[i - (lb)];
+      double pivotLow = iLow(_Symbol, _Period, lb);
       bool isLowest = true;
       for(int j = 0; j <= (lb * 2); j += 1)
       {
-         if((low[i - (j)] < pivotLow))
+         if((iLow(_Symbol, _Period, j) < pivotLow))
          {
             isLowest = false;
             break;
@@ -304,13 +620,13 @@ double isSwingLow(int lb)
 double isSwingHigh(int lb)
 {
    bool result = false;
-   if((bar_index >= (lb * 2)))
+   if((Bars(_Symbol, _Period) - 1 >= (lb * 2)))
    {
-      double pivotHigh = high[i - (lb)];
+      double pivotHigh = iHigh(_Symbol, _Period, lb);
       bool isHighest = true;
       for(int j = 0; j <= (lb * 2); j += 1)
       {
-         if((high[i - (j)] > pivotHigh))
+         if((iHigh(_Symbol, _Period, j) > pivotHigh))
          {
             isHighest = false;
             break;
@@ -329,10 +645,10 @@ double calcConfirmLevel(double bTop, double bBottom, int dir, double ratio)
 
 void trackLine(double target, string newLine, int maxCount)
 {
-   ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = target;
-   if((ArraySize(array) > maxCount))
+   AB_ArrayPush(target, newLine);
+   if((ArraySize(target) > maxCount))
    {
-      double oldLine = array.shift(target);
+      double oldLine = /* array.shift(target) */;
       AB_DeleteObject(oldLine);
    }
 }
@@ -340,12 +656,12 @@ void trackLine(double target, string newLine, int maxCount)
 double levelExists(double levels, double targetLevel)
 {
    bool found = false;
-   if((!(targetLevel == EMPTY_VALUE) && (ArraySize(array) > 0)))
+   if((!(targetLevel == EMPTY_VALUE) && (ArraySize(levels) > 0)))
    {
       double tolerance = (syminfo.mintick * 0.5);
-      for(int idx = 0; idx <= (ArraySize(array) - 1); idx += 1)
+      for(int idx = 0; idx <= (ArraySize(levels) - 1); idx += 1)
       {
-         if((math.abs((array[levels] - targetLevel)) <= tolerance))
+         if((MathAbs((levels[idx] - targetLevel)) <= tolerance))
          {
             found = true;
             break;
@@ -358,11 +674,11 @@ double levelExists(double levels, double targetLevel)
 double findTrackedEntryIndexById(string entryId)
 {
    double result = (-1);
-   if((ArraySize(array) > 0))
+   if((ArraySize(bx_entryIds) > 0))
    {
-      for(int idx = (ArraySize(array) - 1); idx <= 0; idx += 1)
+      for(int idx = (ArraySize(bx_entryIds) - 1); idx <= 0; idx += 1)
       {
-         if((array[bx_entryIds] == entryId))
+         if((bx_entryIds[idx] == entryId))
          {
             result = idx;
             break;
@@ -375,11 +691,11 @@ double findTrackedEntryIndexById(string entryId)
 double findTrackedEntryIndexBySignalBar(int signalBar, int dir)
 {
    double result = (-1);
-   if((ArraySize(array) > 0))
+   if((ArraySize(bx_entryIds) > 0))
    {
-      for(int idx = (ArraySize(array) - 1); idx <= 0; idx += 1)
+      for(int idx = (ArraySize(bx_entryIds) - 1); idx <= 0; idx += 1)
       {
-         if(((array[bx_entryDirs] == dir) && (array[bx_entrySignalBars] == signalBar)))
+         if(((bx_entryDirs[idx] == dir) && (bx_entrySignalBars[idx] == signalBar)))
          {
             result = idx;
             break;
@@ -392,11 +708,11 @@ double findTrackedEntryIndexBySignalBar(int signalBar, int dir)
 double findOpenTradeIndexById(string entryId)
 {
    double result = (-1);
-   if((/* strategy.opentrades */ > 0))
+   if((AB_OpenTradesCount() > 0))
    {
-      for(int openIdx = 0; openIdx <= (/* strategy.opentrades */ - 1); openIdx += 1)
+      for(int openIdx = 0; openIdx <= (AB_OpenTradesCount() - 1); openIdx += 1)
       {
-         if((/* strategy.opentrades */.entry_id(openIdx) == entryId))
+         if((AB_OpenTradesCount().entry_id(openIdx) == entryId))
          {
             result = openIdx;
             break;
@@ -408,238 +724,601 @@ double findOpenTradeIndexById(string entryId)
 
 void cleanupTrackedEntries()
 {
-   if((ArraySize(array) > 0))
+   if((ArraySize(bx_entryIds) > 0))
    {
-      for(int idx = (ArraySize(array) - 1); idx <= 0; idx += 1)
+      for(int idx = (ArraySize(bx_entryIds) - 1); idx <= 0; idx += 1)
       {
-         double entryId = array[bx_entryIds];
-         double signalBar = array[bx_entrySignalBars];
-         if(((findOpenTradeIndexById(entryId) == (-1)) && (bar_index > (signalBar + 1))))
+         double entryId = bx_entryIds[idx];
+         double signalBar = bx_entrySignalBars[idx];
+         if(((findOpenTradeIndexById(entryId) == (-1)) && (Bars(_Symbol, _Period) - 1 > (signalBar + 1))))
          {
-            ArrayRemove(array, bx_entryIds, 1);
-            ArrayRemove(array, bx_entryDirs, 1);
-            ArrayRemove(array, bx_entrySignalBars, 1);
-            ArrayRemove(array, bx_entryTpLevels, 1);
-            ArrayRemove(array, bx_entryGreenStartLevels, 1);
+            AB_ArrayRemoveAt(bx_entryIds, idx);
+            AB_ArrayRemoveAt(bx_entryDirs, idx);
+            AB_ArrayRemoveAt(bx_entrySignalBars, idx);
+            AB_ArrayRemoveAt(bx_entryTpLevels, idx);
+            AB_ArrayRemoveAt(bx_entryGreenStartLevels, idx);
          }
       }
    }
 }
 
 // ======================================================================
-// INITIALIZATION
+// LIFECYCLE
 // ======================================================================
 int OnInit()
 {
-   IndicatorSetString(INDICATOR_SHORTNAME, "ArpaBox — Box Engine Strategy");
-   IndicatorSetInteger(INDICATOR_DIGITS, _Digits);
-
+   trade.SetExpertMagicNumber(MAGIC_NUMBER);
+   trade.SetTypeFillingBySymbol(_Symbol);
+   g_lastBarTime = 0;
    return(INIT_SUCCEEDED);
 }
 
-//+------------------------------------------------------------------+
 void OnDeinit(const int reason)
 {
-   ObjectsDeleteAll(0, "AB_");
+   // TODO Phase 4: clean up chart objects we own
 }
 
-// ======================================================================
-// MAIN CALCULATION
-// ======================================================================
-int OnCalculate(const int rates_total,
-                const int prev_calculated,
-                const datetime &time[],
-                const double &open[],
-                const double &high[],
-                const double &low[],
-                const double &close[],
-                const long &tick_volume[],
-                const long &volume[],
-                const int &spread[])
+void OnTick()
 {
-   if(rates_total < 2) return(0);
+   // New-bar guard — Pine evaluates once per closed bar.
+   datetime barTime = iTime(_Symbol, _Period, 0);
+   if(barTime == g_lastBarTime) return;
+   g_lastBarTime = barTime;
 
-   int limit = (prev_calculated == 0) ? 0 : prev_calculated - 1;
-
-   // ── Main bar loop ──────────────────────────────
-   for(int i = limit; i < rates_total; i++)
+   double redGuideLineColor = AB_ApplyAlpha(clrRed, (InpShowRedGuideLines ? 0 : 100));
+   double greenGuideLineColor = AB_ApplyAlpha(clrLime, (InpShowGreenGuideLines ? 0 : 100));
+   double yellowGuideLineColor = AB_ApplyAlpha(Inp_BX_CONFIRM_LINE_COLOR, (InpShowYellowGuideLines ? 0 : 100));
+   double blueGuideLineColor = AB_ApplyAlpha(clrBlue, (InpShowBlueGuideLines ? 0 : 100));
+   double orangeGuideLineColor = AB_ApplyAlpha(clrOrange, (InpShowOrangeGuideLines ? 0 : 100));
+   double purpleGuideLineColor = AB_ApplyAlpha(C'128,0,128', (InpShowPurpleGuideLines ? 0 : 100));
+   double bx_inRange = ((InpBxBarLimit == 0) || (Bars(_Symbol, _Period) - 1 >= (last_bar_index - InpBxBarLimit)));
+   bool bx_entrySignalUp = false;
+   bool bx_entrySignalDn = false;
+   bool bx_purpleBlueEvent = false;
+   double bx_purpleBlueLevel = EMPTY_VALUE;
+   int bx_purpleBlueBar = EMPTY_VALUE;
+   bool bx_purpleOrangeEvent = false;
+   double bx_purpleOrangeLevel = EMPTY_VALUE;
+   int bx_purpleOrangeBar = EMPTY_VALUE;
+   if(true)
    {
-      double redGuideLineColor = AB_ApplyAlpha(clrRed, (InpShowRedGuideLines ? 0 : 100));
-      double greenGuideLineColor = AB_ApplyAlpha(clrLime, (InpShowGreenGuideLines ? 0 : 100));
-      double yellowGuideLineColor = AB_ApplyAlpha(Inp_BX_CONFIRM_LINE_COLOR, (InpShowYellowGuideLines ? 0 : 100));
-      double blueGuideLineColor = AB_ApplyAlpha(clrBlue, (InpShowBlueGuideLines ? 0 : 100));
-      double orangeGuideLineColor = AB_ApplyAlpha(clrOrange, (InpShowOrangeGuideLines ? 0 : 100));
-      double purpleGuideLineColor = AB_ApplyAlpha(C'128,0,128', (InpShowPurpleGuideLines ? 0 : 100));
-      double bx_inRange = ((InpBxBarLimit == 0) || (bar_index >= (last_bar_index - InpBxBarLimit)));
-      bool bx_entrySignalUp = false;
-      bool bx_entrySignalDn = false;
-      bool bx_purpleBlueEvent = false;
-      double bx_purpleBlueLevel = EMPTY_VALUE;
-      int bx_purpleBlueBar = EMPTY_VALUE;
-      bool bx_purpleOrangeEvent = false;
-      double bx_purpleOrangeLevel = EMPTY_VALUE;
-      int bx_purpleOrangeBar = EMPTY_VALUE;
-      if(true)
+      if((InpBxEnabled && bx_inRange))
       {
-         if((InpBxEnabled && bx_inRange))
+         if((bx_phase == PHASE_NONE))
          {
-            if((bx_phase == PHASE_NONE))
+            double bxFoundLow = isSwingLow(InpBxLookback);
+            double bxFoundHigh = isSwingHigh(InpBxLookback);
+            if((bxFoundLow && !bxFoundHigh))
             {
-               double bxFoundLow = isSwingLow(InpBxLookback);
-               double bxFoundHigh = isSwingHigh(InpBxLookback);
-               if((bxFoundLow && !bxFoundHigh))
+               double aP = iLow(_Symbol, _Period, InpBxLookback);
+               double aI = iTime(_Symbol, _Period, InpBxLookback);
+               bx_phase = PHASE_BUILDING;
+               bx_dir = DIR_UP;
+               bx_anchor = aP;
+               bx_startIdx = aI;
+               bx_retrace = EMPTY_VALUE;
+               bx_retraceIdx = EMPTY_VALUE;
+               bx_bottom = aP;
+               bx_top = aP;
+               bx_extreme = aP;
+               bx_extremeIdx = aI;
+               double bxLastExp = InpBxLookback;
+               for(int j = InpBxLookback; j <= 0; j += 1)
                {
-                  double aP = low[i - (InpBxLookback)];
-                  double aI = time[i - (InpBxLookback)];
-                  bx_phase = PHASE_BUILDING;
-                  bx_dir = DIR_UP;
-                  bx_anchor = aP;
-                  bx_startIdx = aI;
-                  bx_retrace = EMPTY_VALUE;
-                  bx_retraceIdx = EMPTY_VALUE;
-                  bx_bottom = aP;
-                  bx_top = aP;
-                  bx_extreme = aP;
-                  bx_extremeIdx = aI;
-                  double bxLastExp = InpBxLookback;
-                  for(int j = InpBxLookback; j <= 0; j += 1)
+                  if((iHigh(_Symbol, _Period, j) > bx_top))
                   {
-                     if((high[i - (j)] > bx_top))
-                     {
-                        bx_top = high[i - (j)];
-                        bxLastExp = j;
-                     }
-                     if((close[i - (j)] > bx_extreme))
-                     {
-                        bx_extreme = close[i - (j)];
-                        bx_extremeIdx = time[i - (j)];
-                     }
+                     bx_top = iHigh(_Symbol, _Period, j);
+                     bxLastExp = j;
                   }
-                  bx_barsSince = bxLastExp;
-                  bx_locked = (bxLastExp >= InpBxLookback);
-                  bx_confirmLvl = calcConfirmLevel(bx_top, bx_bottom, DIR_UP, InpBxConfirmRatio);
-                  bx_bestRetraceBar = EMPTY_VALUE;
-                  bx_structureHigh = EMPTY_VALUE;
-                  bx_structureHighBar = EMPTY_VALUE;
-                  bx_entryAttempts = 0;
+                  if((iClose(_Symbol, _Period, j) > bx_extreme))
+                  {
+                     bx_extreme = iClose(_Symbol, _Period, j);
+                     bx_extremeIdx = iTime(_Symbol, _Period, j);
+                  }
                }
-               else if((bxFoundHigh && !bxFoundLow))
+               bx_barsSince = bxLastExp;
+               bx_locked = (bxLastExp >= InpBxLookback);
+               bx_confirmLvl = calcConfirmLevel(bx_top, bx_bottom, DIR_UP, InpBxConfirmRatio);
+               bx_bestRetraceBar = EMPTY_VALUE;
+               bx_structureHigh = EMPTY_VALUE;
+               bx_structureHighBar = EMPTY_VALUE;
+               bx_entryAttempts = 0;
+            }
+            else if((bxFoundHigh && !bxFoundLow))
+            {
+               double aP = iHigh(_Symbol, _Period, InpBxLookback);
+               double aI = iTime(_Symbol, _Period, InpBxLookback);
+               bx_phase = PHASE_BUILDING;
+               bx_dir = DIR_DOWN;
+               bx_anchor = aP;
+               bx_startIdx = aI;
+               bx_retrace = EMPTY_VALUE;
+               bx_retraceIdx = EMPTY_VALUE;
+               bx_top = aP;
+               bx_bottom = aP;
+               bx_extreme = aP;
+               bx_extremeIdx = aI;
+               double bxLastExp = InpBxLookback;
+               for(int j = InpBxLookback; j <= 0; j += 1)
                {
-                  double aP = high[i - (InpBxLookback)];
-                  double aI = time[i - (InpBxLookback)];
-                  bx_phase = PHASE_BUILDING;
-                  bx_dir = DIR_DOWN;
-                  bx_anchor = aP;
-                  bx_startIdx = aI;
-                  bx_retrace = EMPTY_VALUE;
-                  bx_retraceIdx = EMPTY_VALUE;
-                  bx_top = aP;
-                  bx_bottom = aP;
-                  bx_extreme = aP;
-                  bx_extremeIdx = aI;
-                  double bxLastExp = InpBxLookback;
-                  for(int j = InpBxLookback; j <= 0; j += 1)
+                  if((iLow(_Symbol, _Period, j) < bx_bottom))
                   {
-                     if((low[i - (j)] < bx_bottom))
-                     {
-                        bx_bottom = low[i - (j)];
-                        bxLastExp = j;
-                     }
-                     if((close[i - (j)] < bx_extreme))
-                     {
-                        bx_extreme = close[i - (j)];
-                        bx_extremeIdx = time[i - (j)];
-                     }
+                     bx_bottom = iLow(_Symbol, _Period, j);
+                     bxLastExp = j;
                   }
-                  bx_barsSince = bxLastExp;
-                  bx_locked = (bxLastExp >= InpBxLookback);
-                  bx_confirmLvl = calcConfirmLevel(bx_top, bx_bottom, DIR_DOWN, InpBxConfirmRatio);
-                  bx_bestRetraceBar = EMPTY_VALUE;
-                  bx_structureHigh = EMPTY_VALUE;
-                  bx_structureHighBar = EMPTY_VALUE;
-                  bx_entryAttempts = 0;
+                  if((iClose(_Symbol, _Period, j) < bx_extreme))
+                  {
+                     bx_extreme = iClose(_Symbol, _Period, j);
+                     bx_extremeIdx = iTime(_Symbol, _Period, j);
+                  }
+               }
+               bx_barsSince = bxLastExp;
+               bx_locked = (bxLastExp >= InpBxLookback);
+               bx_confirmLvl = calcConfirmLevel(bx_top, bx_bottom, DIR_DOWN, InpBxConfirmRatio);
+               bx_bestRetraceBar = EMPTY_VALUE;
+               bx_structureHigh = EMPTY_VALUE;
+               bx_structureHighBar = EMPTY_VALUE;
+               bx_entryAttempts = 0;
+            }
+         }
+         else if((bx_phase == PHASE_BUILDING))
+         {
+            bool bxBorderExp = false;
+            if((bx_dir == DIR_UP))
+            {
+               if((iHigh(_Symbol, _Period, 0) > bx_top))
+               {
+                  bx_top = iHigh(_Symbol, _Period, 0);
+                  bxBorderExp = true;
                }
             }
-            else if((bx_phase == PHASE_BUILDING))
+            else
             {
-               bool bxBorderExp = false;
+               if((iLow(_Symbol, _Period, 0) < bx_bottom))
+               {
+                  bx_bottom = iLow(_Symbol, _Period, 0);
+                  bxBorderExp = true;
+               }
+            }
+            if((bx_dir == DIR_UP))
+            {
+               if((iClose(_Symbol, _Period, 0) > bx_extreme))
+               {
+                  bx_extreme = iClose(_Symbol, _Period, 0);
+                  bx_extremeIdx = iTime(_Symbol, _Period, 0);
+               }
+            }
+            else
+            {
+               if((iClose(_Symbol, _Period, 0) < bx_extreme))
+               {
+                  bx_extreme = iClose(_Symbol, _Period, 0);
+                  bx_extremeIdx = iTime(_Symbol, _Period, 0);
+               }
+            }
+            if(bxBorderExp)
+            {
+               bx_barsSince = 0;
+               bx_locked = false;
+            }
+            else
+            {
+               bx_barsSince += 1;
+            }
+            if((!bx_locked && (bx_barsSince >= InpBxLookback)))
+            {
+               bx_locked = true;
+            }
+            bool bxBuildBreak = false;
+            if(((bx_dir == DIR_UP) && (iLow(_Symbol, _Period, 0) < bx_bottom)))
+            {
+               bxBuildBreak = true;
+            }
+            else if(((bx_dir == DIR_DOWN) && (iHigh(_Symbol, _Period, 0) > bx_top)))
+            {
+               bxBuildBreak = true;
+            }
+            if(bxBuildBreak)
+            {
+               if(!(bx_boxDraw == EMPTY_VALUE))
+               {
+                  ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, iTime(_Symbol, _Period, 0));
+                  ObjectSetInteger(0, bx_boxDraw, OBJPROP_BGCOLOR, Inp_BX_BROKEN_COLOR);
+                  ObjectSetInteger(0, bx_boxDraw, OBJPROP_COLOR, AB_ApplyAlpha(Inp_BX_BROKEN_COLOR, 20));
+               }
+               if(!(bx_midLine == EMPTY_VALUE))
+               {
+                  ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, iTime(_Symbol, _Period, 0));
+               }
+               if(!(bx_confirmVL == EMPTY_VALUE))
+               {
+                  /* line.set_y1 */;
+                  /* line.set_y2 */;
+               }
+               bx_boxDraw = EMPTY_VALUE;
+               bx_midLine = EMPTY_VALUE;
+               bx_confirmVL = EMPTY_VALUE;
                if((bx_dir == DIR_UP))
                {
-                  if((high > bx_top))
-                  {
-                     bx_top = high;
-                     bxBorderExp = true;
-                  }
-               }
-               else
-               {
-                  if((low < bx_bottom))
-                  {
-                     bx_bottom = low;
-                     bxBorderExp = true;
-                  }
-               }
-               if((bx_dir == DIR_UP))
-               {
-                  if((close > bx_extreme))
-                  {
-                     bx_extreme = close;
-                     bx_extremeIdx = time;
-                  }
-               }
-               else
-               {
-                  if((close < bx_extreme))
-                  {
-                     bx_extreme = close;
-                     bx_extremeIdx = time;
-                  }
-               }
-               if(bxBorderExp)
-               {
+                  double eI = AB_nz(bx_extremeIdx, iTime(_Symbol, _Period, 0));
+                  bx_phase = PHASE_BUILDING;
+                  bx_dir = DIR_DOWN;
+                  bx_anchor = bx_top;
+                  bx_startIdx = eI;
                   bx_barsSince = 0;
                   bx_locked = false;
+                  bx_retrace = EMPTY_VALUE;
+                  bx_retraceIdx = EMPTY_VALUE;
+                  bx_entryRetraced = false;
+                  bx_lastEntryDepth = EMPTY_VALUE;
+                  bx_bestRetrace = EMPTY_VALUE;
+                  bx_bestRetraceBar = EMPTY_VALUE;
+                  bx_structureHigh = EMPTY_VALUE;
+                  bx_structureHighBar = EMPTY_VALUE;
+                  bx_entryAttempts = 0;
+                  bx_top = bx_top;
+                  bx_bottom = iLow(_Symbol, _Period, 0);
+                  bx_extreme = iClose(_Symbol, _Period, 0);
+                  bx_extremeIdx = iTime(_Symbol, _Period, 0);
                }
                else
                {
-                  bx_barsSince += 1;
+                  double eI = AB_nz(bx_extremeIdx, iTime(_Symbol, _Period, 0));
+                  bx_phase = PHASE_BUILDING;
+                  bx_dir = DIR_UP;
+                  bx_anchor = bx_bottom;
+                  bx_startIdx = eI;
+                  bx_barsSince = 0;
+                  bx_locked = false;
+                  bx_retrace = EMPTY_VALUE;
+                  bx_retraceIdx = EMPTY_VALUE;
+                  bx_entryRetraced = false;
+                  bx_lastEntryDepth = EMPTY_VALUE;
+                  bx_bestRetrace = EMPTY_VALUE;
+                  bx_bestRetraceBar = EMPTY_VALUE;
+                  bx_structureHigh = EMPTY_VALUE;
+                  bx_structureHighBar = EMPTY_VALUE;
+                  bx_entryAttempts = 0;
+                  bx_bottom = bx_bottom;
+                  bx_top = iHigh(_Symbol, _Period, 0);
+                  bx_extreme = iClose(_Symbol, _Period, 0);
+                  bx_extremeIdx = iTime(_Symbol, _Period, 0);
                }
-               if((!bx_locked && (bx_barsSince >= InpBxLookback)))
+               bx_confirmLvl = calcConfirmLevel(bx_top, bx_bottom, bx_dir, InpBxConfirmRatio);
+            }
+            else
+            {
+               if(bx_locked)
                {
-                  bx_locked = true;
-               }
-               bool bxBuildBreak = false;
-               if(((bx_dir == DIR_UP) && (low < bx_bottom)))
-               {
-                  bxBuildBreak = true;
-               }
-               else if(((bx_dir == DIR_DOWN) && (high > bx_top)))
-               {
-                  bxBuildBreak = true;
-               }
-               if(bxBuildBreak)
-               {
-                  if(!(bx_boxDraw == EMPTY_VALUE))
-                  {
-                     ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, time);
-                     ObjectSetInteger(0, bx_boxDraw, OBJPROP_BGCOLOR, Inp_BX_BROKEN_COLOR);
-                     ObjectSetInteger(0, bx_boxDraw, OBJPROP_COLOR, AB_ApplyAlpha(Inp_BX_BROKEN_COLOR, 20));
-                  }
-                  if(!(bx_midLine == EMPTY_VALUE))
-                  {
-                     ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, time);
-                  }
-                  if(!(bx_confirmVL == EMPTY_VALUE))
-                  {
-                     line.set_y1(bx_confirmVL, bx_bottom);
-                     line.set_y2(bx_confirmVL, bx_top);
-                  }
-                  bx_boxDraw = EMPTY_VALUE;
-                  bx_midLine = EMPTY_VALUE;
-                  bx_confirmVL = EMPTY_VALUE;
+                  bx_confirmLvl = calcConfirmLevel(bx_top, bx_bottom, bx_dir, InpBxConfirmRatio);
+                  bool bxConf = false;
                   if((bx_dir == DIR_UP))
                   {
-                     double eI = AB_nz(bx_extremeIdx, time);
+                     bxConf = (iLow(_Symbol, _Period, 0) <= bx_confirmLvl);
+                  }
+                  else
+                  {
+                     bxConf = (iHigh(_Symbol, _Period, 0) >= bx_confirmLvl);
+                  }
+                  if(bxConf)
+                  {
+                     bx_phase = PHASE_CONFIRMED;
+                     bx_confirmVL = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), iTime(_Symbol, _Period, 0), bx_bottom, iTime(_Symbol, _Period, 0), bx_top, Inp_BX_CONFIRM_LINE_COLOR, BX_CONFIRM_LINE_STYLE, 1);
+                     bx_entryRetraced = true;
+                     bx_lastEntryDepth = EMPTY_VALUE;
+                     bx_entryAttempts = 0;
+                     if((bx_dir == DIR_UP))
+                     {
+                        bx_retrace = iLow(_Symbol, _Period, 0);
+                        bx_retraceIdx = iTime(_Symbol, _Period, 0);
+                        bx_bestRetrace = iLow(_Symbol, _Period, 0);
+                        bx_bestRetraceBar = Bars(_Symbol, _Period) - 1;
+                        bx_structureHigh = iHigh(_Symbol, _Period, 0);
+                        bx_structureHighBar = Bars(_Symbol, _Period) - 1;
+                     }
+                     else
+                     {
+                        bx_retrace = iHigh(_Symbol, _Period, 0);
+                        bx_retraceIdx = iTime(_Symbol, _Period, 0);
+                        bx_bestRetrace = iHigh(_Symbol, _Period, 0);
+                        bx_bestRetraceBar = Bars(_Symbol, _Period) - 1;
+                        bx_structureHigh = iHigh(_Symbol, _Period, 0);
+                        bx_structureHighBar = Bars(_Symbol, _Period) - 1;
+                     }
+                  }
+               }
+            }
+            if((bx_phase != PHASE_NONE))
+            {
+               double bxCol = ((bx_phase == PHASE_BUILDING) ? Inp_BX_BUILD_COLOR : Inp_BX_CONFIRM_COLOR);
+               double bxBrd = AB_ApplyAlpha(bxCol, 20);
+               if(!(bx_boxDraw == EMPTY_VALUE))
+               {
+                  ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, iTime(_Symbol, _Period, 0));
+                  ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 0, bx_top);
+                  ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 1, bx_bottom);
+                  ObjectSetInteger(0, bx_boxDraw, OBJPROP_BGCOLOR, bxCol);
+                  ObjectSetInteger(0, bx_boxDraw, OBJPROP_COLOR, bxBrd);
+               }
+               else
+               {
+                  bx_boxDraw = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), bx_startIdx, bx_top, iTime(_Symbol, _Period, 0), bx_bottom, bxCol, bxBrd);
+               }
+               if(!(bx_midLine == EMPTY_VALUE))
+               {
+                  ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 0, bx_confirmLvl);
+                  ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, iTime(_Symbol, _Period, 0)); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 1, bx_confirmLvl);
+               }
+               else
+               {
+                  bx_midLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_startIdx, bx_confirmLvl, iTime(_Symbol, _Period, 0), bx_confirmLvl, Inp_BX_CONFIRM_LINE_COLOR, BX_CONFIRM_LINE_STYLE, 1);
+               }
+            }
+         }
+         else if((bx_phase == PHASE_CONFIRMED))
+         {
+            if((bx_dir == DIR_UP))
+            {
+               if(((bx_retrace == EMPTY_VALUE) || (iLow(_Symbol, _Period, 0) < bx_retrace)))
+               {
+                  bx_retrace = iLow(_Symbol, _Period, 0);
+                  bx_retraceIdx = iTime(_Symbol, _Period, 0);
+               }
+            }
+            else
+            {
+               if(((bx_retrace == EMPTY_VALUE) || (iHigh(_Symbol, _Period, 0) > bx_retrace)))
+               {
+                  bx_retrace = iHigh(_Symbol, _Period, 0);
+                  bx_retraceIdx = iTime(_Symbol, _Period, 0);
+               }
+            }
+            if((bx_dir == DIR_UP))
+            {
+               if(((bx_bestRetrace == EMPTY_VALUE) || (iLow(_Symbol, _Period, 0) < bx_bestRetrace)))
+               {
+                  bx_bestRetrace = iLow(_Symbol, _Period, 0);
+                  bx_bestRetraceBar = Bars(_Symbol, _Period) - 1;
+                  bx_structureHigh = iHigh(_Symbol, _Period, 0);
+                  bx_structureHighBar = Bars(_Symbol, _Period) - 1;
+               }
+               else if(((bx_structureHigh == EMPTY_VALUE) || (iHigh(_Symbol, _Period, 0) > bx_structureHigh)))
+               {
+                  bx_structureHigh = iHigh(_Symbol, _Period, 0);
+                  bx_structureHighBar = Bars(_Symbol, _Period) - 1;
+               }
+               if((iLow(_Symbol, _Period, 0) <= bx_confirmLvl))
+               {
+                  bx_entryRetraced = true;
+               }
+               if((bx_entryRetraced && (iHigh(_Symbol, _Period, 0) > iHigh(_Symbol, _Period, 1))))
+               {
+                  if(((bx_lastEntryDepth == EMPTY_VALUE) || (bx_bestRetrace < bx_lastEntryDepth)))
+                  {
+                     bx_entrySignalUp = true;
+                     bx_lastEntryDepth = bx_bestRetrace;
+                     string entrySignalLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), Bars(_Symbol, _Period) - 1, iHigh(_Symbol, _Period, 0), Bars(_Symbol, _Period) - 1, iHigh(_Symbol, _Period, 0), yellowGuideLineColor, STYLE_DASH, 2);
+                     AB_ArrayPush(bx_entrySignalLines, entrySignalLine);
+                     AB_ArrayPush(bx_entrySignalLevels, iHigh(_Symbol, _Period, 0));
+                     AB_ArrayPush(bx_entrySignalDirs, DIR_UP);
+                     AB_ArrayPush(bx_entrySignalActivationBars, Bars(_Symbol, _Period) - 1);
+                     if((ArraySize(bx_entrySignalLines) > MAX_ENTRY_SIGNAL_LINES))
+                     {
+                        double oldEntrySignalLine = /* array.shift(bx_entrySignalLines) */;
+                        AB_DeleteObject(oldEntrySignalLine);
+                        /* array.shift(bx_entrySignalLevels) */;
+                        /* array.shift(bx_entrySignalDirs) */;
+                        /* array.shift(bx_entrySignalActivationBars) */;
+                     }
+                     if(!(bx_bestRetraceBar == EMPTY_VALUE))
+                     {
+                        string entryBaseLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_bestRetraceBar, bx_bestRetrace, Bars(_Symbol, _Period) - 1, bx_bestRetrace, redGuideLineColor, STYLE_DASH, 2);
+                        AB_ArrayPush(bx_entryBaseLines, entryBaseLine);
+                        AB_ArrayPush(bx_entryBaseLevels, bx_bestRetrace);
+                        AB_ArrayPush(bx_entryBaseDirs, DIR_UP);
+                        AB_ArrayPush(bx_entryBaseActivationBars, Bars(_Symbol, _Period) - 1);
+                        AB_ArrayPush(bx_entryBaseHighLevels, AB_nz(bx_structureHigh, iHigh(_Symbol, _Period, 0)));
+                        AB_ArrayPush(bx_entryBaseHighBars, AB_nz(bx_structureHighBar, Bars(_Symbol, _Period) - 1));
+                     }
+                  }
+                  bx_entryRetraced = false;
+               }
+            }
+            else
+            {
+               if(((bx_bestRetrace == EMPTY_VALUE) || (iHigh(_Symbol, _Period, 0) > bx_bestRetrace)))
+               {
+                  bx_bestRetrace = iHigh(_Symbol, _Period, 0);
+                  bx_bestRetraceBar = Bars(_Symbol, _Period) - 1;
+                  bx_structureHigh = iHigh(_Symbol, _Period, 0);
+                  bx_structureHighBar = Bars(_Symbol, _Period) - 1;
+               }
+               else if(((bx_structureHigh == EMPTY_VALUE) || (iHigh(_Symbol, _Period, 0) > bx_structureHigh)))
+               {
+                  bx_structureHigh = iHigh(_Symbol, _Period, 0);
+                  bx_structureHighBar = Bars(_Symbol, _Period) - 1;
+               }
+               if((iHigh(_Symbol, _Period, 0) >= bx_confirmLvl))
+               {
+                  bx_entryRetraced = true;
+               }
+               if((bx_entryRetraced && (iLow(_Symbol, _Period, 0) < iLow(_Symbol, _Period, 1))))
+               {
+                  if(((bx_lastEntryDepth == EMPTY_VALUE) || (bx_bestRetrace > bx_lastEntryDepth)))
+                  {
+                     bx_entrySignalDn = true;
+                     bx_lastEntryDepth = bx_bestRetrace;
+                     string entrySignalLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), Bars(_Symbol, _Period) - 1, iLow(_Symbol, _Period, 0), Bars(_Symbol, _Period) - 1, iLow(_Symbol, _Period, 0), yellowGuideLineColor, STYLE_DASH, 2);
+                     AB_ArrayPush(bx_entrySignalLines, entrySignalLine);
+                     AB_ArrayPush(bx_entrySignalLevels, iLow(_Symbol, _Period, 0));
+                     AB_ArrayPush(bx_entrySignalDirs, DIR_DOWN);
+                     AB_ArrayPush(bx_entrySignalActivationBars, Bars(_Symbol, _Period) - 1);
+                     if((ArraySize(bx_entrySignalLines) > MAX_ENTRY_SIGNAL_LINES))
+                     {
+                        double oldEntrySignalLine = /* array.shift(bx_entrySignalLines) */;
+                        AB_DeleteObject(oldEntrySignalLine);
+                        /* array.shift(bx_entrySignalLevels) */;
+                        /* array.shift(bx_entrySignalDirs) */;
+                        /* array.shift(bx_entrySignalActivationBars) */;
+                     }
+                     if(!(bx_bestRetraceBar == EMPTY_VALUE))
+                     {
+                        string entryBaseLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_bestRetraceBar, bx_bestRetrace, Bars(_Symbol, _Period) - 1, bx_bestRetrace, redGuideLineColor, STYLE_DASH, 2);
+                        AB_ArrayPush(bx_entryBaseLines, entryBaseLine);
+                        AB_ArrayPush(bx_entryBaseLevels, bx_bestRetrace);
+                        AB_ArrayPush(bx_entryBaseDirs, DIR_DOWN);
+                        AB_ArrayPush(bx_entryBaseActivationBars, Bars(_Symbol, _Period) - 1);
+                        AB_ArrayPush(bx_entryBaseHighLevels, AB_nz(bx_structureHigh, iHigh(_Symbol, _Period, 0)));
+                        AB_ArrayPush(bx_entryBaseHighBars, AB_nz(bx_structureHighBar, Bars(_Symbol, _Period) - 1));
+                     }
+                  }
+                  bx_entryRetraced = false;
+               }
+            }
+            int bxBreak = 0;
+            if((bx_dir == DIR_UP))
+            {
+               if((iHigh(_Symbol, _Period, 0) > bx_top))
+               {
+                  bxBreak = 1;
+               }
+               else if((iLow(_Symbol, _Period, 0) < bx_bottom))
+               {
+                  bxBreak = (-1);
+               }
+            }
+            else
+            {
+               if((iLow(_Symbol, _Period, 0) < bx_bottom))
+               {
+                  bxBreak = 1;
+               }
+               else if((iHigh(_Symbol, _Period, 0) > bx_top))
+               {
+                  bxBreak = (-1);
+               }
+            }
+            if((bxBreak != 0))
+            {
+               double closeLongOnBreak = ((((InpTpPartial && (InpTpMode == "TP By Break Box")) && (bxBreak == 1)) && (AB_PositionSize() > 0)) && (bx_dir == DIR_UP));
+               double closeShortOnBreak = ((((InpTpPartial && (InpTpMode == "TP By Break Box")) && (bxBreak == 1)) && (AB_PositionSize() < 0)) && (bx_dir == DIR_DOWN));
+               double partialCloseText = (InpCompactChartAnnotations ? ("PC" + (string)(InpPartialClosePctOnBreak)) : (("PC " + (string)(InpPartialClosePctOnBreak)) + "%"));
+               if(closeLongOnBreak)
+               {
+                  if((AB_OpenTradesCount() > 0))
+                  {
+                     for(int openIdx = 0; openIdx <= (AB_OpenTradesCount() - 1); openIdx += 1)
+                     {
+                        if((ArraySize(AB_OpenTradesCount()) > 0))
+                        {
+                           AB_StrategyClose(AB_OpenTradesCount().entry_id(openIdx), InpPartialClosePctOnBreak, (InpCompactChartAnnotations ? "" : "Partial Close"));
+                        }
+                     }
+                  }
+                  if(InpCompactChartAnnotations)
+                  {
+                     AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), Bars(_Symbol, _Period) - 1, EMPTY_VALUE, partialCloseText, AB_ApplyAlpha(clrOrange, 75));
+                  }
+                  else
+                  {
+                     AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), Bars(_Symbol, _Period) - 1, iHigh(_Symbol, _Period, 0), partialCloseText, AB_ApplyAlpha(clrOrange, 20));
+                  }
+               }
+               if(closeShortOnBreak)
+               {
+                  if((AB_OpenTradesCount() > 0))
+                  {
+                     for(int openIdx = 0; openIdx <= (AB_OpenTradesCount() - 1); openIdx += 1)
+                     {
+                        if((ArraySize(AB_OpenTradesCount()) < 0))
+                        {
+                           AB_StrategyClose(AB_OpenTradesCount().entry_id(openIdx), InpPartialClosePctOnBreak, (InpCompactChartAnnotations ? "" : "Partial Close"));
+                        }
+                     }
+                  }
+                  if(InpCompactChartAnnotations)
+                  {
+                     AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), Bars(_Symbol, _Period) - 1, EMPTY_VALUE, partialCloseText, AB_ApplyAlpha(clrOrange, 75));
+                  }
+                  else
+                  {
+                     AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), Bars(_Symbol, _Period) - 1, iLow(_Symbol, _Period, 0), partialCloseText, AB_ApplyAlpha(clrOrange, 20));
+                  }
+               }
+               if(!(bx_boxDraw == EMPTY_VALUE))
+               {
+                  ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, iTime(_Symbol, _Period, 0));
+                  ObjectSetInteger(0, bx_boxDraw, OBJPROP_BGCOLOR, Inp_BX_BROKEN_COLOR);
+                  ObjectSetInteger(0, bx_boxDraw, OBJPROP_COLOR, AB_ApplyAlpha(Inp_BX_BROKEN_COLOR, 20));
+               }
+               if(!(bx_midLine == EMPTY_VALUE))
+               {
+                  ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, iTime(_Symbol, _Period, 0));
+               }
+               if(!(bx_confirmVL == EMPTY_VALUE))
+               {
+                  /* line.set_y1 */;
+                  /* line.set_y2 */;
+               }
+               bx_boxDraw = EMPTY_VALUE;
+               bx_midLine = EMPTY_VALUE;
+               bx_confirmVL = EMPTY_VALUE;
+               if((bxBreak == 1))
+               {
+                  if((bx_dir == DIR_UP))
+                  {
+                     double rP = AB_nz(bx_retrace, bx_bottom);
+                     double rI = AB_nz(bx_retraceIdx, iTime(_Symbol, _Period, 0));
+                     bx_phase = PHASE_BUILDING;
+                     bx_dir = DIR_UP;
+                     bx_anchor = rP;
+                     bx_startIdx = rI;
+                     bx_barsSince = 0;
+                     bx_locked = false;
+                     bx_retrace = EMPTY_VALUE;
+                     bx_retraceIdx = EMPTY_VALUE;
+                     bx_entryRetraced = false;
+                     bx_lastEntryDepth = EMPTY_VALUE;
+                     bx_bestRetrace = EMPTY_VALUE;
+                     bx_bestRetraceBar = EMPTY_VALUE;
+                     bx_structureHigh = EMPTY_VALUE;
+                     bx_structureHighBar = EMPTY_VALUE;
+                     bx_entryAttempts = 0;
+                     bx_bottom = rP;
+                     bx_top = iHigh(_Symbol, _Period, 0);
+                     bx_extreme = iClose(_Symbol, _Period, 0);
+                     bx_extremeIdx = iTime(_Symbol, _Period, 0);
+                  }
+                  else
+                  {
+                     double rP = AB_nz(bx_retrace, bx_top);
+                     double rI = AB_nz(bx_retraceIdx, iTime(_Symbol, _Period, 0));
+                     bx_phase = PHASE_BUILDING;
+                     bx_dir = DIR_DOWN;
+                     bx_anchor = rP;
+                     bx_startIdx = rI;
+                     bx_barsSince = 0;
+                     bx_locked = false;
+                     bx_retrace = EMPTY_VALUE;
+                     bx_retraceIdx = EMPTY_VALUE;
+                     bx_entryRetraced = false;
+                     bx_lastEntryDepth = EMPTY_VALUE;
+                     bx_bestRetrace = EMPTY_VALUE;
+                     bx_bestRetraceBar = EMPTY_VALUE;
+                     bx_structureHigh = EMPTY_VALUE;
+                     bx_structureHighBar = EMPTY_VALUE;
+                     bx_entryAttempts = 0;
+                     bx_top = rP;
+                     bx_bottom = iLow(_Symbol, _Period, 0);
+                     bx_extreme = iClose(_Symbol, _Period, 0);
+                     bx_extremeIdx = iTime(_Symbol, _Period, 0);
+                  }
+               }
+               else
+               {
+                  if((bx_dir == DIR_UP))
+                  {
+                     double eI = AB_nz(bx_extremeIdx, iTime(_Symbol, _Period, 0));
                      bx_phase = PHASE_BUILDING;
                      bx_dir = DIR_DOWN;
                      bx_anchor = bx_top;
@@ -656,13 +1335,13 @@ int OnCalculate(const int rates_total,
                      bx_structureHighBar = EMPTY_VALUE;
                      bx_entryAttempts = 0;
                      bx_top = bx_top;
-                     bx_bottom = low;
-                     bx_extreme = close;
-                     bx_extremeIdx = time;
+                     bx_bottom = iLow(_Symbol, _Period, 0);
+                     bx_extreme = iClose(_Symbol, _Period, 0);
+                     bx_extremeIdx = iTime(_Symbol, _Period, 0);
                   }
                   else
                   {
-                     double eI = AB_nz(bx_extremeIdx, time);
+                     double eI = AB_nz(bx_extremeIdx, iTime(_Symbol, _Period, 0));
                      bx_phase = PHASE_BUILDING;
                      bx_dir = DIR_UP;
                      bx_anchor = bx_bottom;
@@ -679,1084 +1358,703 @@ int OnCalculate(const int rates_total,
                      bx_structureHighBar = EMPTY_VALUE;
                      bx_entryAttempts = 0;
                      bx_bottom = bx_bottom;
-                     bx_top = high;
-                     bx_extreme = close;
-                     bx_extremeIdx = time;
-                  }
-                  bx_confirmLvl = calcConfirmLevel(bx_top, bx_bottom, bx_dir, InpBxConfirmRatio);
-               }
-               else
-               {
-                  if(bx_locked)
-                  {
-                     bx_confirmLvl = calcConfirmLevel(bx_top, bx_bottom, bx_dir, InpBxConfirmRatio);
-                     bool bxConf = false;
-                     if((bx_dir == DIR_UP))
-                     {
-                        bxConf = (low <= bx_confirmLvl);
-                     }
-                     else
-                     {
-                        bxConf = (high >= bx_confirmLvl);
-                     }
-                     if(bxConf)
-                     {
-                        bx_phase = PHASE_CONFIRMED;
-                        bx_confirmVL = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), time, bx_bottom, time, bx_top, Inp_BX_CONFIRM_LINE_COLOR, BX_CONFIRM_LINE_STYLE, 1);
-                        bx_entryRetraced = true;
-                        bx_lastEntryDepth = EMPTY_VALUE;
-                        bx_entryAttempts = 0;
-                        if((bx_dir == DIR_UP))
-                        {
-                           bx_retrace = low;
-                           bx_retraceIdx = time;
-                           bx_bestRetrace = low;
-                           bx_bestRetraceBar = bar_index;
-                           bx_structureHigh = high;
-                           bx_structureHighBar = bar_index;
-                        }
-                        else
-                        {
-                           bx_retrace = high;
-                           bx_retraceIdx = time;
-                           bx_bestRetrace = high;
-                           bx_bestRetraceBar = bar_index;
-                           bx_structureHigh = high;
-                           bx_structureHighBar = bar_index;
-                        }
-                     }
+                     bx_top = iHigh(_Symbol, _Period, 0);
+                     bx_extreme = iClose(_Symbol, _Period, 0);
+                     bx_extremeIdx = iTime(_Symbol, _Period, 0);
                   }
                }
-               if((bx_phase != PHASE_NONE))
-               {
-                  double bxCol = ((bx_phase == PHASE_BUILDING) ? Inp_BX_BUILD_COLOR : Inp_BX_CONFIRM_COLOR);
-                  double bxBrd = AB_ApplyAlpha(bxCol, 20);
-                  if(!(bx_boxDraw == EMPTY_VALUE))
-                  {
-                     ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, time);
-                     ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 0, bx_top);
-                     ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 1, bx_bottom);
-                     ObjectSetInteger(0, bx_boxDraw, OBJPROP_BGCOLOR, bxCol);
-                     ObjectSetInteger(0, bx_boxDraw, OBJPROP_COLOR, bxBrd);
-                  }
-                  else
-                  {
-                     bx_boxDraw = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), bx_startIdx, bx_top, time, bx_bottom, bxCol, bxBrd);
-                  }
-                  if(!(bx_midLine == EMPTY_VALUE))
-                  {
-                     ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 0, bx_confirmLvl);
-                     ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, time); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 1, bx_confirmLvl);
-                  }
-                  else
-                  {
-                     bx_midLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, Inp_BX_CONFIRM_LINE_COLOR, BX_CONFIRM_LINE_STYLE, 1);
-                  }
-               }
+               bx_confirmLvl = calcConfirmLevel(bx_top, bx_bottom, bx_dir, InpBxConfirmRatio);
             }
-            else if((bx_phase == PHASE_CONFIRMED))
+            double bxCol2 = ((bx_phase == PHASE_BUILDING) ? Inp_BX_BUILD_COLOR : Inp_BX_CONFIRM_COLOR);
+            double bxBrd2 = AB_ApplyAlpha(bxCol2, 20);
+            if(!(bx_boxDraw == EMPTY_VALUE))
             {
-               if((bx_dir == DIR_UP))
-               {
-                  if(((bx_retrace == EMPTY_VALUE) || (low < bx_retrace)))
-                  {
-                     bx_retrace = low;
-                     bx_retraceIdx = time;
-                  }
-               }
-               else
-               {
-                  if(((bx_retrace == EMPTY_VALUE) || (high > bx_retrace)))
-                  {
-                     bx_retrace = high;
-                     bx_retraceIdx = time;
-                  }
-               }
-               if((bx_dir == DIR_UP))
-               {
-                  if(((bx_bestRetrace == EMPTY_VALUE) || (low < bx_bestRetrace)))
-                  {
-                     bx_bestRetrace = low;
-                     bx_bestRetraceBar = bar_index;
-                     bx_structureHigh = high;
-                     bx_structureHighBar = bar_index;
-                  }
-                  else if(((bx_structureHigh == EMPTY_VALUE) || (high > bx_structureHigh)))
-                  {
-                     bx_structureHigh = high;
-                     bx_structureHighBar = bar_index;
-                  }
-                  if((low <= bx_confirmLvl))
-                  {
-                     bx_entryRetraced = true;
-                  }
-                  if((bx_entryRetraced && (high > high[i - (1)])))
-                  {
-                     if(((bx_lastEntryDepth == EMPTY_VALUE) || (bx_bestRetrace < bx_lastEntryDepth)))
-                     {
-                        bx_entrySignalUp = true;
-                        bx_lastEntryDepth = bx_bestRetrace;
-                        double entrySignalLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bar_index, high, bar_index, high, yellowGuideLineColor, STYLE_DASH, 2);
-                        ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entrySignalLines;
-                        ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entrySignalLevels;
-                        ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entrySignalDirs;
-                        ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entrySignalActivationBars;
-                        if((ArraySize(array) > MAX_ENTRY_SIGNAL_LINES))
-                        {
-                           double oldEntrySignalLine = array.shift(bx_entrySignalLines);
-                           AB_DeleteObject(oldEntrySignalLine);
-                           array.shift(bx_entrySignalLevels);
-                           array.shift(bx_entrySignalDirs);
-                           array.shift(bx_entrySignalActivationBars);
-                        }
-                        if(!(bx_bestRetraceBar == EMPTY_VALUE))
-                        {
-                           double entryBaseLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_bestRetraceBar, bx_bestRetrace, bar_index, bx_bestRetrace, redGuideLineColor, STYLE_DASH, 2);
-                           ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryBaseLines;
-                           ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryBaseLevels;
-                           ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryBaseDirs;
-                           ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryBaseActivationBars;
-                           ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryBaseHighLevels;
-                           ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryBaseHighBars;
-                        }
-                     }
-                     bx_entryRetraced = false;
-                  }
-               }
-               else
-               {
-                  if(((bx_bestRetrace == EMPTY_VALUE) || (high > bx_bestRetrace)))
-                  {
-                     bx_bestRetrace = high;
-                     bx_bestRetraceBar = bar_index;
-                     bx_structureHigh = high;
-                     bx_structureHighBar = bar_index;
-                  }
-                  else if(((bx_structureHigh == EMPTY_VALUE) || (high > bx_structureHigh)))
-                  {
-                     bx_structureHigh = high;
-                     bx_structureHighBar = bar_index;
-                  }
-                  if((high >= bx_confirmLvl))
-                  {
-                     bx_entryRetraced = true;
-                  }
-                  if((bx_entryRetraced && (low < low[i - (1)])))
-                  {
-                     if(((bx_lastEntryDepth == EMPTY_VALUE) || (bx_bestRetrace > bx_lastEntryDepth)))
-                     {
-                        bx_entrySignalDn = true;
-                        bx_lastEntryDepth = bx_bestRetrace;
-                        double entrySignalLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bar_index, low, bar_index, low, yellowGuideLineColor, STYLE_DASH, 2);
-                        ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entrySignalLines;
-                        ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entrySignalLevels;
-                        ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entrySignalDirs;
-                        ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entrySignalActivationBars;
-                        if((ArraySize(array) > MAX_ENTRY_SIGNAL_LINES))
-                        {
-                           double oldEntrySignalLine = array.shift(bx_entrySignalLines);
-                           AB_DeleteObject(oldEntrySignalLine);
-                           array.shift(bx_entrySignalLevels);
-                           array.shift(bx_entrySignalDirs);
-                           array.shift(bx_entrySignalActivationBars);
-                        }
-                        if(!(bx_bestRetraceBar == EMPTY_VALUE))
-                        {
-                           double entryBaseLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_bestRetraceBar, bx_bestRetrace, bar_index, bx_bestRetrace, redGuideLineColor, STYLE_DASH, 2);
-                           ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryBaseLines;
-                           ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryBaseLevels;
-                           ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryBaseDirs;
-                           ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryBaseActivationBars;
-                           ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryBaseHighLevels;
-                           ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryBaseHighBars;
-                        }
-                     }
-                     bx_entryRetraced = false;
-                  }
-               }
-               int bxBreak = 0;
-               if((bx_dir == DIR_UP))
-               {
-                  if((high > bx_top))
-                  {
-                     bxBreak = 1;
-                  }
-                  else if((low < bx_bottom))
-                  {
-                     bxBreak = (-1);
-                  }
-               }
-               else
-               {
-                  if((low < bx_bottom))
-                  {
-                     bxBreak = 1;
-                  }
-                  else if((high > bx_top))
-                  {
-                     bxBreak = (-1);
-                  }
-               }
-               if((bxBreak != 0))
-               {
-                  double closeLongOnBreak = ((((InpTpPartial && (InpTpMode == "TP By Break Box")) && (bxBreak == 1)) && (/* strategy.position_size */ > 0)) && (bx_dir == DIR_UP));
-                  double closeShortOnBreak = ((((InpTpPartial && (InpTpMode == "TP By Break Box")) && (bxBreak == 1)) && (/* strategy.position_size */ < 0)) && (bx_dir == DIR_DOWN));
-                  double partialCloseText = (InpCompactChartAnnotations ? ("PC" + str.tostring(InpPartialClosePctOnBreak)) : (("PC " + str.tostring(InpPartialClosePctOnBreak)) + "%"));
-                  if(closeLongOnBreak)
-                  {
-                     if((/* strategy.opentrades */ > 0))
-                     {
-                        for(int openIdx = 0; openIdx <= (/* strategy.opentrades */ - 1); openIdx += 1)
-                        {
-                           if((ArraySize(/* strategy.opentrades */) > 0))
-                           {
-                              strategy.close(/* strategy.opentrades */.entry_id(openIdx));
-                           }
-                        }
-                     }
-                     if(InpCompactChartAnnotations)
-                     {
-                        AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index, EMPTY_VALUE, partialCloseText, AB_ApplyAlpha(clrOrange, 75));
-                     }
-                     else
-                     {
-                        AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index, high, partialCloseText, AB_ApplyAlpha(clrOrange, 20));
-                     }
-                  }
-                  if(closeShortOnBreak)
-                  {
-                     if((/* strategy.opentrades */ > 0))
-                     {
-                        for(int openIdx = 0; openIdx <= (/* strategy.opentrades */ - 1); openIdx += 1)
-                        {
-                           if((ArraySize(/* strategy.opentrades */) < 0))
-                           {
-                              strategy.close(/* strategy.opentrades */.entry_id(openIdx));
-                           }
-                        }
-                     }
-                     if(InpCompactChartAnnotations)
-                     {
-                        AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index, EMPTY_VALUE, partialCloseText, AB_ApplyAlpha(clrOrange, 75));
-                     }
-                     else
-                     {
-                        AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index, low, partialCloseText, AB_ApplyAlpha(clrOrange, 20));
-                     }
-                  }
-                  if(!(bx_boxDraw == EMPTY_VALUE))
-                  {
-                     ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, time);
-                     ObjectSetInteger(0, bx_boxDraw, OBJPROP_BGCOLOR, Inp_BX_BROKEN_COLOR);
-                     ObjectSetInteger(0, bx_boxDraw, OBJPROP_COLOR, AB_ApplyAlpha(Inp_BX_BROKEN_COLOR, 20));
-                  }
-                  if(!(bx_midLine == EMPTY_VALUE))
-                  {
-                     ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, time);
-                  }
-                  if(!(bx_confirmVL == EMPTY_VALUE))
-                  {
-                     line.set_y1(bx_confirmVL, bx_bottom);
-                     line.set_y2(bx_confirmVL, bx_top);
-                  }
-                  bx_boxDraw = EMPTY_VALUE;
-                  bx_midLine = EMPTY_VALUE;
-                  bx_confirmVL = EMPTY_VALUE;
-                  if((bxBreak == 1))
-                  {
-                     if((bx_dir == DIR_UP))
-                     {
-                        double rP = AB_nz(bx_retrace, bx_bottom);
-                        double rI = AB_nz(bx_retraceIdx, time);
-                        bx_phase = PHASE_BUILDING;
-                        bx_dir = DIR_UP;
-                        bx_anchor = rP;
-                        bx_startIdx = rI;
-                        bx_barsSince = 0;
-                        bx_locked = false;
-                        bx_retrace = EMPTY_VALUE;
-                        bx_retraceIdx = EMPTY_VALUE;
-                        bx_entryRetraced = false;
-                        bx_lastEntryDepth = EMPTY_VALUE;
-                        bx_bestRetrace = EMPTY_VALUE;
-                        bx_bestRetraceBar = EMPTY_VALUE;
-                        bx_structureHigh = EMPTY_VALUE;
-                        bx_structureHighBar = EMPTY_VALUE;
-                        bx_entryAttempts = 0;
-                        bx_bottom = rP;
-                        bx_top = high;
-                        bx_extreme = close;
-                        bx_extremeIdx = time;
-                     }
-                     else
-                     {
-                        double rP = AB_nz(bx_retrace, bx_top);
-                        double rI = AB_nz(bx_retraceIdx, time);
-                        bx_phase = PHASE_BUILDING;
-                        bx_dir = DIR_DOWN;
-                        bx_anchor = rP;
-                        bx_startIdx = rI;
-                        bx_barsSince = 0;
-                        bx_locked = false;
-                        bx_retrace = EMPTY_VALUE;
-                        bx_retraceIdx = EMPTY_VALUE;
-                        bx_entryRetraced = false;
-                        bx_lastEntryDepth = EMPTY_VALUE;
-                        bx_bestRetrace = EMPTY_VALUE;
-                        bx_bestRetraceBar = EMPTY_VALUE;
-                        bx_structureHigh = EMPTY_VALUE;
-                        bx_structureHighBar = EMPTY_VALUE;
-                        bx_entryAttempts = 0;
-                        bx_top = rP;
-                        bx_bottom = low;
-                        bx_extreme = close;
-                        bx_extremeIdx = time;
-                     }
-                  }
-                  else
-                  {
-                     if((bx_dir == DIR_UP))
-                     {
-                        double eI = AB_nz(bx_extremeIdx, time);
-                        bx_phase = PHASE_BUILDING;
-                        bx_dir = DIR_DOWN;
-                        bx_anchor = bx_top;
-                        bx_startIdx = eI;
-                        bx_barsSince = 0;
-                        bx_locked = false;
-                        bx_retrace = EMPTY_VALUE;
-                        bx_retraceIdx = EMPTY_VALUE;
-                        bx_entryRetraced = false;
-                        bx_lastEntryDepth = EMPTY_VALUE;
-                        bx_bestRetrace = EMPTY_VALUE;
-                        bx_bestRetraceBar = EMPTY_VALUE;
-                        bx_structureHigh = EMPTY_VALUE;
-                        bx_structureHighBar = EMPTY_VALUE;
-                        bx_entryAttempts = 0;
-                        bx_top = bx_top;
-                        bx_bottom = low;
-                        bx_extreme = close;
-                        bx_extremeIdx = time;
-                     }
-                     else
-                     {
-                        double eI = AB_nz(bx_extremeIdx, time);
-                        bx_phase = PHASE_BUILDING;
-                        bx_dir = DIR_UP;
-                        bx_anchor = bx_bottom;
-                        bx_startIdx = eI;
-                        bx_barsSince = 0;
-                        bx_locked = false;
-                        bx_retrace = EMPTY_VALUE;
-                        bx_retraceIdx = EMPTY_VALUE;
-                        bx_entryRetraced = false;
-                        bx_lastEntryDepth = EMPTY_VALUE;
-                        bx_bestRetrace = EMPTY_VALUE;
-                        bx_bestRetraceBar = EMPTY_VALUE;
-                        bx_structureHigh = EMPTY_VALUE;
-                        bx_structureHighBar = EMPTY_VALUE;
-                        bx_entryAttempts = 0;
-                        bx_bottom = bx_bottom;
-                        bx_top = high;
-                        bx_extreme = close;
-                        bx_extremeIdx = time;
-                     }
-                  }
-                  bx_confirmLvl = calcConfirmLevel(bx_top, bx_bottom, bx_dir, InpBxConfirmRatio);
-               }
-               double bxCol2 = ((bx_phase == PHASE_BUILDING) ? Inp_BX_BUILD_COLOR : Inp_BX_CONFIRM_COLOR);
-               double bxBrd2 = AB_ApplyAlpha(bxCol2, 20);
-               if(!(bx_boxDraw == EMPTY_VALUE))
-               {
-                  ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, time);
-                  ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 0, bx_top);
-                  ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 1, bx_bottom);
-                  ObjectSetInteger(0, bx_boxDraw, OBJPROP_BGCOLOR, bxCol2);
-                  ObjectSetInteger(0, bx_boxDraw, OBJPROP_COLOR, bxBrd2);
-               }
-               else
-               {
-                  bx_boxDraw = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), bx_startIdx, bx_top, time, bx_bottom, bxCol2, bxBrd2);
-               }
-               if(!(bx_midLine == EMPTY_VALUE))
-               {
-                  ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 0, bx_confirmLvl);
-                  ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, time); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 1, bx_confirmLvl);
-               }
-               else
-               {
-                  bx_midLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, Inp_BX_CONFIRM_LINE_COLOR, BX_CONFIRM_LINE_STYLE, 1);
-               }
-               if(!(bx_confirmVL == EMPTY_VALUE))
-               {
-                  line.set_y1(bx_confirmVL, bx_bottom);
-                  line.set_y2(bx_confirmVL, bx_top);
-               }
+               ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, iTime(_Symbol, _Period, 0));
+               ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 0, bx_top);
+               ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 1, bx_bottom);
+               ObjectSetInteger(0, bx_boxDraw, OBJPROP_BGCOLOR, bxCol2);
+               ObjectSetInteger(0, bx_boxDraw, OBJPROP_COLOR, bxBrd2);
+            }
+            else
+            {
+               bx_boxDraw = AB_CreateBox(StringFormat("AB_box_%d", g_boxCount++), bx_startIdx, bx_top, iTime(_Symbol, _Period, 0), bx_bottom, bxCol2, bxBrd2);
+            }
+            if(!(bx_midLine == EMPTY_VALUE))
+            {
+               ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 0, bx_confirmLvl);
+               ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, iTime(_Symbol, _Period, 0)); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 1, bx_confirmLvl);
+            }
+            else
+            {
+               bx_midLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_startIdx, bx_confirmLvl, iTime(_Symbol, _Period, 0), bx_confirmLvl, Inp_BX_CONFIRM_LINE_COLOR, BX_CONFIRM_LINE_STYLE, 1);
+            }
+            if(!(bx_confirmVL == EMPTY_VALUE))
+            {
+               /* line.set_y1 */;
+               /* line.set_y2 */;
             }
          }
       }
-      if(((true && InpBxEnabled) && bx_inRange))
+   }
+   if(((true && InpBxEnabled) && bx_inRange))
+   {
+      if((iLow(_Symbol, _Period, 0) < iLow(_Symbol, _Period, 1)))
       {
-         if((low < low[i - (1)]))
+         if(((!bx_pullbackLowActive || (bx_pullbackLow == EMPTY_VALUE)) || (iLow(_Symbol, _Period, 0) < bx_pullbackLow)))
          {
-            if(((!bx_pullbackLowActive || (bx_pullbackLow == EMPTY_VALUE)) || (low < bx_pullbackLow)))
-            {
-               bx_pullbackLowActive = true;
-               bx_pullbackLow = low;
-               bx_pullbackLowBar = bar_index;
-            }
+            bx_pullbackLowActive = true;
+            bx_pullbackLow = iLow(_Symbol, _Period, 0);
+            bx_pullbackLowBar = Bars(_Symbol, _Period) - 1;
          }
-         if((((bx_pullbackLowActive && (high > high[i - (1)])) && !(bx_pullbackLow == EMPTY_VALUE)) && !(bx_pullbackLowBar == EMPTY_VALUE)))
+      }
+      if((((bx_pullbackLowActive && (iHigh(_Symbol, _Period, 0) > iHigh(_Symbol, _Period, 1))) && !(bx_pullbackLow == EMPTY_VALUE)) && !(bx_pullbackLowBar == EMPTY_VALUE)))
+      {
+         double newPullbackCandidate = bx_pullbackLow;
+         double newPullbackCandidateBar = bx_pullbackLowBar;
+         if(((bx_pullbackLowCandidateActive && !(bx_pullbackLowCandidate == EMPTY_VALUE)) && !(bx_pullbackLowCandidateBar == EMPTY_VALUE)))
          {
-            double newPullbackCandidate = bx_pullbackLow;
-            double newPullbackCandidateBar = bx_pullbackLowBar;
-            if(((bx_pullbackLowCandidateActive && !(bx_pullbackLowCandidate == EMPTY_VALUE)) && !(bx_pullbackLowCandidateBar == EMPTY_VALUE)))
+            if((newPullbackCandidate > bx_pullbackLowCandidate))
             {
-               if((newPullbackCandidate > bx_pullbackLowCandidate))
+               string pullbackLowLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_pullbackLowCandidateBar, bx_pullbackLowCandidate, Bars(_Symbol, _Period) - 1, bx_pullbackLowCandidate, blueGuideLineColor, STYLE_DASH, 2);
+               AB_ArrayPush(bx_pullbackLowLines, pullbackLowLine);
+               AB_ArrayPush(bx_pullbackLowLevels, bx_pullbackLowCandidate);
+               AB_ArrayPush(bx_pullbackLowActivationBars, Bars(_Symbol, _Period) - 1);
+               bx_purpleBlueEvent = true;
+               bx_purpleBlueLevel = bx_pullbackLowCandidate;
+               bx_purpleBlueBar = bx_pullbackLowCandidateBar;
+               if((ArraySize(bx_pullbackLowLines) > MAX_PULLBACK_LOW_LINES))
                {
-                  double pullbackLowLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_pullbackLowCandidateBar, bx_pullbackLowCandidate, bar_index, bx_pullbackLowCandidate, blueGuideLineColor, STYLE_DASH, 2);
-                  ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_pullbackLowLines;
-                  ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_pullbackLowLevels;
-                  ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_pullbackLowActivationBars;
-                  bx_purpleBlueEvent = true;
-                  bx_purpleBlueLevel = bx_pullbackLowCandidate;
-                  bx_purpleBlueBar = bx_pullbackLowCandidateBar;
-                  if((ArraySize(array) > MAX_PULLBACK_LOW_LINES))
-                  {
-                     double oldPullbackLowLine = array.shift(bx_pullbackLowLines);
-                     AB_DeleteObject(oldPullbackLowLine);
-                     array.shift(bx_pullbackLowLevels);
-                     array.shift(bx_pullbackLowActivationBars);
-                  }
+                  double oldPullbackLowLine = /* array.shift(bx_pullbackLowLines) */;
+                  AB_DeleteObject(oldPullbackLowLine);
+                  /* array.shift(bx_pullbackLowLevels) */;
+                  /* array.shift(bx_pullbackLowActivationBars) */;
                }
-               else
+            }
+            else
+            {
+               int invalidatedTouchBar = EMPTY_VALUE;
+               double invalidatedTouchOffsetStart = ((Bars(_Symbol, _Period) - 1 - bx_pullbackLowCandidateBar) - 1);
+               if((invalidatedTouchOffsetStart >= 0))
                {
-                  int invalidatedTouchBar = EMPTY_VALUE;
-                  double invalidatedTouchOffsetStart = ((bar_index - bx_pullbackLowCandidateBar) - 1);
-                  if((invalidatedTouchOffsetStart >= 0))
+                  for(int offset = invalidatedTouchOffsetStart; offset <= 0; offset += 1)
                   {
-                     for(int offset = invalidatedTouchOffsetStart; offset <= 0; offset += 1)
+                     if((iLow(_Symbol, _Period, offset) <= bx_pullbackLowCandidate))
                      {
-                        if((low[i - (offset)] <= bx_pullbackLowCandidate))
-                        {
-                           invalidatedTouchBar = bar_index[i - (offset)];
-                           break;
-                        }
-                     }
-                  }
-                  double invalidatedPullbackLowLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_pullbackLowCandidateBar, bx_pullbackLowCandidate, AB_nz(invalidatedTouchBar, bar_index), bx_pullbackLowCandidate, blueGuideLineColor, STYLE_DOT, 2);
-                  if((invalidatedTouchBar == EMPTY_VALUE))
-                  {
-                     ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_pullbackLowInvalidatedLines;
-                     ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_pullbackLowInvalidatedLevels;
-                     ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_pullbackLowInvalidatedActivationBars;
-                     if((ArraySize(array) > MAX_PULLBACK_LOW_INVALIDATED_LINES))
-                     {
-                        double oldInvalidatedPullbackLowLine = array.shift(bx_pullbackLowInvalidatedLines);
-                        AB_DeleteObject(oldInvalidatedPullbackLowLine);
-                        array.shift(bx_pullbackLowInvalidatedLevels);
-                        array.shift(bx_pullbackLowInvalidatedActivationBars);
+                        invalidatedTouchBar = (Bars(_Symbol, _Period) - 1 - (offset));
+                        break;
                      }
                   }
                }
-            }
-            bx_pullbackLowCandidateActive = true;
-            bx_pullbackLowCandidate = newPullbackCandidate;
-            bx_pullbackLowCandidateBar = newPullbackCandidateBar;
-            bx_pullbackLowActive = false;
-            bx_pullbackLow = EMPTY_VALUE;
-            bx_pullbackLowBar = EMPTY_VALUE;
-         }
-         if((high > high[i - (1)]))
-         {
-            if(((!bx_pullbackHighActive || (bx_pullbackHigh == EMPTY_VALUE)) || (high > bx_pullbackHigh)))
-            {
-               bx_pullbackHighActive = true;
-               bx_pullbackHigh = high;
-               bx_pullbackHighBar = bar_index;
-            }
-         }
-         if((((bx_pullbackHighActive && (low < low[i - (1)])) && !(bx_pullbackHigh == EMPTY_VALUE)) && !(bx_pullbackHighBar == EMPTY_VALUE)))
-         {
-            double newPullbackHighCandidate = bx_pullbackHigh;
-            double newPullbackHighCandidateBar = bx_pullbackHighBar;
-            if(((bx_pullbackHighCandidateActive && !(bx_pullbackHighCandidate == EMPTY_VALUE)) && !(bx_pullbackHighCandidateBar == EMPTY_VALUE)))
-            {
-               if((newPullbackHighCandidate < bx_pullbackHighCandidate))
+               string invalidatedPullbackLowLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_pullbackLowCandidateBar, bx_pullbackLowCandidate, AB_nz(invalidatedTouchBar, Bars(_Symbol, _Period) - 1), bx_pullbackLowCandidate, blueGuideLineColor, STYLE_DOT, 2);
+               if((invalidatedTouchBar == EMPTY_VALUE))
                {
-                  double pullbackHighLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_pullbackHighCandidateBar, bx_pullbackHighCandidate, bar_index, bx_pullbackHighCandidate, orangeGuideLineColor, STYLE_DASH, 2);
-                  ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_pullbackHighLines;
-                  ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_pullbackHighLevels;
-                  ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_pullbackHighActivationBars;
-                  bx_purpleOrangeEvent = true;
-                  bx_purpleOrangeLevel = bx_pullbackHighCandidate;
-                  bx_purpleOrangeBar = bx_pullbackHighCandidateBar;
-                  if((ArraySize(array) > MAX_PULLBACK_HIGH_LINES))
+                  AB_ArrayPush(bx_pullbackLowInvalidatedLines, invalidatedPullbackLowLine);
+                  AB_ArrayPush(bx_pullbackLowInvalidatedLevels, bx_pullbackLowCandidate);
+                  AB_ArrayPush(bx_pullbackLowInvalidatedActivationBars, Bars(_Symbol, _Period) - 1);
+                  if((ArraySize(bx_pullbackLowInvalidatedLines) > MAX_PULLBACK_LOW_INVALIDATED_LINES))
                   {
-                     double oldPullbackHighLine = array.shift(bx_pullbackHighLines);
-                     AB_DeleteObject(oldPullbackHighLine);
-                     array.shift(bx_pullbackHighLevels);
-                     array.shift(bx_pullbackHighActivationBars);
-                  }
-               }
-               else
-               {
-                  int invalidatedPullbackHighTouchBar = EMPTY_VALUE;
-                  double invalidatedPullbackHighTouchOffsetStart = ((bar_index - bx_pullbackHighCandidateBar) - 1);
-                  if((invalidatedPullbackHighTouchOffsetStart >= 0))
-                  {
-                     for(int offset = invalidatedPullbackHighTouchOffsetStart; offset <= 0; offset += 1)
-                     {
-                        if((high[i - (offset)] >= bx_pullbackHighCandidate))
-                        {
-                           invalidatedPullbackHighTouchBar = bar_index[i - (offset)];
-                           break;
-                        }
-                     }
-                  }
-                  double invalidatedPullbackHighLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_pullbackHighCandidateBar, bx_pullbackHighCandidate, AB_nz(invalidatedPullbackHighTouchBar, bar_index), bx_pullbackHighCandidate, orangeGuideLineColor, STYLE_DOT, 2);
-                  if((invalidatedPullbackHighTouchBar == EMPTY_VALUE))
-                  {
-                     ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_pullbackHighInvalidatedLines;
-                     ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_pullbackHighInvalidatedLevels;
-                     ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_pullbackHighInvalidatedActivationBars;
-                     if((ArraySize(array) > MAX_PULLBACK_HIGH_INVALIDATED_LINES))
-                     {
-                        double oldInvalidatedPullbackHighLine = array.shift(bx_pullbackHighInvalidatedLines);
-                        AB_DeleteObject(oldInvalidatedPullbackHighLine);
-                        array.shift(bx_pullbackHighInvalidatedLevels);
-                        array.shift(bx_pullbackHighInvalidatedActivationBars);
-                     }
+                     double oldInvalidatedPullbackLowLine = /* array.shift(bx_pullbackLowInvalidatedLines) */;
+                     AB_DeleteObject(oldInvalidatedPullbackLowLine);
+                     /* array.shift(bx_pullbackLowInvalidatedLevels) */;
+                     /* array.shift(bx_pullbackLowInvalidatedActivationBars) */;
                   }
                }
             }
-            bx_pullbackHighCandidateActive = true;
-            bx_pullbackHighCandidate = newPullbackHighCandidate;
-            bx_pullbackHighCandidateBar = newPullbackHighCandidateBar;
-            bx_pullbackHighActive = false;
-            bx_pullbackHigh = EMPTY_VALUE;
-            bx_pullbackHighBar = EMPTY_VALUE;
          }
-         if(bx_purpleBlueEvent)
+         bx_pullbackLowCandidateActive = true;
+         bx_pullbackLowCandidate = newPullbackCandidate;
+         bx_pullbackLowCandidateBar = newPullbackCandidateBar;
+         bx_pullbackLowActive = false;
+         bx_pullbackLow = EMPTY_VALUE;
+         bx_pullbackLowBar = EMPTY_VALUE;
+      }
+      if((iHigh(_Symbol, _Period, 0) > iHigh(_Symbol, _Period, 1)))
+      {
+         if(((!bx_pullbackHighActive || (bx_pullbackHigh == EMPTY_VALUE)) || (iHigh(_Symbol, _Period, 0) > bx_pullbackHigh)))
          {
-            if((bx_purpleStartSide == 0))
-            {
-               bx_purpleStartSide = GUIDE_BLUE;
-               bx_purpleStartLevel = bx_purpleBlueLevel;
-               bx_purpleStartBar = bx_purpleBlueBar;
-               bx_purpleHasOpposite = false;
-               bx_purpleOppositeSide = 0;
-               bx_purpleOppositeLevel = EMPTY_VALUE;
-               bx_purpleOppositeBar = EMPTY_VALUE;
-            }
-            else if(!bx_purpleHasOpposite)
-            {
-               if((bx_purpleStartSide == GUIDE_BLUE))
-               {
-                  if((bx_purpleTrend != 0))
-                  {
-                     bx_purpleStartLevel = bx_purpleBlueLevel;
-                     bx_purpleStartBar = bx_purpleBlueBar;
-                  }
-               }
-               else
-               {
-                  bx_purpleHasOpposite = true;
-                  bx_purpleOppositeSide = GUIDE_BLUE;
-                  bx_purpleOppositeLevel = bx_purpleBlueLevel;
-                  bx_purpleOppositeBar = bx_purpleBlueBar;
-               }
-            }
-         }
-         if(bx_purpleOrangeEvent)
-         {
-            if((bx_purpleStartSide == 0))
-            {
-               bx_purpleStartSide = GUIDE_ORANGE;
-               bx_purpleStartLevel = bx_purpleOrangeLevel;
-               bx_purpleStartBar = bx_purpleOrangeBar;
-               bx_purpleHasOpposite = false;
-               bx_purpleOppositeSide = 0;
-               bx_purpleOppositeLevel = EMPTY_VALUE;
-               bx_purpleOppositeBar = EMPTY_VALUE;
-            }
-            else if(!bx_purpleHasOpposite)
-            {
-               if((bx_purpleStartSide == GUIDE_ORANGE))
-               {
-                  if((bx_purpleTrend != 0))
-                  {
-                     bx_purpleStartLevel = bx_purpleOrangeLevel;
-                     bx_purpleStartBar = bx_purpleOrangeBar;
-                  }
-               }
-               else
-               {
-                  bx_purpleHasOpposite = true;
-                  bx_purpleOppositeSide = GUIDE_ORANGE;
-                  bx_purpleOppositeLevel = bx_purpleOrangeLevel;
-                  bx_purpleOppositeBar = bx_purpleOrangeBar;
-               }
-            }
-         }
-         if(((((((bx_purpleStartSide != 0) && bx_purpleHasOpposite) && !(bx_purpleStartLevel == EMPTY_VALUE)) && !(bx_purpleStartBar == EMPTY_VALUE)) && !(bx_purpleOppositeLevel == EMPTY_VALUE)) && !(bx_purpleOppositeBar == EMPTY_VALUE)))
-         {
-            double purpleBlueLevel = ((bx_purpleStartSide == GUIDE_BLUE) ? bx_purpleStartLevel : bx_purpleOppositeLevel);
-            double purpleBlueBar = ((bx_purpleStartSide == GUIDE_BLUE) ? bx_purpleStartBar : bx_purpleOppositeBar);
-            double purpleOrangeLevel = ((bx_purpleStartSide == GUIDE_ORANGE) ? bx_purpleStartLevel : bx_purpleOppositeLevel);
-            double purpleOrangeBar = ((bx_purpleStartSide == GUIDE_ORANGE) ? bx_purpleStartBar : bx_purpleOppositeBar);
-            double purpleBreakUp = (high >= purpleOrangeLevel);
-            double purpleBreakDown = (low <= purpleBlueLevel);
-            if((purpleBreakUp || purpleBreakDown))
-            {
-               int purpleBreakDir = 0;
-               if((purpleBreakUp && purpleBreakDown))
-               {
-                  double purpleMid = ((purpleBlueLevel + purpleOrangeLevel) * 0.5);
-                  purpleBreakDir = ((close >= purpleMid) ? DIR_UP : DIR_DOWN);
-               }
-               else
-               {
-                  purpleBreakDir = (purpleBreakUp ? DIR_UP : DIR_DOWN);
-               }
-               double purpleImpulseLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), ((purpleBreakDir == DIR_UP) ? purpleBlueBar : purpleOrangeBar), ((purpleBreakDir == DIR_UP) ? purpleBlueLevel : purpleOrangeLevel), ((purpleBreakDir == DIR_UP) ? purpleOrangeBar : purpleBlueBar), ((purpleBreakDir == DIR_UP) ? purpleOrangeLevel : purpleBlueLevel), purpleGuideLineColor, STYLE_DASH, 3);
-               trackLine(bx_purpleImpulseLines, purpleImpulseLine, MAX_PURPLE_IMPULSE_LINES);
-               bx_purpleTrend = purpleBreakDir;
-               bx_purpleStartSide = ((purpleBreakDir == DIR_UP) ? GUIDE_ORANGE : GUIDE_BLUE);
-               bx_purpleStartLevel = ((purpleBreakDir == DIR_UP) ? purpleOrangeLevel : purpleBlueLevel);
-               bx_purpleStartBar = ((purpleBreakDir == DIR_UP) ? purpleOrangeBar : purpleBlueBar);
-               bx_purpleHasOpposite = false;
-               bx_purpleOppositeSide = 0;
-               bx_purpleOppositeLevel = EMPTY_VALUE;
-               bx_purpleOppositeBar = EMPTY_VALUE;
-            }
+            bx_pullbackHighActive = true;
+            bx_pullbackHigh = iHigh(_Symbol, _Period, 0);
+            bx_pullbackHighBar = Bars(_Symbol, _Period) - 1;
          }
       }
-      if((((InpBxEnabled && bx_inRange) && (bx_phase != PHASE_NONE)) && !(bx_boxDraw == EMPTY_VALUE)))
+      if((((bx_pullbackHighActive && (iLow(_Symbol, _Period, 0) < iLow(_Symbol, _Period, 1))) && !(bx_pullbackHigh == EMPTY_VALUE)) && !(bx_pullbackHighBar == EMPTY_VALUE)))
       {
-         double bxLiveTop = (((bx_phase == PHASE_BUILDING) && (bx_dir == DIR_UP)) ? math.max(bx_top, high) : bx_top);
-         double bxLiveBottom = (((bx_phase == PHASE_BUILDING) && (bx_dir == DIR_DOWN)) ? math.min(bx_bottom, low) : bx_bottom);
-         ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, time);
-         ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 0, bxLiveTop);
-         ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 1, bxLiveBottom);
-         if(!(bx_confirmVL == EMPTY_VALUE))
+         double newPullbackHighCandidate = bx_pullbackHigh;
+         double newPullbackHighCandidateBar = bx_pullbackHighBar;
+         if(((bx_pullbackHighCandidateActive && !(bx_pullbackHighCandidate == EMPTY_VALUE)) && !(bx_pullbackHighCandidateBar == EMPTY_VALUE)))
          {
-            line.set_y1(bx_confirmVL, bxLiveBottom);
-            line.set_y2(bx_confirmVL, bxLiveTop);
-         }
-         if(!(bx_midLine == EMPTY_VALUE))
-         {
-            double bxLiveConfirm = ((bx_dir == DIR_UP) ? (bxLiveTop - ((bxLiveTop - bxLiveBottom) * InpBxConfirmRatio)) : (bxLiveBottom + ((bxLiveTop - bxLiveBottom) * InpBxConfirmRatio)));
-            ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 0, bxLiveConfirm);
-            ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, time); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 1, bxLiveConfirm);
-         }
-      }
-      if((true && (ArraySize(array) > 0)))
-      {
-         for(int lineIdx = (ArraySize(array) - 1); lineIdx <= 0; lineIdx += 1)
-         {
-            double entryBaseLine = array[bx_entryBaseLines];
-            double entryBaseLevel = array[bx_entryBaseLevels];
-            double entryBaseDir = array[bx_entryBaseDirs];
-            double entryBaseActivationBar = array[bx_entryBaseActivationBars];
-            double entryBaseHighLevel = array[bx_entryBaseHighLevels];
-            double entryBaseHighBar = array[bx_entryBaseHighBars];
-            ObjectSetInteger(0, entryBaseLine, OBJPROP_TIME, 1, bar_index);
-            if((high > entryBaseHighLevel))
+            if((newPullbackHighCandidate < bx_pullbackHighCandidate))
             {
-               entryBaseHighLevel = high;
-               entryBaseHighBar = bar_index;
-               array[bx_entryBaseHighLevels] = lineIdx;
-               array[bx_entryBaseHighBars] = lineIdx;
-            }
-            double entryBaseTouched = ((bar_index > entryBaseActivationBar) && ((entryBaseDir == DIR_UP) ? (low <= entryBaseLevel) : (high >= entryBaseLevel)));
-            if(entryBaseTouched)
-            {
-               double structureHighLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), entryBaseHighBar, entryBaseHighLevel, bar_index, entryBaseHighLevel, greenGuideLineColor, STYLE_DASH, 2);
-               ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_structureHighLines;
-               ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_structureHighLevels;
-               ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_structureHighActivationBars;
-               if((ArraySize(array) > MAX_STRUCTURE_HIGH_LINES))
+               string pullbackHighLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_pullbackHighCandidateBar, bx_pullbackHighCandidate, Bars(_Symbol, _Period) - 1, bx_pullbackHighCandidate, orangeGuideLineColor, STYLE_DASH, 2);
+               AB_ArrayPush(bx_pullbackHighLines, pullbackHighLine);
+               AB_ArrayPush(bx_pullbackHighLevels, bx_pullbackHighCandidate);
+               AB_ArrayPush(bx_pullbackHighActivationBars, Bars(_Symbol, _Period) - 1);
+               bx_purpleOrangeEvent = true;
+               bx_purpleOrangeLevel = bx_pullbackHighCandidate;
+               bx_purpleOrangeBar = bx_pullbackHighCandidateBar;
+               if((ArraySize(bx_pullbackHighLines) > MAX_PULLBACK_HIGH_LINES))
                {
-                  double oldStructureHighLine = array.shift(bx_structureHighLines);
-                  AB_DeleteObject(oldStructureHighLine);
-                  array.shift(bx_structureHighLevels);
-                  array.shift(bx_structureHighActivationBars);
+                  double oldPullbackHighLine = /* array.shift(bx_pullbackHighLines) */;
+                  AB_DeleteObject(oldPullbackHighLine);
+                  /* array.shift(bx_pullbackHighLevels) */;
+                  /* array.shift(bx_pullbackHighActivationBars) */;
                }
-               if(((InpTpMode == "TP By Own Structure High Line") && (entryBaseDir == DIR_UP)))
+            }
+            else
+            {
+               int invalidatedPullbackHighTouchBar = EMPTY_VALUE;
+               double invalidatedPullbackHighTouchOffsetStart = ((Bars(_Symbol, _Period) - 1 - bx_pullbackHighCandidateBar) - 1);
+               if((invalidatedPullbackHighTouchOffsetStart >= 0))
                {
-                  double entryMetaIdx = findTrackedEntryIndexBySignalBar(entryBaseActivationBar, DIR_UP);
-                  if((entryMetaIdx != (-1)))
+                  for(int offset = invalidatedPullbackHighTouchOffsetStart; offset <= 0; offset += 1)
                   {
-                     double entryId = array[bx_entryIds];
-                     double entryOpenIdx = findOpenTradeIndexById(entryId);
-                     if(((entryOpenIdx != (-1)) && (entryBaseHighLevel > /* strategy.opentrades */.entry_price(entryOpenIdx))))
+                     if((iHigh(_Symbol, _Period, offset) >= bx_pullbackHighCandidate))
                      {
-                        if(InpTpPartial)
-                        {
-                           array[bx_entryGreenStartLevels] = entryMetaIdx;
-                        }
-                        else
-                        {
-                           array[bx_entryTpLevels] = entryMetaIdx;
-                           strategy.exit((entryId + " Exit"));
-                        }
+                        invalidatedPullbackHighTouchBar = (Bars(_Symbol, _Period) - 1 - (offset));
+                        break;
                      }
                   }
                }
-               ArrayRemove(array, bx_entryBaseLines, 1);
-               ArrayRemove(array, bx_entryBaseLevels, 1);
-               ArrayRemove(array, bx_entryBaseDirs, 1);
-               ArrayRemove(array, bx_entryBaseActivationBars, 1);
-               ArrayRemove(array, bx_entryBaseHighLevels, 1);
-               ArrayRemove(array, bx_entryBaseHighBars, 1);
-            }
-         }
-      }
-      if((true && (ArraySize(array) > 0)))
-      {
-         for(int lineIdx = (ArraySize(array) - 1); lineIdx <= 0; lineIdx += 1)
-         {
-            double entrySignalLine = array[bx_entrySignalLines];
-            double entrySignalLevel = array[bx_entrySignalLevels];
-            double entrySignalDir = array[bx_entrySignalDirs];
-            double entrySignalActivationBar = array[bx_entrySignalActivationBars];
-            ObjectSetInteger(0, entrySignalLine, OBJPROP_TIME, 1, bar_index);
-            double entrySignalTouched = ((bar_index > entrySignalActivationBar) && ((entrySignalDir == DIR_UP) ? (high >= entrySignalLevel) : (low <= entrySignalLevel)));
-            if(entrySignalTouched)
-            {
-               ArrayRemove(array, bx_entrySignalLines, 1);
-               ArrayRemove(array, bx_entrySignalLevels, 1);
-               ArrayRemove(array, bx_entrySignalDirs, 1);
-               ArrayRemove(array, bx_entrySignalActivationBars, 1);
-            }
-         }
-      }
-      if((true && (ArraySize(array) > 0)))
-      {
-         for(int lineIdx = (ArraySize(array) - 1); lineIdx <= 0; lineIdx += 1)
-         {
-            double pullbackLowLine = array[bx_pullbackLowLines];
-            double pullbackLowLevel = array[bx_pullbackLowLevels];
-            double pullbackLowActivationBar = array[bx_pullbackLowActivationBars];
-            ObjectSetInteger(0, pullbackLowLine, OBJPROP_TIME, 1, bar_index);
-            double pullbackLowTouched = ((bar_index > pullbackLowActivationBar) && (low <= pullbackLowLevel));
-            if(pullbackLowTouched)
-            {
-               ArrayRemove(array, bx_pullbackLowLines, 1);
-               ArrayRemove(array, bx_pullbackLowLevels, 1);
-               ArrayRemove(array, bx_pullbackLowActivationBars, 1);
-            }
-         }
-      }
-      if((true && (ArraySize(array) > 0)))
-      {
-         for(int lineIdx = (ArraySize(array) - 1); lineIdx <= 0; lineIdx += 1)
-         {
-            double invalidatedPullbackLowLine = array[bx_pullbackLowInvalidatedLines];
-            double invalidatedPullbackLowLevel = array[bx_pullbackLowInvalidatedLevels];
-            double invalidatedPullbackLowActivationBar = array[bx_pullbackLowInvalidatedActivationBars];
-            ObjectSetInteger(0, invalidatedPullbackLowLine, OBJPROP_TIME, 1, bar_index);
-            double invalidatedPullbackLowTouched = ((bar_index > invalidatedPullbackLowActivationBar) && (low <= invalidatedPullbackLowLevel));
-            if(invalidatedPullbackLowTouched)
-            {
-               ArrayRemove(array, bx_pullbackLowInvalidatedLines, 1);
-               ArrayRemove(array, bx_pullbackLowInvalidatedLevels, 1);
-               ArrayRemove(array, bx_pullbackLowInvalidatedActivationBars, 1);
-            }
-         }
-      }
-      if((true && (ArraySize(array) > 0)))
-      {
-         for(int lineIdx = (ArraySize(array) - 1); lineIdx <= 0; lineIdx += 1)
-         {
-            double pullbackHighLine = array[bx_pullbackHighLines];
-            double pullbackHighLevel = array[bx_pullbackHighLevels];
-            double pullbackHighActivationBar = array[bx_pullbackHighActivationBars];
-            ObjectSetInteger(0, pullbackHighLine, OBJPROP_TIME, 1, bar_index);
-            double pullbackHighTouched = ((bar_index > pullbackHighActivationBar) && (high >= pullbackHighLevel));
-            if(pullbackHighTouched)
-            {
-               ArrayRemove(array, bx_pullbackHighLines, 1);
-               ArrayRemove(array, bx_pullbackHighLevels, 1);
-               ArrayRemove(array, bx_pullbackHighActivationBars, 1);
-            }
-         }
-      }
-      if((true && (ArraySize(array) > 0)))
-      {
-         for(int lineIdx = (ArraySize(array) - 1); lineIdx <= 0; lineIdx += 1)
-         {
-            double invalidatedPullbackHighLine = array[bx_pullbackHighInvalidatedLines];
-            double invalidatedPullbackHighLevel = array[bx_pullbackHighInvalidatedLevels];
-            double invalidatedPullbackHighActivationBar = array[bx_pullbackHighInvalidatedActivationBars];
-            ObjectSetInteger(0, invalidatedPullbackHighLine, OBJPROP_TIME, 1, bar_index);
-            double invalidatedPullbackHighTouched = ((bar_index > invalidatedPullbackHighActivationBar) && (high >= invalidatedPullbackHighLevel));
-            if(invalidatedPullbackHighTouched)
-            {
-               ArrayRemove(array, bx_pullbackHighInvalidatedLines, 1);
-               ArrayRemove(array, bx_pullbackHighInvalidatedLevels, 1);
-               ArrayRemove(array, bx_pullbackHighInvalidatedActivationBars, 1);
-            }
-         }
-      }
-      if((true && (ArraySize(array) > 0)))
-      {
-         for(int lineIdx = (ArraySize(array) - 1); lineIdx <= 0; lineIdx += 1)
-         {
-            double structureHighLine = array[bx_structureHighLines];
-            double structureHighLevel = array[bx_structureHighLevels];
-            double structureHighActivationBar = array[bx_structureHighActivationBars];
-            ObjectSetInteger(0, structureHighLine, OBJPROP_TIME, 1, bar_index);
-            double structureHighTouched = ((bar_index > structureHighActivationBar) && (high >= structureHighLevel));
-            if(structureHighTouched)
-            {
-               if(((InpTpPartial && (InpTpMode == "TP By Own Structure High Line")) && (/* strategy.position_size */ > 0)))
+               string invalidatedPullbackHighLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bx_pullbackHighCandidateBar, bx_pullbackHighCandidate, AB_nz(invalidatedPullbackHighTouchBar, Bars(_Symbol, _Period) - 1), bx_pullbackHighCandidate, orangeGuideLineColor, STYLE_DOT, 2);
+               if((invalidatedPullbackHighTouchBar == EMPTY_VALUE))
                {
-                  double partialCloseText = (InpCompactChartAnnotations ? ("PC" + str.tostring(InpPartialClosePctOnBreak)) : (("PC " + str.tostring(InpPartialClosePctOnBreak)) + "%"));
-                  bool didPartialClose = false;
-                  if((ArraySize(array) > 0))
+                  AB_ArrayPush(bx_pullbackHighInvalidatedLines, invalidatedPullbackHighLine);
+                  AB_ArrayPush(bx_pullbackHighInvalidatedLevels, bx_pullbackHighCandidate);
+                  AB_ArrayPush(bx_pullbackHighInvalidatedActivationBars, Bars(_Symbol, _Period) - 1);
+                  if((ArraySize(bx_pullbackHighInvalidatedLines) > MAX_PULLBACK_HIGH_INVALIDATED_LINES))
                   {
-                     for(int entryIdx = (ArraySize(array) - 1); entryIdx <= 0; entryIdx += 1)
-                     {
-                        double entryId = array[bx_entryIds];
-                        double entryDir = array[bx_entryDirs];
-                        double entryGreenStartLevel = array[bx_entryGreenStartLevels];
-                        if(((((entryDir == DIR_UP) && !(entryGreenStartLevel == EMPTY_VALUE)) && (structureHighLevel >= entryGreenStartLevel)) && (findOpenTradeIndexById(entryId) != (-1))))
-                        {
-                           strategy.close(entryId);
-                           didPartialClose = true;
-                        }
-                     }
-                  }
-                  if(didPartialClose)
-                  {
-                     if(InpCompactChartAnnotations)
-                     {
-                        AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index, EMPTY_VALUE, partialCloseText, AB_ApplyAlpha(clrOrange, 75));
-                     }
-                     else
-                     {
-                        AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), bar_index, structureHighLevel, partialCloseText, AB_ApplyAlpha(clrOrange, 20));
-                     }
+                     double oldInvalidatedPullbackHighLine = /* array.shift(bx_pullbackHighInvalidatedLines) */;
+                     AB_DeleteObject(oldInvalidatedPullbackHighLine);
+                     /* array.shift(bx_pullbackHighInvalidatedLevels) */;
+                     /* array.shift(bx_pullbackHighInvalidatedActivationBars) */;
                   }
                }
-               ArrayRemove(array, bx_structureHighLines, 1);
-               ArrayRemove(array, bx_structureHighLevels, 1);
-               ArrayRemove(array, bx_structureHighActivationBars, 1);
+            }
+         }
+         bx_pullbackHighCandidateActive = true;
+         bx_pullbackHighCandidate = newPullbackHighCandidate;
+         bx_pullbackHighCandidateBar = newPullbackHighCandidateBar;
+         bx_pullbackHighActive = false;
+         bx_pullbackHigh = EMPTY_VALUE;
+         bx_pullbackHighBar = EMPTY_VALUE;
+      }
+      if(bx_purpleBlueEvent)
+      {
+         if((bx_purpleStartSide == 0))
+         {
+            bx_purpleStartSide = GUIDE_BLUE;
+            bx_purpleStartLevel = bx_purpleBlueLevel;
+            bx_purpleStartBar = bx_purpleBlueBar;
+            bx_purpleHasOpposite = false;
+            bx_purpleOppositeSide = 0;
+            bx_purpleOppositeLevel = EMPTY_VALUE;
+            bx_purpleOppositeBar = EMPTY_VALUE;
+         }
+         else if(!bx_purpleHasOpposite)
+         {
+            if((bx_purpleStartSide == GUIDE_BLUE))
+            {
+               if((bx_purpleTrend != 0))
+               {
+                  bx_purpleStartLevel = bx_purpleBlueLevel;
+                  bx_purpleStartBar = bx_purpleBlueBar;
+               }
+            }
+            else
+            {
+               bx_purpleHasOpposite = true;
+               bx_purpleOppositeSide = GUIDE_BLUE;
+               bx_purpleOppositeLevel = bx_purpleBlueLevel;
+               bx_purpleOppositeBar = bx_purpleBlueBar;
             }
          }
       }
-      double trailLongCandidate = ta.lowest(low, InpTrailBars);
-      double trailShortCandidate = ta.highest(high, InpTrailBars);
-      double slModeHasStop = (InpSlMode != "No SL");
-      double slModeIsBox = (InpSlMode == "SL By Box");
-      double slModeIsBar = (InpSlMode == "SL By Bar");
-      double slModeCanTrail = (slModeHasStop && InpTrailEnabled);
-      double tpModeIsBoxEdgeTp = (InpTpMode == "TP By Break Box");
-      double tpModeIsOwnStructureHighTp = (InpTpMode == "TP By Own Structure High Line");
-      double tpModeUsesLimit = (tpModeIsBoxEdgeTp || (tpModeIsOwnStructureHighTp && !InpTpPartial));
-      double hasManagedExit = (slModeHasStop || tpModeUsesLimit);
-      double entryLongComment = (InpCompactChartAnnotations ? "" : "BX Long");
-      double entryShortComment = (InpCompactChartAnnotations ? "" : "BX Short");
-      double exitOrderComment = (InpCompactChartAnnotations ? "" : ((slModeHasStop && tpModeUsesLimit) ? "SL/TP" : (tpModeUsesLimit ? "TP" : "SL")));
-      double bx_canAttemptEntry = ((InpMaxAttemptsPerBox == 0) || (bx_entryAttempts < InpMaxAttemptsPerBox));
-      if((bx_entrySignalUp && bx_canAttemptEntry))
+      if(bx_purpleOrangeEvent)
       {
-         bx_entryOrderSeq += 1;
-         double entryId = ("Long " + str.tostring(bx_entryOrderSeq));
-         strategy.entry(entryId, /* strategy.long */);
-         ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryIds;
-         ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryDirs;
-         ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entrySignalBars;
-         ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryTpLevels;
-         ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryGreenStartLevels;
-         bx_entryAttempts += 1;
-      }
-      if((bx_entrySignalDn && bx_canAttemptEntry))
-      {
-         bx_entryOrderSeq += 1;
-         double entryId = ("Short " + str.tostring(bx_entryOrderSeq));
-         strategy.entry(entryId, /* strategy.short */);
-         ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryIds;
-         ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryDirs;
-         ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entrySignalBars;
-         ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryTpLevels;
-         ArrayResize(array, ArraySize(array) + 1); array[ArraySize(array) - 1] = bx_entryGreenStartLevels;
-         bx_entryAttempts += 1;
-      }
-      if(true)
-      {
-         double totalTradesNow = (/* strategy.closedtrades */ + /* strategy.opentrades */);
-         double totalTradesPrev = (AB_nz(/* strategy.closedtrades */[i - (1)], 0) + AB_nz(/* strategy.opentrades */[i - (1)], 0));
-         double newTradeCount = (totalTradesNow - totalTradesPrev);
-         double newOpenTrades = math.min(newTradeCount, /* strategy.opentrades */);
-         if((newOpenTrades > 0))
+         if((bx_purpleStartSide == 0))
          {
-            double prevPos = AB_nz(/* strategy.position_size */[i - (1)], 0);
-            double prevDir = ((prevPos > 0) ? DIR_UP : ((prevPos < 0) ? DIR_DOWN : PHASE_NONE));
-            for(int openIdx = (/* strategy.opentrades */ - newOpenTrades); openIdx <= (/* strategy.opentrades */ - 1); openIdx += 1)
+            bx_purpleStartSide = GUIDE_ORANGE;
+            bx_purpleStartLevel = bx_purpleOrangeLevel;
+            bx_purpleStartBar = bx_purpleOrangeBar;
+            bx_purpleHasOpposite = false;
+            bx_purpleOppositeSide = 0;
+            bx_purpleOppositeLevel = EMPTY_VALUE;
+            bx_purpleOppositeBar = EMPTY_VALUE;
+         }
+         else if(!bx_purpleHasOpposite)
+         {
+            if((bx_purpleStartSide == GUIDE_ORANGE))
             {
-               double entryId = /* strategy.opentrades */.entry_id(openIdx);
-               double entryMetaIdx = findTrackedEntryIndexById(entryId);
-               double entryIsLong = (ArraySize(/* strategy.opentrades */) > 0);
-               double candleEntrySL = (entryIsLong ? low[i - (1)] : high[i - (1)]);
-               double boxEntrySL = (entryIsLong ? bx_bottom[i - (1)] : bx_top[i - (1)]);
-               double boxEntryTP = (entryIsLong ? bx_top[i - (1)] : bx_bottom[i - (1)]);
-               double entrySL = (slModeIsBox ? AB_nz(boxEntrySL, candleEntrySL) : candleEntrySL);
-               double entryTP = (tpModeIsBoxEdgeTp ? boxEntryTP : EMPTY_VALUE);
-               double sameDirAddOn = (entryIsLong ? (prevDir == DIR_UP) : (prevDir == DIR_DOWN));
-               double sameDirCanTightenStop = slModeCanTrail;
+               if((bx_purpleTrend != 0))
+               {
+                  bx_purpleStartLevel = bx_purpleOrangeLevel;
+                  bx_purpleStartBar = bx_purpleOrangeBar;
+               }
+            }
+            else
+            {
+               bx_purpleHasOpposite = true;
+               bx_purpleOppositeSide = GUIDE_ORANGE;
+               bx_purpleOppositeLevel = bx_purpleOrangeLevel;
+               bx_purpleOppositeBar = bx_purpleOrangeBar;
+            }
+         }
+      }
+      if(((((((bx_purpleStartSide != 0) && bx_purpleHasOpposite) && !(bx_purpleStartLevel == EMPTY_VALUE)) && !(bx_purpleStartBar == EMPTY_VALUE)) && !(bx_purpleOppositeLevel == EMPTY_VALUE)) && !(bx_purpleOppositeBar == EMPTY_VALUE)))
+      {
+         double purpleBlueLevel = ((bx_purpleStartSide == GUIDE_BLUE) ? bx_purpleStartLevel : bx_purpleOppositeLevel);
+         double purpleBlueBar = ((bx_purpleStartSide == GUIDE_BLUE) ? bx_purpleStartBar : bx_purpleOppositeBar);
+         double purpleOrangeLevel = ((bx_purpleStartSide == GUIDE_ORANGE) ? bx_purpleStartLevel : bx_purpleOppositeLevel);
+         double purpleOrangeBar = ((bx_purpleStartSide == GUIDE_ORANGE) ? bx_purpleStartBar : bx_purpleOppositeBar);
+         double purpleBreakUp = (iHigh(_Symbol, _Period, 0) >= purpleOrangeLevel);
+         double purpleBreakDown = (iLow(_Symbol, _Period, 0) <= purpleBlueLevel);
+         if((purpleBreakUp || purpleBreakDown))
+         {
+            int purpleBreakDir = 0;
+            if((purpleBreakUp && purpleBreakDown))
+            {
+               double purpleMid = ((purpleBlueLevel + purpleOrangeLevel) * 0.5);
+               purpleBreakDir = ((iClose(_Symbol, _Period, 0) >= purpleMid) ? DIR_UP : DIR_DOWN);
+            }
+            else
+            {
+               purpleBreakDir = (purpleBreakUp ? DIR_UP : DIR_DOWN);
+            }
+            string purpleImpulseLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), ((purpleBreakDir == DIR_UP) ? purpleBlueBar : purpleOrangeBar), ((purpleBreakDir == DIR_UP) ? purpleBlueLevel : purpleOrangeLevel), ((purpleBreakDir == DIR_UP) ? purpleOrangeBar : purpleBlueBar), ((purpleBreakDir == DIR_UP) ? purpleOrangeLevel : purpleBlueLevel), purpleGuideLineColor, STYLE_DASH, 3);
+            trackLine(bx_purpleImpulseLines, purpleImpulseLine, MAX_PURPLE_IMPULSE_LINES);
+            bx_purpleTrend = purpleBreakDir;
+            bx_purpleStartSide = ((purpleBreakDir == DIR_UP) ? GUIDE_ORANGE : GUIDE_BLUE);
+            bx_purpleStartLevel = ((purpleBreakDir == DIR_UP) ? purpleOrangeLevel : purpleBlueLevel);
+            bx_purpleStartBar = ((purpleBreakDir == DIR_UP) ? purpleOrangeBar : purpleBlueBar);
+            bx_purpleHasOpposite = false;
+            bx_purpleOppositeSide = 0;
+            bx_purpleOppositeLevel = EMPTY_VALUE;
+            bx_purpleOppositeBar = EMPTY_VALUE;
+         }
+      }
+   }
+   if((((InpBxEnabled && bx_inRange) && (bx_phase != PHASE_NONE)) && !(bx_boxDraw == EMPTY_VALUE)))
+   {
+      double bxLiveTop = (((bx_phase == PHASE_BUILDING) && (bx_dir == DIR_UP)) ? MathMax(bx_top, iHigh(_Symbol, _Period, 0)) : bx_top);
+      double bxLiveBottom = (((bx_phase == PHASE_BUILDING) && (bx_dir == DIR_DOWN)) ? MathMin(bx_bottom, iLow(_Symbol, _Period, 0)) : bx_bottom);
+      ObjectSetInteger(0, bx_boxDraw, OBJPROP_TIME, 1, iTime(_Symbol, _Period, 0));
+      ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 0, bxLiveTop);
+      ObjectSetDouble(0, bx_boxDraw, OBJPROP_PRICE, 1, bxLiveBottom);
+      if(!(bx_confirmVL == EMPTY_VALUE))
+      {
+         /* line.set_y1 */;
+         /* line.set_y2 */;
+      }
+      if(!(bx_midLine == EMPTY_VALUE))
+      {
+         double bxLiveConfirm = ((bx_dir == DIR_UP) ? (bxLiveTop - ((bxLiveTop - bxLiveBottom) * InpBxConfirmRatio)) : (bxLiveBottom + ((bxLiveTop - bxLiveBottom) * InpBxConfirmRatio)));
+         ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 0, bx_startIdx); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 0, bxLiveConfirm);
+         ObjectSetInteger(0, bx_midLine, OBJPROP_TIME, 1, iTime(_Symbol, _Period, 0)); ObjectSetDouble(0, bx_midLine, OBJPROP_PRICE, 1, bxLiveConfirm);
+      }
+   }
+   if((true && (ArraySize(bx_entryBaseLines) > 0)))
+   {
+      for(int lineIdx = (ArraySize(bx_entryBaseLines) - 1); lineIdx <= 0; lineIdx += 1)
+      {
+         double entryBaseLine = bx_entryBaseLines[lineIdx];
+         double entryBaseLevel = bx_entryBaseLevels[lineIdx];
+         double entryBaseDir = bx_entryBaseDirs[lineIdx];
+         double entryBaseActivationBar = bx_entryBaseActivationBars[lineIdx];
+         double entryBaseHighLevel = bx_entryBaseHighLevels[lineIdx];
+         double entryBaseHighBar = bx_entryBaseHighBars[lineIdx];
+         ObjectSetInteger(0, entryBaseLine, OBJPROP_TIME, 1, Bars(_Symbol, _Period) - 1);
+         if((iHigh(_Symbol, _Period, 0) > entryBaseHighLevel))
+         {
+            entryBaseHighLevel = iHigh(_Symbol, _Period, 0);
+            entryBaseHighBar = Bars(_Symbol, _Period) - 1;
+            bx_entryBaseHighLevels[lineIdx] = entryBaseHighLevel;
+            bx_entryBaseHighBars[lineIdx] = entryBaseHighBar;
+         }
+         double entryBaseTouched = ((Bars(_Symbol, _Period) - 1 > entryBaseActivationBar) && ((entryBaseDir == DIR_UP) ? (iLow(_Symbol, _Period, 0) <= entryBaseLevel) : (iHigh(_Symbol, _Period, 0) >= entryBaseLevel)));
+         if(entryBaseTouched)
+         {
+            string structureHighLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), entryBaseHighBar, entryBaseHighLevel, Bars(_Symbol, _Period) - 1, entryBaseHighLevel, greenGuideLineColor, STYLE_DASH, 2);
+            AB_ArrayPush(bx_structureHighLines, structureHighLine);
+            AB_ArrayPush(bx_structureHighLevels, entryBaseHighLevel);
+            AB_ArrayPush(bx_structureHighActivationBars, Bars(_Symbol, _Period) - 1);
+            if((ArraySize(bx_structureHighLines) > MAX_STRUCTURE_HIGH_LINES))
+            {
+               double oldStructureHighLine = /* array.shift(bx_structureHighLines) */;
+               AB_DeleteObject(oldStructureHighLine);
+               /* array.shift(bx_structureHighLevels) */;
+               /* array.shift(bx_structureHighActivationBars) */;
+            }
+            if(((InpTpMode == "TP By Own Structure High Line") && (entryBaseDir == DIR_UP)))
+            {
+               double entryMetaIdx = findTrackedEntryIndexBySignalBar(entryBaseActivationBar, DIR_UP);
                if((entryMetaIdx != (-1)))
                {
-                  array[bx_entryTpLevels] = entryMetaIdx;
-                  if(!tpModeIsOwnStructureHighTp)
+                  double entryId = bx_entryIds[entryMetaIdx];
+                  double entryOpenIdx = findOpenTradeIndexById(entryId);
+                  if(((entryOpenIdx != (-1)) && (entryBaseHighLevel > AB_OpenTradesCount().entry_price(entryOpenIdx))))
                   {
-                     array[bx_entryGreenStartLevels] = entryMetaIdx;
+                     if(InpTpPartial)
+                     {
+                        bx_entryGreenStartLevels[entryMetaIdx] = entryBaseHighLevel;
+                     }
+                     else
+                     {
+                        bx_entryTpLevels[entryMetaIdx] = entryBaseHighLevel;
+                        AB_StrategyExit((entryId + " Exit"), entryId, sl_current, entryBaseHighLevel);
+                     }
                   }
                }
-               if(sameDirAddOn)
-               {
-                  if(sameDirCanTightenStop)
-                  {
-                     sl_current = (entryIsLong ? math.max(AB_nz(sl_current, entrySL), entrySL) : math.min(AB_nz(sl_current, entrySL), entrySL));
-                  }
-               }
-               else
-               {
-                  sl_current = (slModeHasStop ? entrySL : EMPTY_VALUE);
-                  sl_trail_prev = sl_current;
-                  sl_trail_prev_bar = (bar_index - 1);
-               }
-               double exitTP = ((entryMetaIdx != (-1)) ? array[bx_entryTpLevels] : entryTP);
-               double hasExitValues = (slModeHasStop || !(exitTP == EMPTY_VALUE));
-               if(((entryIsLong && hasManagedExit) && hasExitValues))
-               {
-                  strategy.exit((entryId + " Exit"));
-               }
-               else if((hasManagedExit && hasExitValues))
-               {
-                  strategy.exit((entryId + " Exit"));
-               }
-               bx_tradeSeq += 1;
-               if(InpCompactChartAnnotations)
-               {
-                  AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), /* strategy.opentrades */.entry_bar_index(openIdx), EMPTY_VALUE, ("#" + str.tostring(bx_tradeSeq)), AB_ApplyAlpha(clrGray, 80));
-               }
-               else
-               {
-                  AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), /* strategy.opentrades */.entry_bar_index(openIdx), /* strategy.opentrades */.entry_price(openIdx), ("#" + str.tostring(bx_tradeSeq)), AB_ApplyAlpha(clrGray, 50));
-               }
-               prevDir = (entryIsLong ? DIR_UP : DIR_DOWN);
             }
+            AB_ArrayRemoveAt(bx_entryBaseLines, lineIdx);
+            AB_ArrayRemoveAt(bx_entryBaseLevels, lineIdx);
+            AB_ArrayRemoveAt(bx_entryBaseDirs, lineIdx);
+            AB_ArrayRemoveAt(bx_entryBaseActivationBars, lineIdx);
+            AB_ArrayRemoveAt(bx_entryBaseHighLevels, lineIdx);
+            AB_ArrayRemoveAt(bx_entryBaseHighBars, lineIdx);
          }
       }
-      if((true && (/* strategy.position_size */ != 0)))
+   }
+   if((true && (ArraySize(bx_entrySignalLines) > 0)))
+   {
+      for(int lineIdx = (ArraySize(bx_entrySignalLines) - 1); lineIdx <= 0; lineIdx += 1)
       {
-         double isLong = (/* strategy.position_size */ > 0);
-         double barsOpen = (bar_index - /* strategy.opentrades */.entry_bar_index(0));
-         double newSL = sl_current;
-         double boxTrailSL = (isLong ? bx_bottom : bx_top);
-         double boxTrailAllowed = (isLong ? (bx_dir == DIR_UP) : (bx_dir == DIR_DOWN));
-         if((slModeIsBox && InpTrailEnabled))
+         double entrySignalLine = bx_entrySignalLines[lineIdx];
+         double entrySignalLevel = bx_entrySignalLevels[lineIdx];
+         double entrySignalDir = bx_entrySignalDirs[lineIdx];
+         double entrySignalActivationBar = bx_entrySignalActivationBars[lineIdx];
+         ObjectSetInteger(0, entrySignalLine, OBJPROP_TIME, 1, Bars(_Symbol, _Period) - 1);
+         double entrySignalTouched = ((Bars(_Symbol, _Period) - 1 > entrySignalActivationBar) && ((entrySignalDir == DIR_UP) ? (iHigh(_Symbol, _Period, 0) >= entrySignalLevel) : (iLow(_Symbol, _Period, 0) <= entrySignalLevel)));
+         if(entrySignalTouched)
          {
-            if((boxTrailAllowed && !(boxTrailSL == EMPTY_VALUE)))
+            AB_ArrayRemoveAt(bx_entrySignalLines, lineIdx);
+            AB_ArrayRemoveAt(bx_entrySignalLevels, lineIdx);
+            AB_ArrayRemoveAt(bx_entrySignalDirs, lineIdx);
+            AB_ArrayRemoveAt(bx_entrySignalActivationBars, lineIdx);
+         }
+      }
+   }
+   if((true && (ArraySize(bx_pullbackLowLines) > 0)))
+   {
+      for(int lineIdx = (ArraySize(bx_pullbackLowLines) - 1); lineIdx <= 0; lineIdx += 1)
+      {
+         double pullbackLowLine = bx_pullbackLowLines[lineIdx];
+         double pullbackLowLevel = bx_pullbackLowLevels[lineIdx];
+         double pullbackLowActivationBar = bx_pullbackLowActivationBars[lineIdx];
+         ObjectSetInteger(0, pullbackLowLine, OBJPROP_TIME, 1, Bars(_Symbol, _Period) - 1);
+         double pullbackLowTouched = ((Bars(_Symbol, _Period) - 1 > pullbackLowActivationBar) && (iLow(_Symbol, _Period, 0) <= pullbackLowLevel));
+         if(pullbackLowTouched)
+         {
+            AB_ArrayRemoveAt(bx_pullbackLowLines, lineIdx);
+            AB_ArrayRemoveAt(bx_pullbackLowLevels, lineIdx);
+            AB_ArrayRemoveAt(bx_pullbackLowActivationBars, lineIdx);
+         }
+      }
+   }
+   if((true && (ArraySize(bx_pullbackLowInvalidatedLines) > 0)))
+   {
+      for(int lineIdx = (ArraySize(bx_pullbackLowInvalidatedLines) - 1); lineIdx <= 0; lineIdx += 1)
+      {
+         double invalidatedPullbackLowLine = bx_pullbackLowInvalidatedLines[lineIdx];
+         double invalidatedPullbackLowLevel = bx_pullbackLowInvalidatedLevels[lineIdx];
+         double invalidatedPullbackLowActivationBar = bx_pullbackLowInvalidatedActivationBars[lineIdx];
+         ObjectSetInteger(0, invalidatedPullbackLowLine, OBJPROP_TIME, 1, Bars(_Symbol, _Period) - 1);
+         double invalidatedPullbackLowTouched = ((Bars(_Symbol, _Period) - 1 > invalidatedPullbackLowActivationBar) && (iLow(_Symbol, _Period, 0) <= invalidatedPullbackLowLevel));
+         if(invalidatedPullbackLowTouched)
+         {
+            AB_ArrayRemoveAt(bx_pullbackLowInvalidatedLines, lineIdx);
+            AB_ArrayRemoveAt(bx_pullbackLowInvalidatedLevels, lineIdx);
+            AB_ArrayRemoveAt(bx_pullbackLowInvalidatedActivationBars, lineIdx);
+         }
+      }
+   }
+   if((true && (ArraySize(bx_pullbackHighLines) > 0)))
+   {
+      for(int lineIdx = (ArraySize(bx_pullbackHighLines) - 1); lineIdx <= 0; lineIdx += 1)
+      {
+         double pullbackHighLine = bx_pullbackHighLines[lineIdx];
+         double pullbackHighLevel = bx_pullbackHighLevels[lineIdx];
+         double pullbackHighActivationBar = bx_pullbackHighActivationBars[lineIdx];
+         ObjectSetInteger(0, pullbackHighLine, OBJPROP_TIME, 1, Bars(_Symbol, _Period) - 1);
+         double pullbackHighTouched = ((Bars(_Symbol, _Period) - 1 > pullbackHighActivationBar) && (iHigh(_Symbol, _Period, 0) >= pullbackHighLevel));
+         if(pullbackHighTouched)
+         {
+            AB_ArrayRemoveAt(bx_pullbackHighLines, lineIdx);
+            AB_ArrayRemoveAt(bx_pullbackHighLevels, lineIdx);
+            AB_ArrayRemoveAt(bx_pullbackHighActivationBars, lineIdx);
+         }
+      }
+   }
+   if((true && (ArraySize(bx_pullbackHighInvalidatedLines) > 0)))
+   {
+      for(int lineIdx = (ArraySize(bx_pullbackHighInvalidatedLines) - 1); lineIdx <= 0; lineIdx += 1)
+      {
+         double invalidatedPullbackHighLine = bx_pullbackHighInvalidatedLines[lineIdx];
+         double invalidatedPullbackHighLevel = bx_pullbackHighInvalidatedLevels[lineIdx];
+         double invalidatedPullbackHighActivationBar = bx_pullbackHighInvalidatedActivationBars[lineIdx];
+         ObjectSetInteger(0, invalidatedPullbackHighLine, OBJPROP_TIME, 1, Bars(_Symbol, _Period) - 1);
+         double invalidatedPullbackHighTouched = ((Bars(_Symbol, _Period) - 1 > invalidatedPullbackHighActivationBar) && (iHigh(_Symbol, _Period, 0) >= invalidatedPullbackHighLevel));
+         if(invalidatedPullbackHighTouched)
+         {
+            AB_ArrayRemoveAt(bx_pullbackHighInvalidatedLines, lineIdx);
+            AB_ArrayRemoveAt(bx_pullbackHighInvalidatedLevels, lineIdx);
+            AB_ArrayRemoveAt(bx_pullbackHighInvalidatedActivationBars, lineIdx);
+         }
+      }
+   }
+   if((true && (ArraySize(bx_structureHighLines) > 0)))
+   {
+      for(int lineIdx = (ArraySize(bx_structureHighLines) - 1); lineIdx <= 0; lineIdx += 1)
+      {
+         double structureHighLine = bx_structureHighLines[lineIdx];
+         double structureHighLevel = bx_structureHighLevels[lineIdx];
+         double structureHighActivationBar = bx_structureHighActivationBars[lineIdx];
+         ObjectSetInteger(0, structureHighLine, OBJPROP_TIME, 1, Bars(_Symbol, _Period) - 1);
+         double structureHighTouched = ((Bars(_Symbol, _Period) - 1 > structureHighActivationBar) && (iHigh(_Symbol, _Period, 0) >= structureHighLevel));
+         if(structureHighTouched)
+         {
+            if(((InpTpPartial && (InpTpMode == "TP By Own Structure High Line")) && (AB_PositionSize() > 0)))
             {
-               if(isLong)
+               double partialCloseText = (InpCompactChartAnnotations ? ("PC" + (string)(InpPartialClosePctOnBreak)) : (("PC " + (string)(InpPartialClosePctOnBreak)) + "%"));
+               bool didPartialClose = false;
+               if((ArraySize(bx_entryIds) > 0))
                {
-                  newSL = math.max(AB_nz(newSL, boxTrailSL), boxTrailSL);
+                  for(int entryIdx = (ArraySize(bx_entryIds) - 1); entryIdx <= 0; entryIdx += 1)
+                  {
+                     double entryId = bx_entryIds[entryIdx];
+                     double entryDir = bx_entryDirs[entryIdx];
+                     double entryGreenStartLevel = bx_entryGreenStartLevels[entryIdx];
+                     if(((((entryDir == DIR_UP) && !(entryGreenStartLevel == EMPTY_VALUE)) && (structureHighLevel >= entryGreenStartLevel)) && (findOpenTradeIndexById(entryId) != (-1))))
+                     {
+                        AB_StrategyClose(entryId, InpPartialClosePctOnBreak, (InpCompactChartAnnotations ? "" : "Partial Close"));
+                        didPartialClose = true;
+                     }
+                  }
                }
-               else
+               if(didPartialClose)
                {
-                  newSL = math.min(AB_nz(newSL, boxTrailSL), boxTrailSL);
+                  if(InpCompactChartAnnotations)
+                  {
+                     AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), Bars(_Symbol, _Period) - 1, EMPTY_VALUE, partialCloseText, AB_ApplyAlpha(clrOrange, 75));
+                  }
+                  else
+                  {
+                     AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), Bars(_Symbol, _Period) - 1, structureHighLevel, partialCloseText, AB_ApplyAlpha(clrOrange, 20));
+                  }
                }
             }
+            AB_ArrayRemoveAt(bx_structureHighLines, lineIdx);
+            AB_ArrayRemoveAt(bx_structureHighLevels, lineIdx);
+            AB_ArrayRemoveAt(bx_structureHighActivationBars, lineIdx);
          }
-         else if(((slModeIsBar && InpTrailEnabled) && (barsOpen >= InpTrailDelay)))
+      }
+   }
+   double trailLongCandidate = /* ta.lowest(iLow(_Symbol, _Period, 0), InpTrailBars) */;
+   double trailShortCandidate = /* ta.highest(iHigh(_Symbol, _Period, 0), InpTrailBars) */;
+   double slModeHasStop = (InpSlMode != "No SL");
+   double slModeIsBox = (InpSlMode == "SL By Box");
+   double slModeIsBar = (InpSlMode == "SL By Bar");
+   double slModeCanTrail = (slModeHasStop && InpTrailEnabled);
+   double tpModeIsBoxEdgeTp = (InpTpMode == "TP By Break Box");
+   double tpModeIsOwnStructureHighTp = (InpTpMode == "TP By Own Structure High Line");
+   double tpModeUsesLimit = (tpModeIsBoxEdgeTp || (tpModeIsOwnStructureHighTp && !InpTpPartial));
+   double hasManagedExit = (slModeHasStop || tpModeUsesLimit);
+   double entryLongComment = (InpCompactChartAnnotations ? "" : "BX Long");
+   double entryShortComment = (InpCompactChartAnnotations ? "" : "BX Short");
+   double exitOrderComment = (InpCompactChartAnnotations ? "" : ((slModeHasStop && tpModeUsesLimit) ? "SL/TP" : (tpModeUsesLimit ? "TP" : "SL")));
+   double bx_canAttemptEntry = ((InpMaxAttemptsPerBox == 0) || (bx_entryAttempts < InpMaxAttemptsPerBox));
+   if((bx_entrySignalUp && bx_canAttemptEntry))
+   {
+      bx_entryOrderSeq += 1;
+      double entryId = ("Long " + (string)(bx_entryOrderSeq));
+      AB_StrategyEntry(entryId, ORDER_TYPE_BUY, 0, 0, 0);
+      AB_ArrayPush(bx_entryIds, entryId);
+      AB_ArrayPush(bx_entryDirs, DIR_UP);
+      AB_ArrayPush(bx_entrySignalBars, Bars(_Symbol, _Period) - 1);
+      AB_ArrayPush(bx_entryTpLevels, EMPTY_VALUE);
+      AB_ArrayPush(bx_entryGreenStartLevels, EMPTY_VALUE);
+      bx_entryAttempts += 1;
+   }
+   if((bx_entrySignalDn && bx_canAttemptEntry))
+   {
+      bx_entryOrderSeq += 1;
+      double entryId = ("Short " + (string)(bx_entryOrderSeq));
+      AB_StrategyEntry(entryId, ORDER_TYPE_SELL, 0, 0, 0);
+      AB_ArrayPush(bx_entryIds, entryId);
+      AB_ArrayPush(bx_entryDirs, DIR_DOWN);
+      AB_ArrayPush(bx_entrySignalBars, Bars(_Symbol, _Period) - 1);
+      AB_ArrayPush(bx_entryTpLevels, EMPTY_VALUE);
+      AB_ArrayPush(bx_entryGreenStartLevels, EMPTY_VALUE);
+      bx_entryAttempts += 1;
+   }
+   if(true)
+   {
+      double totalTradesNow = (/* strategy.closedtrades */ + AB_OpenTradesCount());
+      double totalTradesPrev = (AB_nz(/* strategy.closedtrades */[i - (1)], 0) + AB_nz(AB_OpenTradesCount()[i - (1)], 0));
+      double newTradeCount = (totalTradesNow - totalTradesPrev);
+      double newOpenTrades = MathMin(newTradeCount, AB_OpenTradesCount());
+      if((newOpenTrades > 0))
+      {
+         double prevPos = AB_nz(AB_PositionSize()[i - (1)], 0);
+         double prevDir = ((prevPos > 0) ? DIR_UP : ((prevPos < 0) ? DIR_DOWN : PHASE_NONE));
+         for(int openIdx = (AB_OpenTradesCount() - newOpenTrades); openIdx <= (AB_OpenTradesCount() - 1); openIdx += 1)
+         {
+            double entryId = AB_OpenTradesCount().entry_id(openIdx);
+            double entryMetaIdx = findTrackedEntryIndexById(entryId);
+            double entryIsLong = (ArraySize(AB_OpenTradesCount()) > 0);
+            double candleEntrySL = (entryIsLong ? iLow(_Symbol, _Period, 1) : iHigh(_Symbol, _Period, 1));
+            double boxEntrySL = (entryIsLong ? bx_bottom[i - (1)] : bx_top[i - (1)]);
+            double boxEntryTP = (entryIsLong ? bx_top[i - (1)] : bx_bottom[i - (1)]);
+            double entrySL = (slModeIsBox ? AB_nz(boxEntrySL, candleEntrySL) : candleEntrySL);
+            double entryTP = (tpModeIsBoxEdgeTp ? boxEntryTP : EMPTY_VALUE);
+            double sameDirAddOn = (entryIsLong ? (prevDir == DIR_UP) : (prevDir == DIR_DOWN));
+            double sameDirCanTightenStop = slModeCanTrail;
+            if((entryMetaIdx != (-1)))
+            {
+               bx_entryTpLevels[entryMetaIdx] = entryTP;
+               if(!tpModeIsOwnStructureHighTp)
+               {
+                  bx_entryGreenStartLevels[entryMetaIdx] = EMPTY_VALUE;
+               }
+            }
+            if(sameDirAddOn)
+            {
+               if(sameDirCanTightenStop)
+               {
+                  sl_current = (entryIsLong ? MathMax(AB_nz(sl_current, entrySL), entrySL) : MathMin(AB_nz(sl_current, entrySL), entrySL));
+               }
+            }
+            else
+            {
+               sl_current = (slModeHasStop ? entrySL : EMPTY_VALUE);
+               sl_trail_prev = sl_current;
+               sl_trail_prev_bar = (Bars(_Symbol, _Period) - 1 - 1);
+            }
+            double exitTP = ((entryMetaIdx != (-1)) ? bx_entryTpLevels[entryMetaIdx] : entryTP);
+            double hasExitValues = (slModeHasStop || !(exitTP == EMPTY_VALUE));
+            if(((entryIsLong && hasManagedExit) && hasExitValues))
+            {
+               AB_StrategyExit((entryId + " Exit"), entryId, sl_current, exitTP);
+            }
+            else if((hasManagedExit && hasExitValues))
+            {
+               AB_StrategyExit((entryId + " Exit"), entryId, sl_current, exitTP);
+            }
+            bx_tradeSeq += 1;
+            if(InpCompactChartAnnotations)
+            {
+               AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), AB_OpenTradesCount().entry_bar_index(openIdx), EMPTY_VALUE, ("#" + (string)(bx_tradeSeq)), AB_ApplyAlpha(clrGray, 80));
+            }
+            else
+            {
+               AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), AB_OpenTradesCount().entry_bar_index(openIdx), AB_OpenTradesCount().entry_price(openIdx), ("#" + (string)(bx_tradeSeq)), AB_ApplyAlpha(clrGray, 50));
+            }
+            prevDir = (entryIsLong ? DIR_UP : DIR_DOWN);
+         }
+      }
+   }
+   if((true && (AB_PositionSize() != 0)))
+   {
+      double isLong = (AB_PositionSize() > 0);
+      double barsOpen = (Bars(_Symbol, _Period) - 1 - AB_OpenTradesCount().entry_bar_index(0));
+      double newSL = sl_current;
+      double boxTrailSL = (isLong ? bx_bottom : bx_top);
+      double boxTrailAllowed = (isLong ? (bx_dir == DIR_UP) : (bx_dir == DIR_DOWN));
+      if((slModeIsBox && InpTrailEnabled))
+      {
+         if((boxTrailAllowed && !(boxTrailSL == EMPTY_VALUE)))
          {
             if(isLong)
             {
-               double trailSL = trailLongCandidate;
-               newSL = math.max(AB_nz(newSL, trailSL), trailSL);
+               newSL = MathMax(AB_nz(newSL, boxTrailSL), boxTrailSL);
             }
             else
             {
-               double trailSL = trailShortCandidate;
-               newSL = math.min(AB_nz(newSL, trailSL), trailSL);
+               newSL = MathMin(AB_nz(newSL, boxTrailSL), boxTrailSL);
             }
          }
-         if((newSL != sl_current))
+      }
+      else if(((slModeIsBar && InpTrailEnabled) && (barsOpen >= InpTrailDelay)))
+      {
+         if(isLong)
          {
-            sl_current = newSL;
-            if((/* strategy.opentrades */ > 0))
+            double trailSL = trailLongCandidate;
+            newSL = MathMax(AB_nz(newSL, trailSL), trailSL);
+         }
+         else
+         {
+            double trailSL = trailShortCandidate;
+            newSL = MathMin(AB_nz(newSL, trailSL), trailSL);
+         }
+      }
+      if((newSL != sl_current))
+      {
+         sl_current = newSL;
+         if((AB_OpenTradesCount() > 0))
+         {
+            for(int openIdx = 0; openIdx <= (AB_OpenTradesCount() - 1); openIdx += 1)
             {
-               for(int openIdx = 0; openIdx <= (/* strategy.opentrades */ - 1); openIdx += 1)
+               double entryId = AB_OpenTradesCount().entry_id(openIdx);
+               double entryMetaIdx = findTrackedEntryIndexById(entryId);
+               double exitTP = ((entryMetaIdx != (-1)) ? bx_entryTpLevels[entryMetaIdx] : EMPTY_VALUE);
+               if(((ArraySize(AB_OpenTradesCount()) > 0) && (slModeHasStop || !(exitTP == EMPTY_VALUE))))
                {
-                  double entryId = /* strategy.opentrades */.entry_id(openIdx);
-                  double entryMetaIdx = findTrackedEntryIndexById(entryId);
-                  double exitTP = ((entryMetaIdx != (-1)) ? array[bx_entryTpLevels] : EMPTY_VALUE);
-                  if(((ArraySize(/* strategy.opentrades */) > 0) && (slModeHasStop || !(exitTP == EMPTY_VALUE))))
-                  {
-                     strategy.exit((entryId + " Exit"));
-                  }
-                  else if((slModeHasStop || !(exitTP == EMPTY_VALUE)))
-                  {
-                     strategy.exit((entryId + " Exit"));
-                  }
+                  AB_StrategyExit((entryId + " Exit"), entryId, sl_current, exitTP);
+               }
+               else if((slModeHasStop || !(exitTP == EMPTY_VALUE)))
+               {
+                  AB_StrategyExit((entryId + " Exit"), entryId, sl_current, exitTP);
                }
             }
          }
-         if((((InpTrailEnabled && !(sl_trail_prev == EMPTY_VALUE)) && !(sl_current == EMPTY_VALUE)) && !(sl_trail_prev_bar == EMPTY_VALUE)))
+      }
+      if((((InpTrailEnabled && !(sl_trail_prev == EMPTY_VALUE)) && !(sl_current == EMPTY_VALUE)) && !(sl_trail_prev_bar == EMPTY_VALUE)))
+      {
+         double segColor = (isLong ? AB_ApplyAlpha(clrAqua, 0) : AB_ApplyAlpha(clrMagenta, 0));
+         string trailHorizontal = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), sl_trail_prev_bar, sl_trail_prev, Bars(_Symbol, _Period) - 1, sl_trail_prev, segColor, STYLE_SOLID, 2);
+         trackLine(bx_trailHistoryLines, trailHorizontal, MAX_TRAIL_HISTORY_LINES);
+         if((sl_current != sl_trail_prev))
          {
-            double segColor = (isLong ? AB_ApplyAlpha(clrAqua, 0) : AB_ApplyAlpha(clrMagenta, 0));
-            double trailHorizontal = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), sl_trail_prev_bar, sl_trail_prev, bar_index, sl_trail_prev, segColor, STYLE_SOLID, 2);
-            trackLine(bx_trailHistoryLines, trailHorizontal, MAX_TRAIL_HISTORY_LINES);
-            if((sl_current != sl_trail_prev))
-            {
-               double trailVertical = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), bar_index, sl_trail_prev, bar_index, sl_current, segColor, STYLE_SOLID, 2);
-               trackLine(bx_trailHistoryLines, trailVertical, MAX_TRAIL_HISTORY_LINES);
-            }
+            string trailVertical = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), Bars(_Symbol, _Period) - 1, sl_trail_prev, Bars(_Symbol, _Period) - 1, sl_current, segColor, STYLE_SOLID, 2);
+            trackLine(bx_trailHistoryLines, trailVertical, MAX_TRAIL_HISTORY_LINES);
          }
-         sl_trail_prev = sl_current;
-         sl_trail_prev_bar = bar_index;
       }
-      if((/* strategy.position_size */ == 0))
-      {
-         sl_current = EMPTY_VALUE;
-         sl_trail_prev = EMPTY_VALUE;
-         sl_trail_prev_bar = EMPTY_VALUE;
-      }
-      if(true)
-      {
-         cleanupTrackedEntries();
-      }
-      if((/* strategy.closedtrades */ > bx_drawnTrades))
-      {
-         for(int i = bx_drawnTrades; i <= (/* strategy.closedtrades */ - 1); i += 1)
-         {
-            double eBar = /* strategy.closedtrades */.entry_bar_index(i);
-            double xBar = /* strategy.closedtrades */.exit_bar_index(i);
-            double ePrice = /* strategy.closedtrades */.entry_price(i);
-            double xPrice = /* strategy.closedtrades */.exit_price(i);
-            double isLong = (ArraySize(/* strategy.closedtrades */) > 0);
-            double profit = (isLong ? (xPrice - ePrice) : (ePrice - xPrice));
-            double lColor = ((profit >= 0) ? AB_ApplyAlpha(clrGreen, 0) : AB_ApplyAlpha(clrRed, 0));
-            double idStr = ("#" + str.tostring((i + 1)));
-            double tradePathLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), eBar, ePrice, xBar, xPrice, lColor, STYLE_DOT, 2);
-            trackLine(bx_tradePathLines, tradePathLine, MAX_TRADE_PATH_LINES);
-            if(InpCompactChartAnnotations)
-            {
-               AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), xBar, EMPTY_VALUE, (idStr + ((profit >= 0) ? "✓" : "✗")), AB_ApplyAlpha(lColor, 80));
-            }
-            else
-            {
-               AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), xBar, xPrice, (idStr + ((profit >= 0) ? " ✓" : " ✗")), AB_ApplyAlpha(lColor, 40));
-            }
-         }
-         bx_drawnTrades = /* strategy.closedtrades */;
-      }
+      sl_trail_prev = sl_current;
+      sl_trail_prev_bar = Bars(_Symbol, _Period) - 1;
    }
-
-   return(rates_total);
+   if((AB_PositionSize() == 0))
+   {
+      sl_current = EMPTY_VALUE;
+      sl_trail_prev = EMPTY_VALUE;
+      sl_trail_prev_bar = EMPTY_VALUE;
+   }
+   if(true)
+   {
+      cleanupTrackedEntries();
+   }
+   if((/* strategy.closedtrades */ > bx_drawnTrades))
+   {
+      for(int i = bx_drawnTrades; i <= (/* strategy.closedtrades */ - 1); i += 1)
+      {
+         double eBar = /* strategy.closedtrades */.entry_bar_index(i);
+         double xBar = /* strategy.closedtrades */.exit_bar_index(i);
+         double ePrice = /* strategy.closedtrades */.entry_price(i);
+         double xPrice = /* strategy.closedtrades */.exit_price(i);
+         double isLong = (ArraySize(/* strategy.closedtrades */) > 0);
+         double profit = (isLong ? (xPrice - ePrice) : (ePrice - xPrice));
+         double lColor = ((profit >= 0) ? AB_ApplyAlpha(clrGreen, 0) : AB_ApplyAlpha(clrRed, 0));
+         double idStr = ("#" + (string)((i + 1)));
+         string tradePathLine = AB_CreateLine(StringFormat("AB_line_%d", g_lineCount++), eBar, ePrice, xBar, xPrice, lColor, STYLE_DOT, 2);
+         trackLine(bx_tradePathLines, tradePathLine, MAX_TRADE_PATH_LINES);
+         if(InpCompactChartAnnotations)
+         {
+            AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), xBar, EMPTY_VALUE, (idStr + ((profit >= 0) ? "✓" : "✗")), AB_ApplyAlpha(lColor, 80));
+         }
+         else
+         {
+            AB_CreateLabel(StringFormat("AB_lbl_%d", g_labelCount++), xBar, xPrice, (idStr + ((profit >= 0) ? " ✓" : " ✗")), AB_ApplyAlpha(lColor, 40));
+         }
+      }
+      bx_drawnTrades = /* strategy.closedtrades */;
+   }
 }
 
