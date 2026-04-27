@@ -8,7 +8,7 @@
 
 #property strict
 
-#include <Trade/Trade.mqh>
+#include <Trade/Trade.mqh> 
 
 #define MAGIC_NUMBER 202604
 
