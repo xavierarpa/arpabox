@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, inject, signal, OnInit } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, signal, computed, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
 import { MatCardModule } from '@angular/material/card';
@@ -108,6 +108,152 @@ import { ApiService, AccountReportDetail } from '../../../core/api.service';
             <div class="card-label">Max Loss / Equity</div>
             <div class="card-value">{{ s.max_loss_pct_of_equity | number:'1.2-2' }}%</div>
           </div>
+        </div>
+      }
+
+      <!-- Risk panel -->
+      @if (riskState(); as risk) {
+        <mat-card class="risk-card" [class.risk-warn]="risk.level === 'warn'" [class.risk-danger]="risk.level === 'danger'">
+          <mat-card-content>
+            <div class="risk-header">
+              <mat-icon>{{ risk.level === 'ok' ? 'verified' : 'shield' }}</mat-icon>
+              <h3>Risk</h3>
+              <span class="risk-tag">{{ risk.label }}</span>
+              <span class="spacer"></span>
+              <span class="risk-pct mono">
+                Max Loss / Equity: <strong>{{ risk.maxLossPct | number:'1.2-2' }}%</strong>
+              </span>
+            </div>
+            <mat-progress-bar
+              [mode]="'determinate'"
+              [value]="risk.barValue"
+              [color]="risk.level === 'danger' ? 'warn' : risk.level === 'warn' ? 'accent' : 'primary'">
+            </mat-progress-bar>
+            <div class="risk-grid">
+              <div><span class="label">Positions w/o SL</span>
+                <span class="value" [class.loss]="risk.withoutSL > 0">{{ risk.withoutSL }}</span></div>
+              <div><span class="label">Total Max Loss</span>
+                <span class="value mono">\${{ risk.totalMaxLoss | number:'1.2-2' }}</span></div>
+              <div><span class="label">Long Exposure</span>
+                <span class="value mono">\${{ risk.longAmount | number:'1.2-2' }}
+                  <small>({{ risk.longCount }} pos · {{ risk.longPct | number:'1.0-1' }}%)</small></span></div>
+              <div><span class="label">Short Exposure</span>
+                <span class="value mono">\${{ risk.shortAmount | number:'1.2-2' }}
+                  <small>({{ risk.shortCount }} pos · {{ risk.shortPct | number:'1.0-1' }}%)</small></span></div>
+            </div>
+            @if (risk.totalInvested > 0) {
+              <div class="side-bar" [matTooltip]="'Long ' + (risk.longPct | number:'1.0-1') + '% / Short ' + (risk.shortPct | number:'1.0-1') + '%'">
+                <div class="side-bar-long" [style.flex]="risk.longPct"></div>
+                <div class="side-bar-short" [style.flex]="risk.shortPct"></div>
+              </div>
+            }
+          </mat-card-content>
+        </mat-card>
+      }
+
+      <!-- Exposure by symbol -->
+      @if (exposure().length > 0) {
+        <h3>Exposure by Symbol ({{ exposure().length }})</h3>
+        <div class="table-wrap">
+          <table mat-table [dataSource]="exposure()">
+            <ng-container matColumnDef="symbol">
+              <th mat-header-cell *matHeaderCellDef>Symbol</th>
+              <td mat-cell *matCellDef="let e">{{ e.symbol }}</td>
+            </ng-container>
+            <ng-container matColumnDef="positions">
+              <th mat-header-cell *matHeaderCellDef>Pos</th>
+              <td mat-cell *matCellDef="let e" class="mono">{{ e.positions }}</td>
+            </ng-container>
+            <ng-container matColumnDef="units">
+              <th mat-header-cell *matHeaderCellDef>Units</th>
+              <td mat-cell *matCellDef="let e" class="mono">{{ e.units | number:'1.0-4' }}</td>
+            </ng-container>
+            <ng-container matColumnDef="invested">
+              <th mat-header-cell *matHeaderCellDef>Invested</th>
+              <td mat-cell *matCellDef="let e" class="mono">\${{ e.invested | number:'1.2-2' }}</td>
+            </ng-container>
+            <ng-container matColumnDef="weight">
+              <th mat-header-cell *matHeaderCellDef>Weight</th>
+              <td mat-cell *matCellDef="let e" class="mono">
+                <div class="weight-cell">
+                  <span>{{ e.weightPct | number:'1.1-1' }}%</span>
+                  <div class="weight-bar"><div class="weight-fill" [style.width.%]="e.weightPct"></div></div>
+                </div>
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="pnl">
+              <th mat-header-cell *matHeaderCellDef>P&amp;L</th>
+              <td mat-cell *matCellDef="let e" class="mono"
+                  [class.profit]="e.pnl > 0" [class.loss]="e.pnl < 0">
+                {{ e.pnl >= 0 ? '+' : '' }}\${{ e.pnl | number:'1.2-2' }}
+              </td>
+            </ng-container>
+            <tr mat-header-row *matHeaderRowDef="exposureCols"></tr>
+            <tr mat-row *matRowDef="let row; columns: exposureCols"></tr>
+          </table>
+        </div>
+      }
+
+      <!-- Top winners / losers -->
+      @if (topWinners().length > 0 || topLosers().length > 0) {
+        <div class="winners-losers-grid">
+          @if (topWinners().length > 0) {
+            <div class="wl-col">
+              <h3><mat-icon class="ok">trending_up</mat-icon> Top Winners</h3>
+              <div class="table-wrap">
+                <table mat-table [dataSource]="topWinners()">
+                  <ng-container matColumnDef="symbol">
+                    <th mat-header-cell *matHeaderCellDef>Symbol</th>
+                    <td mat-cell *matCellDef="let p">{{ p.symbolFull }}</td>
+                  </ng-container>
+                  <ng-container matColumnDef="side">
+                    <th mat-header-cell *matHeaderCellDef>Side</th>
+                    <td mat-cell *matCellDef="let p">
+                      <span [class]="p.isBuy ? 'side-buy' : 'side-sell'">{{ p.isBuy ? 'BUY' : 'SELL' }}</span>
+                    </td>
+                  </ng-container>
+                  <ng-container matColumnDef="pnl">
+                    <th mat-header-cell *matHeaderCellDef>P&amp;L</th>
+                    <td mat-cell *matCellDef="let p" class="mono profit">
+                      +\${{ p.pnl | number:'1.2-2' }}
+                      <small>({{ p.pnlPct | number:'1.2-2' }}%)</small>
+                    </td>
+                  </ng-container>
+                  <tr mat-header-row *matHeaderRowDef="topCols"></tr>
+                  <tr mat-row *matRowDef="let row; columns: topCols"></tr>
+                </table>
+              </div>
+            </div>
+          }
+          @if (topLosers().length > 0) {
+            <div class="wl-col">
+              <h3><mat-icon class="warn">trending_down</mat-icon> Top Losers</h3>
+              <div class="table-wrap">
+                <table mat-table [dataSource]="topLosers()">
+                  <ng-container matColumnDef="symbol">
+                    <th mat-header-cell *matHeaderCellDef>Symbol</th>
+                    <td mat-cell *matCellDef="let p">{{ p.symbolFull }}</td>
+                  </ng-container>
+                  <ng-container matColumnDef="side">
+                    <th mat-header-cell *matHeaderCellDef>Side</th>
+                    <td mat-cell *matCellDef="let p">
+                      <span [class]="p.isBuy ? 'side-buy' : 'side-sell'">{{ p.isBuy ? 'BUY' : 'SELL' }}</span>
+                    </td>
+                  </ng-container>
+                  <ng-container matColumnDef="pnl">
+                    <th mat-header-cell *matHeaderCellDef>P&amp;L</th>
+                    <td mat-cell *matCellDef="let p" class="mono"
+                        [class.profit]="p.pnl > 0" [class.loss]="p.pnl < 0">
+                      {{ p.pnl >= 0 ? '+' : '' }}\${{ p.pnl | number:'1.2-2' }}
+                      <small>({{ p.pnlPct | number:'1.2-2' }}%)</small>
+                    </td>
+                  </ng-container>
+                  <tr mat-header-row *matHeaderRowDef="topCols"></tr>
+                  <tr mat-row *matRowDef="let row; columns: topCols"></tr>
+                </table>
+              </div>
+            </div>
+          }
         </div>
       }
 
@@ -263,6 +409,49 @@ import { ApiService, AccountReportDetail } from '../../../core/api.service';
     .side-sell { color: var(--ab-loss, #ef5350); font-weight: 600; }
     mat-icon.ok { color: var(--ab-profit, #4caf50); }
     mat-icon.warn { color: var(--ab-loss, #ef5350); }
+
+    /* Risk panel */
+    .risk-card { margin: 16px 0; border-left: 3px solid var(--ab-profit, #4caf50); }
+    .risk-card.risk-warn { border-left-color: #ffa726; }
+    .risk-card.risk-danger { border-left-color: var(--ab-loss, #ef5350); }
+    .risk-header {
+      display: flex; align-items: center; gap: 8px; margin-bottom: 12px;
+      h3 { margin: 0; font-size: 16px; font-weight: 600; }
+      .risk-tag {
+        font-size: 11px; padding: 2px 8px; border-radius: 8px; text-transform: uppercase;
+        background: rgba(76,175,80,0.18); color: var(--ab-profit, #4caf50);
+      }
+      .spacer { flex: 1; }
+      .risk-pct { font-size: 13px; color: var(--ab-text-secondary); }
+    }
+    .risk-card.risk-warn .risk-tag { background: rgba(255,167,38,0.18); color: #ffa726; }
+    .risk-card.risk-danger .risk-tag { background: rgba(239,83,80,0.18); color: var(--ab-loss, #ef5350); }
+    .risk-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px; margin: 12px 0;
+      > div { display: flex; flex-direction: column; gap: 2px; }
+      .label { font-size: 11px; color: var(--ab-text-secondary); text-transform: uppercase; letter-spacing: 0.5px; }
+      .value { font-size: 15px; font-weight: 600; }
+      small { color: var(--ab-text-secondary); font-weight: 400; margin-left: 4px; }
+    }
+    .side-bar {
+      display: flex; height: 8px; border-radius: 4px; overflow: hidden;
+      background: rgba(255,255,255,0.06); margin-top: 8px;
+      .side-bar-long { background: var(--ab-profit, #4caf50); }
+      .side-bar-short { background: var(--ab-loss, #ef5350); }
+    }
+
+    /* Exposure weight bar */
+    .weight-cell { display: flex; flex-direction: column; gap: 2px; min-width: 80px; }
+    .weight-bar { height: 4px; background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden; }
+    .weight-fill { height: 100%; background: linear-gradient(90deg, #2196f3, #03a9f4); }
+
+    /* Winners / losers grid */
+    .winners-losers-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0;
+      h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 14px; }
+      @media (max-width: 900px) { grid-template-columns: 1fr; }
+    }
   `,
 })
 export class AccountReportComponent implements OnInit {
@@ -277,6 +466,65 @@ export class AccountReportComponent implements OnInit {
   protected positionCols = ['symbol', 'side', 'amount', 'leverage', 'openRate', 'pnl', 'sl', 'maxLoss'];
   protected orderCols = ['symbol', 'amount', 'rate'];
   protected historyCols = ['symbol', 'side', 'amount', 'profit'];
+  protected exposureCols = ['symbol', 'positions', 'units', 'invested', 'weight', 'pnl'];
+  protected topCols = ['symbol', 'side', 'pnl'];
+
+  protected raw = computed<any>(() => (this.report()?.raw as any) ?? null);
+
+  protected exposure = computed<any[]>(() => {
+    const r = this.raw();
+    return Array.isArray(r?.exposure) ? r.exposure : [];
+  });
+
+  protected topWinners = computed<any[]>(() => {
+    const r = this.raw();
+    return Array.isArray(r?.topWinners) ? r.topWinners : [];
+  });
+
+  protected topLosers = computed<any[]>(() => {
+    const r = this.raw();
+    return Array.isArray(r?.topLosers) ? r.topLosers : [];
+  });
+
+  protected riskState = computed<{
+    level: 'ok' | 'warn' | 'danger';
+    label: string;
+    maxLossPct: number;
+    barValue: number;
+    withoutSL: number;
+    totalMaxLoss: number;
+    totalInvested: number;
+    longAmount: number; longCount: number; longPct: number;
+    shortAmount: number; shortCount: number; shortPct: number;
+  } | null>(() => {
+    const r = this.raw();
+    if (!r) return null;
+    const risk = r.risk ?? {};
+    const side = r.sideDistribution ?? { long: {}, short: {} };
+    const summary = r.summary ?? {};
+    const positionCount = Number(summary.positionCount ?? 0);
+    if (positionCount === 0) return null;
+    const pct = Number(risk.maxLossPctOfEquity ?? 0);
+    const withoutSL = Number(risk.positionsWithoutSL ?? 0);
+    let level: 'ok' | 'warn' | 'danger' = 'ok';
+    let label = 'Healthy';
+    if (pct >= 5 || withoutSL > 0) { level = 'warn'; label = 'Watch'; }
+    if (pct >= 10 || withoutSL >= 3) { level = 'danger'; label = 'High Risk'; }
+    return {
+      level, label,
+      maxLossPct: pct,
+      barValue: Math.min(100, pct * 10),
+      withoutSL,
+      totalMaxLoss: Number(risk.totalMaxLoss ?? 0),
+      totalInvested: Number(summary.totalInvested ?? 0),
+      longAmount: Number(side.long?.amount ?? 0),
+      longCount: Number(side.long?.count ?? 0),
+      longPct: Number(side.long?.pct ?? 0),
+      shortAmount: Number(side.short?.amount ?? 0),
+      shortCount: Number(side.short?.count ?? 0),
+      shortPct: Number(side.short?.pct ?? 0),
+    };
+  });
 
   ngOnInit(): void {
     const platform = this.route.snapshot.paramMap.get('platform') ?? '';

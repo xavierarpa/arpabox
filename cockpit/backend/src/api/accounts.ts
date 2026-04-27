@@ -2175,8 +2175,24 @@ interface BuildMt5ReportOptions {
   historyDays?: number;
 }
 
+interface Mt5AccountInfoSnapshot {
+  login: number;
+  name?: string;
+  server: string;
+  currency: string;
+  leverage: number;
+  balance: number;
+  equity: number;
+  margin: number;
+  freeMargin: number;
+  marginLevel: number;
+  profit: number;
+  tradeAllowed: boolean;
+}
+
 interface Mt5AccountReport extends EtoroAccountReport {
   history?: EtoroClosedTrade[];
+  accountInfo?: Mt5AccountInfoSnapshot;
 }
 
 /** Build a snapshot report for an MT5 account. Throws on bridge failures. */
@@ -2315,6 +2331,20 @@ async function buildMt5AccountReport(
     topLosers,
     positions: reportPositions,
     pendingOrders: pendingOrdersRaw,
+    accountInfo: {
+      login: accountInfo.login,
+      name: accountInfo.name,
+      server: accountInfo.server ?? creds.server,
+      currency: accountInfo.currency,
+      leverage: accountInfo.leverage,
+      balance: accountInfo.balance,
+      equity: accountInfo.equity,
+      margin: accountInfo.margin,
+      freeMargin: accountInfo.free_margin,
+      marginLevel: accountInfo.margin_level,
+      profit: accountInfo.profit,
+      tradeAllowed: accountInfo.trade_allowed,
+    },
   };
 
   if (options.includeHistory) {
