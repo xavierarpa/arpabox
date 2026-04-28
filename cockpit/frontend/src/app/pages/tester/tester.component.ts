@@ -1,9 +1,9 @@
 import {
-  Component, ChangeDetectionStrategy, OnInit, inject, signal, computed,
+  Component, ChangeDetectionStrategy, OnInit, inject, signal, computed, effect, Injector,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -27,6 +27,8 @@ interface ModeOption {
   icon: string;
   enabled: boolean;
   badge?: string;
+  /** Tooltip shown on the card. Useful to explain why disabled modes need to wait. */
+  help?: string;
 }
 
 /**
@@ -58,7 +60,10 @@ const TIMEFRAME_BARS_PER_DAY: Record<string, number> = {
     </div>
 
     @if (loading()) {
-      <mat-progress-bar mode="indeterminate" />
+      <div class="loading-placeholder">
+        <mat-progress-bar mode="indeterminate" />
+        <p class="hint">Loading Tester config…</p>
+      </div>
     }
 
     @if (phase() === 'config' && !loading()) {
@@ -71,6 +76,8 @@ const TIMEFRAME_BARS_PER_DAY: Record<string, number> = {
                     [class.selected]="mode() === m.id"
                     [class.disabled]="!m.enabled"
                     [disabled]="!m.enabled"
+                    [matTooltip]="m.help ?? ''"
+                    matTooltipPosition="above"
                     (click)="selectMode(m.id)">
               <mat-icon>{{ m.icon }}</mat-icon>
               <strong>{{ m.label }}</strong>
@@ -251,6 +258,9 @@ const TIMEFRAME_BARS_PER_DAY: Record<string, number> = {
           <span class="tag">{{ timeframe() }}</span>
           <span class="tag">{{ rangeSummary() }}</span>
           <span class="tag">\${{ capital() }}</span>
+          @if (mode() === 'bot' && strategy()) {
+            <span class="tag tag-strategy">{{ strategy() }}</span>
+          }
         </div>
         @if (validationError(); as err) {
           <div class="error-msg"><mat-icon>error</mat-icon> {{ err }}</div>
@@ -267,7 +277,20 @@ const TIMEFRAME_BARS_PER_DAY: Record<string, number> = {
       <section class="step running-step">
         <h2><span class="step-num">6</span> Running...</h2>
         <p class="hint">{{ runningHint() }}</p>
-        <mat-progress-bar mode="indeterminate" />
+        @if (progressTotal() > 0) {
+          <mat-progress-bar mode="determinate" [value]="progressPct()" />
+          <p class="hint progress-label">{{ progressCurrent() }} / {{ progressTotal() }} ({{ progressPct() }}%)</p>
+        } @else {
+          <mat-progress-bar mode="indeterminate" />
+        }
+        @if (mode() === 'bot') {
+          <div class="actions">
+            <button mat-stroked-button color="warn" (click)="cancelRun()">
+              <mat-icon>cancel</mat-icon>
+              Cancel
+            </button>
+          </div>
+        }
         @if (consoleOutput(); as out) {
           <pre class="console">{{ out }}</pre>
         }
@@ -296,6 +319,10 @@ const TIMEFRAME_BARS_PER_DAY: Record<string, number> = {
               <mat-icon>list</mat-icon> All logs
             </a>
           }
+          <button mat-stroked-button (click)="rerun()" [disabled]="!!validationError()"
+                  matTooltip="Re-run with the same params">
+            <mat-icon>replay</mat-icon> Re-run
+          </button>
           <button mat-stroked-button (click)="reset()">
             <mat-icon>refresh</mat-icon> New run
           </button>
@@ -374,6 +401,9 @@ const TIMEFRAME_BARS_PER_DAY: Record<string, number> = {
       background: rgba(255,255,255,0.06); color: var(--ab-text-secondary);
     }
     .tag-mode { background: rgba(99,102,241,0.18); color: #a5a8f8; text-transform: uppercase; }
+    .tag-strategy { background: rgba(76,175,80,0.18); color: #a5d6a7; }
+    .loading-placeholder { display: flex; flex-direction: column; gap: 8px; padding: 24px 0; }
+    .loading-placeholder .hint { text-align: center; margin: 0; }
     .error-msg {
       display: flex; align-items: center; gap: 8px;
       color: var(--ab-loss, #ef5350); margin-bottom: 12px; font-size: 13px;
@@ -393,6 +423,11 @@ const TIMEFRAME_BARS_PER_DAY: Record<string, number> = {
 export class TesterComponent implements OnInit {
   private api = inject(ApiService);
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
+  private injector = inject(Injector);
+
+  /** localStorage key for form persistence — bump suffix when the schema changes. */
+  private static readonly STORAGE_KEY = 'arpabox.tester.form.v1';
 
   protected loading = signal(true);
   protected phase = signal<RunPhase>('config');
@@ -405,9 +440,11 @@ export class TesterComponent implements OnInit {
     { id: 'bot', label: 'Bot', description: 'Pine strategy script',
       icon: 'smart_toy', enabled: true },
     { id: 'agent', label: 'Agent', description: 'LLM decides per bar',
-      icon: 'psychology', enabled: false, badge: 'Soon' },
+      icon: 'psychology', enabled: false, badge: 'Soon',
+      help: 'Needs an LLM provider + prompt template and a /api/run/decision endpoint. Tracked in TESTER_TODO P2.' },
     { id: 'ml', label: 'Machine Learning', description: 'Trained model',
-      icon: 'memory', enabled: false, badge: 'Soon' },
+      icon: 'memory', enabled: false, badge: 'Soon',
+      help: 'Needs a model artifact picker and an inference endpoint. Tracked in TESTER_TODO P2.' },
   ];
 
   // Step 2 — source
@@ -436,6 +473,19 @@ export class TesterComponent implements OnInit {
   protected consoleOutput = signal('');
   protected errorMsg = signal('');
   protected savedRun = signal<{ platform: string; id: string } | null>(null);
+
+  // Streaming state for the running phase (driven by SSE).
+  protected progressCurrent = signal(0);
+  protected progressTotal = signal(0);
+  /** Computed percentage 0-100 for <mat-progress-bar mode="determinate">. */
+  protected progressPct = computed(() => {
+    const t = this.progressTotal();
+    if (t <= 0) return 0;
+    return Math.min(100, Math.round((this.progressCurrent() / t) * 100));
+  });
+  /** Active EventSource for SSE — kept so we can close it on cancel/done. */
+  private runStream: EventSource | null = null;
+  private runStreamRunId: string | null = null;
 
   // Backend config
   private config = signal<BacktestConfigResponse | null>(null);
@@ -495,13 +545,148 @@ export class TesterComponent implements OnInit {
       next: (cfg) => {
         this.config.set(cfg);
         this.applyDefaults(cfg);
+        // localStorage first (per-user remembered form), then query params win
+        // (so a shared link always trumps prior local state).
+        this.loadFromStorage();
+        this.loadFromQueryParams();
         this.loading.set(false);
+        // Begin syncing form state to URL + localStorage on every change.
+        // Effect must be registered after the form has its final initial state
+        // so we don't write a half-initialised snapshot to disk.
+        this.startPersistenceEffect();
       },
       error: (err) => {
         this.errorMsg.set(err?.message ?? 'Failed to load config');
         this.loading.set(false);
       },
     });
+  }
+
+  /** Re-issue the same run with the current form state (used by Step 9 button). */
+  protected rerun(): void {
+    if (this.validationError()) return;
+    this.run();
+  }
+
+  /**
+   * Read shareable wizard params from the URL (`?mode=&source=&symbol=&tf=&strategy=`)
+   * and apply them on top of whatever defaults / localStorage produced. Only applies
+   * values that pass the same gates as user input (mode enabled, source allowed, etc.).
+   */
+  private loadFromQueryParams(): void {
+    const qp = this.route.snapshot.queryParamMap;
+    const m = qp.get('mode') as RunMode | null;
+    if (m && this.modes.find(x => x.id === m)?.enabled) this.mode.set(m);
+
+    const src = qp.get('source');
+    if (src) {
+      const opt = this.sources().find(s => s.id === src);
+      if (opt?.enabled && this.sourceAllowedForMode(src)) this.source.set(src);
+    }
+
+    const sym = qp.get('symbol');
+    if (sym) {
+      // For multi-mode, allow comma-separated list.
+      const list = sym.split(',').map(s => s.trim()).filter(Boolean);
+      if (this.mode() === 'manual') this.symbolSingle.set(list[0] ?? '');
+      else this.symbolMulti.set(list);
+    }
+
+    const tf = qp.get('tf');
+    if (tf && this.timeframes().includes(tf)) this.timeframe.set(tf);
+
+    const strat = qp.get('strategy');
+    if (strat && this.scripts().includes(strat)) this.strategy.set(strat);
+  }
+
+  /**
+   * Restore the full form snapshot from localStorage. Tolerates missing or
+   * malformed entries silently — defaults from `applyDefaults()` remain in place.
+   */
+  private loadFromStorage(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(TesterComponent.STORAGE_KEY);
+      if (!raw) return;
+      const data = JSON.parse(raw) as Partial<{
+        mode: RunMode; source: string;
+        symbolSingle: string; symbolMulti: string[];
+        timeframe: string; rangeMode: RunRangeMode;
+        count: number; rangePeriod: string;
+        startDate: string; endDate: string;
+        capital: number; riskPct: number;
+        maxTrades: number; session: string;
+        strategy: string;
+      }>;
+      if (data.mode && this.modes.find(x => x.id === data.mode)?.enabled) this.mode.set(data.mode);
+      if (data.source) {
+        const opt = this.sources().find(s => s.id === data.source);
+        if (opt?.enabled && this.sourceAllowedForMode(data.source)) this.source.set(data.source);
+      }
+      if (typeof data.symbolSingle === 'string') this.symbolSingle.set(data.symbolSingle);
+      if (Array.isArray(data.symbolMulti)) this.symbolMulti.set(data.symbolMulti);
+      if (data.timeframe && this.timeframes().includes(data.timeframe)) this.timeframe.set(data.timeframe);
+      if (data.rangeMode === 'count' || data.rangeMode === 'period' || data.rangeMode === 'dates') this.rangeMode.set(data.rangeMode);
+      if (Number.isFinite(data.count)) this.count.set(data.count!);
+      if (data.rangePeriod) this.rangePeriod.set(data.rangePeriod);
+      if (typeof data.startDate === 'string') this.startDate.set(data.startDate);
+      if (typeof data.endDate === 'string') this.endDate.set(data.endDate);
+      if (Number.isFinite(data.capital)) this.capital.set(data.capital!);
+      if (Number.isFinite(data.riskPct)) this.riskPct.set(data.riskPct!);
+      if (Number.isFinite(data.maxTrades)) this.maxTrades.set(data.maxTrades!);
+      if (data.session) this.session.set(data.session);
+      if (data.strategy && this.scripts().includes(data.strategy)) this.strategy.set(data.strategy);
+    } catch { /* ignore corrupted storage */ }
+  }
+
+  /**
+   * Register an `effect()` that mirrors the form into localStorage and the URL
+   * (the latter limited to the shareable subset). Called once after init so the
+   * first write reflects user intent, not a transient pre-load state.
+   */
+  private startPersistenceEffect(): void {
+    effect(() => {
+      // Snapshot every reactive form input.
+      const snapshot = {
+        mode: this.mode(),
+        source: this.source(),
+        symbolSingle: this.symbolSingle(),
+        symbolMulti: this.symbolMulti(),
+        timeframe: this.timeframe(),
+        rangeMode: this.rangeMode(),
+        count: this.count(),
+        rangePeriod: this.rangePeriod(),
+        startDate: this.startDate(),
+        endDate: this.endDate(),
+        capital: this.capital(),
+        riskPct: this.riskPct(),
+        maxTrades: this.maxTrades(),
+        session: this.session(),
+        strategy: this.strategy(),
+      };
+      try {
+        localStorage.setItem(TesterComponent.STORAGE_KEY, JSON.stringify(snapshot));
+      } catch { /* quota exceeded, etc. — ignore */ }
+
+      // Mirror the shareable subset to the URL via replaceState so the back
+      // button doesn't fill up with a history entry per keystroke.
+      const symParam = this.mode() === 'manual'
+        ? this.symbolSingle()
+        : this.symbolMulti().join(',');
+      const params: Record<string, string> = {
+        mode: this.mode(),
+        source: this.source(),
+        tf: this.timeframe(),
+      };
+      if (symParam) params['symbol'] = symParam;
+      if (this.mode() === 'bot' && this.strategy()) params['strategy'] = this.strategy();
+      this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: params,
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    }, { injector: this.injector });
   }
 
   protected selectMode(id: RunMode): void {
@@ -564,6 +749,8 @@ export class TesterComponent implements OnInit {
     this.errorMsg.set('');
     this.savedRun.set(null);
     this.resultHint.set('');
+    this.progressCurrent.set(0);
+    this.progressTotal.set(0);
     if (this.mode() === 'manual') return this.runManual();
     if (this.mode() === 'bot') return this.runBot();
   }
@@ -634,13 +821,13 @@ export class TesterComponent implements OnInit {
     return cap(days * barsPerDay);
   }
 
-  /** Step 6+ for Bot: call /backtest/run, then locate the produced run on /logs. */
+  /** Step 6+ for Bot: start a streaming backtest run and follow it via SSE. */
   private runBot(): void {
     this.phase.set('running');
     this.runningHint.set(`Running ${this.strategy()} on ${this.summarizedSymbols()}…`);
     this.consoleOutput.set('');
 
-    this.api.runBacktest({
+    this.api.startBacktest({
       source: this.source(),
       symbols: this.finalSymbols(),
       strategy: this.strategy(),
@@ -656,27 +843,101 @@ export class TesterComponent implements OnInit {
       session: this.session(),
       use_cache: true,
     }).subscribe({
-      next: (res) => {
-        this.consoleOutput.set([res.stdout, res.stderr].filter(Boolean).join('\n').trim());
-        if (res.exit_code !== 0) {
-          this.errorMsg.set(res.stderr || 'Backtest exited with non-zero code');
-          this.phase.set('error');
-          return;
-        }
-        // Prefer the runId reported by the backend (parsed from the runner's stdout).
-        // Fall back to scanning /logs only if the runner did not emit it (older builds).
-        if (res.runId) {
-          const platform = res.platform ?? 'tradingview';
-          this.savedRun.set({ platform, id: res.runId });
-          this.resultHint.set(`Saved as ${platform}/${res.runId}.`);
-          this.phase.set('done');
-          return;
-        }
-        this.locateLatestRun();
+      next: ({ runId, platform }) => {
+        // Show the runId immediately so the user can navigate to /logs even
+        // before the run finishes if they want to.
+        this.savedRun.set({ platform, id: runId });
+        this.attachRunStream(runId, platform);
       },
       error: (err) => {
         this.errorMsg.set(err?.error?.error ?? err?.message ?? 'Backtest request failed');
         this.phase.set('error');
+      },
+    });
+  }
+
+  /** Open an EventSource on the run's SSE endpoint and update UI state per event. */
+  private attachRunStream(runId: string, platform: string): void {
+    this.closeRunStream();
+
+    const url = this.api.backtestStreamUrl(runId);
+    const es = new EventSource(url);
+    this.runStream = es;
+    this.runStreamRunId = runId;
+
+    const appendLog = (line: string) => {
+      // Keep the console buffer bounded so very long runs don't lock up the DOM.
+      const prev = this.consoleOutput();
+      const next = prev ? `${prev}\n${line}` : line;
+      const MAX = 200_000;
+      this.consoleOutput.set(next.length > MAX ? next.slice(next.length - MAX) : next);
+    };
+
+    es.addEventListener('log', (e: MessageEvent<string>) => {
+      try {
+        const data = JSON.parse(e.data) as { stream: 'stdout' | 'stderr'; line: string };
+        appendLog(data.line);
+      } catch { /* ignore malformed event */ }
+    });
+
+    es.addEventListener('progress', (e: MessageEvent<string>) => {
+      try {
+        const data = JSON.parse(e.data) as { current: number; total: number; symbol?: string };
+        this.progressCurrent.set(data.current);
+        this.progressTotal.set(data.total);
+        const symbolPart = data.symbol ? ` ${data.symbol}` : '';
+        this.runningHint.set(`Running ${this.strategy()}${symbolPart} (${data.current}/${data.total})…`);
+      } catch { /* ignore */ }
+    });
+
+    es.addEventListener('done', (e: MessageEvent<string>) => {
+      try {
+        const data = JSON.parse(e.data) as { exitCode: number; cancelled: boolean };
+        this.closeRunStream();
+        if (data.cancelled) {
+          this.errorMsg.set('Run was cancelled.');
+          this.phase.set('error');
+          return;
+        }
+        if (data.exitCode !== 0) {
+          this.errorMsg.set(`Backtest exited with code ${data.exitCode}.`);
+          this.phase.set('error');
+          return;
+        }
+        this.resultHint.set(`Saved as ${platform}/${runId}.`);
+        this.phase.set('done');
+      } catch {
+        this.closeRunStream();
+        this.phase.set('error');
+        this.errorMsg.set('Malformed done event from backend.');
+      }
+    });
+
+    es.onerror = () => {
+      // EventSource auto-reconnects; only flag an error if we never finished.
+      if (this.phase() === 'running' && this.runStream === es) {
+        // Allow a brief grace period for the browser's automatic reconnect.
+      }
+    };
+  }
+
+  private closeRunStream(): void {
+    if (this.runStream) {
+      this.runStream.close();
+      this.runStream = null;
+    }
+    this.runStreamRunId = null;
+  }
+
+  /** Cancel an in-flight bot run; the SSE 'done' event will finalize the UI. */
+  protected cancelRun(): void {
+    const runId = this.runStreamRunId ?? this.savedRun()?.id;
+    if (!runId || this.phase() !== 'running') return;
+    this.runningHint.set('Cancelling…');
+    this.api.cancelBacktest(runId).subscribe({
+      next: () => { /* wait for 'done' SSE event to switch phase */ },
+      error: (err) => {
+        this.errorMsg.set(err?.error?.error ?? err?.message ?? 'Cancel request failed');
       },
     });
   }
@@ -705,11 +966,14 @@ export class TesterComponent implements OnInit {
   }
 
   protected reset(): void {
+    this.closeRunStream();
     this.phase.set('config');
     this.consoleOutput.set('');
     this.errorMsg.set('');
     this.savedRun.set(null);
     this.resultHint.set('');
+    this.progressCurrent.set(0);
+    this.progressTotal.set(0);
   }
 
   private applyDefaults(cfg: BacktestConfigResponse): void {

@@ -45,9 +45,7 @@ _All P0 correctness items have been addressed. Remaining work is tracked under P
 - [ ] Step 9 ("Open Report") only appears once the report has been written.
 
 ### P1 — Step 6 progress streaming
-- [ ] Add `GET /api/backtest/run/:runId/stream` (SSE) emitting `{ type: 'progress', bar, total }` and `{ type: 'log', line }` so the Tester can render a real progress bar + console tail.
-- [ ] Wire `runner.ts` (`packages/core/src/backtest/runner.ts`) to emit progress events through a callback that the API forwards to the SSE stream.
-- [ ] Cancel button: `POST /api/backtest/run/:runId/cancel`.
+_Done: `POST /api/backtest/run/start` spawns the runner with `ARPABOX_RUN_ID` and returns `{ runId, platform }`. `GET /api/backtest/run/:runId/stream` emits SSE events (`log`, `progress`, `done`). `POST /api/backtest/run/:runId/cancel` kills the child via `SIGTERM`. `packages/tradingview/src/backtester.ts` now emits `[arpabox] progress=N/total symbol=...` per symbol so the bar advances in real time. The Tester subscribes via `EventSource`, drives a determinate `<mat-progress-bar>`, streams stdout/stderr into the console, and exposes a Cancel button while running._
 
 ### P1 — storage layout migration
 - [ ] Backend: write all Tester runs to `logs/<source>/<mode>/<runId>/` and produce `manifest.json` (`kind: "run"`, `mode`, `source`, `params`).
@@ -61,12 +59,7 @@ _All P0 correctness items have been addressed. Remaining work is tracked under P
 - [ ] Per-source range capabilities (max range, intraday support) already present in the API as `range_capabilities`; surface them in Step 4 (e.g. disable date range when source can't go back further).
 
 ### P2 — UX polish
-- [ ] Preserve Tester selections in `localStorage` so a refresh restores the form.
-- [ ] Add `?mode=&source=&symbol=&tf=...` query params on the Tester page itself for shareable URLs.
-- [ ] Add an icon-only "Re-run" button on Step 9 that re-uses the same params.
-- [ ] Step 5 summary: show the strategy name when mode is Bot.
-- [ ] Inline mini-help on Agent / ML cards explaining what is needed to enable them.
-- [ ] Replace the centred indeterminate `mat-progress-bar` with a friendlier "Loading config…" placeholder on first paint.
+_Done: Tester selections persist via `localStorage` (key `arpabox.tester.form.v1`) and restore on refresh. The wizard mirrors `mode/source/symbol/tf/strategy` to the URL via `router.navigate(..., { replaceUrl: true })` for shareable deep-links; query-param values trump localStorage on first paint. Step 9 now exposes a "Re-run" button that re-issues the run with the same params, the Step 5 summary shows the strategy chip when Bot is selected, the Agent / ML cards carry mini-help tooltips explaining what's missing, and the first-paint indeterminate bar was replaced with a "Loading Tester config…" placeholder._
 
 ### P2 — Agent / ML modes (deferred per plan)
 - [ ] Agent: provider + prompt template fields, `/api/run/.../decision` endpoint, advisory-vs-execute toggle.
@@ -104,8 +97,8 @@ _All P0 chart-screen correctness items addressed: route guard via `autorun=1` is
 ## Backend / API — TODO related to Tester
 
 - [ ] `/api/backtest/run`: return `{ runId, platform }` so the client doesn't have to guess.
-- [ ] `/api/backtest/run/:runId/stream` (SSE): progress + log lines.
-- [ ] `/api/backtest/run/:runId/cancel`: kill the spawned process and clean partial artifacts.
+- [x] `/api/backtest/run/:runId/stream` (SSE): progress + log lines.
+- [x] `/api/backtest/run/:runId/cancel`: kill the spawned process and clean partial artifacts.
 - [ ] Migrate `/api/backtests` listing to scan all modes (`logs/<source>/<mode>/`).
 - [ ] Add `/api/run/config` alias that returns the same shape as `/api/backtest/config` but documented for the Tester (so the contract is decoupled from "backtest").
 - [ ] Validate `range_*` fields server-side (today only `source`, `symbols`, `script`, `session`, `period` are checked).

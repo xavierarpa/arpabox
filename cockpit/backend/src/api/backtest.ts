@@ -1,9 +1,10 @@
 /** Backtest API — config defaults, symbols, scripts, and execution. */
 
 import { Hono } from 'hono';
+import { streamSSE } from 'hono/streaming';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { getSettings } from '../config.js';
 
 const backtest = new Hono();
@@ -203,5 +204,226 @@ function buildCmd(req: BacktestRunReq, _root: string): string[] {
 
   return cmd;
 }
+
+// ── Async run lifecycle (start / stream / cancel / status) ─────────────────
+
+interface RunSession {
+  runId: string;
+  platform: string;
+  child: ChildProcess;
+  startedAt: number;
+  stdoutBuf: string;
+  stderrBuf: string;
+  /** Latest progress reported by the child, parsed from `[arpabox] progress=N/T`. */
+  progress: { current: number; total: number } | null;
+  /** Set once the child has exited. */
+  exit: { code: number; cancelled: boolean } | null;
+  /** Listeners attached by /stream subscribers. Cleared on session pruning. */
+  listeners: Set<(evt: RunStreamEvent) => void>;
+}
+
+type RunStreamEvent =
+  | { type: 'log';       stream: 'stdout' | 'stderr'; line: string }
+  | { type: 'progress';  current: number; total: number; symbol?: string }
+  | { type: 'done';      exitCode: number; cancelled: boolean };
+
+/**
+ * In-memory map of active runs. Sessions are kept for 10 minutes after exit
+ * so a late-attaching SSE client can still replay the buffered output.
+ */
+const RUN_SESSIONS = new Map<string, RunSession>();
+const SESSION_TTL_MS = 10 * 60 * 1000;
+
+function pruneExpiredSessions(): void {
+  const now = Date.now();
+  for (const [id, sess] of RUN_SESSIONS) {
+    if (sess.exit && now - sess.startedAt > SESSION_TTL_MS) {
+      RUN_SESSIONS.delete(id);
+    }
+  }
+}
+
+function generateRunId(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
+}
+
+/** Append `chunk` to `buf`, emit completed lines via `onLine`, return remaining tail. */
+function emitLines(buf: string, chunk: string, onLine: (line: string) => void): string {
+  const merged = buf + chunk;
+  const parts = merged.split(/\r?\n/);
+  const tail = parts.pop() ?? '';
+  for (const line of parts) onLine(line);
+  return tail;
+}
+
+function broadcast(sess: RunSession, evt: RunStreamEvent): void {
+  for (const fn of sess.listeners) {
+    try { fn(evt); } catch { /* ignore listener errors */ }
+  }
+}
+
+backtest.post('/backtest/run/start', async (c) => {
+  pruneExpiredSessions();
+
+  const req = await c.req.json<BacktestRunReq>();
+  if (!SOURCES.has(req.source)) return c.json({ error: `Invalid source: ${req.source}` }, 400);
+  for (const sym of req.symbols ?? []) {
+    if (!SAFE_SYMBOL.test(sym)) return c.json({ error: `Invalid symbol: ${sym}` }, 400);
+  }
+  if (req.strategy && !SAFE_SCRIPT.test(req.strategy)) {
+    return c.json({ error: `Invalid script: ${req.strategy}` }, 400);
+  }
+  if (req.session && !SESSIONS.has(req.session)) {
+    return c.json({ error: `Invalid session: ${req.session}` }, 400);
+  }
+  const period = req.period ?? '1m';
+  if (!(period in TIMEFRAME_MAP)) {
+    return c.json({ error: `Invalid period: ${period}` }, 400);
+  }
+
+  if (req.source !== 'yahoo') {
+    return c.json({
+      error: `Backtest for source "${req.source}" is not yet available in the TypeScript runtime. Use the "Yahoo Finance" source — eToro and MT5 are pending TypeScript port.`,
+    }, 400);
+  }
+
+  const s = getSettings();
+  const cwd = resolve(s.workspaceRoot, SOURCE_CWD[req.source] ?? SOURCE_CWD.yahoo);
+  const cmd = buildCmd(req, s.workspaceRoot);
+  const runId = generateRunId();
+
+  const child = spawn('node', cmd, {
+    cwd,
+    env: { ...process.env, ARPABOX_RUN_ID: runId },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  const sess: RunSession = {
+    runId, platform: 'tradingview', child,
+    startedAt: Date.now(),
+    stdoutBuf: '', stderrBuf: '',
+    progress: null, exit: null,
+    listeners: new Set(),
+  };
+  RUN_SESSIONS.set(runId, sess);
+
+  child.stdout?.setEncoding('utf-8');
+  child.stderr?.setEncoding('utf-8');
+
+  child.stdout?.on('data', (chunk: string) => {
+    sess.stdoutBuf = emitLines(sess.stdoutBuf, chunk, (line) => {
+      broadcast(sess, { type: 'log', stream: 'stdout', line });
+      const m = /\[arpabox\]\s+progress=(\d+)\/(\d+)(?:\s+symbol=(\S+))?/.exec(line);
+      if (m) {
+        const current = Number(m[1]);
+        const total = Number(m[2]);
+        sess.progress = { current, total };
+        broadcast(sess, { type: 'progress', current, total, symbol: m[3] });
+      }
+    });
+  });
+
+  child.stderr?.on('data', (chunk: string) => {
+    sess.stderrBuf = emitLines(sess.stderrBuf, chunk, (line) => {
+      broadcast(sess, { type: 'log', stream: 'stderr', line });
+    });
+  });
+
+  child.on('exit', (code, signal) => {
+    // Drain trailing partials (no newline at EOF).
+    if (sess.stdoutBuf) { broadcast(sess, { type: 'log', stream: 'stdout', line: sess.stdoutBuf }); sess.stdoutBuf = ''; }
+    if (sess.stderrBuf) { broadcast(sess, { type: 'log', stream: 'stderr', line: sess.stderrBuf }); sess.stderrBuf = ''; }
+    const cancelled = signal === 'SIGTERM' || signal === 'SIGKILL';
+    const exitCode = cancelled ? 130 : (code ?? 1);
+    sess.exit = { code: exitCode, cancelled };
+    broadcast(sess, { type: 'done', exitCode, cancelled });
+  });
+
+  child.on('error', (err) => {
+    sess.stderrBuf = '';
+    broadcast(sess, { type: 'log', stream: 'stderr', line: `spawn error: ${err.message}` });
+    sess.exit = { code: 1, cancelled: false };
+    broadcast(sess, { type: 'done', exitCode: 1, cancelled: false });
+  });
+
+  return c.json({ runId, platform: sess.platform });
+});
+
+backtest.get('/backtest/run/:runId/stream', (c) => {
+  const runId = c.req.param('runId');
+  const sess = RUN_SESSIONS.get(runId);
+  if (!sess) return c.json({ error: `Unknown runId: ${runId}` }, 404);
+
+  return streamSSE(c, async (stream) => {
+    let closed = false;
+    const send = async (evt: RunStreamEvent) => {
+      if (closed) return;
+      try {
+        await stream.writeSSE({ event: evt.type, data: JSON.stringify(evt) });
+      } catch {
+        closed = true;
+      }
+    };
+
+    const listener = (evt: RunStreamEvent) => { void send(evt); };
+    sess.listeners.add(listener);
+
+    // If the session already finished, replay buffered state and end.
+    if (sess.exit) {
+      if (sess.progress) {
+        await send({ type: 'progress', current: sess.progress.current, total: sess.progress.total });
+      }
+      await send({ type: 'done', exitCode: sess.exit.code, cancelled: sess.exit.cancelled });
+      sess.listeners.delete(listener);
+      return;
+    }
+
+    if (sess.progress) {
+      await send({ type: 'progress', current: sess.progress.current, total: sess.progress.total });
+    }
+
+    // Keep the stream open until the child finishes (a 'done' event closes it).
+    await new Promise<void>((resolveP) => {
+      const closer = (evt: RunStreamEvent) => {
+        if (evt.type === 'done') {
+          sess.listeners.delete(closer);
+          resolveP();
+        }
+      };
+      sess.listeners.add(closer);
+      stream.onAbort(() => {
+        closed = true;
+        sess.listeners.delete(listener);
+        sess.listeners.delete(closer);
+        resolveP();
+      });
+    });
+
+    sess.listeners.delete(listener);
+  });
+});
+
+backtest.post('/backtest/run/:runId/cancel', (c) => {
+  const runId = c.req.param('runId');
+  const sess = RUN_SESSIONS.get(runId);
+  if (!sess) return c.json({ error: `Unknown runId: ${runId}` }, 404);
+  if (sess.exit) return c.json({ ok: true, alreadyExited: true });
+  try { sess.child.kill('SIGTERM'); } catch { /* best effort */ }
+  return c.json({ ok: true });
+});
+
+backtest.get('/backtest/run/:runId', (c) => {
+  const runId = c.req.param('runId');
+  const sess = RUN_SESSIONS.get(runId);
+  if (!sess) return c.json({ error: `Unknown runId: ${runId}` }, 404);
+  return c.json({
+    runId: sess.runId,
+    platform: sess.platform,
+    progress: sess.progress,
+    exit: sess.exit,
+    startedAt: sess.startedAt,
+  });
+});
 
 export default backtest;

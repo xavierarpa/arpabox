@@ -123,6 +123,18 @@ export interface BacktestRunResponse {
   platform?: string;
 }
 
+/** Response from the async `/backtest/run/start` endpoint. */
+export interface BacktestStartResponse {
+  runId: string;
+  platform: string;
+}
+
+/** SSE event payloads emitted by `/backtest/run/<runId>/stream`. */
+export type BacktestStreamEvent =
+  | { type: 'log'; stream: 'stdout' | 'stderr'; line: string }
+  | { type: 'progress'; current: number; total: number; symbol?: string }
+  | { type: 'done'; exitCode: number; cancelled: boolean };
+
 export interface AccountReportSaveResponse {
   ok: boolean;
   kind: 'account-report';
@@ -419,6 +431,26 @@ export class ApiService {
 
   runBacktest(req: BacktestRunRequest): Observable<BacktestRunResponse> {
     return this.http.post<BacktestRunResponse>(`${this.base}/backtest/run`, req);
+  }
+
+  /**
+   * Start a backtest asynchronously. Returns immediately with the runId; the
+   * caller should subscribe to `/backtest/run/<runId>/stream` (SSE) for
+   * progress, log lines, and the `done` event.
+   */
+  startBacktest(req: BacktestRunRequest): Observable<BacktestStartResponse> {
+    return this.http.post<BacktestStartResponse>(`${this.base}/backtest/run/start`, req);
+  }
+
+  /** Build the SSE URL for an in-flight backtest run. */
+  backtestStreamUrl(runId: string): string {
+    return `${this.base}/backtest/run/${encodeURIComponent(runId)}/stream`;
+  }
+
+  cancelBacktest(runId: string): Observable<{ ok: boolean; alreadyExited?: boolean }> {
+    return this.http.post<{ ok: boolean; alreadyExited?: boolean }>(
+      `${this.base}/backtest/run/${encodeURIComponent(runId)}/cancel`, {},
+    );
   }
 
   // --- Pines ---
