@@ -23,7 +23,7 @@ import { MatSliderModule } from '@angular/material/slider';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { FormsModule } from '@angular/forms';
 import { KeyValuePipe, DecimalPipe, UpperCasePipe } from '@angular/common';
-import { RouterLink, ActivatedRoute } from '@angular/router';
+import { RouterLink, ActivatedRoute, Router } from '@angular/router';
 import {
   ApiService,
 } from '../../core/api.service';
@@ -97,6 +97,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly pineEvaluator = inject(PineEvaluatorService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   // Chart
   private chartManager = new ChartManager();
@@ -445,6 +446,13 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   readonly tradePanelRef = viewChild<TradePanelComponent>('tradePanel');
 
   ngOnInit(): void {
+    // The Simulator page is now chart-only. Configuration lives on /run.
+    // If the user reached /simulator without the wizard handoff, send them there.
+    if (this.route.snapshot.queryParamMap.get('autorun') !== '1') {
+      this.router.navigate(['/run'], { replaceUrl: true });
+      return;
+    }
+
     this.api.getSimulatorConfig().subscribe({
       next: (cfg) => {
         this.config.set(cfg);
@@ -485,19 +493,8 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   // ── Navigation ─────────────────────────────────────────
 
   backToConfig(): void {
-    this._clearPendingPriceLines();
-    this.drawingManager.detach();
-    this.resizeObserver?.disconnect();
-    this.resizeObserver = null;
-    this.pineArtifacts.set(null);
-    this.simResult.set(null);
-    this.currentBar.set(0);
-    this.chartCandles = [];
-    this.chartVolumes = [];
-    this.manualTrades.set([]);
-    this.manualTradeCounter = 0;
-    this.chartManager.destroy();
-    this.phase.set('config');
+    // Configuration lives on /run; go back to the wizard.
+    this.router.navigate(['/run']);
   }
 
   // ── Symbol ──────────────────────────────────────────────
