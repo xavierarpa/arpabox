@@ -449,8 +449,12 @@ export class SimulatorComponent implements OnInit, OnDestroy {
       next: (cfg) => {
         this.config.set(cfg);
         this._applyDefaults(cfg);
-        this._applyQueryParamPrefill();
+        const autoRun = this._applyQueryParamPrefill();
         this.loading.set(false);
+        if (autoRun && this.canRun()) {
+          // Delay to allow change detection to settle the chart container view.
+          queueMicrotask(() => this.runSimulation());
+        }
       },
       error: () => this.loading.set(false),
     });
@@ -572,7 +576,11 @@ export class SimulatorComponent implements OnInit, OnDestroy {
         this._initChart(result);
       },
       error: (err) => {
-        this.errorMsg.set(err?.error?.detail ?? 'Simulation failed');
+        const msg = err?.error?.error
+          ?? err?.error?.detail
+          ?? err?.message
+          ?? 'Simulation failed';
+        this.errorMsg.set(msg);
         this.phase.set('config');
       },
     });
@@ -1662,8 +1670,11 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     this.useCache.set((d['use_cache'] as boolean) ?? true);
   }
 
-  /** Override defaults from `/run` wizard query params (manual handoff). */
-  private _applyQueryParamPrefill(): void {
+  /**
+   * Override defaults from `/run` wizard query params (manual handoff).
+   * Returns true when the wizard requested an auto-run (`autorun=1`).
+   */
+  private _applyQueryParamPrefill(): boolean {
     const qp = this.route.snapshot.queryParamMap;
     const src = qp.get('source'); if (src) this.source.set(src);
     const sym = qp.get('symbol'); if (sym) this.selectedSymbol.set(sym);
@@ -1673,6 +1684,12 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     const risk = qp.get('risk_pct'); if (risk) this.riskPct.set(Number(risk));
     const maxT = qp.get('max_trades'); if (maxT) this.maxTrades.set(Number(maxT));
     const sess = qp.get('session'); if (sess) this.session.set(sess);
+    // Manual handoff from /run page: no strategy → manual mode.
+    if (qp.get('autorun') === '1') {
+      this.strategy.set('');
+      return true;
+    }
+    return false;
   }
 
   // ── Template helpers ────────────────────────────────────

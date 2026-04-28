@@ -511,6 +511,7 @@ export class RunComponent implements OnInit {
         risk_pct: this.riskPct(),
         max_trades: this.maxTrades(),
         session: this.session(),
+        autorun: 1,
       },
     });
   }
