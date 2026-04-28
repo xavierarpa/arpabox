@@ -72,7 +72,7 @@ function shortDateRange(start?: string, end?: string): string {
           <div class="empty-state">
             <mat-icon>science</mat-icon>
             <p>No logs found.</p>
-            <a mat-flat-button color="primary" routerLink="/backtest">
+            <a mat-flat-button color="primary" routerLink="/run">
               <mat-icon>play_arrow</mat-icon>
               Run your first backtest
             </a>
@@ -212,6 +212,10 @@ function shortDateRange(start?: string, end?: string): string {
                 }
                 <mat-card-subtitle>
                   <span>{{ run.platform }}</span>
+                  @if (run.manifest?.mode; as md) {
+                    <span class="sep">·</span>
+                    <span class="mode-tag" [class]="'mode-' + md">{{ md }}</span>
+                  }
                   @if (run.summary; as s) {
                     @if (shortPeriod(s.period); as tf) {
                       <span class="sep">·</span>
@@ -369,6 +373,14 @@ function shortDateRange(start?: string, end?: string): string {
       font-size: 10px; padding: 1px 6px; border-radius: 6px; text-transform: uppercase;
       background: rgba(76, 175, 80, 0.18); color: var(--ab-profit, #4caf50);
       &.real { background: rgba(244, 67, 54, 0.18); color: var(--ab-loss, #ef5350); }
+    }
+    .mode-tag {
+      font-size: 10px; padding: 1px 6px; border-radius: 6px; text-transform: uppercase;
+      background: rgba(120, 144, 156, 0.2); color: var(--ab-text-secondary);
+      &.mode-bot { background: rgba(33, 150, 243, 0.18); color: #64b5f6; }
+      &.mode-manual { background: rgba(255, 167, 38, 0.18); color: #ffb74d; }
+      &.mode-agent { background: rgba(156, 39, 176, 0.18); color: #ba68c8; }
+      &.mode-ml { background: rgba(0, 188, 212, 0.18); color: #4dd0e1; }
     }
     .warn-line {
       display: flex; align-items: center; gap: 6px; margin-top: 6px;

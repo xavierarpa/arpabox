@@ -1,0 +1,23 @@
+{
+  // Compiles the workspace-root `pine-runtime.ts` into `pine-runtime.js`
+  // here next to the generated JS strategies, so that
+  // `require('./pine-runtime')` resolves at Node runtime.
+  //
+  // Run with:  npx tsc -p scripts/pines/js/tsconfig.runtime.json
+  // (or via the `build:pine-runtime` script in scripts/tools/package.json).
+  "compilerOptions": {
+    "module": "commonjs",
+    "target": "es2020",
+    "outDir": ".",
+    "rootDir": "../../..",
+    "esModuleInterop": true,
+    "downlevelIteration": true,
+    "skipLibCheck": true,
+    "declaration": false,
+    "sourceMap": false,
+    "strict": false
+  },
+  "files": [
+    "../../../pine-runtime.ts"
+  ]
+}

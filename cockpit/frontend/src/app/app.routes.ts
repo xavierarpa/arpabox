@@ -17,14 +17,14 @@ export const routes: Routes = [
       import('./pages/operate/operate.component').then(m => m.OperateComponent),
   },
   {
+    path: 'run',
+    loadComponent: () =>
+      import('./pages/run/run.component').then(m => m.RunComponent),
+  },
+  {
     path: 'simulator',
     loadComponent: () =>
       import('./pages/simulator/simulator.component').then(m => m.SimulatorComponent),
-  },
-  {
-    path: 'backtest',
-    loadComponent: () =>
-      import('./pages/backtest/backtest.component').then(m => m.BacktestComponent),
   },
   {
     path: 'logs',

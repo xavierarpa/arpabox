@@ -25,6 +25,12 @@ export declare class TerminalManager {
     shutdown(): Promise<void>;
     private requireInstance;
     private killPortableProcess;
+    /**
+     * Remove cached login state so MT5 honors the [Login] block in bridge.ini.
+     * Without this, MT5 prefers `accounts.dat` and pops the Login dialog
+     * instead of logging in silently with our provisioned credentials.
+     */
+    private stripLoginCache;
     private allocatePort;
     private setupPortableDir;
     private deployEA;

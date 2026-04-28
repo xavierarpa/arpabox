@@ -23,7 +23,7 @@ import { MatSliderModule } from '@angular/material/slider';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { FormsModule } from '@angular/forms';
 import { KeyValuePipe, DecimalPipe, UpperCasePipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { RouterLink, ActivatedRoute } from '@angular/router';
 import {
   ApiService,
 } from '../../core/api.service';
@@ -96,6 +96,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly pineEvaluator = inject(PineEvaluatorService);
+  private readonly route = inject(ActivatedRoute);
 
   // Chart
   private chartManager = new ChartManager();
@@ -448,6 +449,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
       next: (cfg) => {
         this.config.set(cfg);
         this._applyDefaults(cfg);
+        this._applyQueryParamPrefill();
         this.loading.set(false);
       },
       error: () => this.loading.set(false),
@@ -1658,6 +1660,19 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     this.maxTrades.set((d['max_trades'] as number) ?? 3);
     this.session.set((d['session'] as string) ?? 'always');
     this.useCache.set((d['use_cache'] as boolean) ?? true);
+  }
+
+  /** Override defaults from `/run` wizard query params (manual handoff). */
+  private _applyQueryParamPrefill(): void {
+    const qp = this.route.snapshot.queryParamMap;
+    const src = qp.get('source'); if (src) this.source.set(src);
+    const sym = qp.get('symbol'); if (sym) this.selectedSymbol.set(sym);
+    const tf = qp.get('timeframe'); if (tf) this.period.set(tf);
+    const count = qp.get('count'); if (count) this.count.set(Number(count));
+    const cap = qp.get('capital'); if (cap) this.capital.set(Number(cap));
+    const risk = qp.get('risk_pct'); if (risk) this.riskPct.set(Number(risk));
+    const maxT = qp.get('max_trades'); if (maxT) this.maxTrades.set(Number(maxT));
+    const sess = qp.get('session'); if (sess) this.session.set(sess);
   }
 
   // ── Template helpers ────────────────────────────────────

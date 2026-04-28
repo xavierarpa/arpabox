@@ -12,6 +12,7 @@ import { analyze, analyzeMulti, type AnalysisResult } from './analyzer.js';
 import { scan, scanReport } from './scanner.js';
 import { backtestComparison } from './backtester.js';
 import { getLatestPrice } from './data.js';
+import { makeRunPine } from './runtime/pine-adapter.js';
 
 function formatAnalysis(r: AnalysisResult): string {
   const trend = r.trend === 'BULLISH' ? '🟢 BULLISH' : r.trend === 'BEARISH' ? '🔴 BEARISH' : '⚪ UNDEFINED';
@@ -33,8 +34,7 @@ function formatAnalysis(r: AnalysisResult): string {
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 function getRunPine(): PineEngineRunFn {
-  // TODO: wire up PineEngine JS adapter once pine2js runtime is ready
-  throw new Error('PineEngine JS runtime not yet wired. Pass runPine adapter.');
+  return makeRunPine();
 }
 
 const program = new Command()

@@ -78,8 +78,20 @@ backtest.get('/backtest/config', (c) => {
   const root = s.workspaceRoot;
   const bt = cfg.backtest ?? {};
 
+  // Only "yahoo" is supported in the TS runtime today (eToro/MT5 ports pending).
+  // If the configured default points to a disabled source, fall back to yahoo
+  // so the form always opens on something that actually runs.
+  const ENABLED_SOURCES = new Set(['yahoo']);
+  const requestedSource = (bt.source as string) ?? 'yahoo';
+  const effectiveSource = ENABLED_SOURCES.has(requestedSource) ? requestedSource : 'yahoo';
+  if (effectiveSource !== requestedSource) {
+    console.warn(
+      `[backtest/config] arpabox.toml default source "${requestedSource}" is not enabled in the TS runtime; falling back to "yahoo".`,
+    );
+  }
+
   const defaults: Record<string, unknown> = {
-    source: bt.source ?? 'yahoo', symbols: bt.symbols ?? ['GOLD.24-7'],
+    source: effectiveSource, symbols: bt.symbols ?? ['GOLD.24-7'],
     period: bt.period ?? '1m', count: bt.count ?? 1000,
     range_mode: bt.range_mode ?? 'count', range_period: bt.range_period ?? '1y',
     range_start: bt.range_start ?? '', range_end: bt.range_end ?? '',
@@ -139,7 +151,7 @@ backtest.post('/backtest/run', async (c) => {
   if (req.source !== 'yahoo') {
     return c.json({
       exit_code: 1, stdout: '',
-      stderr: `Backtest for source "${req.source}" is not yet available in the TypeScript runtime. Only "yahoo" (TradingView) is currently supported.`,
+      stderr: `Backtest for source "${req.source}" is not yet available in the TypeScript runtime. Use the "Yahoo Finance" source — eToro and MT5 are pending TypeScript port (see TODO.md).`,
     });
   }
 

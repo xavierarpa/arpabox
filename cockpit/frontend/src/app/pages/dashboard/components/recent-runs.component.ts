@@ -19,7 +19,7 @@ import { DashboardRunEntry } from '../models/dashboard.models';
       </mat-card-header>
       <mat-card-content>
         @if (runs().length === 0) {
-          <p class="empty">No backtests yet. <a routerLink="/backtest">Run your first backtest →</a></p>
+          <p class="empty">No backtests yet. <a routerLink="/run">Run your first backtest →</a></p>
         } @else {
           <div class="runs-table">
             <div class="row header">

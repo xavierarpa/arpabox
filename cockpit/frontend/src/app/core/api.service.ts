@@ -61,6 +61,19 @@ export interface EnvCheckResult {
   accounts: EnvCheckItem[];
 }
 
+export interface RunManifest {
+  kind: 'run';
+  schema_version: number;
+  name: string;
+  mode: string;
+  source: string;
+  symbol: string | null;
+  generated_at: string;
+  params: Record<string, unknown>;
+  date_start?: string;
+  date_end?: string;
+}
+
 export interface BacktestRun {
   id: string;
   platform: string;
@@ -68,6 +81,7 @@ export interface BacktestRun {
   has_tradeviewer: boolean;
   has_report: boolean;
   summary: BacktestSummary | null;
+  manifest: RunManifest | null;
   symbols: string[];
 }
 
@@ -439,7 +453,13 @@ export class ApiService {
 
   saveSimulatorReport(body: {
     name: string;
+    source?: string;
+    mode?: string;
     symbol: string;
+    timeframe?: string;
+    count?: number;
+    strategy?: string;
+    strategy_inputs?: Record<string, unknown>;
     candles: unknown[];
     trades: unknown[];
     summary: unknown;
