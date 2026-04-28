@@ -74,7 +74,10 @@ interface ModeOption {
       <!-- Step 2 — Source -->
       <section class="step">
         <h2><span class="step-num">2</span> Data Source</h2>
-        <mat-chip-listbox [(ngModel)]="sourceModel" hideSingleSelectionIndicator>
+        <mat-chip-listbox
+          [ngModel]="source()"
+          (ngModelChange)="selectSource($event)"
+          hideSingleSelectionIndicator>
           @for (s of sources(); track s.id) {
             <mat-chip-option [value]="s.id" [disabled]="!s.enabled || !sourceAllowedForMode(s.id)">
               {{ s.label }}
@@ -94,15 +97,20 @@ interface ModeOption {
         <mat-form-field appearance="outline" class="full-width">
           <mat-label>{{ mode() === 'manual' ? 'Symbol' : 'Symbols' }}</mat-label>
           @if (mode() === 'manual') {
-            <mat-select [(ngModel)]="symbolSingle">
+            <mat-select
+              [ngModel]="symbolSingle()"
+              (ngModelChange)="symbolSingle.set($event)">
               @for (sym of availableSymbols(); track sym.symbol) {
-                <mat-option [value]="sym.symbol">{{ sym.label }} ({{ sym.symbol }})</mat-option>
+                <mat-option [value]="sym.symbol">{{ sym.label }}</mat-option>
               }
             </mat-select>
           } @else {
-            <mat-select [(ngModel)]="symbolMulti" multiple>
+            <mat-select
+              [ngModel]="symbolMulti()"
+              (ngModelChange)="symbolMulti.set($event)"
+              multiple>
               @for (sym of availableSymbols(); track sym.symbol) {
-                <mat-option [value]="sym.symbol">{{ sym.label }} ({{ sym.symbol }})</mat-option>
+                <mat-option [value]="sym.symbol">{{ sym.label }}</mat-option>
               }
             </mat-select>
           }
@@ -115,7 +123,9 @@ interface ModeOption {
         <div class="meta-grid">
           <mat-form-field appearance="outline">
             <mat-label>Timeframe</mat-label>
-            <mat-select [(ngModel)]="timeframeModel">
+            <mat-select
+              [ngModel]="timeframe()"
+              (ngModelChange)="timeframe.set($event)">
               @for (tf of timeframes(); track tf) {
                 <mat-option [value]="tf">{{ tf }}</mat-option>
               }
@@ -124,7 +134,9 @@ interface ModeOption {
 
           <mat-form-field appearance="outline">
             <mat-label>Range mode</mat-label>
-            <mat-select [(ngModel)]="rangeModeModel">
+            <mat-select
+              [ngModel]="rangeMode()"
+              (ngModelChange)="rangeMode.set($event)">
               <mat-option value="count">Last N candles</mat-option>
               <mat-option value="period">Period</mat-option>
               <mat-option value="dates">Date range</mat-option>
@@ -135,13 +147,18 @@ interface ModeOption {
             @case ('count') {
               <mat-form-field appearance="outline">
                 <mat-label>Count</mat-label>
-                <input matInput type="number" [(ngModel)]="countModel" min="100" max="50000">
+                <input matInput type="number"
+                  [ngModel]="count()"
+                  (ngModelChange)="count.set(+$event)"
+                  min="100" max="50000">
               </mat-form-field>
             }
             @case ('period') {
               <mat-form-field appearance="outline">
                 <mat-label>Period</mat-label>
-                <mat-select [(ngModel)]="rangePeriodModel">
+                <mat-select
+                  [ngModel]="rangePeriod()"
+                  (ngModelChange)="rangePeriod.set($event)">
                   @for (p of rangePeriods(); track p) {
                     <mat-option [value]="p">{{ p }}</mat-option>
                   }
@@ -151,33 +168,48 @@ interface ModeOption {
             @case ('dates') {
               <mat-form-field appearance="outline">
                 <mat-label>Start (YYYY-MM-DD)</mat-label>
-                <input matInput [(ngModel)]="startDateModel">
+                <input matInput
+                  [ngModel]="startDate()"
+                  (ngModelChange)="startDate.set($event)">
               </mat-form-field>
               <mat-form-field appearance="outline">
                 <mat-label>End (YYYY-MM-DD)</mat-label>
-                <input matInput [(ngModel)]="endDateModel">
+                <input matInput
+                  [ngModel]="endDate()"
+                  (ngModelChange)="endDate.set($event)">
               </mat-form-field>
             }
           }
 
           <mat-form-field appearance="outline">
             <mat-label>Capital</mat-label>
-            <input matInput type="number" [(ngModel)]="capitalModel" min="100">
+            <input matInput type="number"
+              [ngModel]="capital()"
+              (ngModelChange)="capital.set(+$event)"
+              min="100">
           </mat-form-field>
 
           <mat-form-field appearance="outline">
             <mat-label>Risk %</mat-label>
-            <input matInput type="number" [(ngModel)]="riskPctModel" min="0.01" max="100" step="0.1">
+            <input matInput type="number"
+              [ngModel]="riskPct()"
+              (ngModelChange)="riskPct.set(+$event)"
+              min="0.01" max="100" step="0.1">
           </mat-form-field>
 
           <mat-form-field appearance="outline">
             <mat-label>Max trades</mat-label>
-            <input matInput type="number" [(ngModel)]="maxTradesModel" min="1" max="100">
+            <input matInput type="number"
+              [ngModel]="maxTrades()"
+              (ngModelChange)="maxTrades.set(+$event)"
+              min="1" max="100">
           </mat-form-field>
 
           <mat-form-field appearance="outline">
             <mat-label>Session</mat-label>
-            <mat-select [(ngModel)]="sessionModel">
+            <mat-select
+              [ngModel]="session()"
+              (ngModelChange)="session.set($event)">
               @for (s of sessions(); track s.value) {
                 <mat-option [value]="s.value">{{ s.label }}</mat-option>
               }
@@ -187,7 +219,9 @@ interface ModeOption {
           @if (mode() === 'bot') {
             <mat-form-field appearance="outline" class="span-2">
               <mat-label>Strategy script</mat-label>
-              <mat-select [(ngModel)]="strategyModel">
+              <mat-select
+                [ngModel]="strategy()"
+                (ngModelChange)="strategy.set($event)">
                 @for (s of scripts(); track s) {
                   <mat-option [value]="s">{{ s }}</mat-option>
                 }
@@ -368,35 +402,23 @@ export class RunComponent implements OnInit {
 
   // Step 2 — source
   protected source = signal<string>('yahoo');
-  protected sourceModel: string = 'yahoo';
 
   // Step 3 — instruments
-  protected symbolSingle = '';
-  protected symbolMulti: string[] = [];
+  protected symbolSingle = signal<string>('');
+  protected symbolMulti = signal<string[]>([]);
 
   // Step 4 — metadata
   protected timeframe = signal('1H');
-  protected timeframeModel = '1H';
   protected rangeMode = signal<RunRangeMode>('count');
-  protected rangeModeModel: RunRangeMode = 'count';
   protected count = signal(1000);
-  protected countModel = 1000;
   protected rangePeriod = signal('1y');
-  protected rangePeriodModel = '1y';
   protected startDate = signal('');
-  protected startDateModel = '';
   protected endDate = signal('');
-  protected endDateModel = '';
   protected capital = signal(10_000);
-  protected capitalModel = 10_000;
   protected riskPct = signal(1);
-  protected riskPctModel = 1;
   protected maxTrades = signal(3);
-  protected maxTradesModel = 3;
   protected session = signal('always');
-  protected sessionModel = 'always';
   protected strategy = signal('');
-  protected strategyModel = '';
 
   // Step 6+ state
   protected runningHint = signal('Starting…');
@@ -444,8 +466,8 @@ export class RunComponent implements OnInit {
 
   protected finalSymbols = computed(() =>
     this.mode() === 'manual'
-      ? (this.symbolSingle ? [this.symbolSingle] : [])
-      : this.symbolMulti,
+      ? (this.symbolSingle() ? [this.symbolSingle()] : [])
+      : this.symbolMulti(),
   );
 
   ngOnInit(): void {
@@ -466,10 +488,31 @@ export class RunComponent implements OnInit {
   protected selectMode(id: RunMode): void {
     if (!this.modes.find(m => m.id === id)?.enabled) return;
     this.mode.set(id);
-    // Manual: ensure we have a single source supported; symbols list will refresh.
-    if (id === 'manual' && this.symbolMulti.length > 0) {
-      this.symbolSingle = this.symbolMulti[0];
+
+    // Manual allows a single instrument: collapse multi-select to its first value.
+    if (id === 'manual' && this.symbolMulti().length > 0) {
+      this.symbolSingle.set(this.symbolMulti()[0]);
     }
+
+    // If the current source is no longer allowed for this mode, switch to the
+    // first source that is both enabled and allowed.
+    if (!this.sourceAllowedForMode(this.source())) {
+      const fallback = this.sources().find(
+        s => s.enabled && this.sourceAllowedForMode(s.id),
+      );
+      if (fallback) this.selectSource(fallback.id);
+    }
+  }
+
+  protected selectSource(id: string): void {
+    if (!id || id === this.source()) return;
+    const opt = this.sources().find(s => s.id === id);
+    if (!opt?.enabled || !this.sourceAllowedForMode(id)) return;
+    this.source.set(id);
+    // Symbol catalogues differ per source: reset the picker so the user
+    // sees the new list and the validation flags “pick one” again.
+    this.symbolSingle.set('');
+    this.symbolMulti.set([]);
   }
 
   protected sourceAllowedForMode(srcId: string): boolean {
@@ -479,22 +522,7 @@ export class RunComponent implements OnInit {
   }
 
   protected run(): void {
-    // Sync ngModels to signals (single source of truth).
-    this.source.set(this.sourceModel);
-    this.timeframe.set(this.timeframeModel);
-    this.rangeMode.set(this.rangeModeModel);
-    this.count.set(this.countModel);
-    this.rangePeriod.set(this.rangePeriodModel);
-    this.startDate.set(this.startDateModel);
-    this.endDate.set(this.endDateModel);
-    this.capital.set(this.capitalModel);
-    this.riskPct.set(this.riskPctModel);
-    this.maxTrades.set(this.maxTradesModel);
-    this.session.set(this.sessionModel);
-    this.strategy.set(this.strategyModel);
-
     if (this.validationError()) return;
-
     if (this.mode() === 'manual') return this.runManual();
     if (this.mode() === 'bot') return this.runBot();
   }
@@ -590,31 +618,21 @@ export class RunComponent implements OnInit {
     const d = cfg.defaults ?? {};
     const requested = (d['source'] as string) ?? 'yahoo';
     const opt = cfg.sources.find(s => s.id === requested);
-    const src = opt?.enabled ? requested : (cfg.sources.find(s => s.enabled)?.id ?? 'yahoo');
-    this.source.set(src); this.sourceModel = src;
+    const src = opt?.enabled && this.sourceAllowedForMode(requested)
+      ? requested
+      : (cfg.sources.find(s => s.enabled && this.sourceAllowedForMode(s.id))?.id ?? 'yahoo');
+    this.source.set(src);
 
-    const tf = (d['period'] as string) ?? '1H';
-    this.timeframe.set(tf); this.timeframeModel = tf;
-
-    const cnt = (d['count'] as number) ?? 1000;
-    this.count.set(cnt); this.countModel = cnt;
-
-    const cap = (d['capital'] as number) ?? 10_000;
-    this.capital.set(cap); this.capitalModel = cap;
-
-    const risk = ((d['risk_pct'] as number) ?? 0.01) * 100;
-    this.riskPct.set(risk); this.riskPctModel = risk;
-
-    const maxT = (d['max_trades'] as number) ?? 3;
-    this.maxTrades.set(maxT); this.maxTradesModel = maxT;
-
-    const sess = (d['session'] as string) ?? 'always';
-    this.session.set(sess); this.sessionModel = sess;
+    this.timeframe.set((d['period'] as string) ?? '1H');
+    this.count.set((d['count'] as number) ?? 1000);
+    this.capital.set((d['capital'] as number) ?? 10_000);
+    this.riskPct.set(((d['risk_pct'] as number) ?? 0.01) * 100);
+    this.maxTrades.set((d['max_trades'] as number) ?? 3);
+    this.session.set((d['session'] as string) ?? 'always');
 
     // Pick the first available script as default for Bot mode.
     if (cfg.scripts.length > 0) {
       this.strategy.set(cfg.scripts[0]);
-      this.strategyModel = cfg.scripts[0];
     }
   }
 }
