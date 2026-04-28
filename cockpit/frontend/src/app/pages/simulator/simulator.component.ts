@@ -1663,11 +1663,31 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     const src = qp.get('source'); if (src) this.source.set(src);
     const sym = qp.get('symbol'); if (sym) this.selectedSymbol.set(sym);
     const tf = qp.get('timeframe'); if (tf) this.period.set(tf);
-    const count = qp.get('count'); if (count) this.count.set(Number(count));
-    const cap = qp.get('capital'); if (cap) this.capital.set(Number(cap));
-    const risk = qp.get('risk_pct'); if (risk) this.riskPct.set(Number(risk));
-    const maxT = qp.get('max_trades'); if (maxT) this.maxTrades.set(Number(maxT));
+    const count = qp.get('count');
+    if (count) {
+      const parsed = Number(count);
+      if (Number.isFinite(parsed) && parsed > 0) this.count.set(parsed);
+    }
+    const cap = qp.get('capital');
+    if (cap) {
+      const parsed = Number(cap);
+      if (Number.isFinite(parsed) && parsed > 0) this.capital.set(parsed);
+    }
+    const risk = qp.get('risk_pct');
+    if (risk) {
+      const parsed = Number(risk);
+      if (Number.isFinite(parsed) && parsed > 0) this.riskPct.set(parsed);
+    }
+    const maxT = qp.get('max_trades');
+    if (maxT) {
+      const parsed = Number(maxT);
+      if (Number.isFinite(parsed) && parsed > 0) this.maxTrades.set(parsed);
+    }
     const sess = qp.get('session'); if (sess) this.session.set(sess);
+    // `range_mode`, `range_period`, `range_start`, `range_end` are sent by the
+    // Tester wizard for traceability. They've already been folded into `count`
+    // up-front (see TesterComponent.effectiveCount), so we don't need to act
+    // on them here — but readers can still recover them from the URL.
     // Manual handoff from /tester page: no strategy → manual mode.
     if (qp.get('autorun') === '1') {
       this.strategy.set('');

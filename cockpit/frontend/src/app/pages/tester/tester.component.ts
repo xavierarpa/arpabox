@@ -29,6 +29,16 @@ interface ModeOption {
   badge?: string;
 }
 
+/**
+ * Bars-per-day per timeframe — used by the range-to-count converter.
+ * Mirrors the heuristic in `cockpit/backend/src/api/simulator.ts` (`TF_TO_YAHOO`).
+ * Keep these two tables in sync.
+ */
+const TIMEFRAME_BARS_PER_DAY: Record<string, number> = {
+  '1m': 1440, '5m': 288, '15m': 96, '30m': 48,
+  '1H': 24, '4H': 6, '1D': 1, '1W': 1 / 7,
+};
+
 @Component({
   selector: 'app-tester',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -458,8 +468,17 @@ export class TesterComponent implements OnInit {
     if (this.finalSymbols().length === 0) return 'Pick at least one instrument';
     if (m === 'manual' && this.finalSymbols().length > 1) return 'Manual mode allows only one instrument';
     if (m === 'bot' && !this.strategy()) return 'Pick a strategy script for Bot mode';
-    if (this.rangeMode() === 'dates' && (!this.startDate() || !this.endDate())) {
-      return 'Provide start and end dates';
+    if (this.rangeMode() === 'dates') {
+      const start = this.startDate();
+      const end = this.endDate();
+      if (!start || !end) return 'Provide start and end dates';
+      const re = /^\d{4}-\d{2}-\d{2}$/;
+      if (!re.test(start) || !re.test(end)) return 'Dates must use YYYY-MM-DD format';
+      // Reject impossible calendar values (Date parses '2026-13-40' as NaN).
+      const startMs = Date.parse(start);
+      const endMs = Date.parse(end);
+      if (Number.isNaN(startMs) || Number.isNaN(endMs)) return 'Dates contain invalid calendar values';
+      if (startMs > endMs) return 'Start date must be on or before end date';
     }
     return null;
   });
@@ -489,18 +508,31 @@ export class TesterComponent implements OnInit {
     if (!this.modes.find(m => m.id === id)?.enabled) return;
     this.mode.set(id);
 
-    // Manual allows a single instrument: collapse multi-select to its first value.
-    if (id === 'manual' && this.symbolMulti().length > 0) {
+    // Bridge the symbol picker between cardinalities so the user doesn't lose
+    // their pick when they flip mode:
+    //   bot/agent/ml → manual : keep the first multi-symbol as the single one.
+    //   manual → bot/agent/ml : seed the multi-list with the single one.
+    if (id === 'manual' && this.symbolMulti().length > 0 && !this.symbolSingle()) {
       this.symbolSingle.set(this.symbolMulti()[0]);
+    } else if (id !== 'manual' && this.symbolSingle() && this.symbolMulti().length === 0) {
+      this.symbolMulti.set([this.symbolSingle()]);
     }
 
     // If the current source is no longer allowed for this mode, switch to the
-    // first source that is both enabled and allowed.
+    // first source that is both enabled and allowed. selectSource() also
+    // resets the symbol pickers, so the user is forced to re-pick.
     if (!this.sourceAllowedForMode(this.source())) {
       const fallback = this.sources().find(
         s => s.enabled && this.sourceAllowedForMode(s.id),
       );
-      if (fallback) this.selectSource(fallback.id);
+      if (fallback) {
+        this.selectSource(fallback.id);
+      } else {
+        // No allowed source — clear the picker so validationError() flags it
+        // instead of silently leaving the previous selection in place.
+        this.symbolSingle.set('');
+        this.symbolMulti.set([]);
+      }
     }
   }
 
@@ -523,18 +555,38 @@ export class TesterComponent implements OnInit {
 
   protected run(): void {
     if (this.validationError()) return;
+    // Guard against double-clicks while a previous run is still in flight
+    // (the manual handoff fires a navigate, the bot path waits for HTTP).
+    if (this.phase() === 'running') return;
+    // Clear stale state from the prior run so a successful retry doesn't keep
+    // showing the previous error or stdout.
+    this.consoleOutput.set('');
+    this.errorMsg.set('');
+    this.savedRun.set(null);
+    this.resultHint.set('');
     if (this.mode() === 'manual') return this.runManual();
     if (this.mode() === 'bot') return this.runBot();
   }
 
   /** Step 6+ for Manual: hand off to /simulator with prefilled query params. */
   private runManual(): void {
+    // Move into the running phase so the Run button disables (Step 5 disables
+    // when validationError() is set; we drive that and the spinner via phase).
+    this.phase.set('running');
+    this.runningHint.set('Opening simulator…');
     this.router.navigate(['/simulator'], {
       queryParams: {
         source: this.source(),
         symbol: this.finalSymbols()[0],
         timeframe: this.timeframe(),
-        count: this.count(),
+        // Send the literal count plus the chosen range so the Simulator can
+        // render the correct slice. The backend simulator caps at 5000 candles,
+        // so we derive an effective count up-front to stay within budget.
+        count: this.effectiveCount(),
+        range_mode: this.rangeMode(),
+        range_period: this.rangePeriod(),
+        range_start: this.startDate(),
+        range_end: this.endDate(),
         capital: this.capital(),
         risk_pct: this.riskPct(),
         max_trades: this.maxTrades(),
@@ -542,6 +594,44 @@ export class TesterComponent implements OnInit {
         autorun: 1,
       },
     });
+  }
+
+  /**
+   * Derive the candle count from the active range mode.
+   *
+   *  - count  : the user's literal number.
+   *  - period : `<n><d|w|mo|m|y>` × barsPerDay heuristic.
+   *  - dates  : (endDate − startDate) days × barsPerDay heuristic.
+   *
+   * The simulator backend caps the request at 5000 candles, so we clamp here.
+   */
+  private effectiveCount(): number {
+    const tf = this.timeframe();
+    const barsPerDay = TIMEFRAME_BARS_PER_DAY[tf] ?? 24;
+    const cap = (n: number) => Math.min(Math.max(Math.round(n), 100), 5000);
+
+    if (this.rangeMode() === 'count') return cap(this.count());
+
+    if (this.rangeMode() === 'period') {
+      const m = /^(\d+)(d|w|mo|m|y)$/i.exec(this.rangePeriod().trim());
+      if (!m) return cap(this.count());
+      const n = Number(m[1]);
+      const unit = m[2].toLowerCase();
+      const days = unit === 'd' ? n
+                 : unit === 'w' ? n * 7
+                 : unit === 'mo' ? n * 30
+                 : unit === 'm'  ? n * 30   // ambiguous "1m" treated as month here
+                 : unit === 'y'  ? n * 365
+                 : n;
+      return cap(days * barsPerDay);
+    }
+
+    // dates
+    const startMs = Date.parse(this.startDate());
+    const endMs = Date.parse(this.endDate());
+    if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs < startMs) return cap(this.count());
+    const days = (endMs - startMs) / (1000 * 60 * 60 * 24);
+    return cap(days * barsPerDay);
   }
 
   /** Step 6+ for Bot: call /backtest/run, then locate the produced run on /logs. */
@@ -573,7 +663,15 @@ export class TesterComponent implements OnInit {
           this.phase.set('error');
           return;
         }
-        // Backtest produced logs/tradingview/backtest/<stamp>/ — list and pick the newest.
+        // Prefer the runId reported by the backend (parsed from the runner's stdout).
+        // Fall back to scanning /logs only if the runner did not emit it (older builds).
+        if (res.runId) {
+          const platform = res.platform ?? 'tradingview';
+          this.savedRun.set({ platform, id: res.runId });
+          this.resultHint.set(`Saved as ${platform}/${res.runId}.`);
+          this.phase.set('done');
+          return;
+        }
         this.locateLatestRun();
       },
       error: (err) => {

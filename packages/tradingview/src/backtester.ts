@@ -90,6 +90,10 @@ export async function backtestComparison(
   const runDir = resolve('logs', 'tradingview', 'backtest', stamp);
   mkdirSync(runDir, { recursive: true });
 
+  // Tagged line so callers (e.g. the cockpit /backtest/run API) can parse the runId
+  // without scanning the filesystem afterwards.
+  console.log(`[arpabox] runId=${stamp} platform=tradingview`);
+
   const rows: string[] = [];
   const header = 'Symbol       | Trades | WinRate | NetPnL     | Sharpe | MaxDD   | PF   | Expect | Kelly | MC Med   | MC Ruin';
   const sep    = '-------------|--------|---------|------------|--------|---------|------|--------|-------|----------|--------';

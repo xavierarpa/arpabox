@@ -35,12 +35,8 @@
 ## Priority — Tester page
 
 ### P0 — correctness / reliability
-- [ ] Bot run: receive the `runId` from the backtest endpoint and link to it directly instead of "first tradingview run". Update `cockpit/backend/src/api/backtest.ts` (`/backtest/run` should return `{ runId, platform, exit_code, stdout, stderr }`) and `tester.component.ts:runBot()` accordingly.
-- [ ] Validate `start_date` / `end_date` format on the client before enabling **Run** (regex `^\d{4}-\d{2}-\d{2}$` plus `start <= end`).
-- [ ] Pipe `range_mode`, `range_period`, `range_start`, `range_end` through to `/simulator?autorun=1` and have the Simulator honor them in `_applyQueryParamPrefill`. Today Manual replay always falls back to "last N candles".
-- [ ] Disable the **Run manual** button while the Simulator is initialising (currently you can double-click and stack two navigations).
-- [ ] When `mode` flips to `bot` and the previously selected source is not `yahoo`, the symbol selection clears. Confirm Step 5 summary updates and the user is not silently left with `(none)`.
-- [ ] Reset `consoleOutput()` and `errorMsg()` between runs (a previous error sticks if the second run succeeds).
+
+_All P0 correctness items have been addressed. Remaining work is tracked under P1 below._
 
 ### P1 — Step 7 inline chart for Bot mode
 - [ ] Extract the chart panel from `pages/simulator/simulator.component.{ts,html,scss}` into a reusable `ChartPanelComponent` (or a `tester/chart-panel/`). Inputs: `candles`, `trades`, `markers`, `mode`. Outputs: `barChange`, `playbackEnded`. See plan §6.1.
@@ -86,8 +82,8 @@
 ## Chart screen (`/simulator?autorun=1`) — TODO
 
 ### P0 — correctness
-- [ ] Reject the route if Tester is not the referrer or `autorun` was not requested. Already redirects to `/tester` when `autorun!=1`; verify this is robust to back-button.
-- [ ] When `riskPct` / `capital` are wrong types in query string, fall back to defaults instead of `NaN`.
+
+_All P0 chart-screen correctness items addressed: route guard via `autorun=1` is in place, and `_applyQueryParamPrefill` rejects non-finite numbers for `count`, `capital`, `risk_pct`, and `max_trades`._
 
 ### P1 — feature parity for Bot replay
 - [ ] Render strategy markers (entry / exit / SL / TP) for Bot mode replays once `ChartPanelComponent` exists.

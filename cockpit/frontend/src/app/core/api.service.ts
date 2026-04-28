@@ -117,6 +117,10 @@ export interface BacktestRunResponse {
   exit_code: number;
   stdout: string;
   stderr: string;
+  /** Run identifier (folder name under logs/<platform>/backtest/). Null if the runner never produced one. */
+  runId?: string | null;
+  /** Platform that owns the run folder (e.g. 'tradingview'). */
+  platform?: string;
 }
 
 export interface AccountReportSaveResponse {

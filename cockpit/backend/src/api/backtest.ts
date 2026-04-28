@@ -150,7 +150,7 @@ backtest.post('/backtest/run', async (c) => {
   // Only Yahoo/TradingView has a working TS backtest runner
   if (req.source !== 'yahoo') {
     return c.json({
-      exit_code: 1, stdout: '',
+      exit_code: 1, runId: null, platform: req.source, stdout: '',
       stderr: `Backtest for source "${req.source}" is not yet available in the TypeScript runtime. Use the "Yahoo Finance" source — eToro and MT5 are pending TypeScript port (see TODO.md).`,
     });
   }
@@ -165,7 +165,11 @@ backtest.post('/backtest/run', async (c) => {
     execFile('node', cmd, { cwd, timeout: 600_000, maxBuffer: 50 * 1024 * 1024 }, (err, stdout, stderr) => {
       const exitCode = err ? (err as NodeJS.ErrnoException & { code?: number }).code === 'ETIMEDOUT' ? 504 : 1 : 0;
       if (exitCode === 504) { resolveP(c.json({ error: 'Backtest timed out (600s)' }, 504)); return; }
-      resolveP(c.json({ exit_code: exitCode, stdout, stderr }));
+      // Parse the tagged runId line emitted by backtester.ts
+      const match = /\[arpabox\]\s+runId=(\S+)\s+platform=(\S+)/.exec(stdout);
+      const runId = match?.[1] ?? null;
+      const platform = match?.[2] ?? 'tradingview';
+      resolveP(c.json({ exit_code: exitCode, runId, platform, stdout, stderr }));
     });
   });
 });
