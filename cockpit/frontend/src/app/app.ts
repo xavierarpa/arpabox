@@ -43,7 +43,7 @@ export class App implements OnInit, OnDestroy {
   protected readonly navItems: NavItem[] = [
     { icon: 'dashboard', label: 'Dashboard', route: '/', disabled: false },
     { icon: 'gps_fixed', label: 'Operate', route: '/operate', disabled: true, badge: 'Coming Soon' },
-    { icon: 'play_circle', label: 'Run', route: '/run', disabled: false },
+    { icon: 'play_circle', label: 'Tester', route: '/tester', disabled: false },
     { icon: 'description', label: 'Logs', route: '/logs', disabled: false },
     { icon: 'build', label: 'Tools', route: '/tools', disabled: false },
     { icon: 'forest', label: 'Pines', route: '/pines', disabled: false },

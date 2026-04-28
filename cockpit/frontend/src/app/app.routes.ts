@@ -17,9 +17,14 @@ export const routes: Routes = [
       import('./pages/operate/operate.component').then(m => m.OperateComponent),
   },
   {
-    path: 'run',
+    path: 'tester',
     loadComponent: () =>
-      import('./pages/run/run.component').then(m => m.RunComponent),
+      import('./pages/tester/tester.component').then(m => m.TesterComponent),
+  },
+  {
+    path: 'run',
+    redirectTo: 'tester',
+    pathMatch: 'full',
   },
   {
     path: 'simulator',

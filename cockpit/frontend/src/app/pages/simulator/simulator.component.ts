@@ -10,19 +10,13 @@ import {
   ElementRef,
   viewChild,
 } from '@angular/core';
-import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
-import { MatSelectModule } from '@angular/material/select';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatRadioModule } from '@angular/material/radio';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSliderModule } from '@angular/material/slider';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { FormsModule } from '@angular/forms';
-import { KeyValuePipe, DecimalPipe, UpperCasePipe } from '@angular/common';
+import { DecimalPipe, UpperCasePipe } from '@angular/common';
 import { RouterLink, ActivatedRoute, Router } from '@angular/router';
 import {
   ApiService,
@@ -67,18 +61,11 @@ interface SymbolOption {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
-    KeyValuePipe,
     DecimalPipe,
     UpperCasePipe,
-    MatCardModule,
     MatIconModule,
     MatButtonModule,
-    MatSelectModule,
-    MatFormFieldModule,
-    MatInputModule,
-    MatRadioModule,
     MatProgressBarModule,
-    MatSlideToggleModule,
     MatSliderModule,
     MatTooltipModule,
     TradePanelComponent,
@@ -446,10 +433,10 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   readonly tradePanelRef = viewChild<TradePanelComponent>('tradePanel');
 
   ngOnInit(): void {
-    // The Simulator page is now chart-only. Configuration lives on /run.
+    // The Simulator page is now chart-only. Configuration lives on /tester.
     // If the user reached /simulator without the wizard handoff, send them there.
     if (this.route.snapshot.queryParamMap.get('autorun') !== '1') {
-      this.router.navigate(['/run'], { replaceUrl: true });
+      this.router.navigate(['/tester'], { replaceUrl: true });
       return;
     }
 
@@ -493,8 +480,8 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   // ── Navigation ─────────────────────────────────────────
 
   backToConfig(): void {
-    // Configuration lives on /run; go back to the wizard.
-    this.router.navigate(['/run']);
+    // Configuration lives on /tester; go back to the wizard.
+    this.router.navigate(['/tester']);
   }
 
   // ── Symbol ──────────────────────────────────────────────
@@ -1668,7 +1655,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Override defaults from `/run` wizard query params (manual handoff).
+   * Override defaults from `/tester` wizard query params (manual handoff).
    * Returns true when the wizard requested an auto-run (`autorun=1`).
    */
   private _applyQueryParamPrefill(): boolean {
@@ -1681,7 +1668,7 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     const risk = qp.get('risk_pct'); if (risk) this.riskPct.set(Number(risk));
     const maxT = qp.get('max_trades'); if (maxT) this.maxTrades.set(Number(maxT));
     const sess = qp.get('session'); if (sess) this.session.set(sess);
-    // Manual handoff from /run page: no strategy → manual mode.
+    // Manual handoff from /tester page: no strategy → manual mode.
     if (qp.get('autorun') === '1') {
       this.strategy.set('');
       return true;

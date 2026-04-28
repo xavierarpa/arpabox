@@ -72,7 +72,7 @@ function shortDateRange(start?: string, end?: string): string {
           <div class="empty-state">
             <mat-icon>science</mat-icon>
             <p>No logs found.</p>
-            <a mat-flat-button color="primary" routerLink="/run">
+            <a mat-flat-button color="primary" routerLink="/tester">
               <mat-icon>play_arrow</mat-icon>
               Run your first backtest
             </a>

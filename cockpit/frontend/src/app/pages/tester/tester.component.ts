@@ -30,7 +30,7 @@ interface ModeOption {
 }
 
 @Component({
-  selector: 'app-run',
+  selector: 'app-tester',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     CommonModule, FormsModule, RouterLink,
@@ -40,7 +40,7 @@ interface ModeOption {
   ],
   template: `
     <div class="page-header">
-      <h1>Run</h1>
+      <h1>Tester</h1>
       <p class="subtitle">
         Unified entry for Manual replays and Bot backtests.
         See <code>docs/planning/BACKTEST_SIMULATOR_UNIFICATION.md</code> for the full plan.
@@ -380,7 +380,7 @@ interface ModeOption {
     .loss { color: var(--ab-loss, #ef5350); margin-right: 6px; }
   `,
 })
-export class RunComponent implements OnInit {
+export class TesterComponent implements OnInit {
   private api = inject(ApiService);
   private router = inject(Router);
 
