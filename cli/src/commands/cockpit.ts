@@ -60,33 +60,35 @@ function spawnInTerminal(title: string, cmd: string, cwd: string): void {
 }
 
 export async function runCockpit(cfg: WizardConfig): Promise<void> {
-  const action = await select({
-    message: 'Cockpit',
-    choices: [
-      { value: 'both', name: 'Start backend + open frontend' },
-      { value: 'backend', name: 'Start backend only' },
-      { value: 'frontend', name: 'Open frontend (dev server)' },
-      { value: 'kill', name: '☠ Kill servers (ports 4200 + 8000)' },
-      { value: 'back', name: '← Back' },
-    ],
-  });
+  while (true) {
+    const action = await select({
+      message: 'Cockpit',
+      choices: [
+        { value: 'both', name: 'Start backend + open frontend' },
+        { value: 'backend', name: 'Start backend only' },
+        { value: 'frontend', name: 'Open frontend (dev server)' },
+        { value: 'kill', name: '☠ Kill servers (ports 4200 + 8000)' },
+        { value: 'exit', name: '⏻ Exit' },
+      ],
+    });
 
-  if (action === 'back') return;
+    if (action === 'exit') return;
 
-  if (action === 'kill') {
-    await gracefulBackendShutdown(8000);
-    killPort(4200);
-    killPort(8000);
-    success('Killed processes on ports 4200 and 8000');
-    return;
-  }
+    if (action === 'kill') {
+      await gracefulBackendShutdown(8000);
+      killPort(4200);
+      killPort(8000);
+      success('Killed processes on ports 4200 and 8000');
+      continue;
+    }
 
-  if (action === 'both' || action === 'backend') {
-    await startBackend(cfg);
-  }
+    if (action === 'both' || action === 'backend') {
+      await startBackend(cfg);
+    }
 
-  if (action === 'both' || action === 'frontend') {
-    await startFrontend(cfg);
+    if (action === 'both' || action === 'frontend') {
+      await startFrontend(cfg);
+    }
   }
 }
 

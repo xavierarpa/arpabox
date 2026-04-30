@@ -3,8 +3,9 @@
 
 import { Command } from 'commander';
 import { loadConfig } from './config.js';
-import { mainMenu } from './menu.js';
+import { runCockpit } from './commands/cockpit.js';
 import { runBacktest } from './commands/backtest.js';
+import { banner } from './ui.js';
 
 const program = new Command();
 
@@ -33,10 +34,11 @@ program
     await runBacktest(cfg, { quick: opts.quick, overrides: Object.keys(overrides).length ? overrides : undefined });
   });
 
-// Default: interactive wizard
+// Default: cockpit panel (start/stop backend + frontend)
 program.action(async () => {
   const cfg = loadConfig();
-  await mainMenu(cfg);
+  banner();
+  await runCockpit(cfg);
 });
 
 program.parseAsync();
