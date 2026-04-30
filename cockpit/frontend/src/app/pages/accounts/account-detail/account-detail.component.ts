@@ -314,6 +314,16 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     { key: 'amount', label: 'Amount', align: 'right', tooltip: 'Amount invested (margin)',
       sortValue: p => p.amount,
       format: p => fmtMoney(p.amount) },
+    { key: 'weight', label: 'Weight %', align: 'right', tooltip: 'Percentage of total invested',
+      sortValue: p => {
+        const invested = this.totalInvested();
+        return invested ? (p.amount / invested) * 100 : 0;
+      },
+      format: p => {
+        const invested = this.totalInvested();
+        return invested ? fmtPct((p.amount / invested) * 100, 1) : '—';
+      },
+      extraClass: () => 'mono' },
     { key: 'units', label: 'Units', align: 'right',
       sortValue: p => p.units,
       format: p => fmtNum(p.units, 4) },
@@ -373,6 +383,16 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       extraClass: p => p.type === 'buy' ? 'buy' : 'sell' },
     { key: 'volume', label: 'Volume', align: 'right',
       sortValue: p => p.volume, format: p => fmtNum(p.volume, 2) },
+    { key: 'weight', label: 'Weight %', align: 'right', tooltip: 'Percentage of total invested (notional)',
+      sortValue: p => {
+        const invested = this.totalInvested();
+        return invested ? ((p.volume * p.priceOpen) / invested) * 100 : 0;
+      },
+      format: p => {
+        const invested = this.totalInvested();
+        return invested ? fmtPct(((p.volume * p.priceOpen) / invested) * 100, 1) : '—';
+      },
+      extraClass: () => 'mono' },
     { key: 'priceOpen', label: 'Open', align: 'right',
       sortValue: p => p.priceOpen, format: p => fmtNum(p.priceOpen, 5),
       extraClass: () => 'mono' },
