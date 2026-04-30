@@ -586,6 +586,71 @@ h1 {
   font-family: var(--ab-font-mono);
 }
 
+// ── Visual Analytics ───────────────────────────────────────────────────────
+.analytics-section {
+  margin-bottom: 28px;
+}
+
+.analytics-note {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--ab-accent) 24%, transparent);
+  border-radius: var(--ab-radius-sm);
+  background: color-mix(in srgb, var(--ab-accent) 10%, transparent);
+  color: var(--ab-text-secondary);
+  font-size: 12px;
+}
+
+.history-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+
+  @media (max-width: 900px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (max-width: 560px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.history-metric-card {
+  padding: 16px;
+  border-radius: var(--ab-radius-sm);
+  border: 1px solid var(--ab-border);
+  background: var(--ab-surface);
+}
+
+.history-metric-value {
+  font-size: 18px;
+  font-weight: 600;
+  font-family: var(--ab-font-mono);
+}
+
+.analytics-panels-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+
+  > * {
+    min-width: 0;
+  }
+
+  @media (max-width: 900px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.analytics-panel-wide {
+  grid-column: 1 / -1;
+
+  @media (max-width: 900px) {
+    grid-column: auto;
+  }
+}
+
 // Live ticks strip (MT5 WebSocket stream)
 .live-ticks {
   display: flex;

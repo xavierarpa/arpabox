@@ -8,6 +8,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ChartConfiguration } from 'chart.js';
 import { catchError, forkJoin, of, Subscription } from 'rxjs';
 import { ApiService } from '../../../core/api.service';
 import { Mt5StreamService, MT5Tick } from '../../../core/mt5-stream.service';
@@ -32,6 +33,7 @@ import {
   SaveReportDialogResult,
 } from '../save-report-dialog/save-report-dialog.component';
 import { DataTableComponent, DataTableColumn } from '../../../shared/components/data-table';
+import { ChartCardComponent } from '../../../shared/components/chart-card/chart-card.component';
 
 // ── Formatting helpers ─────────────────────────────────────────────────────
 function fmtNum(value: number | null | undefined, digits = 2, sign = false): string {
@@ -77,6 +79,33 @@ function colorMoney(v: number | null | undefined): 'profit' | 'loss' | null {
   return v > 0 ? 'profit' : 'loss';
 }
 
+interface ExposureSlice {
+  symbol: string;
+  invested: number;
+  pnl: number;
+  positions: number;
+  weightPct: number;
+}
+
+interface HistoryTradePoint {
+  id: string;
+  symbol: string;
+  pnl: number;
+  closedAt: string;
+}
+
+interface HistoryMetricCard {
+  label: string;
+  value: string;
+  tone: 'profit' | 'loss' | 'neutral';
+}
+
+const CHART_PALETTE = ['#22c55e', '#3b82f6', '#f59e0b', '#8b5cf6', '#06b6d4', '#ef4444', '#14b8a6', '#f97316'];
+
+function paletteColor(index: number): string {
+  return CHART_PALETTE[index % CHART_PALETTE.length];
+}
+
 @Component({
   selector: 'app-account-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -89,6 +118,7 @@ function colorMoney(v: number | null | undefined): 'profit' | 'loss' | null {
     DecimalPipe,
     FormsModule,
     DataTableComponent,
+    ChartCardComponent,
   ],
   templateUrl: './account-detail.component.html',
   styleUrl: './account-detail.component.scss',
@@ -297,6 +327,387 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       positionsWithoutSL: noSL,
       totalMaxLoss,
       maxLossPctOfEquity: eq ? totalMaxLoss / eq * 100 : 0,
+    };
+  });
+
+  currentExposure = computed<ExposureSlice[]>(() => {
+    const bySymbol = new Map<string, { invested: number; pnl: number; positions: number }>();
+
+    if (this.isMT5()) {
+      for (const position of this.mt5Positions()) {
+        const symbol = position.symbol;
+        const current = bySymbol.get(symbol) ?? { invested: 0, pnl: 0, positions: 0 };
+        current.invested += Math.abs(position.volume * position.priceOpen);
+        current.pnl += position.profit;
+        current.positions += 1;
+        bySymbol.set(symbol, current);
+      }
+    } else {
+      for (const position of this.positions()) {
+        const symbol = position.symbolFull || position.instrumentDisplayName || '#' + position.instrumentID;
+        const current = bySymbol.get(symbol) ?? { invested: 0, pnl: 0, positions: 0 };
+        current.invested += position.amount;
+        current.pnl += position.unrealizedPnL?.pnL ?? 0;
+        current.positions += 1;
+        bySymbol.set(symbol, current);
+      }
+    }
+
+    const total = Array.from(bySymbol.values()).reduce((sum, value) => sum + value.invested, 0);
+    return Array.from(bySymbol.entries())
+      .map(([symbol, value]) => ({
+        symbol,
+        invested: value.invested,
+        pnl: value.pnl,
+        positions: value.positions,
+        weightPct: total ? (value.invested / total) * 100 : 0,
+      }))
+      .sort((a, b) => b.invested - a.invested);
+  });
+
+  closedHistory = computed<HistoryTradePoint[]>(() => {
+    if (this.isMT5()) {
+      return [...this.mt5ClosedDeals()]
+        .map((deal) => ({
+          id: `${deal.ticket}-${deal.time}`,
+          symbol: deal.symbol,
+          pnl: deal.net,
+          closedAt: new Date(deal.time * 1000).toISOString(),
+        }))
+        .sort((a, b) => new Date(a.closedAt).getTime() - new Date(b.closedAt).getTime());
+    }
+
+    return [...this.etoroClosedTrades()]
+      .map((trade) => ({
+        id: String(trade.id ?? `${trade.orderId}-${trade.closeDateTime}`),
+        symbol: trade.symbolFull || trade.instrumentDisplayName || '#' + trade.instrumentId,
+        pnl: trade.netProfit,
+        closedAt: trade.closeDateTime,
+      }))
+      .sort((a, b) => new Date(a.closedAt).getTime() - new Date(b.closedAt).getTime());
+  });
+
+  historyStats = computed(() => {
+    const trades = this.closedHistory();
+    let wins = 0;
+    let losses = 0;
+    let breakEven = 0;
+    let netPnl = 0;
+    let grossWin = 0;
+    let grossLoss = 0;
+
+    for (const trade of trades) {
+      netPnl += trade.pnl;
+      if (trade.pnl > 0) {
+        wins++;
+        grossWin += trade.pnl;
+      } else if (trade.pnl < 0) {
+        losses++;
+        grossLoss += Math.abs(trade.pnl);
+      } else {
+        breakEven++;
+      }
+    }
+
+    return {
+      total: trades.length,
+      wins,
+      losses,
+      breakEven,
+      netPnl,
+      grossWin,
+      grossLoss,
+      winRate: trades.length ? (wins / trades.length) * 100 : 0,
+      winLossRatio: losses ? wins / losses : wins > 0 ? Infinity : 0,
+    };
+  });
+
+  historyMetricCards = computed<HistoryMetricCard[]>(() => {
+    const stats = this.historyStats();
+    return [
+      { label: 'Closed Trades', value: String(stats.total), tone: 'neutral' },
+      {
+        label: 'Win Rate',
+        value: `${stats.winRate.toFixed(1)}%`,
+        tone: stats.total === 0 ? 'neutral' : stats.winRate >= 50 ? 'profit' : 'loss',
+      },
+      {
+        label: 'Win/Loss Ratio',
+        value: Number.isFinite(stats.winLossRatio) ? stats.winLossRatio.toFixed(2) : stats.winLossRatio > 0 ? '∞' : '—',
+        tone: stats.wins > stats.losses ? 'profit' : stats.losses > stats.wins ? 'loss' : 'neutral',
+      },
+      {
+        label: 'Realized P&L',
+        value: fmtMoney(stats.netPnl, true),
+        tone: colorMoney(stats.netPnl) ?? 'neutral',
+      },
+    ];
+  });
+
+  historyAnalyticsNote = computed(() => {
+    const trades = this.closedHistory();
+    const first = trades[0]?.closedAt;
+    const last = trades[trades.length - 1]?.closedAt;
+    const range = first && last
+      ? `${fmtDate(first)} → ${fmtDate(last)}`
+      : '';
+
+    if (this.isMT5()) {
+      return trades.length
+        ? `${trades.length} closed trades in the available MT5 history window (${range})`
+        : 'MT5 analytics are based on closed trades from the available history window.';
+    }
+
+    if (!this.etoroHistoryAvailable()) {
+      return this.etoroHistoryNote() || 'History is not available for this eToro token.';
+    }
+
+    return trades.length
+      ? `${trades.length} closed trades in the available broker history (${range})`
+      : 'History analytics will appear here once closed trades are available.';
+  });
+
+  currentAllocationChart = computed<ChartConfiguration>(() => {
+    const raw = this.currentExposure();
+    const slices = raw.slice(0, 7);
+    const rest = raw.slice(7);
+
+    if (rest.length) {
+      slices.push({
+        symbol: 'Other',
+        invested: rest.reduce((sum, item) => sum + item.invested, 0),
+        pnl: rest.reduce((sum, item) => sum + item.pnl, 0),
+        positions: rest.reduce((sum, item) => sum + item.positions, 0),
+        weightPct: rest.reduce((sum, item) => sum + item.weightPct, 0),
+      });
+    }
+
+    return {
+      type: 'doughnut',
+      data: {
+        labels: slices.map((slice) => slice.symbol),
+        datasets: [{
+          data: slices.map((slice) => slice.invested),
+          backgroundColor: slices.map((_, index) => paletteColor(index)),
+          borderColor: '#0a0a0a',
+          borderWidth: 2,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '62%',
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: { color: '#ccc', padding: 14, boxWidth: 12 },
+          },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                const slice = slices[ctx.dataIndex];
+                return `${slice.symbol}: ${fmtMoney(slice.invested)} (${slice.weightPct.toFixed(1)}%)`;
+              },
+              afterLabel: (ctx) => {
+                const slice = slices[ctx.dataIndex];
+                return `P&L: ${fmtMoney(slice.pnl, true)} • ${slice.positions} positions`;
+              },
+            },
+          },
+        },
+      },
+    };
+  });
+
+  equityCurveChart = computed<ChartConfiguration>(() => {
+    const trades = this.closedHistory();
+    let cumulative = 0;
+    const values = trades.map((trade) => {
+      cumulative += trade.pnl;
+      return cumulative;
+    });
+
+    return {
+      type: 'line',
+      data: {
+        labels: trades.map((trade) => trade.closedAt),
+        datasets: [{
+          data: values,
+          borderColor: '#ffffff',
+          backgroundColor: 'transparent',
+          pointBackgroundColor: trades.map((trade) => trade.pnl > 0 ? '#22c55e' : trade.pnl < 0 ? '#ef4444' : '#666666'),
+          pointRadius: 3,
+          pointHoverRadius: 5,
+          tension: 0.28,
+          borderWidth: 2,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              title: (items) => items[0] ? fmtDate(String(items[0].label)) : '',
+              label: (ctx) => `Equity: ${fmtMoney(Number(ctx.raw ?? 0), true)}`,
+              afterBody: (items) => {
+                const trade = trades[items[0]?.dataIndex ?? -1];
+                return trade ? [`${trade.symbol}`, `Trade P&L: ${fmtMoney(trade.pnl, true)}`] : [];
+              },
+            },
+          },
+        },
+        scales: {
+          x: {
+            type: 'time',
+            time: { tooltipFormat: 'MMM dd HH:mm' },
+            ticks: { color: '#888' },
+            grid: { color: 'rgba(255,255,255,0.05)' },
+          },
+          y: {
+            ticks: { color: '#888' },
+            grid: { color: 'rgba(255,255,255,0.05)' },
+          },
+        },
+      },
+    };
+  });
+
+  winLossChart = computed<ChartConfiguration>(() => {
+    const stats = this.historyStats();
+    const data = [stats.wins, stats.losses];
+    const labels = ['Wins', 'Losses'];
+    const colors = ['#22c55e', '#ef4444'];
+
+    if (stats.breakEven > 0) {
+      data.push(stats.breakEven);
+      labels.push('Break-even');
+      colors.push('#666666');
+    }
+
+    return {
+      type: 'doughnut',
+      data: {
+        labels,
+        datasets: [{
+          data,
+          backgroundColor: colors,
+          borderColor: '#0a0a0a',
+          borderWidth: 3,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '65%',
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: { color: '#ccc', padding: 16 },
+          },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                const total = data.reduce((sum, value) => sum + value, 0);
+                const raw = Number(ctx.raw ?? 0);
+                const pct = total > 0 ? ((raw / total) * 100).toFixed(1) : '0.0';
+                return `${ctx.label}: ${raw} (${pct}%)`;
+              },
+            },
+          },
+        },
+      },
+    };
+  });
+
+  pnlBySymbolChart = computed<ChartConfiguration>(() => {
+    const bySymbol = new Map<string, number>();
+    for (const trade of this.closedHistory()) {
+      bySymbol.set(trade.symbol, (bySymbol.get(trade.symbol) ?? 0) + trade.pnl);
+    }
+    const rows = Array.from(bySymbol.entries())
+      .map(([symbol, pnl]) => ({ symbol, pnl }))
+      .sort((a, b) => b.pnl - a.pnl);
+
+    return {
+      type: 'bar',
+      data: {
+        labels: rows.map((row) => row.symbol),
+        datasets: [{
+          data: rows.map((row) => row.pnl),
+          backgroundColor: rows.map((row) => row.pnl > 0 ? '#22c55e' : row.pnl < 0 ? '#ef4444' : '#666666'),
+          borderRadius: 4,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        indexAxis: 'y',
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => `P&L: ${fmtMoney(Number(ctx.raw ?? 0), true)}`,
+            },
+          },
+        },
+        scales: {
+          x: {
+            ticks: { color: '#888' },
+            grid: { color: 'rgba(255,255,255,0.05)' },
+          },
+          y: {
+            ticks: { color: '#ccc' },
+            grid: { display: false },
+          },
+        },
+      },
+    };
+  });
+
+  tradeTimelineChart = computed<ChartConfiguration>(() => {
+    const trades = this.closedHistory();
+    return {
+      type: 'bar',
+      data: {
+        labels: trades.map((trade) => trade.closedAt),
+        datasets: [{
+          data: trades.map((trade) => trade.pnl),
+          backgroundColor: trades.map((trade) => trade.pnl > 0 ? '#22c55e' : trade.pnl < 0 ? '#ef4444' : '#666666'),
+          borderRadius: 4,
+          maxBarThickness: 18,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              title: (items) => items[0] ? fmtDate(String(items[0].label)) : '',
+              label: (ctx) => `Trade P&L: ${fmtMoney(Number(ctx.raw ?? 0), true)}`,
+              afterBody: (items) => {
+                const trade = trades[items[0]?.dataIndex ?? -1];
+                return trade ? [trade.symbol] : [];
+              },
+            },
+          },
+        },
+        scales: {
+          x: {
+            type: 'time',
+            time: { tooltipFormat: 'MMM dd HH:mm' },
+            ticks: { color: '#888' },
+            grid: { color: 'rgba(255,255,255,0.05)' },
+          },
+          y: {
+            ticks: { color: '#888' },
+            grid: { color: 'rgba(255,255,255,0.05)' },
+          },
+        },
+      },
     };
   });
 

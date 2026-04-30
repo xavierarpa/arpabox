@@ -132,6 +132,72 @@
     </div>
   }
 
+  <section class="section analytics-section">
+    <div class="section-header">
+      <h2>Visual Analytics</h2>
+      @if (closedHistory().length) {
+        <span class="positions-count">{{ closedHistory().length }}</span>
+      }
+    </div>
+
+    @if (historyAnalyticsNote(); as note) {
+      <div class="analytics-note">{{ note }}</div>
+    }
+
+    @if (closedHistory().length) {
+      <div class="history-metrics-grid">
+        @for (card of historyMetricCards(); track card.label) {
+          <div class="history-metric-card">
+            <div class="card-label">{{ card.label }}</div>
+            <div class="history-metric-value"
+                 [class.profit]="card.tone === 'profit'"
+                 [class.loss]="card.tone === 'loss'">
+              {{ card.value }}
+            </div>
+          </div>
+        }
+      </div>
+    }
+
+    <div class="analytics-panels-grid">
+      @if (currentExposure().length) {
+        <app-chart-card
+          title="Current Allocation"
+          [config]="currentAllocationChart()"
+          [maxHeight]="320">
+        </app-chart-card>
+      }
+
+      @if (closedHistory().length) {
+        <app-chart-card
+          title="Win / Loss Ratio"
+          [config]="winLossChart()"
+          [maxHeight]="320">
+        </app-chart-card>
+
+        <div class="analytics-panel-wide">
+          <app-chart-card
+            title="Equity Curve"
+            [config]="equityCurveChart()"
+            [maxHeight]="360">
+          </app-chart-card>
+        </div>
+
+        <app-chart-card
+          title="P&amp;L by Symbol"
+          [config]="pnlBySymbolChart()"
+          [maxHeight]="320">
+        </app-chart-card>
+
+        <app-chart-card
+          title="Trade Timeline"
+          [config]="tradeTimelineChart()"
+          [maxHeight]="320">
+        </app-chart-card>
+      }
+    </div>
+  </section>
+
   <!-- Open Positions -->
   <section class="section">
     <div class="section-header">
