@@ -30,6 +30,8 @@ import { ManualTradeDialogComponent } from '../manual-trade-dialog/manual-trade-
 import { DataTableComponent, DataTableColumn, DataTablePreset } from '../../../shared/components/data-table';
 import { ChartCardComponent } from '../../../shared/components/chart-card/chart-card.component';
 import { AccountHistoryTimelineComponent } from './account-history-timeline.component';
+import { AccountHistoryHeatmapComponent, AccountHistoryHeatmapCell } from './account-history-heatmap.component';
+import { AccountHistoryCalendarComponent, AccountHistoryCalendarDay } from './account-history-calendar.component';
 
 // ── Formatting helpers ─────────────────────────────────────────────────────
 function fmtNum(value: number | null | undefined, digits = 2, sign = false): string {
@@ -96,6 +98,22 @@ interface HistoryMetricCard {
   tone: 'profit' | 'loss' | 'neutral';
 }
 
+type DetailViewTab = 'general' | 'analytics';
+
+type SessionBucket = 'Asia' | 'London' | 'New York' | 'Off-hours';
+
+interface AnalyticsTradePoint {
+  id: string;
+  symbol: string;
+  pnl: number;
+  size: number;
+  closedAt: string;
+  session: SessionBucket;
+  dayIndex: number;
+  hour: number;
+  dateKey: string;
+}
+
 const CHART_PALETTE = ['#22c55e', '#3b82f6', '#f59e0b', '#8b5cf6', '#06b6d4', '#ef4444', '#14b8a6', '#f97316'];
 const CHART_TIME_DISPLAY_FORMATS = {
   hour: 'dd MMM yyyy HH:mm',
@@ -107,6 +125,34 @@ const CHART_TIME_DISPLAY_FORMATS = {
 
 function paletteColor(index: number): string {
   return CHART_PALETTE[index % CHART_PALETTE.length];
+}
+
+function toUtcDayIndex(iso: string): number {
+  const date = new Date(iso);
+  return Number.isFinite(date.getTime()) ? (date.getUTCDay() + 6) % 7 : 0;
+}
+
+function toUtcHour(iso: string): number {
+  const date = new Date(iso);
+  return Number.isFinite(date.getTime()) ? date.getUTCHours() : 0;
+}
+
+function toUtcDateKey(iso: string): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '';
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())).toISOString().slice(0, 10);
+}
+
+function toSessionBucket(iso: string): SessionBucket {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return 'Off-hours';
+
+  const totalMinutes = date.getUTCHours() * 60 + date.getUTCMinutes();
+
+  if (totalMinutes < 8 * 60) return 'Asia';
+  if (totalMinutes < 15 * 60) return 'London';
+  if (totalMinutes < 22 * 60) return 'New York';
+  return 'Off-hours';
 }
 
 @Component({
@@ -123,6 +169,8 @@ function paletteColor(index: number): string {
     DataTableComponent,
     ChartCardComponent,
     AccountHistoryTimelineComponent,
+    AccountHistoryHeatmapComponent,
+    AccountHistoryCalendarComponent,
   ],
   templateUrl: './account-detail.component.html',
   styleUrl: './account-detail.component.scss',
@@ -161,6 +209,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   refreshInterval = signal(+(localStorage.getItem('arpabox.refreshInterval') ?? 30_000));
   lastUpdated = signal<Date | null>(null);
   lastUpdatedText = signal('');
+  detailViewTab = signal<DetailViewTab>('general');
   private tickTimer: ReturnType<typeof setInterval> | null = null;
 
   loading = signal(true);
@@ -471,6 +520,82 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       : 'History analytics will appear here once closed trades are available.';
   });
 
+  analyticsTrades = computed<AnalyticsTradePoint[]>(() => {
+    const rows: AnalyticsTradePoint[] = [];
+
+    if (this.isMT5()) {
+      for (const deal of this.mt5ClosedDeals()) {
+        const closedAt = new Date(deal.time * 1000).toISOString();
+        if (!Number.isFinite(new Date(closedAt).getTime())) continue;
+
+        rows.push({
+          id: `${deal.ticket}-${deal.time}`,
+          symbol: deal.symbol,
+          pnl: deal.net,
+          size: Math.abs(deal.volume * deal.price),
+          closedAt,
+          session: toSessionBucket(closedAt),
+          dayIndex: toUtcDayIndex(closedAt),
+          hour: toUtcHour(closedAt),
+          dateKey: toUtcDateKey(closedAt),
+        });
+      }
+    } else {
+      for (const trade of this.etoroClosedTrades()) {
+        const closedAt = trade.closeDateTime;
+        if (!Number.isFinite(new Date(closedAt).getTime())) continue;
+
+        rows.push({
+          id: String(trade.id ?? `${trade.orderId}-${trade.closeDateTime}`),
+          symbol: trade.symbolFull || trade.instrumentDisplayName || '#' + trade.instrumentId,
+          pnl: trade.netProfit,
+          size: Math.abs(trade.initialInvestment || trade.amount || 0),
+          closedAt,
+          session: toSessionBucket(closedAt),
+          dayIndex: toUtcDayIndex(closedAt),
+          hour: toUtcHour(closedAt),
+          dateKey: toUtcDateKey(closedAt),
+        });
+      }
+    }
+
+    return rows.sort((left, right) => new Date(left.closedAt).getTime() - new Date(right.closedAt).getTime());
+  });
+
+  historyHeatmapCells = computed<AccountHistoryHeatmapCell[]>(() => {
+    const byKey = new Map<string, AccountHistoryHeatmapCell>();
+
+    for (const trade of this.analyticsTrades()) {
+      const key = `${trade.dayIndex}-${trade.hour}`;
+      const current = byKey.get(key) ?? { dayIndex: trade.dayIndex, hour: trade.hour, pnl: 0, trades: 0 };
+      current.pnl += trade.pnl;
+      current.trades += 1;
+      byKey.set(key, current);
+    }
+
+    const cells: AccountHistoryHeatmapCell[] = [];
+    for (let dayIndex = 0; dayIndex < 7; dayIndex++) {
+      for (let hour = 0; hour < 24; hour++) {
+        cells.push(byKey.get(`${dayIndex}-${hour}`) ?? { dayIndex, hour, pnl: 0, trades: 0 });
+      }
+    }
+    return cells;
+  });
+
+  calendarHistoryDays = computed<AccountHistoryCalendarDay[]>(() => {
+    const byDay = new Map<string, AccountHistoryCalendarDay>();
+
+    for (const trade of this.analyticsTrades()) {
+      if (!trade.dateKey) continue;
+      const current = byDay.get(trade.dateKey) ?? { date: trade.dateKey, pnl: 0, trades: 0 };
+      current.pnl += trade.pnl;
+      current.trades += 1;
+      byDay.set(trade.dateKey, current);
+    }
+
+    return Array.from(byDay.values()).sort((left, right) => left.date.localeCompare(right.date));
+  });
+
   currentAllocationChart = computed<ChartConfiguration>(() => {
     const raw = this.currentExposure();
     const slices = raw.slice(0, 7);
@@ -628,6 +753,196 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     };
   });
 
+  sessionPerformanceChart = computed<ChartConfiguration>(() => {
+    const order: SessionBucket[] = ['Asia', 'London', 'New York', 'Off-hours'];
+    const rows = order.map((session) => {
+      const trades = this.analyticsTrades().filter((trade) => trade.session === session);
+      return {
+        session,
+        pnl: trades.reduce((sum, trade) => sum + trade.pnl, 0),
+        trades: trades.length,
+      };
+    });
+
+    return {
+      type: 'bar',
+      data: {
+        labels: rows.map((row) => row.session),
+        datasets: [
+          {
+            label: 'Net P&L',
+            data: rows.map((row) => row.pnl),
+            backgroundColor: rows.map((row) => row.pnl > 0 ? '#22c55e' : row.pnl < 0 ? '#ef4444' : '#666666'),
+            borderRadius: 6,
+            yAxisID: 'y',
+          },
+          {
+            type: 'line',
+            label: 'Trades',
+            data: rows.map((row) => row.trades),
+            yAxisID: 'y1',
+            borderColor: '#f59e0b',
+            backgroundColor: '#f59e0b',
+            pointRadius: 4,
+            pointHoverRadius: 5,
+            tension: 0.25,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: { color: '#ccc', padding: 14 },
+          },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => ctx.dataset.label === 'Trades'
+                ? `Trades: ${Number(ctx.raw ?? 0)}`
+                : `Net P&L: ${fmtMoney(Number(ctx.raw ?? 0), true)}`,
+            },
+          },
+        },
+        scales: {
+          x: {
+            ticks: { color: '#ccc' },
+            grid: { display: false },
+          },
+          y: {
+            position: 'left',
+            ticks: { color: '#888' },
+            grid: { color: 'rgba(255,255,255,0.05)' },
+          },
+          y1: {
+            position: 'right',
+            ticks: { color: '#f59e0b' },
+            grid: { drawOnChartArea: false },
+          },
+        },
+      },
+    };
+  });
+
+  underwaterCurveChart = computed<ChartConfiguration>(() => {
+    const trades = this.closedHistory();
+    let cumulative = 0;
+    let peak = 0;
+    const cumulativeSeries: number[] = [];
+    const drawdowns = trades.map((trade) => {
+      cumulative += trade.pnl;
+      peak = Math.max(peak, cumulative);
+      cumulativeSeries.push(cumulative);
+      return cumulative - peak;
+    });
+
+    return {
+      type: 'line',
+      data: {
+        labels: trades.map((trade) => trade.closedAt),
+        datasets: [{
+          data: drawdowns,
+          borderColor: '#ef4444',
+          backgroundColor: 'rgba(239, 68, 68, 0.18)',
+          pointBackgroundColor: '#ef4444',
+          pointRadius: 2,
+          pointHoverRadius: 4,
+          tension: 0.24,
+          borderWidth: 2,
+          fill: true,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              title: (items) => items[0] ? fmtDate(String(items[0].label)) : '',
+              label: (ctx) => `Drawdown: ${fmtMoney(Number(ctx.raw ?? 0), true)}`,
+              afterBody: (items) => {
+                const index = items[0]?.dataIndex ?? -1;
+                const trade = trades[index];
+                return trade ? [
+                  `${trade.symbol}`,
+                  `Trade P&L: ${fmtMoney(trade.pnl, true)}`,
+                  `Realized Equity: ${fmtMoney(cumulativeSeries[index], true)}`,
+                ] : [];
+              },
+            },
+          },
+        },
+        scales: {
+          x: {
+            type: 'time',
+            time: {
+              tooltipFormat: 'dd MMM yyyy HH:mm',
+              displayFormats: CHART_TIME_DISPLAY_FORMATS,
+            },
+            ticks: { color: '#888', maxRotation: 60, autoSkip: true },
+            grid: { color: 'rgba(255,255,255,0.05)' },
+          },
+          y: {
+            ticks: { color: '#888' },
+            grid: { color: 'rgba(255,255,255,0.05)' },
+          },
+        },
+      },
+    };
+  });
+
+  symbolConcentrationChart = computed<ChartConfiguration>(() => {
+    const exposure = this.currentExposure();
+    const largest = exposure[0];
+    const nextTwo = exposure.slice(1, 3);
+    const largestWeight = largest?.weightPct ?? 0;
+    const nextTwoWeight = nextTwo.reduce((sum, slice) => sum + slice.weightPct, 0);
+    const remainingWeight = Math.max(100 - largestWeight - nextTwoWeight, 0);
+
+    const labels = ['Largest symbol', 'Next 2 symbols', 'Remaining'];
+    const data = [largestWeight, nextTwoWeight, remainingWeight];
+
+    return {
+      type: 'doughnut',
+      data: {
+        labels,
+        datasets: [{
+          data,
+          backgroundColor: ['#f59e0b', '#3b82f6', '#475569'],
+          borderColor: '#0a0a0a',
+          borderWidth: 3,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '68%',
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: { color: '#ccc', padding: 14 },
+          },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => `${ctx.label}: ${Number(ctx.raw ?? 0).toFixed(1)}%`,
+              afterLabel: (ctx) => {
+                if (ctx.dataIndex === 0 && largest) {
+                  return `${largest.symbol}: ${largest.weightPct.toFixed(1)}%`;
+                }
+                if (ctx.dataIndex === 1 && nextTwo.length) {
+                  return nextTwo.map((slice) => `${slice.symbol}: ${slice.weightPct.toFixed(1)}%`);
+                }
+                return `${exposure.length} active symbols`;
+              },
+            },
+          },
+        },
+      },
+    };
+  });
+
   pnlBySymbolChart = computed<ChartConfiguration>(() => {
     const bySymbol = new Map<string, number>();
     for (const trade of this.closedHistory()) {
@@ -672,6 +987,96 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       },
     };
   });
+
+  avgTradeSizeVsResultChart = computed<ChartConfiguration>(() => {
+    const bySymbol = new Map<string, { totalSize: number; totalPnl: number; count: number }>();
+    for (const trade of this.analyticsTrades()) {
+      const current = bySymbol.get(trade.symbol) ?? { totalSize: 0, totalPnl: 0, count: 0 };
+      current.totalSize += trade.size;
+      current.totalPnl += trade.pnl;
+      current.count += 1;
+      bySymbol.set(trade.symbol, current);
+    }
+
+    const rows = Array.from(bySymbol.entries())
+      .map(([symbol, value]) => ({
+        symbol,
+        avgSize: value.count ? value.totalSize / value.count : 0,
+        avgPnl: value.count ? value.totalPnl / value.count : 0,
+        count: value.count,
+      }))
+      .sort((left, right) => right.avgSize - left.avgSize);
+
+    return {
+      type: 'bar',
+      data: {
+        labels: rows.map((row) => row.symbol),
+        datasets: [
+          {
+            label: 'Avg Trade Size',
+            data: rows.map((row) => row.avgSize),
+            backgroundColor: '#3b82f6',
+            borderRadius: 4,
+            yAxisID: 'y',
+          },
+          {
+            type: 'line',
+            label: 'Avg P&L',
+            data: rows.map((row) => row.avgPnl),
+            yAxisID: 'y1',
+            borderColor: '#ffffff',
+            backgroundColor: 'transparent',
+            pointBackgroundColor: rows.map((row) => row.avgPnl > 0 ? '#22c55e' : row.avgPnl < 0 ? '#ef4444' : '#666666'),
+            pointRadius: 4,
+            pointHoverRadius: 5,
+            tension: 0.25,
+            borderWidth: 2,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: { color: '#ccc', padding: 14 },
+          },
+          tooltip: {
+            callbacks: {
+              afterBody: (items) => {
+                const row = rows[items[0]?.dataIndex ?? -1];
+                return row ? [`Trades: ${row.count}`] : [];
+              },
+              label: (ctx) => ctx.dataset.label === 'Avg P&L'
+                ? `Avg P&L: ${fmtMoney(Number(ctx.raw ?? 0), true)}`
+                : `Avg Trade Size: ${fmtMoney(Number(ctx.raw ?? 0))}`,
+            },
+          },
+        },
+        scales: {
+          x: {
+            ticks: { color: '#ccc' },
+            grid: { display: false },
+          },
+          y: {
+            position: 'left',
+            ticks: { color: '#3b82f6' },
+            grid: { color: 'rgba(255,255,255,0.05)' },
+          },
+          y1: {
+            position: 'right',
+            ticks: { color: '#fff' },
+            grid: { drawOnChartArea: false },
+          },
+        },
+      },
+    };
+  });
+
+  setDetailViewTab(tab: DetailViewTab): void {
+    this.detailViewTab.set(tab);
+  }
 
   // ── Table columns ──────────────────────────────────────────────────────
   /** eToro Open Positions. */
