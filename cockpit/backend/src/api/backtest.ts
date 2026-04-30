@@ -19,10 +19,17 @@ const TIMEFRAME_MAP: Record<string, string> = {
 
 const SOURCES = new Set(['etoro', 'yahoo', 'mt5']);
 
-const SOURCE_CWD: Record<string, string> = {
-  etoro: 'scripts/platforms/etoro',
-  yahoo: 'scripts/platforms/tradingview',
-  mt5: 'scripts/platforms/metatrader5',
+/**
+ * Mapping from `source` to the `@arpabox/<package>` whose `main()` exposes
+ * the `backtest` Commander sub-command. The cockpit spawns from
+ * `cockpit/backend` (where `node_modules` resolves these packages) and
+ * passes the workspace root via `ARPABOX_LOG_ROOT` so the child writes
+ * reports to `<workspaceRoot>/logs/<platform>/backtest/<runId>/`.
+ */
+const SOURCE_PACKAGE: Record<string, string> = {
+  etoro: '@arpabox/etoro',
+  yahoo: '@arpabox/tradingview',
+  mt5: '@arpabox/metatrader5',
 };
 
 const RANGE_CAPABILITIES: Record<string, string[]> = {
@@ -71,6 +78,17 @@ function resolvePeriod(tv: string): string {
   return TIMEFRAME_MAP[tv] ?? 'OneMinute';
 }
 
+/**
+ * Spawn cwd for the platform CLI processes. The cockpit/backend folder owns
+ * the `node_modules` that resolves `@arpabox/*` packages, so spawning from
+ * here keeps `import("@arpabox/<pkg>")` working regardless of the host OS
+ * or workspace layout. The child still writes reports to the workspace via
+ * `ARPABOX_LOG_ROOT`.
+ */
+function backendCwd(): string {
+  return resolve(getSettings().workspaceRoot, 'cockpit', 'backend');
+}
+
 // ── Endpoints ───────────────────────────────────────────────────────────────
 
 backtest.get('/backtest/config', (c) => {
@@ -79,15 +97,16 @@ backtest.get('/backtest/config', (c) => {
   const root = s.workspaceRoot;
   const bt = cfg.backtest ?? {};
 
-  // Only "yahoo" is supported in the TS runtime today (eToro/MT5 ports pending).
-  // If the configured default points to a disabled source, fall back to yahoo
-  // so the form always opens on something that actually runs.
-  const ENABLED_SOURCES = new Set(['yahoo']);
+  // All three TS adapters are now in place; eToro requires API credentials,
+  // MT5 requires the Python bridge running on localhost:8510. The defaults
+  // below come from arpabox.toml; no fallback is needed since every source
+  // is enabled.
+  const ENABLED_SOURCES = new Set(['yahoo', 'etoro', 'mt5']);
   const requestedSource = (bt.source as string) ?? 'yahoo';
   const effectiveSource = ENABLED_SOURCES.has(requestedSource) ? requestedSource : 'yahoo';
   if (effectiveSource !== requestedSource) {
     console.warn(
-      `[backtest/config] arpabox.toml default source "${requestedSource}" is not enabled in the TS runtime; falling back to "yahoo".`,
+      `[backtest/config] arpabox.toml default source "${requestedSource}" is not a known source; falling back to "yahoo".`,
     );
   }
 
@@ -121,9 +140,9 @@ backtest.get('/backtest/config', (c) => {
 
   return c.json({
     defaults, sources: [
-      { id: 'etoro', label: 'eToro API (not implemented)', enabled: false },
+      { id: 'etoro', label: 'eToro API', enabled: true },
       { id: 'yahoo', label: 'Yahoo Finance', enabled: true },
-      { id: 'mt5', label: 'MetaTrader 5 (not implemented)', enabled: false },
+      { id: 'mt5', label: 'MetaTrader 5', enabled: true },
     ],
     symbols, scripts, timeframes: Object.keys(TIMEFRAME_MAP), sessions,
     range_capabilities: RANGE_CAPABILITIES,
@@ -149,27 +168,28 @@ backtest.post('/backtest/run', async (c) => {
   if (!(period in TIMEFRAME_MAP)) return c.json({ error: `Invalid period: ${period}` }, 400);
 
   // Only Yahoo/TradingView has a working TS backtest runner
-  if (req.source !== 'yahoo') {
-    return c.json({
-      exit_code: 1, runId: null, platform: req.source, stdout: '',
-      stderr: `Backtest for source "${req.source}" is not yet available in the TypeScript runtime. Use the "Yahoo Finance" source — eToro and MT5 are pending TypeScript port (see TODO.md).`,
-    });
-  }
+  // (legacy guard removed — eToro and MT5 are now wired through their own
+  // packages.)
 
   const s = getSettings();
   const root = s.workspaceRoot;
-  const cwd = resolve(root, SOURCE_CWD[req.source] ?? SOURCE_CWD.yahoo);
+  const cwd = backendCwd();
 
   const cmd = buildCmd(req, root);
 
   return new Promise<Response>((resolveP) => {
-    execFile('node', cmd, { cwd, timeout: 600_000, maxBuffer: 50 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile('node', cmd, {
+      cwd,
+      env: { ...process.env, ARPABOX_LOG_ROOT: root },
+      timeout: 600_000,
+      maxBuffer: 50 * 1024 * 1024,
+    }, (err, stdout, stderr) => {
       const exitCode = err ? (err as NodeJS.ErrnoException & { code?: number }).code === 'ETIMEDOUT' ? 504 : 1 : 0;
       if (exitCode === 504) { resolveP(c.json({ error: 'Backtest timed out (600s)' }, 504)); return; }
-      // Parse the tagged runId line emitted by backtester.ts
+      // Parse the tagged runId line emitted by the platform backtester.
       const match = /\[arpabox\]\s+runId=(\S+)\s+platform=(\S+)/.exec(stdout);
       const runId = match?.[1] ?? null;
-      const platform = match?.[2] ?? 'tradingview';
+      const platform = match?.[2] ?? req.source;
       resolveP(c.json({ exit_code: exitCode, runId, platform, stdout, stderr }));
     });
   });
@@ -177,11 +197,11 @@ backtest.post('/backtest/run', async (c) => {
 
 function buildCmd(req: BacktestRunReq, _root: string): string[] {
   const period = resolvePeriod(req.period ?? '1m');
+  const pkg = SOURCE_PACKAGE[req.source] ?? SOURCE_PACKAGE.yahoo;
 
-  // Yahoo → TradingView Commander CLI via main()
   const cmd = [
     '--import', 'tsx', '-e',
-    'import("@arpabox/tradingview").then(m => m.main())',
+    `import("${pkg}").then(m => m.main())`,
     'backtest',
     ...(req.symbols ?? []),
     '--period', period,
@@ -282,25 +302,28 @@ backtest.post('/backtest/run/start', async (c) => {
     return c.json({ error: `Invalid period: ${period}` }, 400);
   }
 
-  if (req.source !== 'yahoo') {
-    return c.json({
-      error: `Backtest for source "${req.source}" is not yet available in the TypeScript runtime. Use the "Yahoo Finance" source — eToro and MT5 are pending TypeScript port.`,
-    }, 400);
+  if (req.source !== 'yahoo' && req.source !== 'etoro' && req.source !== 'mt5') {
+    // Defensive: validated by SOURCES above, kept as type-narrow check.
+    return c.json({ error: `Invalid source: ${req.source}` }, 400);
   }
 
   const s = getSettings();
-  const cwd = resolve(s.workspaceRoot, SOURCE_CWD[req.source] ?? SOURCE_CWD.yahoo);
+  const cwd = backendCwd();
   const cmd = buildCmd(req, s.workspaceRoot);
   const runId = generateRunId();
 
   const child = spawn('node', cmd, {
     cwd,
-    env: { ...process.env, ARPABOX_RUN_ID: runId },
+    env: {
+      ...process.env,
+      ARPABOX_RUN_ID: runId,
+      ARPABOX_LOG_ROOT: s.workspaceRoot,
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
   const sess: RunSession = {
-    runId, platform: 'tradingview', child,
+    runId, platform: req.source === 'yahoo' ? 'tradingview' : req.source, child,
     startedAt: Date.now(),
     stdoutBuf: '', stderrBuf: '',
     progress: null, exit: null,

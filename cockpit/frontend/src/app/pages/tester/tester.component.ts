@@ -732,9 +732,10 @@ export class TesterComponent implements OnInit {
     this.symbolMulti.set([]);
   }
 
-  protected sourceAllowedForMode(srcId: string): boolean {
-    // Bot mode currently only supports yahoo (TS runner). Manual supports etoro + yahoo.
-    if (this.mode() === 'bot') return srcId === 'yahoo';
+  protected sourceAllowedForMode(_srcId: string): boolean {
+    // All three sources (yahoo, etoro, mt5) now have a TS backtester. Manual
+    // mode also accepts every source — the per-source range capabilities are
+    // surfaced separately by `range_capabilities` from /backtest/config.
     return true;
   }
 

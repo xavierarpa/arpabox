@@ -40,15 +40,33 @@ export async function runBacktest(symbol, runPine, opts = {}) {
     return { result: btResult, metrics, monteCarlo, reportDir };
 }
 export async function backtestComparison(symbols, runPine, opts = {}) {
-    const now = new Date();
-    const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
-    const runDir = resolve('logs', 'tradingview', 'backtest', stamp);
+    // Allow callers (the cockpit /backtest/run API) to predetermine the runId
+    // so they can register the child process before its output exists. Falls
+    // back to a wall-clock stamp for direct CLI invocations.
+    const fromEnv = (process.env['ARPABOX_RUN_ID'] ?? '').trim();
+    let stamp;
+    if (fromEnv && /^[\w.\-]+$/.test(fromEnv)) {
+        stamp = fromEnv;
+    }
+    else {
+        const now = new Date();
+        stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+    }
+    // Allow callers to anchor the logs directory; default to the spawn cwd so
+    // direct CLI invocations still work without any env setup.
+    const logRoot = (process.env['ARPABOX_LOG_ROOT'] ?? '').trim() || '.';
+    const runDir = resolve(logRoot, 'logs', 'tradingview', 'backtest', stamp);
     mkdirSync(runDir, { recursive: true });
+    // Tagged line so callers (e.g. the cockpit /backtest/run API) can parse the runId
+    // without scanning the filesystem afterwards.
+    console.log(`[arpabox] runId=${stamp} platform=tradingview`);
+    console.log(`[arpabox] progress=0/${symbols.length}`);
     const rows = [];
     const header = 'Symbol       | Trades | WinRate | NetPnL     | Sharpe | MaxDD   | PF   | Expect | Kelly | MC Med   | MC Ruin';
     const sep = '-------------|--------|---------|------------|--------|---------|------|--------|-------|----------|--------';
     rows.push(header, sep);
-    for (const sym of symbols) {
+    for (const [idx, sym] of symbols.entries()) {
+        console.log(`[arpabox] progress=${idx}/${symbols.length} symbol=${sym}`);
         try {
             const { metrics: m, monteCarlo: mc } = await runBacktest(sym, runPine, {
                 ...opts,
@@ -60,6 +78,7 @@ export async function backtestComparison(symbols, runPine, opts = {}) {
             rows.push(`${sym.padEnd(13)}| ERROR: ${err}`);
         }
     }
+    console.log(`[arpabox] progress=${symbols.length}/${symbols.length}`);
     // Consolidated report
     const period = opts.period ?? '5y';
     generateConsolidatedReport(runDir, period, symbols.length);

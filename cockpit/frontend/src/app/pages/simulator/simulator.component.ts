@@ -451,7 +451,10 @@ export class SimulatorComponent implements OnInit, OnDestroy {
           queueMicrotask(() => this.runSimulation());
         }
       },
-      error: () => this.loading.set(false),
+      error: (err) => {
+        this.errorMsg.set(err?.message ?? 'Could not connect to backend. Is the cockpit server running?');
+        this.loading.set(false);
+      },
     });
 
     this.api.getPines().subscribe({

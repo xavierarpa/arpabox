@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@arpabox/core": "file:../core"
+    "@arpabox/core": "file:../core",
+    "@arpabox/tradingview": "file:../tradingview",
+    "commander": "^13.1.0"
   },
   "devDependencies": {
     "typescript": "~5.7.0",

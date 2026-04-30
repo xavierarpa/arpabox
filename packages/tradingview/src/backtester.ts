@@ -96,7 +96,10 @@ export async function backtestComparison(
     const now = new Date();
     stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
   }
-  const runDir = resolve('logs', 'tradingview', 'backtest', stamp);
+  // Allow callers to anchor the logs directory; default to the spawn cwd so
+  // direct CLI invocations still work without any env setup.
+  const logRoot = (process.env['ARPABOX_LOG_ROOT'] ?? '').trim() || '.';
+  const runDir = resolve(logRoot, 'logs', 'tradingview', 'backtest', stamp);
   mkdirSync(runDir, { recursive: true });
 
   // Tagged line so callers (e.g. the cockpit /backtest/run API) can parse the runId

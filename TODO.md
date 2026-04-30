@@ -6,11 +6,11 @@
 
 ## Priority
 - [ ] Tester page (renamed from `/run`) and chart screen — full pending list lives in [docs/planning/TESTER_TODO.md](docs/planning/TESTER_TODO.md). Highlights:
-  - [ ] `/api/backtest/run` should return the produced `runId` so the Tester does not have to guess via "first tradingview run"
   - [ ] Extract chart panel from `pages/simulator/` into a reusable `ChartPanelComponent` so `/tester` Bot can replay inline (Step 7) instead of jumping to `/logs/.../tradeviewer`
-  - [ ] Real progress streaming for Bot runs (SSE) — current Step 6 only shows an indeterminate bar
   - [ ] Migrate run storage from `logs/<source>/backtest/<runId>/` to `logs/<source>/<mode>/<runId>/` (manifest written, listing endpoints still scan `backtest/`)
-  - [ ] MT5 source for backtests, real Agent + ML modes (today stub cards marked "Soon")
+  - [ ] Real Agent + ML modes (today stub cards marked "Soon")
+  - [ ] eToro / MT5 backtests: live data already wired (`@arpabox/etoro`, `@arpabox/metatrader5`); pending: date-range support for MT5 (bridge has no `getCandlesRange` yet) and eToro symbol auto-discovery (today instruments must be pre-mapped in `scripts/platforms/etoro/config/instruments.json`).
+  - [ ] Frontend unit tests + Playwright E2E — runtimes not configured yet (`@angular/build:unit-test` target + `@playwright/test`)
   - Plan: [docs/planning/BACKTEST_SIMULATOR_UNIFICATION.md](docs/planning/BACKTEST_SIMULATOR_UNIFICATION.md)
 
 ## Future Improvements

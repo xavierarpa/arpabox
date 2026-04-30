@@ -1,1 +1,0 @@
-"""ArpaBox CLI Wizard."""

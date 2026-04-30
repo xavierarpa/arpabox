@@ -13,6 +13,17 @@
     redirects to /run when the wizard handoff is missing.
   -->
 
+  <!-- Error shown when runSimulation() fails and phase reverts to 'config' -->
+  @if (phase() === 'config' && errorMsg()) {
+    <div class="startup-error">
+      <mat-icon>error_outline</mat-icon>
+      <p>{{ errorMsg() }}</p>
+      <a mat-stroked-button routerLink="/tester">
+        <mat-icon>arrow_back</mat-icon> Back to Tester
+      </a>
+    </div>
+  }
+
   <!-- ═══ SIMULATION SCREEN ═══════════════════════════════ -->
   @if (phase() !== 'config' && phase() !== 'loading') {
     <div class="sim-screen">

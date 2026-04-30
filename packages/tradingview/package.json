@@ -11,11 +11,11 @@
   },
   "dependencies": {
     "@arpabox/core": "file:../core",
-    "yahoo-finance2": "^2.14.0",
-    "commander": "^13.1.0"
+    "commander": "^13.1.0",
+    "yahoo-finance2": "^2.14.0"
   },
   "devDependencies": {
-    "typescript": "~5.7.0",
-    "@types/node": "^22.0.0"
+    "@types/node": "^22.0.0",
+    "typescript": "~5.7.0"
   }
 }

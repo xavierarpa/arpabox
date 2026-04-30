@@ -66,9 +66,10 @@ _Done: Tester selections persist via `localStorage` (key `arpabox.tester.form.v1
 - [ ] ML: model artifact picker, online-learning toggle, training-vs-inference switch, decisions log.
 
 ### P3 — testing
-- [ ] Unit tests for `tester.component.ts`: validation matrix (mode × source × symbols × range), `selectMode` source fallback, `selectSource` symbol reset.
-- [ ] Backend test for `/backtest/config` ensuring disabled sources stay disabled and the default falls back correctly.
-- [ ] E2E (Playwright) "happy path Manual": pick mode → pick symbol → run → assert chart renders.
+_Partial:_
+- [x] Backend test for `/backtest/config` ensures the disabled sources stay disabled and the default falls back to `yahoo`. Run validation (rejects unknown source / shell-meta symbols / unknown session / unknown timeframe) is also covered. See `cockpit/backend/src/api/backtest.spec.ts`. Run with `npm test --prefix cockpit/backend`.
+- [ ] Unit tests for `tester.component.ts`: validation matrix (mode × source × symbols × range), `selectMode` source fallback, `selectSource` symbol reset. Blocked: cockpit/frontend has no test runner configured today (`@angular/build:unit-test` target needs to be added and vitest+jsdom installed).
+- [ ] E2E (Playwright) "happy path Manual": pick mode → pick symbol → run → assert chart renders. Blocked: `@playwright/test` not installed.
 
 ---
 
