@@ -1,8 +1,9 @@
 /** Backtest API — config defaults, symbols, scripts, and execution. */
 import { Hono } from 'hono';
+import { streamSSE } from 'hono/streaming';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { getSettings } from '../config.js';
 const backtest = new Hono();
 // ── Constants ───────────────────────────────────────────────────────────────
@@ -12,10 +13,17 @@ const TIMEFRAME_MAP = {
     '1D': 'OneDay', '1W': 'OneWeek',
 };
 const SOURCES = new Set(['etoro', 'yahoo', 'mt5']);
-const SOURCE_CWD = {
-    etoro: 'scripts/platforms/etoro',
-    yahoo: 'scripts/platforms/tradingview',
-    mt5: 'scripts/platforms/metatrader5',
+/**
+ * Mapping from `source` to the `@arpabox/<package>` whose `main()` exposes
+ * the `backtest` Commander sub-command. The cockpit spawns from
+ * `cockpit/backend` (where `node_modules` resolves these packages) and
+ * passes the workspace root via `ARPABOX_LOG_ROOT` so the child writes
+ * reports to `<workspaceRoot>/logs/<platform>/backtest/<runId>/`.
+ */
+const SOURCE_PACKAGE = {
+    etoro: '@arpabox/etoro',
+    yahoo: '@arpabox/tradingview',
+    mt5: '@arpabox/metatrader5',
 };
 const RANGE_CAPABILITIES = {
     etoro: ['count'], yahoo: ['count', 'period', 'dates'], mt5: ['count', 'dates'],
@@ -57,20 +65,31 @@ function loadInstruments(path) {
 function resolvePeriod(tv) {
     return TIMEFRAME_MAP[tv] ?? 'OneMinute';
 }
+/**
+ * Spawn cwd for the platform CLI processes. The cockpit/backend folder owns
+ * the `node_modules` that resolves `@arpabox/*` packages, so spawning from
+ * here keeps `import("@arpabox/<pkg>")` working regardless of the host OS
+ * or workspace layout. The child still writes reports to the workspace via
+ * `ARPABOX_LOG_ROOT`.
+ */
+function backendCwd() {
+    return resolve(getSettings().workspaceRoot, 'cockpit', 'backend');
+}
 // ── Endpoints ───────────────────────────────────────────────────────────────
 backtest.get('/backtest/config', (c) => {
     const s = getSettings();
     const cfg = s.arpaboxConfig;
     const root = s.workspaceRoot;
     const bt = cfg.backtest ?? {};
-    // Only "yahoo" is supported in the TS runtime today (eToro/MT5 ports pending).
-    // If the configured default points to a disabled source, fall back to yahoo
-    // so the form always opens on something that actually runs.
-    const ENABLED_SOURCES = new Set(['yahoo']);
+    // All three TS adapters are now in place; eToro requires API credentials,
+    // MT5 requires the Python bridge running on localhost:8510. The defaults
+    // below come from arpabox.toml; no fallback is needed since every source
+    // is enabled.
+    const ENABLED_SOURCES = new Set(['yahoo', 'etoro', 'mt5']);
     const requestedSource = bt.source ?? 'yahoo';
     const effectiveSource = ENABLED_SOURCES.has(requestedSource) ? requestedSource : 'yahoo';
     if (effectiveSource !== requestedSource) {
-        console.warn(`[backtest/config] arpabox.toml default source "${requestedSource}" is not enabled in the TS runtime; falling back to "yahoo".`);
+        console.warn(`[backtest/config] arpabox.toml default source "${requestedSource}" is not a known source; falling back to "yahoo".`);
     }
     const defaults = {
         source: effectiveSource, symbols: bt.symbols ?? ['GOLD.24-7'],
@@ -98,9 +117,9 @@ backtest.get('/backtest/config', (c) => {
     ];
     return c.json({
         defaults, sources: [
-            { id: 'etoro', label: 'eToro API (not implemented)', enabled: false },
+            { id: 'etoro', label: 'eToro API', enabled: true },
             { id: 'yahoo', label: 'Yahoo Finance', enabled: true },
-            { id: 'mt5', label: 'MetaTrader 5 (not implemented)', enabled: false },
+            { id: 'mt5', label: 'MetaTrader 5', enabled: true },
         ],
         symbols, scripts, timeframes: Object.keys(TIMEFRAME_MAP), sessions,
         range_capabilities: RANGE_CAPABILITIES,
@@ -123,33 +142,38 @@ backtest.post('/backtest/run', async (c) => {
     if (!(period in TIMEFRAME_MAP))
         return c.json({ error: `Invalid period: ${period}` }, 400);
     // Only Yahoo/TradingView has a working TS backtest runner
-    if (req.source !== 'yahoo') {
-        return c.json({
-            exit_code: 1, stdout: '',
-            stderr: `Backtest for source "${req.source}" is not yet available in the TypeScript runtime. Use the "Yahoo Finance" source — eToro and MT5 are pending TypeScript port (see TODO.md).`,
-        });
-    }
+    // (legacy guard removed — eToro and MT5 are now wired through their own
+    // packages.)
     const s = getSettings();
     const root = s.workspaceRoot;
-    const cwd = resolve(root, SOURCE_CWD[req.source] ?? SOURCE_CWD.yahoo);
+    const cwd = backendCwd();
     const cmd = buildCmd(req, root);
     return new Promise((resolveP) => {
-        execFile('node', cmd, { cwd, timeout: 600_000, maxBuffer: 50 * 1024 * 1024 }, (err, stdout, stderr) => {
+        execFile('node', cmd, {
+            cwd,
+            env: { ...process.env, ARPABOX_LOG_ROOT: root },
+            timeout: 600_000,
+            maxBuffer: 50 * 1024 * 1024,
+        }, (err, stdout, stderr) => {
             const exitCode = err ? err.code === 'ETIMEDOUT' ? 504 : 1 : 0;
             if (exitCode === 504) {
                 resolveP(c.json({ error: 'Backtest timed out (600s)' }, 504));
                 return;
             }
-            resolveP(c.json({ exit_code: exitCode, stdout, stderr }));
+            // Parse the tagged runId line emitted by the platform backtester.
+            const match = /\[arpabox\]\s+runId=(\S+)\s+platform=(\S+)/.exec(stdout);
+            const runId = match?.[1] ?? null;
+            const platform = match?.[2] ?? req.source;
+            resolveP(c.json({ exit_code: exitCode, runId, platform, stdout, stderr }));
         });
     });
 });
 function buildCmd(req, _root) {
     const period = resolvePeriod(req.period ?? '1m');
-    // Yahoo → TradingView Commander CLI via main()
+    const pkg = SOURCE_PACKAGE[req.source] ?? SOURCE_PACKAGE.yahoo;
     const cmd = [
         '--import', 'tsx', '-e',
-        'import("@arpabox/tradingview").then(m => m.main())',
+        `import("${pkg}").then(m => m.main())`,
         'backtest',
         ...(req.symbols ?? []),
         '--period', period,
@@ -175,4 +199,201 @@ function buildCmd(req, _root) {
         cmd.push('--strategy', req.strategy);
     return cmd;
 }
+/**
+ * In-memory map of active runs. Sessions are kept for 10 minutes after exit
+ * so a late-attaching SSE client can still replay the buffered output.
+ */
+const RUN_SESSIONS = new Map();
+const SESSION_TTL_MS = 10 * 60 * 1000;
+function pruneExpiredSessions() {
+    const now = Date.now();
+    for (const [id, sess] of RUN_SESSIONS) {
+        if (sess.exit && now - sess.startedAt > SESSION_TTL_MS) {
+            RUN_SESSIONS.delete(id);
+        }
+    }
+}
+function generateRunId() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
+}
+/** Append `chunk` to `buf`, emit completed lines via `onLine`, return remaining tail. */
+function emitLines(buf, chunk, onLine) {
+    const merged = buf + chunk;
+    const parts = merged.split(/\r?\n/);
+    const tail = parts.pop() ?? '';
+    for (const line of parts)
+        onLine(line);
+    return tail;
+}
+function broadcast(sess, evt) {
+    for (const fn of sess.listeners) {
+        try {
+            fn(evt);
+        }
+        catch { /* ignore listener errors */ }
+    }
+}
+backtest.post('/backtest/run/start', async (c) => {
+    pruneExpiredSessions();
+    const req = await c.req.json();
+    if (!SOURCES.has(req.source))
+        return c.json({ error: `Invalid source: ${req.source}` }, 400);
+    for (const sym of req.symbols ?? []) {
+        if (!SAFE_SYMBOL.test(sym))
+            return c.json({ error: `Invalid symbol: ${sym}` }, 400);
+    }
+    if (req.strategy && !SAFE_SCRIPT.test(req.strategy)) {
+        return c.json({ error: `Invalid script: ${req.strategy}` }, 400);
+    }
+    if (req.session && !SESSIONS.has(req.session)) {
+        return c.json({ error: `Invalid session: ${req.session}` }, 400);
+    }
+    const period = req.period ?? '1m';
+    if (!(period in TIMEFRAME_MAP)) {
+        return c.json({ error: `Invalid period: ${period}` }, 400);
+    }
+    if (req.source !== 'yahoo' && req.source !== 'etoro' && req.source !== 'mt5') {
+        // Defensive: validated by SOURCES above, kept as type-narrow check.
+        return c.json({ error: `Invalid source: ${req.source}` }, 400);
+    }
+    const s = getSettings();
+    const cwd = backendCwd();
+    const cmd = buildCmd(req, s.workspaceRoot);
+    const runId = generateRunId();
+    const child = spawn('node', cmd, {
+        cwd,
+        env: {
+            ...process.env,
+            ARPABOX_RUN_ID: runId,
+            ARPABOX_LOG_ROOT: s.workspaceRoot,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const sess = {
+        runId, platform: req.source === 'yahoo' ? 'tradingview' : req.source, child,
+        startedAt: Date.now(),
+        stdoutBuf: '', stderrBuf: '',
+        progress: null, exit: null,
+        listeners: new Set(),
+    };
+    RUN_SESSIONS.set(runId, sess);
+    child.stdout?.setEncoding('utf-8');
+    child.stderr?.setEncoding('utf-8');
+    child.stdout?.on('data', (chunk) => {
+        sess.stdoutBuf = emitLines(sess.stdoutBuf, chunk, (line) => {
+            broadcast(sess, { type: 'log', stream: 'stdout', line });
+            const m = /\[arpabox\]\s+progress=(\d+)\/(\d+)(?:\s+symbol=(\S+))?/.exec(line);
+            if (m) {
+                const current = Number(m[1]);
+                const total = Number(m[2]);
+                sess.progress = { current, total };
+                broadcast(sess, { type: 'progress', current, total, symbol: m[3] });
+            }
+        });
+    });
+    child.stderr?.on('data', (chunk) => {
+        sess.stderrBuf = emitLines(sess.stderrBuf, chunk, (line) => {
+            broadcast(sess, { type: 'log', stream: 'stderr', line });
+        });
+    });
+    child.on('exit', (code, signal) => {
+        // Drain trailing partials (no newline at EOF).
+        if (sess.stdoutBuf) {
+            broadcast(sess, { type: 'log', stream: 'stdout', line: sess.stdoutBuf });
+            sess.stdoutBuf = '';
+        }
+        if (sess.stderrBuf) {
+            broadcast(sess, { type: 'log', stream: 'stderr', line: sess.stderrBuf });
+            sess.stderrBuf = '';
+        }
+        const cancelled = signal === 'SIGTERM' || signal === 'SIGKILL';
+        const exitCode = cancelled ? 130 : (code ?? 1);
+        sess.exit = { code: exitCode, cancelled };
+        broadcast(sess, { type: 'done', exitCode, cancelled });
+    });
+    child.on('error', (err) => {
+        sess.stderrBuf = '';
+        broadcast(sess, { type: 'log', stream: 'stderr', line: `spawn error: ${err.message}` });
+        sess.exit = { code: 1, cancelled: false };
+        broadcast(sess, { type: 'done', exitCode: 1, cancelled: false });
+    });
+    return c.json({ runId, platform: sess.platform });
+});
+backtest.get('/backtest/run/:runId/stream', (c) => {
+    const runId = c.req.param('runId');
+    const sess = RUN_SESSIONS.get(runId);
+    if (!sess)
+        return c.json({ error: `Unknown runId: ${runId}` }, 404);
+    return streamSSE(c, async (stream) => {
+        let closed = false;
+        const send = async (evt) => {
+            if (closed)
+                return;
+            try {
+                await stream.writeSSE({ event: evt.type, data: JSON.stringify(evt) });
+            }
+            catch {
+                closed = true;
+            }
+        };
+        const listener = (evt) => { void send(evt); };
+        sess.listeners.add(listener);
+        // If the session already finished, replay buffered state and end.
+        if (sess.exit) {
+            if (sess.progress) {
+                await send({ type: 'progress', current: sess.progress.current, total: sess.progress.total });
+            }
+            await send({ type: 'done', exitCode: sess.exit.code, cancelled: sess.exit.cancelled });
+            sess.listeners.delete(listener);
+            return;
+        }
+        if (sess.progress) {
+            await send({ type: 'progress', current: sess.progress.current, total: sess.progress.total });
+        }
+        // Keep the stream open until the child finishes (a 'done' event closes it).
+        await new Promise((resolveP) => {
+            const closer = (evt) => {
+                if (evt.type === 'done') {
+                    sess.listeners.delete(closer);
+                    resolveP();
+                }
+            };
+            sess.listeners.add(closer);
+            stream.onAbort(() => {
+                closed = true;
+                sess.listeners.delete(listener);
+                sess.listeners.delete(closer);
+                resolveP();
+            });
+        });
+        sess.listeners.delete(listener);
+    });
+});
+backtest.post('/backtest/run/:runId/cancel', (c) => {
+    const runId = c.req.param('runId');
+    const sess = RUN_SESSIONS.get(runId);
+    if (!sess)
+        return c.json({ error: `Unknown runId: ${runId}` }, 404);
+    if (sess.exit)
+        return c.json({ ok: true, alreadyExited: true });
+    try {
+        sess.child.kill('SIGTERM');
+    }
+    catch { /* best effort */ }
+    return c.json({ ok: true });
+});
+backtest.get('/backtest/run/:runId', (c) => {
+    const runId = c.req.param('runId');
+    const sess = RUN_SESSIONS.get(runId);
+    if (!sess)
+        return c.json({ error: `Unknown runId: ${runId}` }, 404);
+    return c.json({
+        runId: sess.runId,
+        platform: sess.platform,
+        progress: sess.progress,
+        exit: sess.exit,
+        startedAt: sess.startedAt,
+    });
+});
 export default backtest;

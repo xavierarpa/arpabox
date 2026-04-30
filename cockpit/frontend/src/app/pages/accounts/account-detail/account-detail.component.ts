@@ -27,13 +27,9 @@ import {
   getPlatformDef,
 } from '../models/account.models';
 import { ManualTradeDialogComponent } from '../manual-trade-dialog/manual-trade-dialog.component';
-import {
-  SaveReportDialogComponent,
-  SaveReportDialogData,
-  SaveReportDialogResult,
-} from '../save-report-dialog/save-report-dialog.component';
 import { DataTableComponent, DataTableColumn, DataTablePreset } from '../../../shared/components/data-table';
 import { ChartCardComponent } from '../../../shared/components/chart-card/chart-card.component';
+import { AccountHistoryTimelineComponent } from './account-history-timeline.component';
 
 // ── Formatting helpers ─────────────────────────────────────────────────────
 function fmtNum(value: number | null | undefined, digits = 2, sign = false): string {
@@ -101,6 +97,13 @@ interface HistoryMetricCard {
 }
 
 const CHART_PALETTE = ['#22c55e', '#3b82f6', '#f59e0b', '#8b5cf6', '#06b6d4', '#ef4444', '#14b8a6', '#f97316'];
+const CHART_TIME_DISPLAY_FORMATS = {
+  hour: 'dd MMM yyyy HH:mm',
+  day: 'dd MMM yyyy',
+  week: 'dd MMM yyyy',
+  month: 'MMM yyyy',
+  year: 'yyyy',
+};
 
 function paletteColor(index: number): string {
   return CHART_PALETTE[index % CHART_PALETTE.length];
@@ -119,6 +122,7 @@ function paletteColor(index: number): string {
     FormsModule,
     DataTableComponent,
     ChartCardComponent,
+    AccountHistoryTimelineComponent,
   ],
   templateUrl: './account-detail.component.html',
   styleUrl: './account-detail.component.scss',
@@ -561,8 +565,11 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         scales: {
           x: {
             type: 'time',
-            time: { tooltipFormat: 'MMM dd HH:mm' },
-            ticks: { color: '#888' },
+            time: {
+              tooltipFormat: 'dd MMM yyyy HH:mm',
+              displayFormats: CHART_TIME_DISPLAY_FORMATS,
+            },
+            ticks: { color: '#888', maxRotation: 60, autoSkip: true },
             grid: { color: 'rgba(255,255,255,0.05)' },
           },
           y: {
@@ -660,59 +667,6 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
           y: {
             ticks: { color: '#ccc' },
             grid: { display: false },
-          },
-        },
-      },
-    };
-  });
-
-  tradeTimelineChart = computed<ChartConfiguration>(() => {
-    const trades = this.closedHistory();
-    const points = trades.map((trade) => ({ x: new Date(trade.closedAt).getTime(), y: trade.pnl, symbol: trade.symbol }));
-
-    return {
-      type: 'bar',
-      data: {
-        datasets: [{
-          data: points,
-          backgroundColor: trades.map((trade) => trade.pnl > 0 ? '#22c55e' : trade.pnl < 0 ? '#ef4444' : '#666666'),
-          borderRadius: 4,
-          maxBarThickness: 18,
-          parsing: { xAxisKey: 'x', yAxisKey: 'y' },
-        }],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            callbacks: {
-              title: (items) => {
-                const point = items[0]?.raw as { x?: number } | undefined;
-                return point?.x ? fmtDate(new Date(point.x).toISOString()) : '';
-              },
-              label: (ctx) => {
-                const point = ctx.raw as { y?: number } | undefined;
-                return `Trade P&L: ${fmtMoney(Number(point?.y ?? 0), true)}`;
-              },
-              afterBody: (items) => {
-                const point = items[0]?.raw as { symbol?: string } | undefined;
-                return point?.symbol ? [point.symbol] : [];
-              },
-            },
-          },
-        },
-        scales: {
-          x: {
-            type: 'time',
-            time: { tooltipFormat: 'MMM dd HH:mm' },
-            ticks: { color: '#888' },
-            grid: { color: 'rgba(255,255,255,0.05)' },
-          },
-          y: {
-            ticks: { color: '#888' },
-            grid: { color: 'rgba(255,255,255,0.05)' },
           },
         },
       },
@@ -1064,57 +1018,6 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         this.snackBar.open(result.message ?? 'Manual trade submitted', 'OK', { duration: 4000 });
         this.refreshData();
       }
-    });
-  }
-
-  savingReport = signal(false);
-
-  saveReport(): void {
-    const account = this.account();
-    if (!account || this.savingReport()) return;
-    if (account.platform !== 'etoro' && account.platform !== 'mt5') {
-      this.snackBar.open(`Account reports not supported for platform: ${account.platform}`, 'OK', { duration: 4000 });
-      return;
-    }
-
-    const dialogRef = this.dialog.open<
-      SaveReportDialogComponent,
-      SaveReportDialogData,
-      SaveReportDialogResult | null
-    >(SaveReportDialogComponent, {
-      data: {
-        accountId: account.id,
-        accountLabel: account.label,
-        platform: account.platform,
-      },
-      width: '460px',
-      maxWidth: 'calc(100vw - 32px)',
-      autoFocus: 'first-tabbable',
-    });
-
-    dialogRef.afterClosed().subscribe((opts) => {
-      if (!opts) return;
-
-      this.savingReport.set(true);
-      this.api.saveAccountReport(account.id, {
-        name: opts.name,
-        includeHistory: opts.includeHistory,
-        maxHistoryItems: opts.maxHistoryItems,
-        historyDays: opts.historyDays,
-      }).subscribe({
-        next: (res) => {
-          this.savingReport.set(false);
-          const ref = this.snackBar.open('Account report saved to Logs', 'View', { duration: 5000 });
-          ref.onAction().subscribe(() => {
-            this.router.navigate(['/logs', 'account-report', res.platform, res.id]);
-          });
-        },
-        error: (err) => {
-          this.savingReport.set(false);
-          const msg = err?.error?.error || err?.message || 'Failed to save account report';
-          this.snackBar.open(msg, 'OK', { duration: 5000 });
-        },
-      });
     });
   }
 

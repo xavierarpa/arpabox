@@ -39,9 +39,13 @@ Chart.register(...registerables);
     }
     .chart-wrap {
       position: relative;
+      height: var(--chart-max-h, 320px);
+      width: 100%;
     }
     .chart-wrap canvas {
-      max-height: var(--chart-max-h, 320px);
+      width: 100% !important;
+      height: 100% !important;
+      max-height: none !important;
     }
   `,
 })

@@ -25,14 +25,6 @@
     }
   </div>
   <div class="header-actions">
-    <button mat-stroked-button
-            class="save-report-btn"
-            [disabled]="savingReport() || !account()"
-            (click)="saveReport()"
-            matTooltip="Generate a snapshot report from this account and save it to Logs">
-      <mat-icon>save</mat-icon>
-      {{ savingReport() ? 'Saving…' : 'Save Report' }}
-    </button>
     <button mat-flat-button color="primary"
             class="manual-trade-btn"
             [disabled]="isReadonly()"
@@ -179,7 +171,7 @@
           <app-chart-card
             title="Equity Curve"
             [config]="equityCurveChart()"
-            [maxHeight]="420">
+            [maxHeight]="560">
           </app-chart-card>
         </div>
 
@@ -187,16 +179,15 @@
           <app-chart-card
             title="P&amp;L by Symbol"
             [config]="pnlBySymbolChart()"
-            [maxHeight]="380">
+            [maxHeight]="480">
           </app-chart-card>
         </div>
 
         <div class="analytics-panel-wide">
-          <app-chart-card
-            title="Trade Timeline"
-            [config]="tradeTimelineChart()"
-            [maxHeight]="380">
-          </app-chart-card>
+          <app-account-history-timeline
+            [trades]="closedHistory()"
+            [height]="500">
+          </app-account-history-timeline>
         </div>
       }
     </div>

@@ -1,7 +1,7 @@
 /** Accounts API — manage platform account configurations (ID-based, multi-account). */
 
 import { Hono } from 'hono';
-import { readFileSync, writeFileSync, existsSync, rmSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
@@ -283,14 +283,18 @@ async function detectEtoroEnvironmentAndPnl(
   return null;
 }
 
-async function detectEtoroReadonly(headers: Record<string, string>): Promise<boolean> {
-  // Probe the actual trading-execution endpoint with a deliberately invalid payload.
+async function detectEtoroReadonly(
+  headers: Record<string, string>,
+  env: EtoroEnvironment,
+): Promise<boolean> {
+  // Probe the actual trading-execution endpoint for the detected environment
+  // with a deliberately invalid payload.
   // Status interpretation:
-  //   401/403 -> token lacks trading scope (real read-only).
+  //   401/403 -> token lacks trading scope for this environment (read-only).
   //   400/422 -> token has trading scope but the payload is invalid (write-capable).
   //   Anything else -> assume not read-only (avoid false positives that block UI).
   try {
-    const probeRes = await fetch('https://public-api.etoro.com/api/v1/trading/execution/demo', {
+    const probeRes = await fetch(etoroTradeBaseUrl(env), {
       method: 'POST',
       headers: {
         ...headers,
@@ -1302,7 +1306,7 @@ accounts.post('/:id/manual-trade', async (c) => {
     if (!env) {
       return c.json({ error: 'Could not detect eToro environment' }, 502);
     }
-    if (await detectEtoroReadonly(headers)) {
+    if (await detectEtoroReadonly(headers, env)) {
       return c.json({ error: 'eToro account is read-only' }, 403);
     }
 
@@ -1515,9 +1519,9 @@ accounts.get('/:id/info', async (c) => {
         }
       }
 
-      // Detect readonly vs readwrite by probing a write endpoint.
-      // POST /watchlists with invalid body: 403 = readonly key, anything else = readwrite.
-      const readonly = await detectEtoroReadonly(headers);
+      // Detect readonly vs readwrite by probing the write endpoint for the
+      // resolved account environment.
+      const readonly = await detectEtoroReadonly(headers, pnlEnv);
 
       // Enrich positions & orders with instrument names
       const pnl = pnlData as Record<string, unknown>;
@@ -1689,7 +1693,7 @@ accounts.post('/:id/close-position', async (c) => {
       return c.json({ error: 'Could not detect eToro environment' }, 502);
     }
 
-    if (await detectEtoroReadonly(headers)) {
+    if (await detectEtoroReadonly(headers, env)) {
       return c.json({ error: 'eToro account is read-only' }, 403);
     }
 
@@ -1773,7 +1777,7 @@ accounts.post('/:id/close-all', async (c) => {
       return c.json({ error: 'Could not fetch eToro portfolio' }, 502);
     }
 
-    if (await detectEtoroReadonly(headers)) {
+    if (await detectEtoroReadonly(headers, resolved.env)) {
       return c.json({ error: 'eToro account is read-only' }, 403);
     }
 
@@ -1856,7 +1860,7 @@ accounts.post('/:id/cancel-order', async (c) => {
   if (!env) {
     return c.json({ error: 'Could not detect eToro environment' }, 502);
   }
-  if (await detectEtoroReadonly(headers)) {
+  if (await detectEtoroReadonly(headers, env)) {
     return c.json({ error: 'eToro account is read-only' }, 403);
   }
 
@@ -1903,589 +1907,6 @@ accounts.get('/:id/closed-trades', async (c) => {
       });
     }
     return c.json({ error: `eToro trade history error: ${msg}` }, 502);
-  }
-});
-
-// ── GET /:id/report — computed account snapshot report ──────────────────────
-
-interface ReportPosition {
-  instrumentID: number;
-  symbolFull: string;
-  isBuy: boolean;
-  amount: number;
-  units: number;
-  leverage: number;
-  openRate: number;
-  pnl: number;
-  pnlPct: number;
-  fees: number;
-  hasSL: boolean;
-  slDistance: number;
-  maxLoss: number;
-  openDateTime: string;
-}
-
-interface EtoroAccountReport {
-  generatedAt: string;
-  environment: string;
-  account: { id: string; label: string; platform: string };
-  summary: {
-    equity: number;
-    availableCash: number;
-    totalInvested: number;
-    unrealizedPnl: number;
-    totalFees: number;
-    positionCount: number;
-  };
-  exposure: { symbol: string; invested: number; pnl: number; positions: number; units: number; weightPct: number }[];
-  sideDistribution: {
-    long: { amount: number; pct: number; count: number };
-    short: { amount: number; pct: number; count: number };
-  };
-  risk: { positionsWithoutSL: number; totalMaxLoss: number; maxLossPctOfEquity: number };
-  topWinners: ReportPosition[];
-  topLosers: ReportPosition[];
-  positions: ReportPosition[];
-  pendingOrders: Record<string, unknown>[];
-  history?: EtoroClosedTrade[];
-  historyAvailable?: boolean;
-  historyNote?: string;
-}
-
-interface BuildEtoroReportOptions {
-  includeHistory?: boolean;
-  maxHistoryItems?: number;
-}
-
-/** Builds the eToro account report. Throws on hard failures. */
-async function buildEtoroAccountReport(
-  id: string,
-  account: { label: string; platform: string; credentials: Record<string, string> },
-  options: BuildEtoroReportOptions = {},
-): Promise<EtoroAccountReport> {
-  const creds = account.credentials;
-  if (!creds.apiKey || !creds.userKey) {
-    throw new Error('Missing API Key or User Key');
-  }
-
-  const headers = {
-    'x-request-id': randomUUID(),
-    'x-api-key': creds.apiKey,
-    'x-user-key': creds.userKey,
-  };
-
-  // Fetch PnL data
-  const [pnlDemo, pnlReal] = await Promise.allSettled([
-    fetch('https://public-api.etoro.com/api/v1/trading/info/demo/pnl', {
-      headers: { ...headers, 'x-request-id': randomUUID() },
-      signal: AbortSignal.timeout(15_000),
-    }),
-    fetch('https://public-api.etoro.com/api/v1/trading/info/real/pnl', {
-      headers: { ...headers, 'x-request-id': randomUUID() },
-      signal: AbortSignal.timeout(15_000),
-    }),
-  ]);
-
-  let pnlData: Record<string, unknown> | null = null;
-  let pnlEnv = '';
-  for (const [env, result] of [['demo', pnlDemo], ['real', pnlReal]] as const) {
-    if (result.status === 'fulfilled' && result.value.ok) {
-      pnlData = (await result.value.json()) as Record<string, unknown>;
-      pnlEnv = env;
-      break;
-    }
-  }
-  if (!pnlData) throw new Error('Could not fetch PnL data from eToro');
-
-  const cp = pnlData.clientPortfolio as Record<string, unknown>;
-  if (!cp) throw new Error('No portfolio data');
-
-  // Enrich instruments
-  const imap = await getInstrumentMap(headers);
-  const rawPositions = (cp.positions as Array<Record<string, unknown>>) ?? [];
-  enrichPositions(rawPositions, imap);
-
-  // Also include mirror positions
-  for (const m of (cp.mirrors as Array<Record<string, unknown>>) ?? []) {
-    const mirrorPos = (m.positions as Array<Record<string, unknown>>) ?? [];
-    enrichPositions(mirrorPos, imap);
-    rawPositions.push(...mirrorPos);
-  }
-
-  // Build normalized positions
-  const positions: ReportPosition[] = rawPositions.map((p) => {
-    const amount = (p.amount as number) ?? 0;
-    const pnl = ((p.unrealizedPnL as Record<string, number>)?.pnL) ?? 0;
-    const openRate = (p.openRate as number) ?? 0;
-    const isBuy = p.isBuy as boolean;
-    const sl = (p.stopLossRate as number) ?? 0;
-    const noSL = p.isNoStopLoss as boolean;
-    const hasSL = !noSL && sl > 0;
-    const units = (p.units as number) ?? 0;
-    const slDistance = hasSL ? Math.abs(openRate - sl) : 0;
-    const maxLoss = hasSL ? slDistance * units : amount;
-    return {
-      instrumentID: (p.instrumentID as number) ?? 0,
-      symbolFull: (p.symbolFull as string) || (p.instrumentDisplayName as string) || `#${p.instrumentID}`,
-      isBuy,
-      amount,
-      units,
-      leverage: (p.leverage as number) ?? 1,
-      openRate,
-      pnl,
-      pnlPct: amount ? (pnl / amount) * 100 : 0,
-      fees: ((p.totalFees as number) ?? 0) + ((p.totalExternalFees as number) ?? 0),
-      hasSL,
-      slDistance,
-      maxLoss,
-      openDateTime: (p.openDateTime as string) ?? '',
-    };
-  });
-
-  // Pending orders snapshot (raw eToro shape, kept for completeness)
-  const pendingOrdersRaw: Record<string, unknown>[] = [];
-  for (const o of (cp.ordersForOpen as Array<Record<string, unknown>>) ?? []) {
-    if (((o.mirrorID as number) ?? 0) === 0) pendingOrdersRaw.push(o);
-  }
-  for (const o of (cp.orders as Array<Record<string, unknown>>) ?? []) {
-    pendingOrdersRaw.push(o);
-  }
-
-  const credit = (cp.credit as number) ?? 0;
-  let pendingAmount = 0;
-  for (const o of pendingOrdersRaw) pendingAmount += (o.amount as number) ?? 0;
-
-  const availableCash = credit - pendingAmount;
-  const totalInvested = positions.reduce((s, p) => s + p.amount, 0);
-  const unrealizedPnl = positions.reduce((s, p) => s + p.pnl, 0);
-  const equity = availableCash + totalInvested + unrealizedPnl;
-  const totalFees = positions.reduce((s, p) => s + p.fees, 0);
-
-  // Exposure breakdown by symbol
-  const bySymbol = new Map<string, { amount: number; pnl: number; count: number; units: number }>();
-  for (const p of positions) {
-    const key = p.symbolFull;
-    const cur = bySymbol.get(key) ?? { amount: 0, pnl: 0, count: 0, units: 0 };
-    cur.amount += p.amount;
-    cur.pnl += p.pnl;
-    cur.count += 1;
-    cur.units += p.units;
-    bySymbol.set(key, cur);
-  }
-  const exposure = [...bySymbol.entries()]
-    .map(([symbol, d]) => ({
-      symbol,
-      invested: d.amount,
-      pnl: d.pnl,
-      positions: d.count,
-      units: d.units,
-      weightPct: totalInvested ? (d.amount / totalInvested) * 100 : 0,
-    }))
-    .sort((a, b) => b.invested - a.invested);
-
-  const longAmount = positions.filter(p => p.isBuy).reduce((s, p) => s + p.amount, 0);
-  const shortAmount = positions.filter(p => !p.isBuy).reduce((s, p) => s + p.amount, 0);
-
-  const withoutSL = positions.filter(p => !p.hasSL).length;
-  const totalMaxLoss = positions.reduce((s, p) => s + p.maxLoss, 0);
-
-  const sorted = [...positions].sort((a, b) => b.pnl - a.pnl);
-  const topWinners = sorted.slice(0, 5).filter(p => p.pnl > 0);
-  const topLosers = sorted.slice(-5).filter(p => p.pnl < 0).reverse();
-
-  const report: EtoroAccountReport = {
-    generatedAt: new Date().toISOString(),
-    environment: pnlEnv,
-    account: { id, label: account.label, platform: account.platform },
-    summary: {
-      equity,
-      availableCash,
-      totalInvested,
-      unrealizedPnl,
-      totalFees,
-      positionCount: positions.length,
-    },
-    exposure,
-    sideDistribution: {
-      long: { amount: longAmount, pct: totalInvested ? (longAmount / totalInvested) * 100 : 0, count: positions.filter(p => p.isBuy).length },
-      short: { amount: shortAmount, pct: totalInvested ? (shortAmount / totalInvested) * 100 : 0, count: positions.filter(p => !p.isBuy).length },
-    },
-    risk: {
-      positionsWithoutSL: withoutSL,
-      totalMaxLoss,
-      maxLossPctOfEquity: equity ? (totalMaxLoss / equity) * 100 : 0,
-    },
-    topWinners,
-    topLosers,
-    positions,
-    pendingOrders: pendingOrdersRaw,
-  };
-
-  // Optional: include closed-trade history
-  if (options.includeHistory) {
-    try {
-      const historyRaw = await fetchEtoroTradeHistory(headers);
-      const trades = normalizeEtoroClosedTrades(historyRaw, imap);
-      const max = options.maxHistoryItems ?? 100;
-      report.history = trades.slice(0, max);
-      report.historyAvailable = true;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      report.history = [];
-      report.historyAvailable = false;
-      if (msg.includes('InsufficientPermissions')) {
-        report.historyNote = 'History is not available for this eToro token.';
-      } else {
-        report.historyNote = msg;
-      }
-    }
-  }
-
-  return report;
-}
-
-accounts.get('/:id/report', async (c) => {
-  const id = c.req.param('id');
-  const data = readToml();
-  const section = getAccountsSection(data);
-  if (!section[id]) return c.json({ error: 'Account not found' }, 404);
-
-  const account = toEntry(id, section[id]);
-
-  if (account.platform !== 'etoro') {
-    return c.json({ error: 'Reports only supported for eToro accounts' }, 400);
-  }
-
-  try {
-    const report = await buildEtoroAccountReport(id, account);
-    return c.json(report);
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (msg === 'Missing API Key or User Key') return c.json({ error: msg }, 400);
-    return c.json({ error: `Report generation failed: ${msg}` }, 502);
-  }
-});
-
-// ── MT5 account report builder (mirrors EtoroAccountReport shape) ─────────────
-
-interface BuildMt5ReportOptions {
-  includeHistory?: boolean;
-  maxHistoryItems?: number;
-  /** Number of days back to fetch closed deals when `includeHistory` is true. */
-  historyDays?: number;
-}
-
-interface Mt5AccountInfoSnapshot {
-  login: number;
-  name?: string;
-  server: string;
-  currency: string;
-  leverage: number;
-  balance: number;
-  equity: number;
-  margin: number;
-  freeMargin: number;
-  marginLevel: number;
-  profit: number;
-  tradeAllowed: boolean;
-}
-
-interface Mt5AccountReport extends EtoroAccountReport {
-  history?: EtoroClosedTrade[];
-  accountInfo?: Mt5AccountInfoSnapshot;
-}
-
-/** Build a snapshot report for an MT5 account. Throws on bridge failures. */
-async function buildMt5AccountReport(
-  id: string,
-  account: AccountEntry,
-  options: BuildMt5ReportOptions = {},
-): Promise<Mt5AccountReport> {
-  const creds = account.credentials;
-  if (!creds.login || !creds.server) {
-    throw new Error('Missing MT5 credentials (login, server)');
-  }
-
-  const connectResult = await autoConnect(id, parseInt(creds.login, 10), creds.server, creds.password);
-  if (!connectResult.ok) {
-    throw new Error(connectResult.detail || 'MT5 auto-connect failed');
-  }
-
-  const tm = getTerminalManager();
-  const instance = tm.getInstance(id);
-  if (!instance || (instance.status !== 'running' && instance.status !== 'unhealthy')) {
-    throw new Error('Terminal not running after auto-connect.');
-  }
-
-  const historyDays = Math.max(1, Math.min(365 * 5, options.historyDays ?? 30));
-  const historyFrom = Math.floor(Date.now() / 1000) - historyDays * 24 * 60 * 60;
-
-  const [accountInfo, positions, orders] = await Promise.all([
-    bridgeCall<AccountInfoResponse>(instance, '/api/account-info'),
-    bridgeCall<PositionResponse[]>(instance, '/api/positions'),
-    bridgeCall<OrderResponse[]>(instance, '/api/orders'),
-  ]);
-
-  const detectedEnv = /demo/i.test(accountInfo.server ?? creds.server) ? 'demo' : 'real';
-  const equity = accountInfo.equity;
-  const availableCash = accountInfo.free_margin;
-
-  const reportPositions: ReportPosition[] = (positions ?? []).map((p) => {
-    const isBuy = p.type === 'buy';
-    const notional = p.volume * p.open_price;
-    const hasSL = !!p.sl && p.sl > 0;
-    const slDistance = hasSL ? Math.abs(p.open_price - p.sl) : 0;
-    // Approximate max loss: volume × |open_price - sl|. For non-FX symbols this
-    // ignores contract_size / tick_value, but it's a useful first-order estimate.
-    const maxLoss = hasSL ? p.volume * slDistance : 0;
-    const pnlPct = notional > 0 ? (p.profit / notional) * 100 : 0;
-    return {
-      instrumentID: 0,
-      symbolFull: p.symbol,
-      isBuy,
-      amount: notional,
-      units: p.volume,
-      leverage: accountInfo.leverage || 1,
-      openRate: p.open_price,
-      pnl: p.profit,
-      pnlPct,
-      fees: p.swap,
-      hasSL,
-      slDistance,
-      maxLoss,
-      openDateTime: new Date(p.open_time * 1000).toISOString(),
-    };
-  });
-
-  const totalInvested = reportPositions.reduce((acc, p) => acc + p.amount, 0);
-  const unrealizedPnl = reportPositions.reduce((acc, p) => acc + p.pnl, 0);
-  const totalFees = reportPositions.reduce((acc, p) => acc + p.fees, 0);
-  const longAmount = reportPositions.filter((p) => p.isBuy).reduce((acc, p) => acc + p.amount, 0);
-  const shortAmount = reportPositions.filter((p) => !p.isBuy).reduce((acc, p) => acc + p.amount, 0);
-  const withoutSL = reportPositions.filter((p) => !p.hasSL).length;
-  const totalMaxLoss = reportPositions.reduce((acc, p) => acc + p.maxLoss, 0);
-
-  // Per-symbol exposure aggregation
-  const exposureMap = new Map<string, { invested: number; pnl: number; positions: number; units: number }>();
-  for (const p of reportPositions) {
-    const key = p.symbolFull;
-    const cur = exposureMap.get(key) ?? { invested: 0, pnl: 0, positions: 0, units: 0 };
-    cur.invested += p.amount;
-    cur.pnl += p.pnl;
-    cur.positions += 1;
-    cur.units += p.units;
-    exposureMap.set(key, cur);
-  }
-  const exposure = Array.from(exposureMap.entries())
-    .map(([symbol, v]) => ({
-      symbol,
-      invested: v.invested,
-      pnl: v.pnl,
-      positions: v.positions,
-      units: v.units,
-      weightPct: totalInvested > 0 ? (v.invested / totalInvested) * 100 : 0,
-    }))
-    .sort((a, b) => b.invested - a.invested);
-
-  const sortedByPnl = [...reportPositions].sort((a, b) => b.pnl - a.pnl);
-  const topWinners = sortedByPnl.slice(0, 5);
-  const topLosers = sortedByPnl.slice(-5).reverse();
-
-  const pendingOrdersRaw: Record<string, unknown>[] = (orders ?? []).map((o) => ({
-    ticket: o.ticket,
-    symbolFull: o.symbol,
-    instrumentID: 0,
-    amount: o.volume_current * o.open_price,
-    executionRate: o.open_price,
-    type: o.type,
-    sl: o.sl,
-    tp: o.tp,
-    magic: o.magic,
-    comment: o.comment,
-    timeSetup: o.time_setup,
-  }));
-
-  const report: Mt5AccountReport = {
-    generatedAt: new Date().toISOString(),
-    environment: detectedEnv,
-    account: { id, label: account.label, platform: account.platform },
-    summary: {
-      equity,
-      availableCash,
-      totalInvested,
-      unrealizedPnl,
-      totalFees,
-      positionCount: reportPositions.length,
-    },
-    exposure,
-    sideDistribution: {
-      long: { amount: longAmount, pct: totalInvested ? (longAmount / totalInvested) * 100 : 0, count: reportPositions.filter((p) => p.isBuy).length },
-      short: { amount: shortAmount, pct: totalInvested ? (shortAmount / totalInvested) * 100 : 0, count: reportPositions.filter((p) => !p.isBuy).length },
-    },
-    risk: {
-      positionsWithoutSL: withoutSL,
-      totalMaxLoss,
-      maxLossPctOfEquity: equity ? (totalMaxLoss / equity) * 100 : 0,
-    },
-    topWinners,
-    topLosers,
-    positions: reportPositions,
-    pendingOrders: pendingOrdersRaw,
-    accountInfo: {
-      login: accountInfo.login,
-      name: accountInfo.name,
-      server: accountInfo.server ?? creds.server,
-      currency: accountInfo.currency,
-      leverage: accountInfo.leverage,
-      balance: accountInfo.balance,
-      equity: accountInfo.equity,
-      margin: accountInfo.margin,
-      freeMargin: accountInfo.free_margin,
-      marginLevel: accountInfo.margin_level,
-      profit: accountInfo.profit,
-      tradeAllowed: accountInfo.trade_allowed,
-    },
-  };
-
-  if (options.includeHistory) {
-    try {
-      const deals = await bridgeCall<Mt5DealHistoryResponse[]>(
-        instance,
-        `/api/history/deals?from=${historyFrom}`,
-      );
-      const max = Math.max(1, options.maxHistoryItems ?? 100);
-      const closed = (deals ?? [])
-        .filter((d) => d.entry === 'out' || d.entry === 'inout')
-        .sort((l, r) => r.time - l.time)
-        .slice(0, max);
-
-      // Map MT5 deals into the EtoroClosedTrade shape consumed by the report viewer.
-      const history = closed.map((d) => ({
-        positionId: d.ticket,
-        instrumentId: 0,
-        symbolFull: d.symbol,
-        isBuy: d.type === 'buy',
-        leverage: accountInfo.leverage || 1,
-        units: d.volume,
-        initialInvestment: d.volume * d.price,
-        netProfit: d.profit + d.swap + d.commission,
-        openDateTime: '',
-        closeDateTime: new Date(d.time * 1000).toISOString(),
-        closeReason: d.entry,
-      })) as unknown as EtoroClosedTrade[];
-
-      report.history = history;
-      report.historyAvailable = true;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      report.history = [];
-      report.historyAvailable = false;
-      report.historyNote = msg;
-    }
-  }
-
-  return report;
-}
-
-// ── POST /:id/report/save — persist report under logs/<platform>/account/<id> ─
-
-interface SaveReportRequest {
-  name?: string;
-  includeHistory?: boolean;
-  maxHistoryItems?: number;
-  /** MT5 only: number of days back to scan for closed deals. */
-  historyDays?: number;
-}
-
-/** Convert ISO timestamp to a filesystem-safe report ID prefix. */
-function reportTimestampPrefix(iso: string): string {
-  // 2026-04-21T15:45:00.000Z -> 2026-04-21_154500
-  const m = iso.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})/);
-  if (!m) return iso.replace(/[^0-9a-zA-Z]/g, '_');
-  return `${m[1]}_${m[2]}${m[3]}${m[4]}`;
-}
-
-function logsBaseDir(): string {
-  const s = getSettings();
-  const base = (s.arpaboxConfig as Record<string, Record<string, string>>).logs?.base_dir ?? 'logs';
-  return resolve(s.workspaceRoot, base);
-}
-
-accounts.post('/:id/report/save', async (c) => {
-  const id = c.req.param('id');
-  const data = readToml();
-  const section = getAccountsSection(data);
-  if (!section[id]) return c.json({ error: 'Account not found' }, 404);
-
-  const account = toEntry(id, section[id]);
-  if (account.platform !== 'etoro' && account.platform !== 'mt5') {
-    return c.json({ error: `Reports not supported for platform: ${account.platform}` }, 400);
-  }
-
-  let body: SaveReportRequest = {};
-  try { body = await c.req.json<SaveReportRequest>(); } catch { /* allow empty body */ }
-
-  try {
-    const report = account.platform === 'mt5'
-      ? await buildMt5AccountReport(id, account, {
-          includeHistory: body.includeHistory ?? false,
-          maxHistoryItems: body.maxHistoryItems ?? 100,
-          historyDays: body.historyDays ?? 30,
-        })
-      : await buildEtoroAccountReport(id, account, {
-          includeHistory: body.includeHistory ?? false,
-          maxHistoryItems: body.maxHistoryItems ?? 100,
-        });
-
-    const platform = account.platform;
-    const env = report.environment || 'demo';
-    const prefix = reportTimestampPrefix(report.generatedAt);
-    const reportId = `${prefix}_${env}_${id}`;
-    const dir = resolve(logsBaseDir(), platform, 'account', reportId);
-    mkdirSync(dir, { recursive: true });
-
-    const manifest = {
-      kind: 'account-report',
-      schema_version: 1,
-      platform,
-      environment: env,
-      account_id: id,
-      account_label: account.label,
-      generated_at: report.generatedAt,
-      name: body.name?.trim() || `${prefix.replace('_', ' ')} ${account.label || id}`,
-      history_included: !!body.includeHistory,
-      history_available: report.historyAvailable ?? null,
-      history_note: report.historyNote ?? null,
-      source: 'api/accounts/:id/report',
-    };
-
-    writeFileSync(resolve(dir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf-8');
-    writeFileSync(resolve(dir, 'summary.json'), JSON.stringify({
-      ...report.summary,
-      positions_without_sl: report.risk.positionsWithoutSL,
-      total_max_loss: report.risk.totalMaxLoss,
-      max_loss_pct_of_equity: report.risk.maxLossPctOfEquity,
-      history_entries: report.history?.length ?? 0,
-    }, null, 2), 'utf-8');
-    writeFileSync(resolve(dir, 'positions.json'), JSON.stringify(report.positions, null, 2), 'utf-8');
-    writeFileSync(resolve(dir, 'pending-orders.json'), JSON.stringify(report.pendingOrders, null, 2), 'utf-8');
-    if (report.history) {
-      writeFileSync(resolve(dir, 'history.json'), JSON.stringify(report.history, null, 2), 'utf-8');
-    }
-    writeFileSync(resolve(dir, 'raw-report.json'), JSON.stringify(report, null, 2), 'utf-8');
-
-    return c.json({
-      ok: true,
-      kind: 'account-report',
-      platform,
-      id: reportId,
-      path: `${platform}/account/${reportId}`,
-      generatedAt: report.generatedAt,
-    });
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (msg === 'Missing API Key or User Key') return c.json({ error: msg }, 400);
-    return c.json({ error: `Report save failed: ${msg}` }, 502);
   }
 });
 
