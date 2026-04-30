@@ -164,7 +164,7 @@
         <app-chart-card
           title="Current Allocation"
           [config]="currentAllocationChart()"
-          [maxHeight]="320">
+          [maxHeight]="380">
         </app-chart-card>
       }
 
@@ -172,28 +172,32 @@
         <app-chart-card
           title="Win / Loss Ratio"
           [config]="winLossChart()"
-          [maxHeight]="320">
+          [maxHeight]="380">
         </app-chart-card>
 
         <div class="analytics-panel-wide">
           <app-chart-card
             title="Equity Curve"
             [config]="equityCurveChart()"
-            [maxHeight]="360">
+            [maxHeight]="420">
           </app-chart-card>
         </div>
 
-        <app-chart-card
-          title="P&amp;L by Symbol"
-          [config]="pnlBySymbolChart()"
-          [maxHeight]="320">
-        </app-chart-card>
+        <div class="analytics-panel-wide">
+          <app-chart-card
+            title="P&amp;L by Symbol"
+            [config]="pnlBySymbolChart()"
+            [maxHeight]="380">
+          </app-chart-card>
+        </div>
 
-        <app-chart-card
-          title="Trade Timeline"
-          [config]="tradeTimelineChart()"
-          [maxHeight]="320">
-        </app-chart-card>
+        <div class="analytics-panel-wide">
+          <app-chart-card
+            title="Trade Timeline"
+            [config]="tradeTimelineChart()"
+            [maxHeight]="380">
+          </app-chart-card>
+        </div>
       }
     </div>
   </section>
@@ -252,6 +256,7 @@
         <app-data-table
           [data]="mt5Positions()"
           [columns]="mt5PosColumns"
+          [presets]="mt5PosPresets"
           storageKey="ab-mt5-positions-cols"
           [initialSort]="initialMt5PosSort"
           [rowTrackBy]="trackMt5Pos"
@@ -274,6 +279,7 @@
         <app-data-table
           [data]="positions()"
           [columns]="etoroPosColumns"
+          [presets]="etoroPosPresets"
           storageKey="ab-etoro-positions-cols"
           [initialSort]="initialPosSort"
           [rowTrackBy]="trackEtoroPos"
@@ -409,6 +415,7 @@
         <app-data-table
           [data]="etoroClosedTrades()"
           [columns]="etoroHistoryColumns"
+          [presets]="etoroHistoryPresets"
           storageKey="ab-etoro-history-cols"
           [initialSort]="initialHistorySort"
           [pageSize]="10"
@@ -435,6 +442,7 @@
         <app-data-table
           [data]="mt5ClosedDeals()"
           [columns]="mt5HistoryColumns"
+          [presets]="mt5HistoryPresets"
           storageKey="ab-mt5-history-cols"
           [initialSort]="initialMt5HistorySort"
           [pageSize]="10"

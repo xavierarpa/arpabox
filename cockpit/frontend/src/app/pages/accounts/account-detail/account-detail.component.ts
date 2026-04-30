@@ -32,7 +32,7 @@ import {
   SaveReportDialogData,
   SaveReportDialogResult,
 } from '../save-report-dialog/save-report-dialog.component';
-import { DataTableComponent, DataTableColumn } from '../../../shared/components/data-table';
+import { DataTableComponent, DataTableColumn, DataTablePreset } from '../../../shared/components/data-table';
 import { ChartCardComponent } from '../../../shared/components/chart-card/chart-card.component';
 
 // ── Formatting helpers ─────────────────────────────────────────────────────
@@ -668,15 +668,17 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
   tradeTimelineChart = computed<ChartConfiguration>(() => {
     const trades = this.closedHistory();
+    const points = trades.map((trade) => ({ x: new Date(trade.closedAt).getTime(), y: trade.pnl, symbol: trade.symbol }));
+
     return {
       type: 'bar',
       data: {
-        labels: trades.map((trade) => trade.closedAt),
         datasets: [{
-          data: trades.map((trade) => trade.pnl),
+          data: points,
           backgroundColor: trades.map((trade) => trade.pnl > 0 ? '#22c55e' : trade.pnl < 0 ? '#ef4444' : '#666666'),
           borderRadius: 4,
           maxBarThickness: 18,
+          parsing: { xAxisKey: 'x', yAxisKey: 'y' },
         }],
       },
       options: {
@@ -686,11 +688,17 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
           legend: { display: false },
           tooltip: {
             callbacks: {
-              title: (items) => items[0] ? fmtDate(String(items[0].label)) : '',
-              label: (ctx) => `Trade P&L: ${fmtMoney(Number(ctx.raw ?? 0), true)}`,
+              title: (items) => {
+                const point = items[0]?.raw as { x?: number } | undefined;
+                return point?.x ? fmtDate(new Date(point.x).toISOString()) : '';
+              },
+              label: (ctx) => {
+                const point = ctx.raw as { y?: number } | undefined;
+                return `Trade P&L: ${fmtMoney(Number(point?.y ?? 0), true)}`;
+              },
               afterBody: (items) => {
-                const trade = trades[items[0]?.dataIndex ?? -1];
-                return trade ? [trade.symbol] : [];
+                const point = items[0]?.raw as { symbol?: string } | undefined;
+                return point?.symbol ? [point.symbol] : [];
               },
             },
           },
@@ -952,6 +960,26 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   readonly initialMt5PosSort = { key: 'profit', dir: 'desc' as const };
   readonly initialHistorySort = { key: 'closeDateTime', dir: 'desc' as const };
   readonly initialMt5HistorySort = { key: 'time', dir: 'desc' as const };
+
+  readonly etoroPosPresets: DataTablePreset[] = [{
+    label: 'Xavi Default',
+    keys: ['symbol', 'side', 'amount', 'leverage', 'sl', 'tp', 'pnl', 'pnlPct', 'openDate', 'fees', 'weight'],
+  }];
+
+  readonly mt5PosPresets: DataTablePreset[] = [{
+    label: 'Xavi Default',
+    keys: ['symbol', 'side', 'volume', 'weight', 'priceOpen', 'priceCurrent', 'sl', 'tp', 'profit', 'time'],
+  }];
+
+  readonly etoroHistoryPresets: DataTablePreset[] = [{
+    label: 'Xavi Default',
+    keys: ['openDateTime', 'symbol', 'side', 'amount', 'leverage', 'priceChangePct', 'netProfit', 'returnPct', 'totalFees', 'duration'],
+  }];
+
+  readonly mt5HistoryPresets: DataTablePreset[] = [{
+    label: 'Xavi Default',
+    keys: ['time', 'symbol', 'type', 'volume', 'price', 'profit', 'net', 'commission', 'comment'],
+  }];
 
   /** trackBy helpers (keep references stable for the template). */
   readonly trackEtoroPos = (p: EtoroPosition) => p.positionID;

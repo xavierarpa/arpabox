@@ -1,6 +1,8 @@
 :host {
   display: block;
-  max-width: 1200px;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
 }
 
 // ── Header ──────────────────────────────────────────────────────────────────
@@ -589,6 +591,8 @@ h1 {
 // ── Visual Analytics ───────────────────────────────────────────────────────
 .analytics-section {
   margin-bottom: 28px;
+  width: 100%;
+  min-width: 0;
 }
 
 .analytics-note {
@@ -624,7 +628,7 @@ h1 {
 }
 
 .history-metric-value {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 600;
   font-family: var(--ab-font-mono);
 }
@@ -633,6 +637,7 @@ h1 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  align-items: stretch;
 
   > * {
     min-width: 0;
