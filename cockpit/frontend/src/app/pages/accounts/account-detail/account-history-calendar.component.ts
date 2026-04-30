@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 export interface AccountHistoryCalendarDay {
   date: string;
@@ -47,11 +49,19 @@ function formatDayLabel(dateKey: string): string {
 @Component({
   selector: 'app-account-history-calendar',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MatIconModule, MatTooltipModule],
   template: `
     <div class="calendar-card">
       <div class="calendar-header">
         <div>
-          <h2>{{ title() }}</h2>
+          <div class="title-row">
+            <h2>{{ title() }}</h2>
+            @if (info(); as tooltip) {
+              <span class="info-trigger" tabindex="0" [matTooltip]="tooltip" aria-label="Calendar information">
+                <mat-icon>info</mat-icon>
+              </span>
+            }
+          </div>
           <p>{{ subtitle() }}</p>
         </div>
         @if (rangeLabel(); as range) {
@@ -123,6 +133,34 @@ function formatDayLabel(dateKey: string): string {
       color: var(--ab-text);
       text-transform: uppercase;
       letter-spacing: 0.05em;
+    }
+
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .info-trigger {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      color: var(--ab-text-muted);
+      cursor: help;
+      border-radius: 50%;
+
+      &:hover {
+        color: var(--ab-text);
+        background: rgba(255, 255, 255, 0.05);
+      }
+
+      mat-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+      }
     }
 
     p {
@@ -211,6 +249,7 @@ function formatDayLabel(dateKey: string): string {
 export class AccountHistoryCalendarComponent {
   title = input('Best / Worst Trading Days Calendar');
   subtitle = input('Daily realized P&L');
+  info = input<string | null>(null);
   days = input.required<AccountHistoryCalendarDay[]>();
 
   protected readonly dayLabels = DAY_LABELS;

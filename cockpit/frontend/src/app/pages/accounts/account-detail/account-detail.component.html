@@ -178,13 +178,15 @@
           <app-chart-card
             title="Current Allocation"
             [config]="currentAllocationChart()"
-            [maxHeight]="380">
+            [maxHeight]="430"
+            [info]="chartInfo.currentAllocation">
           </app-chart-card>
 
           <app-chart-card
             title="Symbol Concentration"
             [config]="symbolConcentrationChart()"
-            [maxHeight]="380">
+            [maxHeight]="430"
+            [info]="chartInfo.symbolConcentration">
           </app-chart-card>
         }
 
@@ -192,20 +194,23 @@
           <app-chart-card
             title="Closed Trade Outcome"
             [config]="winLossChart()"
-            [maxHeight]="380">
+            [maxHeight]="380"
+            [info]="chartInfo.closedTradeOutcome">
           </app-chart-card>
 
           <app-chart-card
             title="Session Performance (UTC)"
             [config]="sessionPerformanceChart()"
-            [maxHeight]="380">
+            [maxHeight]="380"
+            [info]="chartInfo.sessionPerformance">
           </app-chart-card>
 
           <div class="analytics-panel-wide">
             <app-chart-card
               title="Equity Curve"
               [config]="equityCurveChart()"
-              [maxHeight]="560">
+              [maxHeight]="560"
+              [info]="chartInfo.equityCurve">
             </app-chart-card>
           </div>
 
@@ -213,7 +218,8 @@
             <app-chart-card
               title="Realized Underwater Curve"
               [config]="underwaterCurveChart()"
-              [maxHeight]="420">
+              [maxHeight]="420"
+              [info]="chartInfo.underwaterCurve">
             </app-chart-card>
           </div>
 
@@ -221,7 +227,8 @@
             <app-chart-card
               title="P&amp;L by Symbol"
               [config]="pnlBySymbolChart()"
-              [maxHeight]="480">
+              [maxHeight]="480"
+              [info]="chartInfo.pnlBySymbol">
             </app-chart-card>
           </div>
 
@@ -229,7 +236,8 @@
             <app-chart-card
               title="Average Trade Size vs Average Result by Symbol"
               [config]="avgTradeSizeVsResultChart()"
-              [maxHeight]="480">
+              [maxHeight]="480"
+              [info]="chartInfo.avgTradeSizeVsResult">
             </app-chart-card>
           </div>
 
@@ -237,7 +245,8 @@
             <app-account-history-heatmap
               [cells]="historyHeatmapCells()"
               title="P&amp;L Heatmap by Day and Hour"
-              subtitle="Based on closed trade time (UTC)">
+              subtitle="Based on closed trade time (UTC)"
+              [info]="chartInfo.heatmap">
             </app-account-history-heatmap>
           </div>
 
@@ -245,15 +254,21 @@
             <app-account-history-calendar
               [days]="calendarHistoryDays()"
               title="Best / Worst Trading Days Calendar"
-              subtitle="Daily realized P&amp;L from the current history window">
+              subtitle="Daily realized P&amp;L from the current history window"
+              [info]="chartInfo.calendar">
             </app-account-history-calendar>
           </div>
 
           <div class="analytics-panel-wide">
             <app-account-history-timeline
               [trades]="closedHistory()"
-              [height]="500">
+              [height]="500"
+              [info]="chartInfo.timeline">
             </app-account-history-timeline>
+          </div>
+
+          <div class="analytics-panel-wide">
+            <app-account-trading-diary [trades]="analyticsTrades()"></app-account-trading-diary>
           </div>
         }
       </div>

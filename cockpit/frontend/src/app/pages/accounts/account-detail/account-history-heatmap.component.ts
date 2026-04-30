@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 export interface AccountHistoryHeatmapCell {
   dayIndex: number;
@@ -12,11 +14,19 @@ const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 @Component({
   selector: 'app-account-history-heatmap',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MatIconModule, MatTooltipModule],
   template: `
     <div class="heatmap-card">
       <div class="heatmap-header">
         <div>
-          <h2>{{ title() }}</h2>
+          <div class="title-row">
+            <h2>{{ title() }}</h2>
+            @if (info(); as tooltip) {
+              <span class="info-trigger" tabindex="0" [matTooltip]="tooltip" aria-label="Heatmap information">
+                <mat-icon>info</mat-icon>
+              </span>
+            }
+          </div>
           <p>{{ subtitle() }}</p>
         </div>
         <div class="legend">
@@ -82,6 +92,34 @@ const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
       color: var(--ab-text);
       text-transform: uppercase;
       letter-spacing: 0.05em;
+    }
+
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .info-trigger {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      color: var(--ab-text-muted);
+      cursor: help;
+      border-radius: 50%;
+
+      &:hover {
+        color: var(--ab-text);
+        background: rgba(255, 255, 255, 0.05);
+      }
+
+      mat-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+      }
     }
 
     p {
@@ -166,6 +204,7 @@ const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export class AccountHistoryHeatmapComponent {
   title = input('P&L Heatmap by Day and Hour');
   subtitle = input('Closed trade time in UTC');
+  info = input<string | null>(null);
   cells = input.required<AccountHistoryHeatmapCell[]>();
 
   protected readonly hours = Array.from({ length: 24 }, (_, hour) => hour);

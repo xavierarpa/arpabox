@@ -10,6 +10,8 @@ import {
   OnDestroy,
 } from '@angular/core';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { Chart, ChartConfiguration, registerables } from 'chart.js';
 import 'chartjs-adapter-date-fns';
 
@@ -107,11 +109,18 @@ function formatBucketTitle(timestamp: number, unit: ResolvedTimelineUnit): strin
 @Component({
   selector: 'app-account-history-timeline',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonToggleModule],
+  imports: [MatButtonToggleModule, MatIconModule, MatTooltipModule],
   template: `
     <div class="timeline-card">
       <div class="timeline-header">
-        <h2>Trade Timeline</h2>
+        <div class="title-row">
+          <h2>Trade Timeline</h2>
+          @if (info(); as tooltip) {
+            <span class="info-trigger" tabindex="0" [matTooltip]="tooltip" aria-label="Timeline information">
+              <mat-icon>info</mat-icon>
+            </span>
+          }
+        </div>
         <mat-button-toggle-group
           [value]="selectedUnit()"
           (change)="setUnit($event.value)"
@@ -160,6 +169,34 @@ function formatBucketTitle(timestamp: number, unit: ResolvedTimelineUnit): strin
       margin: 0;
     }
 
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .info-trigger {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      color: var(--ab-text-muted);
+      cursor: help;
+      border-radius: 50%;
+
+      &:hover {
+        color: var(--ab-text);
+        background: rgba(255, 255, 255, 0.05);
+      }
+
+      mat-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+      }
+    }
+
     .timeline-mode {
       margin-left: auto;
       color: var(--ab-text-muted);
@@ -182,6 +219,7 @@ function formatBucketTitle(timestamp: number, unit: ResolvedTimelineUnit): strin
 export class AccountHistoryTimelineComponent implements OnDestroy {
   trades = input.required<TimelineTrade[]>();
   height = input(480);
+  info = input<string | null>(null);
 
   protected readonly selectedUnit = signal<TimelineUnit>('auto');
   protected readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');

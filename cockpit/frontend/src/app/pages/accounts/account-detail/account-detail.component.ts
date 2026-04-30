@@ -32,6 +32,7 @@ import { ChartCardComponent } from '../../../shared/components/chart-card/chart-
 import { AccountHistoryTimelineComponent } from './account-history-timeline.component';
 import { AccountHistoryHeatmapComponent, AccountHistoryHeatmapCell } from './account-history-heatmap.component';
 import { AccountHistoryCalendarComponent, AccountHistoryCalendarDay } from './account-history-calendar.component';
+import { AccountTradingDiaryComponent, TradingDiaryTrade } from './account-trading-diary.component';
 
 // ── Formatting helpers ─────────────────────────────────────────────────────
 function fmtNum(value: number | null | undefined, digits = 2, sign = false): string {
@@ -102,18 +103,6 @@ type DetailViewTab = 'general' | 'analytics';
 
 type SessionBucket = 'Asia' | 'London' | 'New York' | 'Off-hours';
 
-interface AnalyticsTradePoint {
-  id: string;
-  symbol: string;
-  pnl: number;
-  size: number;
-  closedAt: string;
-  session: SessionBucket;
-  dayIndex: number;
-  hour: number;
-  dateKey: string;
-}
-
 const CHART_PALETTE = ['#22c55e', '#3b82f6', '#f59e0b', '#8b5cf6', '#06b6d4', '#ef4444', '#14b8a6', '#f97316'];
 const CHART_TIME_DISPLAY_FORMATS = {
   hour: 'dd MMM yyyy HH:mm',
@@ -171,6 +160,7 @@ function toSessionBucket(iso: string): SessionBucket {
     AccountHistoryTimelineComponent,
     AccountHistoryHeatmapComponent,
     AccountHistoryCalendarComponent,
+    AccountTradingDiaryComponent,
   ],
   templateUrl: './account-detail.component.html',
   styleUrl: './account-detail.component.scss',
@@ -211,6 +201,20 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   lastUpdatedText = signal('');
   detailViewTab = signal<DetailViewTab>('general');
   private tickTimer: ReturnType<typeof setInterval> | null = null;
+
+  readonly chartInfo = {
+    currentAllocation: 'Breakdown of the current open exposure by symbol. Slice size represents invested notional, while the tooltip shows exact weight, unrealized P&L, and the number of open positions behind that slice.',
+    symbolConcentration: 'Detailed concentration view of the current open exposure. Each slice is one active symbol, and the tooltip shows the rank plus the cumulative concentration up to that symbol.',
+    closedTradeOutcome: 'Distribution of available closed trades by outcome: wins, losses, and break-even results.',
+    sessionPerformance: 'Net realized P&L by UTC session bucket. The line shows how many closed trades were recorded in each session.',
+    equityCurve: 'Cumulative realized P&L reconstructed from the currently available closed-trade history. This is not broker equity sampling; it is the realized trade path only.',
+    underwaterCurve: 'Drawdown from the running peak of the realized equity curve. It highlights how far realized results fell below their previous high-water mark.',
+    pnlBySymbol: 'Realized P&L aggregated by symbol over the current closed-trade history window.',
+    avgTradeSizeVsResult: 'Compares average trade size and average realized result per symbol using only the history already loaded on the page.',
+    heatmap: 'UTC day/hour heatmap of realized P&L. Cell color intensity reflects the result magnitude, and the number inside the cell is the count of closed trades in that slot.',
+    calendar: 'Daily realized P&L calendar built from the available closed trades. It highlights the best and worst active days in the loaded history window.',
+    timeline: 'Time-bucketed timeline of closed-trade results. Switch the grouping unit to inspect hourly, daily, weekly, monthly, or yearly clustering of outcomes.',
+  };
 
   loading = signal(true);
   error = signal('');
@@ -520,8 +524,8 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       : 'History analytics will appear here once closed trades are available.';
   });
 
-  analyticsTrades = computed<AnalyticsTradePoint[]>(() => {
-    const rows: AnalyticsTradePoint[] = [];
+  analyticsTrades = computed<TradingDiaryTrade[]>(() => {
+    const rows: TradingDiaryTrade[] = [];
 
     if (this.isMT5()) {
       for (const deal of this.mt5ClosedDeals()) {
@@ -534,6 +538,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
           pnl: deal.net,
           size: Math.abs(deal.volume * deal.price),
           closedAt,
+          side: deal.type,
           session: toSessionBucket(closedAt),
           dayIndex: toUtcDayIndex(closedAt),
           hour: toUtcHour(closedAt),
@@ -551,6 +556,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
           pnl: trade.netProfit,
           size: Math.abs(trade.initialInvestment || trade.amount || 0),
           closedAt,
+          side: trade.isBuy ? 'buy' : 'sell',
           session: toSessionBucket(closedAt),
           dayIndex: toUtcDayIndex(closedAt),
           hour: toUtcHour(closedAt),
@@ -597,19 +603,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   });
 
   currentAllocationChart = computed<ChartConfiguration>(() => {
-    const raw = this.currentExposure();
-    const slices = raw.slice(0, 7);
-    const rest = raw.slice(7);
-
-    if (rest.length) {
-      slices.push({
-        symbol: 'Other',
-        invested: rest.reduce((sum, item) => sum + item.invested, 0),
-        pnl: rest.reduce((sum, item) => sum + item.pnl, 0),
-        positions: rest.reduce((sum, item) => sum + item.positions, 0),
-        weightPct: rest.reduce((sum, item) => sum + item.weightPct, 0),
-      });
-    }
+    const slices = this.currentExposure();
 
     return {
       type: 'doughnut',
@@ -629,7 +623,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         plugins: {
           legend: {
             position: 'bottom',
-            labels: { color: '#ccc', padding: 14, boxWidth: 12 },
+            labels: { color: '#ccc', padding: 10, boxWidth: 12 },
           },
           tooltip: {
             callbacks: {
@@ -895,22 +889,17 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
   symbolConcentrationChart = computed<ChartConfiguration>(() => {
     const exposure = this.currentExposure();
-    const largest = exposure[0];
-    const nextTwo = exposure.slice(1, 3);
-    const largestWeight = largest?.weightPct ?? 0;
-    const nextTwoWeight = nextTwo.reduce((sum, slice) => sum + slice.weightPct, 0);
-    const remainingWeight = Math.max(100 - largestWeight - nextTwoWeight, 0);
-
-    const labels = ['Largest symbol', 'Next 2 symbols', 'Remaining'];
-    const data = [largestWeight, nextTwoWeight, remainingWeight];
+    const cumulativeWeights = exposure.map((_, index) =>
+      exposure.slice(0, index + 1).reduce((sum, slice) => sum + slice.weightPct, 0),
+    );
 
     return {
       type: 'doughnut',
       data: {
-        labels,
+        labels: exposure.map((slice) => slice.symbol),
         datasets: [{
-          data,
-          backgroundColor: ['#f59e0b', '#3b82f6', '#475569'],
+          data: exposure.map((slice) => slice.weightPct),
+          backgroundColor: exposure.map((_, index) => paletteColor(index)),
           borderColor: '#0a0a0a',
           borderWidth: 3,
         }],
@@ -922,19 +911,20 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         plugins: {
           legend: {
             position: 'bottom',
-            labels: { color: '#ccc', padding: 14 },
+            labels: { color: '#ccc', padding: 10 },
           },
           tooltip: {
             callbacks: {
-              label: (ctx) => `${ctx.label}: ${Number(ctx.raw ?? 0).toFixed(1)}%`,
+              label: (ctx) => `${ctx.label}: ${Number(ctx.raw ?? 0).toFixed(1)}% of open exposure`,
               afterLabel: (ctx) => {
-                if (ctx.dataIndex === 0 && largest) {
-                  return `${largest.symbol}: ${largest.weightPct.toFixed(1)}%`;
-                }
-                if (ctx.dataIndex === 1 && nextTwo.length) {
-                  return nextTwo.map((slice) => `${slice.symbol}: ${slice.weightPct.toFixed(1)}%`);
-                }
-                return `${exposure.length} active symbols`;
+                const slice = exposure[ctx.dataIndex];
+                if (!slice) return '';
+                return [
+                  `Rank: #${ctx.dataIndex + 1}`,
+                  `Cumulative top ${ctx.dataIndex + 1}: ${cumulativeWeights[ctx.dataIndex].toFixed(1)}%`,
+                  `Invested: ${fmtMoney(slice.invested)}`,
+                  `Open P&L: ${fmtMoney(slice.pnl, true)} • ${slice.positions} positions`,
+                ];
               },
             },
           },
@@ -1018,6 +1008,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
             backgroundColor: '#3b82f6',
             borderRadius: 4,
             yAxisID: 'y',
+            order: 2,
           },
           {
             type: 'line',
@@ -1031,6 +1022,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
             pointHoverRadius: 5,
             tension: 0.25,
             borderWidth: 2,
+            order: 1,
           },
         ],
       },
