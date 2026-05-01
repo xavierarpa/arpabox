@@ -6,7 +6,6 @@ import {
   computed,
   signal,
 } from '@angular/core';
-import { MatIconModule } from '@angular/material/icon';
 
 const LOCALE = 'es-ES';
 const MINUTES_IN_DAY = 24 * 60;
@@ -20,6 +19,12 @@ const DATE_TIME_FORMATTER = new Intl.DateTimeFormat(LOCALE, {
   weekday: 'short',
   day: '2-digit',
   month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+const SHORT_EVENT_FORMATTER = new Intl.DateTimeFormat(LOCALE, {
+  weekday: 'short',
   hour: '2-digit',
   minute: '2-digit',
   hourCycle: 'h23',
@@ -302,6 +307,10 @@ function formatRange(start: Date, end: Date, timeZone?: string): string {
   return startDay === endDay ? `${startLabel} - ${endLabel}` : `${startLabel} - ${endLabel} (+1)`;
 }
 
+function formatCompactEvent(date: Date, dayStart: Date, dayEnd: Date): string {
+  return date >= dayStart && date < dayEnd ? formatTime(date) : SHORT_EVENT_FORMATTER.format(date);
+}
+
 function percentFromMinutes(minutes: number): number {
   return (minutes / MINUTES_IN_DAY) * 100;
 }
@@ -472,7 +481,6 @@ function buildHourTicks(): Array<{ label: string; leftPercent: number }> {
 @Component({
   selector: 'app-market-hours',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule],
   templateUrl: './market-hours.component.html',
   styleUrl: './market-hours.component.scss',
 })
@@ -520,9 +528,9 @@ export class MarketHoursComponent implements OnInit, OnDestroy {
       ),
       statusTone: model.currentOccurrence ? 'active' : model.nextOccurrence ? 'upcoming' : 'closed',
       statusLabel: model.currentOccurrence
-        ? `Abierta hasta ${formatTime(model.currentOccurrence.end)}`
+        ? `Cierra ${formatTime(model.currentOccurrence.end)}`
         : model.nextOccurrence
-          ? `Abre ${formatDateTime(model.nextOccurrence.start)}`
+          ? `Abre ${formatCompactEvent(model.nextOccurrence.start, this.localDayStart(), this.localDayEnd())}`
           : 'Sin próxima sesión',
       segments: model.segments,
     })),
@@ -547,7 +555,12 @@ export class MarketHoursComponent implements OnInit, OnDestroy {
       return 'Sin próxima apertura disponible';
     }
 
-    return `${upcoming.label} · ${formatDateTime(upcoming.start)}`;
+    return `${upcoming.label} ${formatCompactEvent(upcoming.start, this.localDayStart(), this.localDayEnd())}`;
+  });
+
+  protected readonly activeSessionsSummary = computed(() => {
+    const active = this.activeSessionLabels();
+    return active.length > 0 ? active.join(' + ') : 'Ninguna';
   });
 
   protected readonly marketPulse = computed(() => {

@@ -1,59 +1,43 @@
 <section class="market-hours-page">
   <header class="hero ab-card">
-    <div class="hero-copy">
-      <p class="eyebrow">Market Rhythm</p>
+    <div class="hero-title">
       <h1>Forex Market Hours</h1>
-      <p class="hero-text">
-        Convierte las cuatro sesiones principales a tu hora local, detecta aperturas y solapes,
-        y usa la línea vertical para ver exactamente en qué tramo del día estás.
-      </p>
+      <span class="hero-chip zone">{{ browserTimeZone }}</span>
     </div>
 
-    <div class="hero-clock">
-      <div class="hero-clock-label">Ahora</div>
-      <div class="hero-clock-time mono">{{ currentTimeLabel() }}</div>
-      <div class="hero-clock-zone">{{ browserTimeZone }}</div>
+    <div class="hero-facts">
+      <span class="hero-chip" [class.active]="activeSessionLabels().length > 0">
+        Open: {{ activeSessionsSummary() }}
+      </span>
+      <span class="hero-chip">
+        Next: {{ nextOpening() }}
+      </span>
+      <span class="hero-chip accent">
+        Focus: {{ highlightedWindow() }}
+      </span>
     </div>
+
+    <div class="hero-clock mono">{{ currentTimeLabel() }}</div>
   </header>
-
-  <section class="overview-grid">
-    <article class="overview-card ab-card">
-      <span class="overview-label">Sesiones abiertas</span>
-      <strong class="overview-value">
-        @if (activeSessionLabels().length > 0) {
-          {{ activeSessionLabels().join(' + ') }}
-        } @else {
-          Ninguna principal
-        }
-      </strong>
-      <span class="overview-meta">{{ marketPulse() }}</span>
-    </article>
-
-    <article class="overview-card ab-card">
-      <span class="overview-label">Próxima apertura</span>
-      <strong class="overview-value">{{ nextOpening() }}</strong>
-      <span class="overview-meta">Tu reloj local manda toda la pantalla.</span>
-    </article>
-
-    <article class="overview-card ab-card accent-card">
-      <span class="overview-label">Ventana fuerte</span>
-      <strong class="overview-value">{{ highlightedWindow() }}</strong>
-      <span class="overview-meta">Usa este bloque para concentrar tus setups de mayor flujo.</span>
-    </article>
-  </section>
 
   <section class="board ab-card">
     <div class="board-header">
-      <div>
+      <div class="board-title">
         <p class="board-kicker">Timeline local</p>
         <h2>{{ timelineDateLabel() }}</h2>
-        <p class="board-text">Las barras se recalculan con el horario real de cada plaza usando tu zona horaria del navegador.</p>
       </div>
 
-      <div class="board-legend">
-        <span class="legend-item"><span class="legend-line"></span>Línea actual</span>
-        <span class="legend-item"><span class="legend-chip overlap"></span>Solapes y aperturas intensas abajo</span>
+      <div class="board-side">
+        <span class="legend-item"><span class="legend-line"></span>Ahora</span>
       </div>
+    </div>
+
+    <div class="board-banner">
+      <span class="board-banner-label">Mercado</span>
+      <strong class="board-banner-value">{{ marketPulse() }}</strong>
+      <span class="board-banner-separator"></span>
+      <span class="board-banner-label">Ventana</span>
+      <strong class="board-banner-value">{{ highlightedWindow() }}</strong>
     </div>
 
     <div class="board-scroll">
@@ -74,18 +58,25 @@
       <div class="session-list">
         @for (session of sessions(); track session.id) {
           <article class="session-row">
-            <div class="session-meta">
-              <div class="session-title-row">
-                <span class="session-swatch" [style.background]="session.color"></span>
-                <h3>{{ session.label }}</h3>
+            <div class="session-meta" [style.--session-color]="session.color">
+              <div class="session-topline">
+                <span class="session-title">
+                  <span class="session-swatch" [style.background]="session.color"></span>
+                  {{ session.label }}
+                </span>
+                <span class="status-pill" [class.active]="session.statusTone === 'active'" [class.upcoming]="session.statusTone === 'upcoming'">
+                  @if (session.statusTone === 'active') {
+                    Abierta
+                  } @else if (session.statusTone === 'upcoming') {
+                    Próxima
+                  } @else {
+                    Cerrada
+                  }
+                </span>
               </div>
 
               <div class="session-window mono">{{ session.localWindow }}</div>
-              <div class="session-city">{{ session.city }} · {{ session.cityWindow }} local market time</div>
-              <p class="session-note">{{ session.note }}</p>
-              <span class="status-pill" [class.active]="session.statusTone === 'active'" [class.upcoming]="session.statusTone === 'upcoming'">
-                {{ session.statusLabel }}
-              </span>
+              <div class="session-city">{{ session.statusLabel }}</div>
             </div>
 
             <div class="session-track">
@@ -107,41 +98,5 @@
         }
       </div>
     </div>
-  </section>
-
-  <section class="insights-grid">
-    @for (window of primeWindows(); track window.id) {
-      <article class="insight-card ab-card" [class.active]="window.tone === 'active'" [class.upcoming]="window.tone === 'upcoming'">
-        <div class="insight-topline">
-          <span class="insight-label">{{ window.label }}</span>
-          <span class="insight-range mono">{{ window.timeRange }}</span>
-        </div>
-        <p class="insight-note">{{ window.note }}</p>
-        <span class="insight-detail">{{ window.detail }}</span>
-      </article>
-    }
-
-    <article class="insight-card ab-card reading-card">
-      <div class="insight-topline">
-        <span class="insight-label">Cómo leer esta vista</span>
-      </div>
-      <p class="insight-note">
-        Europa y EEUU suelen concentrar la mejor ejecución. Asia es útil para continuidad, estructuras limpias y preparación del rango.
-      </p>
-      <div class="reading-points">
-        <div class="reading-point">
-          <mat-icon>schedule</mat-icon>
-          <span>Si la línea está dentro del bar, la sesión está abierta.</span>
-        </div>
-        <div class="reading-point">
-          <mat-icon>flash_on</mat-icon>
-          <span>Las tarjetas inferiores marcan aperturas y solapes con mejor flujo.</span>
-        </div>
-        <div class="reading-point">
-          <mat-icon>public</mat-icon>
-          <span>El cálculo usa la hora real de cada plaza, así que el DST se ajusta automáticamente.</span>
-        </div>
-      </div>
-    </article>
   </section>
 </section>
