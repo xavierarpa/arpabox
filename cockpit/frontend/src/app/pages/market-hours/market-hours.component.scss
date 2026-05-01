@@ -292,6 +292,7 @@ h2 {
 .session-window {
   font-size: 17px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .status-pill {
@@ -357,6 +358,10 @@ h2 {
   display: grid;
   align-content: start;
   gap: 4px;
+}
+
+.volume-legend.inside {
+  margin-top: 4px;
 }
 
 @media (max-width: 1100px) {

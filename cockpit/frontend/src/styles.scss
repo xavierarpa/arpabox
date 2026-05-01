@@ -309,6 +309,10 @@ body {
     gap: 10px;
   }
 
+  .volume-legend.inside {
+    gap: 8px 10px;
+  }
+
   .volume-legend-item {
     display: inline-flex;
     align-items: center;
@@ -388,11 +392,6 @@ body {
   .volume-highlights {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .volume-inline-footer {
-    display: grid;
     gap: 8px;
   }
 
