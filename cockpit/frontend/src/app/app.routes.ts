@@ -12,6 +12,11 @@ export const routes: Routes = [
       import('./pages/dashboard/dashboard.component').then(m => m.DashboardComponent),
   },
   {
+    path: 'market-hours',
+    loadComponent: () =>
+      import('./pages/market-hours/market-hours.component').then(m => m.MarketHoursComponent),
+  },
+  {
     path: 'operate',
     loadComponent: () =>
       import('./pages/operate/operate.component').then(m => m.OperateComponent),

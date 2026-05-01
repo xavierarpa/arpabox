@@ -1,0 +1,147 @@
+<section class="market-hours-page">
+  <header class="hero ab-card">
+    <div class="hero-copy">
+      <p class="eyebrow">Market Rhythm</p>
+      <h1>Forex Market Hours</h1>
+      <p class="hero-text">
+        Convierte las cuatro sesiones principales a tu hora local, detecta aperturas y solapes,
+        y usa la línea vertical para ver exactamente en qué tramo del día estás.
+      </p>
+    </div>
+
+    <div class="hero-clock">
+      <div class="hero-clock-label">Ahora</div>
+      <div class="hero-clock-time mono">{{ currentTimeLabel() }}</div>
+      <div class="hero-clock-zone">{{ browserTimeZone }}</div>
+    </div>
+  </header>
+
+  <section class="overview-grid">
+    <article class="overview-card ab-card">
+      <span class="overview-label">Sesiones abiertas</span>
+      <strong class="overview-value">
+        @if (activeSessionLabels().length > 0) {
+          {{ activeSessionLabels().join(' + ') }}
+        } @else {
+          Ninguna principal
+        }
+      </strong>
+      <span class="overview-meta">{{ marketPulse() }}</span>
+    </article>
+
+    <article class="overview-card ab-card">
+      <span class="overview-label">Próxima apertura</span>
+      <strong class="overview-value">{{ nextOpening() }}</strong>
+      <span class="overview-meta">Tu reloj local manda toda la pantalla.</span>
+    </article>
+
+    <article class="overview-card ab-card accent-card">
+      <span class="overview-label">Ventana fuerte</span>
+      <strong class="overview-value">{{ highlightedWindow() }}</strong>
+      <span class="overview-meta">Usa este bloque para concentrar tus setups de mayor flujo.</span>
+    </article>
+  </section>
+
+  <section class="board ab-card">
+    <div class="board-header">
+      <div>
+        <p class="board-kicker">Timeline local</p>
+        <h2>{{ timelineDateLabel() }}</h2>
+        <p class="board-text">Las barras se recalculan con el horario real de cada plaza usando tu zona horaria del navegador.</p>
+      </div>
+
+      <div class="board-legend">
+        <span class="legend-item"><span class="legend-line"></span>Línea actual</span>
+        <span class="legend-item"><span class="legend-chip overlap"></span>Solapes y aperturas intensas abajo</span>
+      </div>
+    </div>
+
+    <div class="board-scroll">
+      <div class="timeline-head">
+        <div class="timeline-label-space">Sesión</div>
+        <div class="timeline-axis mono">
+          @for (tick of hourTicks; track tick.label) {
+            <span class="axis-tick" [style.left.%]="tick.leftPercent">{{ tick.label }}</span>
+          }
+
+          <div class="current-time-pill mono" [style.left.%]="currentLinePercent()">
+            {{ hourLabelFormatter.format(now()) }}
+          </div>
+          <div class="current-line" [style.left.%]="currentLinePercent()"></div>
+        </div>
+      </div>
+
+      <div class="session-list">
+        @for (session of sessions(); track session.id) {
+          <article class="session-row">
+            <div class="session-meta">
+              <div class="session-title-row">
+                <span class="session-swatch" [style.background]="session.color"></span>
+                <h3>{{ session.label }}</h3>
+              </div>
+
+              <div class="session-window mono">{{ session.localWindow }}</div>
+              <div class="session-city">{{ session.city }} · {{ session.cityWindow }} local market time</div>
+              <p class="session-note">{{ session.note }}</p>
+              <span class="status-pill" [class.active]="session.statusTone === 'active'" [class.upcoming]="session.statusTone === 'upcoming'">
+                {{ session.statusLabel }}
+              </span>
+            </div>
+
+            <div class="session-track">
+              <div class="track-grid"></div>
+
+              @for (segment of session.segments; track segment.key) {
+                <div
+                  class="session-bar"
+                  [style.left.%]="segment.leftPercent"
+                  [style.width.%]="segment.widthPercent"
+                  [style.--session-color]="session.color"
+                  [attr.title]="segment.tooltip"
+                ></div>
+              }
+
+              <div class="track-current-line" [style.left.%]="currentLinePercent()"></div>
+            </div>
+          </article>
+        }
+      </div>
+    </div>
+  </section>
+
+  <section class="insights-grid">
+    @for (window of primeWindows(); track window.id) {
+      <article class="insight-card ab-card" [class.active]="window.tone === 'active'" [class.upcoming]="window.tone === 'upcoming'">
+        <div class="insight-topline">
+          <span class="insight-label">{{ window.label }}</span>
+          <span class="insight-range mono">{{ window.timeRange }}</span>
+        </div>
+        <p class="insight-note">{{ window.note }}</p>
+        <span class="insight-detail">{{ window.detail }}</span>
+      </article>
+    }
+
+    <article class="insight-card ab-card reading-card">
+      <div class="insight-topline">
+        <span class="insight-label">Cómo leer esta vista</span>
+      </div>
+      <p class="insight-note">
+        Europa y EEUU suelen concentrar la mejor ejecución. Asia es útil para continuidad, estructuras limpias y preparación del rango.
+      </p>
+      <div class="reading-points">
+        <div class="reading-point">
+          <mat-icon>schedule</mat-icon>
+          <span>Si la línea está dentro del bar, la sesión está abierta.</span>
+        </div>
+        <div class="reading-point">
+          <mat-icon>flash_on</mat-icon>
+          <span>Las tarjetas inferiores marcan aperturas y solapes con mejor flujo.</span>
+        </div>
+        <div class="reading-point">
+          <mat-icon>public</mat-icon>
+          <span>El cálculo usa la hora real de cada plaza, así que el DST se ajusta automáticamente.</span>
+        </div>
+      </div>
+    </article>
+  </section>
+</section>
