@@ -979,23 +979,54 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   });
 
   avgTradeSizeVsResultChart = computed<ChartConfiguration>(() => {
-    const bySymbol = new Map<string, { totalSize: number; totalPnl: number; count: number }>();
+    const bySymbol = new Map<string, {
+      totalSize: number;
+      totalPnl: number;
+      count: number;
+      wins: number;
+      grossProfit: number;
+      grossLossAbs: number;
+    }>();
     for (const trade of this.analyticsTrades()) {
-      const current = bySymbol.get(trade.symbol) ?? { totalSize: 0, totalPnl: 0, count: 0 };
+      const current = bySymbol.get(trade.symbol) ?? {
+        totalSize: 0,
+        totalPnl: 0,
+        count: 0,
+        wins: 0,
+        grossProfit: 0,
+        grossLossAbs: 0,
+      };
       current.totalSize += trade.size;
       current.totalPnl += trade.pnl;
       current.count += 1;
+      if (trade.pnl > 0) {
+        current.wins += 1;
+        current.grossProfit += trade.pnl;
+      } else if (trade.pnl < 0) {
+        current.grossLossAbs += Math.abs(trade.pnl);
+      }
       bySymbol.set(trade.symbol, current);
     }
 
     const rows = Array.from(bySymbol.entries())
       .map(([symbol, value]) => ({
         symbol,
+        totalSize: value.totalSize,
+        totalPnl: value.totalPnl,
         avgSize: value.count ? value.totalSize / value.count : 0,
         avgPnl: value.count ? value.totalPnl / value.count : 0,
         count: value.count,
+        wins: value.wins,
+        winRatePct: value.count ? (value.wins / value.count) * 100 : 0,
+        efficiencyPct: value.totalSize ? (value.totalPnl / value.totalSize) * 100 : 0,
+        profitFactor: value.grossLossAbs ? value.grossProfit / value.grossLossAbs : null,
+        hasOnlyWinners: value.grossProfit > 0 && value.grossLossAbs === 0,
       }))
       .sort((left, right) => right.avgSize - left.avgSize);
+
+    const totalAnalyzedSize = rows.reduce((sum, row) => sum + row.totalSize, 0);
+    const totalAnalyzedPnl = rows.reduce((sum, row) => sum + row.totalPnl, 0);
+    const portfolioEfficiencyPct = totalAnalyzedSize ? (totalAnalyzedPnl / totalAnalyzedSize) * 100 : 0;
 
     return {
       type: 'bar',
@@ -1029,16 +1060,41 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        interaction: {
+          mode: 'index',
+          intersect: false,
+        },
         plugins: {
           legend: {
             position: 'bottom',
             labels: { color: '#ccc', padding: 14 },
           },
           tooltip: {
+            mode: 'index',
+            intersect: false,
             callbacks: {
               afterBody: (items) => {
                 const row = rows[items[0]?.dataIndex ?? -1];
-                return row ? [`Trades: ${row.count}`] : [];
+                if (!row) return [];
+
+                const efficiencyDelta = row.efficiencyPct - portfolioEfficiencyPct;
+                const profitFactorText = row.hasOnlyWinners
+                  ? 'Only winners in sample'
+                  : row.profitFactor == null
+                    ? '—'
+                    : `${row.profitFactor.toFixed(2)}x`;
+
+                return [
+                  '',
+                  `Efficiency: ${fmtPct(row.efficiencyPct, 2, true)}`,
+                  `P&L per $100 traded: ${fmtMoney(row.efficiencyPct, true)}`,
+                  `Win rate: ${fmtPct(row.winRatePct, 1)}`,
+                  `Profit factor: ${profitFactorText}`,
+                  `Total P&L: ${fmtMoney(row.totalPnl, true)}`,
+                  `Total size analyzed: ${fmtMoney(row.totalSize)}`,
+                  `Trades: ${row.count}`,
+                  `Vs portfolio efficiency: ${efficiencyDelta >= 0 ? '+' : ''}${efficiencyDelta.toFixed(2)} pp`,
+                ];
               },
               label: (ctx) => ctx.dataset.label === 'Avg P&L'
                 ? `Avg P&L: ${fmtMoney(Number(ctx.raw ?? 0), true)}`
