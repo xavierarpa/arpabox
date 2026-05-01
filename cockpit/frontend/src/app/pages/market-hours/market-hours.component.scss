@@ -171,14 +171,51 @@ h2 {
 }
 
 .board-scroll {
+  --timeline-side-width: 210px;
+  --timeline-gap: 12px;
+  position: relative;
+  display: grid;
+  gap: 6px;
   overflow-x: auto;
 }
 
+.timeline-guide-layer {
+  position: absolute;
+  top: 24px;
+  bottom: 0;
+  left: calc(var(--timeline-side-width) + var(--timeline-gap));
+  right: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.timeline-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(246, 201, 69, 0.95);
+  transform: translateX(-50%);
+  box-shadow: 0 0 12px rgba(246, 201, 69, 0.25);
+}
+
+.timeline-guide::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 10px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, rgba(246, 201, 69, 0), rgba(246, 201, 69, 0.2), rgba(246, 201, 69, 0));
+}
+
 .timeline-head,
-.session-row {
+.session-row,
+.volume-row {
   display: grid;
-  grid-template-columns: 210px minmax(640px, 1fr);
-  gap: 12px;
+  grid-template-columns: var(--timeline-side-width) minmax(640px, 1fr);
+  gap: var(--timeline-gap);
 }
 
 .timeline-head {
@@ -259,31 +296,6 @@ h2 {
   border-radius: 50%;
   background: #f6d772;
   box-shadow: 0 0 12px rgba(246, 201, 69, 0.5);
-}
-
-.current-line,
-.track-current-line {
-  position: absolute;
-  top: 24px;
-  bottom: 0;
-  width: 1px;
-  background: rgba(246, 201, 69, 0.95);
-  transform: translateX(-50%);
-  box-shadow: 0 0 12px rgba(246, 201, 69, 0.25);
-  z-index: 2;
-}
-
-.current-line::after,
-.track-current-line::after,
-.volume-current-line::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 10px;
-  transform: translateX(-50%);
-  background: linear-gradient(180deg, rgba(246, 201, 69, 0), rgba(246, 201, 69, 0.2), rgba(246, 201, 69, 0));
 }
 
 .session-list {
@@ -385,9 +397,15 @@ h2 {
     0 10px 18px color-mix(in srgb, var(--session-color) 18%, transparent);
 }
 
-.track-current-line,
-.volume-current-line {
-  top: 0;
+.volume-row {
+  align-items: stretch;
+  margin-top: 4px;
+}
+
+.volume-meta {
+  display: grid;
+  align-content: start;
+  gap: 4px;
 }
 
 @media (max-width: 1100px) {
@@ -422,9 +440,19 @@ h2 {
     display: none;
   }
 
+  .board-scroll {
+    --timeline-side-width: 0px;
+    --timeline-gap: 0px;
+  }
+
   .timeline-head,
-  .session-row {
+  .session-row,
+  .volume-row {
     grid-template-columns: 1fr;
+  }
+
+  .timeline-guide-layer {
+    left: 0;
   }
 
   .timeline-label-space {

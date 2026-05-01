@@ -23,26 +23,30 @@
   <section class="board ab-card">
     <div class="board-header">
       <div class="board-title">
-        <p class="board-kicker">Timeline local</p>
+        <p class="board-kicker">Local timeline</p>
         <h2>{{ timelineDateLabel() }}</h2>
       </div>
 
       <div class="board-side">
-        <span class="legend-item"><span class="legend-line"></span>Ahora</span>
+        <span class="legend-item"><span class="legend-line"></span>Now</span>
       </div>
     </div>
 
     <div class="board-banner">
-      <span class="board-banner-label">Mercado</span>
+      <span class="board-banner-label">Market</span>
       <strong class="board-banner-value">{{ marketPulse() }}</strong>
       <span class="board-banner-separator"></span>
-      <span class="board-banner-label">Ventana</span>
+      <span class="board-banner-label">Window</span>
       <strong class="board-banner-value">{{ highlightedWindow() }}</strong>
     </div>
 
     <div class="board-scroll">
+      <div class="timeline-guide-layer" aria-hidden="true">
+        <div class="timeline-guide" [style.left.%]="currentLinePercent()"></div>
+      </div>
+
       <div class="timeline-head">
-        <div class="timeline-label-space">Sesión</div>
+        <div class="timeline-label-space">Session</div>
         <div class="timeline-axis mono">
           <div class="day-phase-strip" aria-hidden="true">
             @for (phase of dayPhases; track phase.id) {
@@ -69,8 +73,6 @@
             </div>
             <span class="current-time-dot"></span>
           </div>
-
-          <div class="current-line" [style.left.%]="currentLinePercent()"></div>
         </div>
       </div>
 
@@ -85,11 +87,11 @@
                 </span>
                 <span class="status-pill" [class.active]="session.statusTone === 'active'" [class.upcoming]="session.statusTone === 'upcoming'">
                   @if (session.statusTone === 'active') {
-                    Abierta
+                    Open
                   } @else if (session.statusTone === 'upcoming') {
-                    Próxima
+                    Next
                   } @else {
-                    Cerrada
+                    Closed
                   }
                 </span>
               </div>
@@ -110,55 +112,51 @@
                   [attr.title]="segment.tooltip"
                 ></div>
               }
-
-              <div class="track-current-line" [style.left.%]="currentLinePercent()"></div>
             </div>
           </article>
         }
       </div>
-    </div>
 
-    <div class="volume-inline">
-      <div class="volume-inline-header">
-        <p class="board-kicker">Trading volume</p>
-        <strong class="volume-inline-title">{{ currentVolume().label }}</strong>
-        <span class="volume-inline-text">{{ currentVolume().detail }}</span>
-      </div>
-
-      <div class="volume-track">
-        <div class="volume-track-grid"></div>
-
-        @for (segment of volumeSegments(); track segment.key) {
-          <div
-            class="volume-segment"
-            [class.quiet]="segment.tone === 'quiet'"
-            [class.low]="segment.tone === 'low'"
-            [class.medium]="segment.tone === 'medium'"
-            [class.high]="segment.tone === 'high'"
-            [style.left.%]="segment.leftPercent"
-            [style.width.%]="segment.widthPercent"
-            [attr.title]="segment.tooltip"
-          ></div>
-        }
-
-        <div class="volume-current-line" [style.left.%]="currentLinePercent()"></div>
-      </div>
-
-      <div class="volume-inline-footer">
-        <div class="volume-legend">
-          <span class="volume-legend-item"><span class="volume-dot quiet"></span>Muy bajo</span>
-          <span class="volume-legend-item"><span class="volume-dot low"></span>Bajo</span>
-          <span class="volume-legend-item"><span class="volume-dot medium"></span>Medio</span>
-          <span class="volume-legend-item"><span class="volume-dot high"></span>Alto</span>
+      <div class="volume-row">
+        <div class="volume-meta">
+          <p class="board-kicker">Trading volume</p>
+          <strong class="volume-inline-title">{{ currentVolume().label }}</strong>
+          <span class="volume-inline-text">{{ currentVolume().detail }}</span>
         </div>
 
-        <div class="volume-highlights">
-          @for (window of primeWindows(); track window.id) {
-            <span class="volume-highlight" [class.active]="window.tone === 'active'">
-              {{ window.label }} {{ window.timeRange }}
-            </span>
+        <div class="volume-track">
+          <div class="volume-track-grid"></div>
+
+          @for (segment of volumeSegments(); track segment.key) {
+            <div
+              class="volume-segment"
+              [class.quiet]="segment.tone === 'quiet'"
+              [class.low]="segment.tone === 'low'"
+              [class.medium]="segment.tone === 'medium'"
+              [class.high]="segment.tone === 'high'"
+              [style.left.%]="segment.leftPercent"
+              [style.width.%]="segment.widthPercent"
+              [attr.title]="segment.tooltip"
+            ></div>
           }
         </div>
+      </div>
+    </div>
+
+    <div class="volume-inline-footer">
+      <div class="volume-legend">
+        <span class="volume-legend-item"><span class="volume-dot quiet"></span>Very low</span>
+        <span class="volume-legend-item"><span class="volume-dot low"></span>Low</span>
+        <span class="volume-legend-item"><span class="volume-dot medium"></span>Medium</span>
+        <span class="volume-legend-item"><span class="volume-dot high"></span>High</span>
+      </div>
+
+      <div class="volume-highlights">
+        @for (window of primeWindows(); track window.id) {
+          <span class="volume-highlight" [class.active]="window.tone === 'active'">
+            {{ window.label }} {{ window.timeRange }}
+          </span>
+        }
       </div>
     </div>
   </section>

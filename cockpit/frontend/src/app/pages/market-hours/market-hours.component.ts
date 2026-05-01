@@ -7,7 +7,7 @@ import {
   signal,
 } from '@angular/core';
 
-const LOCALE = 'es-ES';
+const LOCALE = 'en-GB';
 const MINUTES_IN_DAY = 24 * 60;
 const TICK_STEP_MINUTES = 120;
 const HOUR_LABEL_FORMATTER = new Intl.DateTimeFormat(LOCALE, {
@@ -164,7 +164,7 @@ const SESSION_DEFINITIONS: SessionDefinition[] = [
     closeHour: 16,
     closeMinute: 0,
     color: '#4cc9f0',
-    note: 'Inicio suave de la semana y continuidad asiática.',
+    note: 'Soft weekly open and Asian-session continuity.',
   },
   {
     id: 'tokyo',
@@ -177,7 +177,7 @@ const SESSION_DEFINITIONS: SessionDefinition[] = [
     closeHour: 18,
     closeMinute: 0,
     color: '#f72585',
-    note: 'Más orden y reacción en JPY, índices asiáticos y oro.',
+    note: 'Cleaner order flow and reactions in JPY, Asian indices, and gold.',
   },
   {
     id: 'london',
@@ -190,7 +190,7 @@ const SESSION_DEFINITIONS: SessionDefinition[] = [
     closeHour: 17,
     closeMinute: 0,
     color: '#3a86ff',
-    note: 'Europa marca el tono del día y acelera la liquidez.',
+    note: 'Europe sets the tone for the day and accelerates liquidity.',
   },
   {
     id: 'new-york',
@@ -203,7 +203,7 @@ const SESSION_DEFINITIONS: SessionDefinition[] = [
     closeHour: 17,
     closeMinute: 0,
     color: '#7bd389',
-    note: 'Mayor flujo macro y solape fuerte con Londres.',
+    note: 'Stronger macro flow and the key overlap with London.',
   },
 ];
 
@@ -213,7 +213,7 @@ const PRIME_WINDOW_DEFINITIONS: PrimeWindowDefinition[] = [
     label: 'Asia overlap',
     type: 'overlap',
     sessions: ['sydney', 'tokyo'],
-    note: 'Bloque útil para JPY, AUD y continuidad del movimiento nocturno.',
+    note: 'Useful block for JPY, AUD, and overnight continuation.',
   },
   {
     id: 'london-open',
@@ -221,7 +221,7 @@ const PRIME_WINDOW_DEFINITIONS: PrimeWindowDefinition[] = [
     type: 'opening',
     baseSession: 'london',
     durationMinutes: 120,
-    note: 'La primera hora europea suele romper rangos y dar dirección.',
+    note: 'The first European hour often breaks ranges and sets direction.',
   },
   {
     id: 'ny-open',
@@ -229,14 +229,14 @@ const PRIME_WINDOW_DEFINITIONS: PrimeWindowDefinition[] = [
     type: 'opening',
     baseSession: 'new-york',
     durationMinutes: 120,
-    note: 'Entrada de EEUU, datos macro y ajuste de liquidez global.',
+    note: 'US participation, macro data, and global liquidity repricing.',
   },
   {
     id: 'london-ny-overlap',
     label: 'London + New York',
     type: 'overlap',
     sessions: ['london', 'new-york'],
-    note: 'Es la ventana más limpia para momentum y ejecución intradía.',
+    note: 'Usually the cleanest window for momentum and intraday execution.',
   },
 ];
 
@@ -244,7 +244,7 @@ const DAY_PHASES: DayPhaseView[] = [
   {
     id: 'night-early',
     icon: '☾',
-    label: 'Noche',
+    label: 'Night',
     leftPercent: 0,
     widthPercent: 25,
     tone: 'night',
@@ -252,7 +252,7 @@ const DAY_PHASES: DayPhaseView[] = [
   {
     id: 'day',
     icon: '☀',
-    label: 'Día',
+    label: 'Day',
     leftPercent: 25,
     widthPercent: 50,
     tone: 'day',
@@ -260,7 +260,7 @@ const DAY_PHASES: DayPhaseView[] = [
   {
     id: 'night-late',
     icon: '☾',
-    label: 'Noche',
+    label: 'Night',
     leftPercent: 75,
     widthPercent: 25,
     tone: 'night',
@@ -520,9 +520,9 @@ function buildPrimeWindows(models: SessionComputation[], now: Date): PrimeWindow
         id: definition.id,
         label: definition.label,
         tone: 'quiet',
-        timeRange: 'Sin bloque calculable',
+        timeRange: 'No computed window',
         note: definition.note,
-        detail: 'Revisa el calendario o el horario del navegador.',
+        detail: 'Check the calendar or your browser time zone.',
       };
     }
 
@@ -533,8 +533,8 @@ function buildPrimeWindows(models: SessionComputation[], now: Date): PrimeWindow
       timeRange: formatRange(displayInterval.start, displayInterval.end),
       note: definition.note,
       detail: activeInterval
-        ? `Activa ahora hasta ${formatTime(displayInterval.end)}`
-        : `Próxima: ${formatDateTime(displayInterval.start)}`,
+        ? `Active now until ${formatTime(displayInterval.end)}`
+        : `Next: ${formatDateTime(displayInterval.start)}`,
     };
   });
 }
@@ -665,8 +665,8 @@ function buildVolumeSegments(
     const activeLabels = activeModels.map(model => model.definition.label).join(' + ');
     const primeLabel = activePrimeIntervals.map(interval => interval.label).join(' · ');
     const details = [
-      activeLabels ? `Sesiones: ${activeLabels}` : 'Mercado quieto',
-      primeLabel ? `Ventana: ${primeLabel}` : '',
+      activeLabels ? `Sessions: ${activeLabels}` : 'Quiet market',
+      primeLabel ? `Window: ${primeLabel}` : '',
     ].filter(Boolean).join(' · ');
 
     rawSegments.push({
@@ -701,26 +701,26 @@ function getVolumeStatus(tone: VolumeTone): VolumeStatus {
     case 'high':
       return {
         tone,
-        label: 'Volumen alto ahora',
-        detail: 'Solape o apertura fuerte. Es la mejor zona para buscar ejecución y expansión.',
+        label: 'High volume now',
+        detail: 'Major overlap or opening burst. This is the best zone for execution and expansion.',
       };
     case 'medium':
       return {
         tone,
-        label: 'Volumen medio ahora',
-        detail: 'Hay flujo de una sesión mayor, pero el tramo más agresivo está en aperturas y solapes.',
+        label: 'Medium volume now',
+        detail: 'A major session is active, but the most aggressive stretch is still at openings and overlaps.',
       };
     case 'low':
       return {
         tone,
-        label: 'Volumen bajo ahora',
-        detail: 'La sesión está viva, pero normalmente con menos desplazamiento y menos follow-through.',
+        label: 'Low volume now',
+        detail: 'A session is live, but usually with less displacement and less follow-through.',
       };
     default:
       return {
         tone,
-        label: 'Volumen muy bajo ahora',
-        detail: 'Mejor esperar la siguiente apertura o uno de los bloques marcados como foco.',
+        label: 'Very low volume now',
+        detail: 'Usually better to wait for the next open or one of the highlighted focus windows.',
       };
   }
 }
@@ -787,10 +787,10 @@ export class MarketHoursComponent implements OnInit, OnDestroy {
       ),
       statusTone: model.currentOccurrence ? 'active' : model.nextOccurrence ? 'upcoming' : 'closed',
       statusLabel: model.currentOccurrence
-        ? `Cierra ${formatTime(model.currentOccurrence.end)}`
+        ? `Closes ${formatTime(model.currentOccurrence.end)}`
         : model.nextOccurrence
-          ? `Abre ${formatCompactEvent(model.nextOccurrence.start, this.localDayStart(), this.localDayEnd())}`
-          : 'Sin próxima sesión',
+          ? `Opens ${formatCompactEvent(model.nextOccurrence.start, this.localDayStart(), this.localDayEnd())}`
+          : 'No upcoming session',
       segments: model.segments,
     })),
   );
@@ -811,7 +811,7 @@ export class MarketHoursComponent implements OnInit, OnDestroy {
       .sort((left, right) => left.start.getTime() - right.start.getTime())[0];
 
     if (!upcoming) {
-      return 'Sin próxima apertura disponible';
+      return 'No upcoming open available';
     }
 
     return `${upcoming.label} ${formatCompactEvent(upcoming.start, this.localDayStart(), this.localDayEnd())}`;
@@ -819,18 +819,18 @@ export class MarketHoursComponent implements OnInit, OnDestroy {
 
   protected readonly activeSessionsSummary = computed(() => {
     const active = this.activeSessionLabels();
-    return active.length > 0 ? active.join(' + ') : 'Ninguna';
+    return active.length > 0 ? active.join(' + ') : 'None';
   });
 
   protected readonly marketPulse = computed(() => {
     const active = this.activeSessionLabels();
     if (active.length > 1) {
-      return 'Liquidez alta';
+      return 'High liquidity';
     }
     if (active.length === 1) {
-      return `Sesión activa: ${active[0]}`;
+      return `Active session: ${active[0]}`;
     }
-    return 'Transición o fin de semana';
+    return 'Transition or weekend';
   });
 
   protected readonly currentTimeLabel = computed(() => DATE_TIME_FORMATTER.format(this.now()));
@@ -862,7 +862,7 @@ export class MarketHoursComponent implements OnInit, OnDestroy {
     }
 
     const upcoming = this.primeWindows().find(window => window.tone === 'upcoming');
-    return upcoming ? `${upcoming.label} · ${upcoming.timeRange}` : 'Sin ventana fuerte calculada';
+    return upcoming ? `${upcoming.label} · ${upcoming.timeRange}` : 'No strong window calculated';
   });
 
   ngOnInit(): void {
