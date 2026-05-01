@@ -50,25 +50,13 @@ const TIMEZONE_OPTIONS = [
   'Asia/Tokyo',
 ].filter((value, index, values) => values.indexOf(value) === index);
 
-function formatRangeDate(dateKey: string | null, timeZone: string): string {
-  if (!dateKey) return '—';
+function formatTimeLabel(date: Date, timeZone: string): string {
   return new Intl.DateTimeFormat(LOCALE, {
     timeZone,
-    day: '2-digit',
-    month: 'short',
-  }).format(new Date(`${dateKey}T00:00:00.000Z`));
-}
-
-function formatDateTime(value: string | null | undefined, timeZone: string): string {
-  if (!value) return '—';
-  return new Intl.DateTimeFormat(LOCALE, {
-    timeZone,
-    day: '2-digit',
-    month: 'short',
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
-  }).format(new Date(value));
+  }).format(date);
 }
 
 function dateKeyForTimeZone(date: Date, timeZone: string): string {
@@ -101,6 +89,18 @@ function matchesQuery(event: EconomicCalendarEvent, query: string): boolean {
   ].some(value => value.toLowerCase().includes(normalized));
 }
 
+function compareKeysDesc(left: string, right: string): number {
+  return right.localeCompare(left);
+}
+
+function compareEventsDesc(left: EconomicCalendarEvent, right: EconomicCalendarEvent): number {
+  const rightStartsAt = right.startsAtUtc ? new Date(right.startsAtUtc).getTime() : 0;
+  const leftStartsAt = left.startsAtUtc ? new Date(left.startsAtUtc).getTime() : 0;
+  const startsAtDiff = rightStartsAt - leftStartsAt;
+  if (startsAtDiff !== 0) return startsAtDiff;
+  return right.id.localeCompare(left.id);
+}
+
 @Component({
   selector: 'app-economic-calendar',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -114,11 +114,6 @@ export class EconomicCalendarComponent implements OnInit {
   protected readonly browserTimeZone = BROWSER_TIMEZONE;
   protected readonly timezoneOptions = TIMEZONE_OPTIONS;
   protected readonly impactFilters = IMPACT_FILTERS;
-  protected readonly externalLinks = {
-    ftmo: 'https://trader.ftmo.com/economic-calendar?dateFrom=2026-04-27&dateTo=2026-05-03&timezone=Europe%2FMadrid',
-    forexFactory: 'https://www.forexfactory.com/calendar',
-    babyPips: 'https://www.babypips.com/economic-calendar?week=2026-W18',
-  };
 
   protected readonly loading = signal(true);
   protected readonly refreshing = signal(false);
@@ -131,21 +126,16 @@ export class EconomicCalendarComponent implements OnInit {
   protected readonly includeHolidays = signal(true);
   protected readonly query = signal('');
 
-  protected readonly weekLabel = computed(() => {
-    const data = this.response();
-    if (!data) return 'Current public week';
-    return `${formatRangeDate(data.week.startsAt, this.timezone())} - ${formatRangeDate(data.week.endsAt, this.timezone())}`;
-  });
-
   protected readonly dayFilters = computed<DayFilter[]>(() => {
     const data = this.response();
     if (!data) return [{ key: 'all', label: 'Whole week', count: 0 }];
+    const todayKey = this.todayLabel();
 
     const grouped = new Map<string, DayFilter>();
     for (const event of data.events) {
       const current = grouped.get(event.localDateKey) ?? {
         key: event.localDateKey,
-        label: event.localDateLabel,
+        label: event.localDateKey === todayKey ? `${event.localDateLabel} (Today)` : event.localDateLabel,
         count: 0,
       };
       current.count += 1;
@@ -154,26 +144,8 @@ export class EconomicCalendarComponent implements OnInit {
 
     return [
       { key: 'all', label: 'Whole week', count: data.events.length },
-      ...Array.from(grouped.values()).sort((left, right) => left.key.localeCompare(right.key)),
+      ...Array.from(grouped.values()).sort((left, right) => compareKeysDesc(left.key, right.key)),
     ];
-  });
-
-  protected readonly impactSummary = computed(() => {
-    const events = this.response()?.events ?? [];
-    return {
-      total: events.length,
-      high: events.filter(event => event.impact === 'High').length,
-      medium: events.filter(event => event.impact === 'Medium').length,
-      low: events.filter(event => event.impact === 'Low').length,
-      holidays: events.filter(event => event.impact === 'Holiday').length,
-    };
-  });
-
-  protected readonly nextMarketMover = computed(() => {
-    const events = this.response()?.events ?? [];
-    return events.find(event => !event.isPast && event.impactRank >= 3)
-      ?? events.find(event => !event.isPast)
-      ?? null;
   });
 
   protected readonly filteredEvents = computed(() => {
@@ -202,18 +174,24 @@ export class EconomicCalendarComponent implements OnInit {
   });
 
   protected readonly daySections = computed<DaySection[]>(() => {
+    const todayKey = this.todayLabel();
     const grouped = new Map<string, DaySection>();
     for (const event of this.filteredEvents()) {
       const current = grouped.get(event.localDateKey) ?? {
         key: event.localDateKey,
-        label: event.localDateLabel,
+        label: event.localDateKey === todayKey ? `${event.localDateLabel} (Today)` : event.localDateLabel,
         events: [],
       };
       current.events.push(event);
       grouped.set(event.localDateKey, current);
     }
 
-    return Array.from(grouped.values()).sort((left, right) => left.key.localeCompare(right.key));
+    return Array.from(grouped.values())
+      .map(section => ({
+        ...section,
+        events: [...section.events].sort(compareEventsDesc),
+      }))
+      .sort((left, right) => compareKeysDesc(left.key, right.key));
   });
 
   ngOnInit(): void {
@@ -324,8 +302,18 @@ export class EconomicCalendarComponent implements OnInit {
     }
   }
 
-  protected formatFetchedAt(value: string): string {
-    return formatDateTime(value, this.timezone());
+  protected shouldRenderNowDivider(sectionKey: string, events: EconomicCalendarEvent[], index: number): boolean {
+    if (sectionKey !== this.todayLabel()) return false;
+
+    const currentEvent = events[index];
+    if (!currentEvent || !currentEvent.isPast) return false;
+    if (!events.some(event => !event.isPast)) return false;
+
+    return index > 0 && !events[index - 1]?.isPast;
+  }
+
+  protected currentMarkerLabel(): string {
+    return `Now · ${formatTimeLabel(new Date(), this.timezone())}`;
   }
 
   protected todayLabel(): string {

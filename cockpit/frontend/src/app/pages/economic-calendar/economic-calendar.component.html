@@ -1,8 +1,6 @@
 <section class="economic-calendar-page">
   <header class="hero ab-card">
     <div class="hero-copy">
-      <p class="eyebrow">Macro / News Risk</p>
-
       <div class="hero-title-row">
         <h1>Economic Calendar</h1>
         @if (response()?.source; as source) {
@@ -11,7 +9,7 @@
       </div>
 
       <p class="hero-note">
-        FTMO requires an authenticated session. This cockpit view uses a public weekly feed and keeps the workflow focused on impact, currency, and likely instruments.
+        Weekly feed from Forex Factory.
       </p>
     </div>
 
@@ -24,12 +22,6 @@
           }
         </select>
       </label>
-
-      <div class="link-row">
-        <a class="link-btn primary" [href]="externalLinks.ftmo" target="_blank" rel="noreferrer">Open FTMO</a>
-        <a class="link-btn" [href]="externalLinks.forexFactory" target="_blank" rel="noreferrer">Open Forex Factory</a>
-        <a class="link-btn muted" [href]="externalLinks.babyPips" target="_blank" rel="noreferrer">Open BabyPips</a>
-      </div>
     </div>
   </header>
 
@@ -54,44 +46,6 @@
       <button type="button" mat-flat-button color="primary" (click)="loadCalendar(true)">Retry</button>
     </section>
   } @else {
-    <section class="summary-grid">
-      <article class="summary-card emphasis">
-        <p class="summary-label">Next Market Mover</p>
-
-        @if (nextMarketMover(); as event) {
-          <div class="summary-value-row">
-            <span class="impact-pill" [class]="impactClass(event.impact)">{{ event.impact }}</span>
-            <strong>{{ event.currency }} · {{ event.localTimeLabel }}</strong>
-          </div>
-          <p class="summary-text">{{ event.title }}</p>
-          <p class="summary-subtle">{{ event.instruments.join(' · ') }}</p>
-        } @else {
-          <div class="summary-value-row">
-            <strong>No pending market mover</strong>
-          </div>
-          <p class="summary-text">There are no upcoming events left in the current public week.</p>
-        }
-      </article>
-
-      <article class="summary-card compact">
-        <p class="summary-label">Visible Events</p>
-        <strong class="summary-number mono">{{ visibleCount() }}</strong>
-        <p class="summary-subtle">{{ selectedDayLabel() }}</p>
-      </article>
-
-      <article class="summary-card compact">
-        <p class="summary-label">Impact Mix</p>
-        <strong class="summary-number mono">{{ impactSummary().high }}/{{ impactSummary().medium }}/{{ impactSummary().low }}</strong>
-        <p class="summary-subtle">High · Medium · Low</p>
-      </article>
-
-      <article class="summary-card compact">
-        <p class="summary-label">Week Window</p>
-        <strong class="summary-number">{{ weekLabel() }}</strong>
-        <p class="summary-subtle">Updated {{ formatFetchedAt(response()!.fetchedAt) }}</p>
-      </article>
-    </section>
-
     <section class="filters-card ab-card">
       <div class="filters-header">
         <div>
@@ -150,12 +104,6 @@
         </button>
       </div>
 
-      @if (response()?.source; as source) {
-        <div class="feed-note">
-          <mat-icon>info</mat-icon>
-          <span>{{ source.note }}</span>
-        </div>
-      }
     </section>
 
     <section class="calendar-board ab-card">
@@ -167,13 +115,6 @@
 
         <div class="board-meta mono">{{ visibleCount() }} visible · {{ timezone() }}</div>
       </div>
-
-      @if (response()?.source && !response()!.source.actualAvailable) {
-        <div class="board-note notice">
-          <mat-icon>visibility_off</mat-icon>
-          <span>Actual values are not exposed by this public feed. Forecast, previous, impact, and source links are still available.</span>
-        </div>
-      }
 
       @if (daySections().length) {
         @for (section of daySections(); track section.key) {
@@ -199,6 +140,15 @@
                 </thead>
                 <tbody>
                   @for (event of section.events; track event.id) {
+                    @if (shouldRenderNowDivider(section.key, section.events, $index)) {
+                      <tr class="now-divider-row">
+                        <td colspan="8">
+                          <div class="now-divider">
+                            <span>{{ currentMarkerLabel() }}</span>
+                          </div>
+                        </td>
+                      </tr>
+                    }
                     <tr [class.past]="event.isPast">
                       <td class="time-cell mono">
                         @if (event.isAllDay) {
