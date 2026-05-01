@@ -13,6 +13,7 @@ import logs from './api/logs.js';
 import backtest from './api/backtest.js';
 import pines from './api/pines.js';
 import simulator from './api/simulator.js';
+import economicCalendar from './api/economic-calendar.js';
 import tools from './api/tools.js';
 import mt5 from './api/mt5.js';
 import { registerMt5StreamRoutes } from './api/mt5-stream.js';
@@ -31,8 +32,10 @@ app.route('/api/logs', logs);
 app.route('/api', backtest); // /api/backtest/*
 app.route('/api/pines', pines);
 app.route('/api', simulator); // /api/simulator/*
+app.route('/api', economicCalendar); // /api/economic-calendar/*
 app.route('/api/tools', tools);
 app.route('/api/mt5', mt5);
+app.all('/api/*', c => c.json({ error: 'API route not found' }, 404));
 // ── WebSocket routes ────────────────────────────────────────────────────────
 registerMt5StreamRoutes(app, upgradeWebSocket);
 // ── Static — serve Angular dist ─────────────────────────────────────────────

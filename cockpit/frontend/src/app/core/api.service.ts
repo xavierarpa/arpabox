@@ -22,6 +22,7 @@ import {
   SimulatorRunRequest,
   SimulatorRunResponse,
 } from '../pages/simulator/models/simulator.models';
+import { EconomicCalendarResponse } from '../pages/economic-calendar/models/economic-calendar.models';
 
 export interface HealthResponse {
   status: string;
@@ -390,6 +391,11 @@ export class ApiService {
 
   getSimulatorConfig(): Observable<SimulatorConfigResponse> {
     return this.http.get<SimulatorConfigResponse>(`${this.base}/simulator/config`);
+  }
+
+  getEconomicCalendar(timezone: string): Observable<EconomicCalendarResponse> {
+    const params = new URLSearchParams({ timezone });
+    return this.http.get<EconomicCalendarResponse>(`${this.base}/economic-calendar/events?${params.toString()}`);
   }
 
   runSimulator(req: SimulatorRunRequest): Observable<SimulatorRunResponse> {
