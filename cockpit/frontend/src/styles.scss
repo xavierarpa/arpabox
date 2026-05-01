@@ -277,3 +277,138 @@ body {
   --mdc-linear-progress-active-indicator-color: var(--ab-accent);
   --mdc-linear-progress-track-color: var(--ab-border);
 }
+
+.market-hours-page {
+  .volume-inline {
+    display: grid;
+    gap: 10px;
+    margin-top: 10px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .volume-inline-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px 12px;
+  }
+
+  .volume-inline-title {
+    font-size: 16px;
+  }
+
+  .volume-inline-text {
+    color: var(--ab-text-secondary);
+    line-height: 1.35;
+  }
+
+  .volume-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .volume-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ab-text-secondary);
+  }
+
+  .volume-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    display: inline-block;
+  }
+
+  .volume-dot.quiet,
+  .volume-segment.quiet {
+    background: rgba(120, 120, 120, 0.35);
+  }
+
+  .volume-dot.low,
+  .volume-segment.low {
+    background: rgba(76, 201, 240, 0.55);
+  }
+
+  .volume-dot.medium,
+  .volume-segment.medium {
+    background: rgba(246, 201, 69, 0.7);
+  }
+
+  .volume-dot.high,
+  .volume-segment.high {
+    background: rgba(123, 211, 137, 0.85);
+  }
+
+  .volume-track {
+    position: relative;
+    min-height: 62px;
+    border-radius: 12px;
+    background: var(--ab-surface-alt);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    overflow: hidden;
+  }
+
+  .volume-track-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+      linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+    background-size:
+      calc(100% / 24) 100%,
+      calc(100% / 96) 100%;
+  }
+
+  .volume-segment {
+    position: absolute;
+    top: 12px;
+    bottom: 12px;
+    min-width: 6px;
+    border-radius: 999px;
+    opacity: 0.95;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+
+  .volume-current-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: rgba(246, 201, 69, 0.95);
+    transform: translateX(-50%);
+    box-shadow: 0 0 12px rgba(246, 201, 69, 0.25);
+  }
+
+  .volume-highlights {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .volume-inline-footer {
+    display: grid;
+    gap: 8px;
+  }
+
+  .volume-highlight {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--ab-text-secondary);
+    font-size: 12px;
+  }
+
+  .volume-highlight.active {
+    border-color: rgba(123, 211, 137, 0.24);
+    background: rgba(123, 211, 137, 0.09);
+    color: #9ae7ab;
+  }
+}

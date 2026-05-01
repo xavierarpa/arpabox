@@ -199,39 +199,91 @@ h2 {
 }
 
 .timeline-axis {
-  height: 34px;
+  height: 56px;
+}
+
+.day-phase-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 18px;
+}
+
+.day-phase {
+  position: absolute;
+  top: 0;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--ab-text-muted);
+}
+
+.phase-icon {
+  font-size: 12px;
 }
 
 .axis-tick {
   position: absolute;
   transform: translateX(-50%);
-  top: 11px;
+  top: 34px;
   font-size: 10px;
   color: var(--ab-text-muted);
 }
 
-.current-time-pill {
+.current-marker {
   position: absolute;
-  top: -4px;
+  top: 0;
   transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  z-index: 3;
+}
+
+.current-time-pill {
   padding: 4px 8px;
   border-radius: 999px;
-  background: rgba(246, 201, 69, 0.14);
-  border: 1px solid rgba(246, 201, 69, 0.34);
+  background: rgba(246, 201, 69, 0.18);
+  border: 1px solid rgba(246, 201, 69, 0.42);
   color: #f6d772;
   font-size: 10px;
   white-space: nowrap;
 }
 
+.current-time-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f6d772;
+  box-shadow: 0 0 12px rgba(246, 201, 69, 0.5);
+}
+
 .current-line,
 .track-current-line {
   position: absolute;
+  top: 24px;
+  bottom: 0;
+  width: 1px;
+  background: rgba(246, 201, 69, 0.95);
+  transform: translateX(-50%);
+  box-shadow: 0 0 12px rgba(246, 201, 69, 0.25);
+  z-index: 2;
+}
+
+.current-line::after,
+.track-current-line::after,
+.volume-current-line::after {
+  content: '';
+  position: absolute;
   top: 0;
   bottom: 0;
-  width: 2px;
-  background: linear-gradient(180deg, rgba(246, 201, 69, 0), rgba(246, 201, 69, 0.95), rgba(246, 201, 69, 0));
+  left: 50%;
+  width: 10px;
   transform: translateX(-50%);
-  box-shadow: 0 0 14px rgba(246, 201, 69, 0.45);
+  background: linear-gradient(180deg, rgba(246, 201, 69, 0), rgba(246, 201, 69, 0.2), rgba(246, 201, 69, 0));
 }
 
 .session-list {
@@ -269,10 +321,9 @@ h2 {
   font-weight: 600;
 }
 
-.session-swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
+.session-flag {
+  font-size: 18px;
+  line-height: 1;
 }
 
 .session-window {
@@ -334,6 +385,11 @@ h2 {
     0 10px 18px color-mix(in srgb, var(--session-color) 18%, transparent);
 }
 
+.track-current-line,
+.volume-current-line {
+  top: 0;
+}
+
 @media (max-width: 1100px) {
   .hero {
     grid-template-columns: 1fr;
@@ -376,11 +432,11 @@ h2 {
   }
 
   .timeline-axis {
-    height: 40px;
+    height: 54px;
   }
 
   .axis-tick {
-    top: 16px;
+    top: 32px;
     font-size: 10px;
   }
 

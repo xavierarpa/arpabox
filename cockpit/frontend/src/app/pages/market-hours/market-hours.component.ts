@@ -56,6 +56,7 @@ interface SessionDefinition {
   id: string;
   label: string;
   city: string;
+  flag: string;
   timeZone: string;
   openHour: number;
   openMinute: number;
@@ -90,6 +91,7 @@ interface SessionView {
   id: string;
   label: string;
   city: string;
+  flag: string;
   note: string;
   color: string;
   localWindow: string;
@@ -97,6 +99,38 @@ interface SessionView {
   statusTone: 'active' | 'upcoming' | 'closed';
   statusLabel: string;
   segments: TimelineSegment[];
+}
+
+interface DayPhaseView {
+  id: string;
+  icon: string;
+  label: string;
+  leftPercent: number;
+  widthPercent: number;
+  tone: 'day' | 'night';
+}
+
+type VolumeTone = 'quiet' | 'low' | 'medium' | 'high';
+
+interface VolumeSegment {
+  key: string;
+  leftPercent: number;
+  widthPercent: number;
+  tone: VolumeTone;
+  label: string;
+  tooltip: string;
+}
+
+interface VolumeStatus {
+  tone: VolumeTone;
+  label: string;
+  detail: string;
+}
+
+interface PrimeInterval {
+  label: string;
+  start: Date;
+  end: Date;
 }
 
 interface PrimeWindowDefinition {
@@ -123,6 +157,7 @@ const SESSION_DEFINITIONS: SessionDefinition[] = [
     id: 'sydney',
     label: 'Sydney',
     city: 'Sydney',
+    flag: '🇦🇺',
     timeZone: 'Australia/Sydney',
     openHour: 7,
     openMinute: 0,
@@ -135,6 +170,7 @@ const SESSION_DEFINITIONS: SessionDefinition[] = [
     id: 'tokyo',
     label: 'Tokyo',
     city: 'Tokyo',
+    flag: '🇯🇵',
     timeZone: 'Asia/Tokyo',
     openHour: 9,
     openMinute: 0,
@@ -147,6 +183,7 @@ const SESSION_DEFINITIONS: SessionDefinition[] = [
     id: 'london',
     label: 'London',
     city: 'London',
+    flag: '🇬🇧',
     timeZone: 'Europe/London',
     openHour: 8,
     openMinute: 0,
@@ -159,6 +196,7 @@ const SESSION_DEFINITIONS: SessionDefinition[] = [
     id: 'new-york',
     label: 'New York',
     city: 'New York',
+    flag: '🇺🇸',
     timeZone: 'America/New_York',
     openHour: 8,
     openMinute: 0,
@@ -199,6 +237,33 @@ const PRIME_WINDOW_DEFINITIONS: PrimeWindowDefinition[] = [
     type: 'overlap',
     sessions: ['london', 'new-york'],
     note: 'Es la ventana más limpia para momentum y ejecución intradía.',
+  },
+];
+
+const DAY_PHASES: DayPhaseView[] = [
+  {
+    id: 'night-early',
+    icon: '☾',
+    label: 'Noche',
+    leftPercent: 0,
+    widthPercent: 25,
+    tone: 'night',
+  },
+  {
+    id: 'day',
+    icon: '☀',
+    label: 'Día',
+    leftPercent: 25,
+    widthPercent: 50,
+    tone: 'day',
+  },
+  {
+    id: 'night-late',
+    icon: '☾',
+    label: 'Noche',
+    leftPercent: 75,
+    widthPercent: 25,
+    tone: 'night',
   },
 ];
 
@@ -317,6 +382,12 @@ function percentFromMinutes(minutes: number): number {
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+function clipToRange(start: Date, end: Date, rangeStart: Date, rangeEnd: Date): SessionOccurrence | null {
+  const clippedStart = new Date(Math.max(start.getTime(), rangeStart.getTime()));
+  const clippedEnd = new Date(Math.min(end.getTime(), rangeEnd.getTime()));
+  return clippedEnd > clippedStart ? { start: clippedStart, end: clippedEnd } : null;
 }
 
 function pickRelevantOccurrence(
@@ -468,6 +539,192 @@ function buildPrimeWindows(models: SessionComputation[], now: Date): PrimeWindow
   });
 }
 
+function buildPrimeIntervals(
+  models: SessionComputation[],
+  localDayStart: Date,
+  localDayEnd: Date,
+): PrimeInterval[] {
+  const modelMap = new Map(models.map(model => [model.definition.id, model]));
+  const intervals: PrimeInterval[] = [];
+
+  for (const definition of PRIME_WINDOW_DEFINITIONS) {
+    if (definition.type === 'opening' && definition.baseSession && definition.durationMinutes) {
+      const model = modelMap.get(definition.baseSession);
+      for (const occurrence of model?.occurrences ?? []) {
+        const clipped = clipToRange(
+          occurrence.start,
+          new Date(
+            Math.min(
+              occurrence.end.getTime(),
+              occurrence.start.getTime() + definition.durationMinutes * 60_000,
+            ),
+          ),
+          localDayStart,
+          localDayEnd,
+        );
+        if (clipped) {
+          intervals.push({ label: definition.label, start: clipped.start, end: clipped.end });
+        }
+      }
+    }
+
+    if (definition.type === 'overlap' && definition.sessions) {
+      const first = modelMap.get(definition.sessions[0]);
+      const second = modelMap.get(definition.sessions[1]);
+      for (const left of first?.occurrences ?? []) {
+        for (const right of second?.occurrences ?? []) {
+          const start = new Date(Math.max(left.start.getTime(), right.start.getTime()));
+          const end = new Date(Math.min(left.end.getTime(), right.end.getTime()));
+          const clipped = clipToRange(start, end, localDayStart, localDayEnd);
+          if (clipped) {
+            intervals.push({ label: definition.label, start: clipped.start, end: clipped.end });
+          }
+        }
+      }
+    }
+  }
+
+  return intervals.sort((left, right) => left.start.getTime() - right.start.getTime());
+}
+
+function getVolumeTone(
+  activeModels: SessionComputation[],
+  activePrimeIntervals: PrimeInterval[],
+): VolumeTone {
+  const activeIds = new Set(activeModels.map(model => model.definition.id));
+  const hasLondon = activeIds.has('london');
+  const hasNewYork = activeIds.has('new-york');
+  const hasMajor = hasLondon || hasNewYork;
+  const hasOpeningBurst = activePrimeIntervals.some(interval => interval.label.includes('open'));
+
+  if (activeModels.length >= 2 || (hasMajor && hasOpeningBurst)) {
+    return 'high';
+  }
+  if (hasMajor) {
+    return 'medium';
+  }
+  if (activeModels.length === 1) {
+    return 'low';
+  }
+  return 'quiet';
+}
+
+function getVolumeToneLabel(tone: VolumeTone): string {
+  switch (tone) {
+    case 'high':
+      return 'Alto';
+    case 'medium':
+      return 'Medio';
+    case 'low':
+      return 'Bajo';
+    default:
+      return 'Muy bajo';
+  }
+}
+
+function buildVolumeSegments(
+  models: SessionComputation[],
+  localDayStart: Date,
+  localDayEnd: Date,
+): VolumeSegment[] {
+  const primeIntervals = buildPrimeIntervals(models, localDayStart, localDayEnd);
+  const boundaries = new Set<number>([localDayStart.getTime(), localDayEnd.getTime()]);
+
+  for (const model of models) {
+    for (const occurrence of model.occurrences) {
+      const clipped = clipToRange(occurrence.start, occurrence.end, localDayStart, localDayEnd);
+      if (clipped) {
+        boundaries.add(clipped.start.getTime());
+        boundaries.add(clipped.end.getTime());
+      }
+    }
+  }
+
+  for (const interval of primeIntervals) {
+    boundaries.add(interval.start.getTime());
+    boundaries.add(interval.end.getTime());
+  }
+
+  const ordered = [...boundaries].sort((left, right) => left - right);
+  const rawSegments: Array<VolumeSegment & { startMs: number; endMs: number }> = [];
+
+  for (let index = 0; index < ordered.length - 1; index += 1) {
+    const startMs = ordered[index];
+    const endMs = ordered[index + 1];
+    if (endMs <= startMs) {
+      continue;
+    }
+
+    const midpoint = new Date((startMs + endMs) / 2);
+    const activeModels = models.filter(model =>
+      model.occurrences.some(occurrence => midpoint >= occurrence.start && midpoint < occurrence.end),
+    );
+    const activePrimeIntervals = primeIntervals.filter(interval => midpoint >= interval.start && midpoint < interval.end);
+    const tone = getVolumeTone(activeModels, activePrimeIntervals);
+    const label = getVolumeToneLabel(tone);
+    const activeLabels = activeModels.map(model => model.definition.label).join(' + ');
+    const primeLabel = activePrimeIntervals.map(interval => interval.label).join(' · ');
+    const details = [
+      activeLabels ? `Sesiones: ${activeLabels}` : 'Mercado quieto',
+      primeLabel ? `Ventana: ${primeLabel}` : '',
+    ].filter(Boolean).join(' · ');
+
+    rawSegments.push({
+      key: `volume-${index}`,
+      leftPercent: percentFromMinutes((startMs - localDayStart.getTime()) / 60_000),
+      widthPercent: percentFromMinutes((endMs - startMs) / 60_000),
+      tone,
+      label,
+      tooltip: `${label} · ${formatRange(new Date(startMs), new Date(endMs))} · ${details}`,
+      startMs,
+      endMs,
+    });
+  }
+
+  const merged: Array<VolumeSegment & { startMs: number; endMs: number }> = [];
+  for (const segment of rawSegments) {
+    const last = merged[merged.length - 1];
+    if (last && last.tone === segment.tone) {
+      last.endMs = segment.endMs;
+      last.widthPercent = percentFromMinutes((last.endMs - last.startMs) / 60_000);
+      last.tooltip = `${last.label} · ${formatRange(new Date(last.startMs), new Date(last.endMs))}`;
+    } else {
+      merged.push({ ...segment });
+    }
+  }
+
+  return merged.map(({ startMs: _startMs, endMs: _endMs, ...segment }) => segment);
+}
+
+function getVolumeStatus(tone: VolumeTone): VolumeStatus {
+  switch (tone) {
+    case 'high':
+      return {
+        tone,
+        label: 'Volumen alto ahora',
+        detail: 'Solape o apertura fuerte. Es la mejor zona para buscar ejecución y expansión.',
+      };
+    case 'medium':
+      return {
+        tone,
+        label: 'Volumen medio ahora',
+        detail: 'Hay flujo de una sesión mayor, pero el tramo más agresivo está en aperturas y solapes.',
+      };
+    case 'low':
+      return {
+        tone,
+        label: 'Volumen bajo ahora',
+        detail: 'La sesión está viva, pero normalmente con menos desplazamiento y menos follow-through.',
+      };
+    default:
+      return {
+        tone,
+        label: 'Volumen muy bajo ahora',
+        detail: 'Mejor esperar la siguiente apertura o uno de los bloques marcados como foco.',
+      };
+  }
+}
+
 function buildHourTicks(): Array<{ label: string; leftPercent: number }> {
   return Array.from({ length: MINUTES_IN_DAY / TICK_STEP_MINUTES }, (_, index) => {
     const minutes = index * TICK_STEP_MINUTES;
@@ -491,6 +748,7 @@ export class MarketHoursComponent implements OnInit, OnDestroy {
   protected readonly browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local';
   protected readonly hourTicks = buildHourTicks();
   protected readonly hourLabelFormatter = HOUR_LABEL_FORMATTER;
+  protected readonly dayPhases = DAY_PHASES;
 
   protected readonly localDayStart = computed(() => {
     const current = this.now();
@@ -518,6 +776,7 @@ export class MarketHoursComponent implements OnInit, OnDestroy {
       id: model.definition.id,
       label: model.definition.label,
       city: model.definition.city,
+      flag: model.definition.flag,
       note: model.definition.note,
       color: model.definition.color,
       localWindow: formatRange(model.displayOccurrence.start, model.displayOccurrence.end),
@@ -584,6 +843,17 @@ export class MarketHoursComponent implements OnInit, OnDestroy {
   );
 
   protected readonly primeWindows = computed(() => buildPrimeWindows(this.sessionModels(), this.now()));
+  protected readonly volumeSegments = computed(() =>
+    buildVolumeSegments(this.sessionModels(), this.localDayStart(), this.localDayEnd()),
+  );
+
+  protected readonly currentVolume = computed(() => {
+    const currentPercent = this.currentLinePercent();
+    const segment = this.volumeSegments().find(item =>
+      currentPercent >= item.leftPercent && currentPercent <= item.leftPercent + item.widthPercent,
+    );
+    return getVolumeStatus(segment?.tone ?? 'quiet');
+  });
 
   protected readonly highlightedWindow = computed(() => {
     const active = this.primeWindows().find(window => window.tone === 'active');
