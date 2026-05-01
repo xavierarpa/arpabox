@@ -6,14 +6,38 @@ export interface AccountHistoryCalendarDay {
   date: string;
   pnl: number;
   trades: number;
+  wins?: number;
+  losses?: number;
+  breakEven?: number;
+  grossProfit?: number;
+  grossLossAbs?: number;
 }
 
 interface CalendarCell extends AccountHistoryCalendarDay {
   inRange: boolean;
 }
 
-const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const MAX_CALENDAR_DAYS = 180;
+interface CalendarLegendTone {
+  fill: string;
+  border: string;
+}
+
+const DAY_LABELS = ['Mon', '', 'Wed', '', 'Fri', '', ''];
+const MAX_CALENDAR_DAYS = 371;
+const EMPTY_TONE: CalendarLegendTone = { fill: 'transparent', border: 'rgba(255,255,255,0.16)' };
+const BREAK_EVEN_TONE: CalendarLegendTone = { fill: 'rgba(148,163,184,0.22)', border: 'rgba(148,163,184,0.42)' };
+const PROFIT_TONES: CalendarLegendTone[] = [
+  { fill: '#0e4429', border: '#175739' },
+  { fill: '#006d32', border: '#0b7c3f' },
+  { fill: '#26a641', border: '#2fb34b' },
+  { fill: '#39d353', border: '#47df61' },
+];
+const LOSS_TONES: CalendarLegendTone[] = [
+  { fill: '#4c0519', border: '#6b1128' },
+  { fill: '#7f1d1d', border: '#9e2626' },
+  { fill: '#b91c1c', border: '#cf2a2a' },
+  { fill: '#ef4444', border: '#f35f5f' },
+];
 
 function parseUtcDateKey(dateKey: string): Date {
   return new Date(`${dateKey}T00:00:00.000Z`);
@@ -44,6 +68,19 @@ function formatDayLabel(dateKey: string): string {
     year: 'numeric',
     timeZone: 'UTC',
   });
+}
+
+function formatMonthLabel(dateKey: string): string {
+  return parseUtcDateKey(dateKey).toLocaleDateString('en-GB', {
+    month: 'short',
+    timeZone: 'UTC',
+  });
+}
+
+function formatPnl(value: number): string {
+  if (value > 0) return `+$${Math.abs(value).toFixed(2)}`;
+  if (value < 0) return `-$${Math.abs(value).toFixed(2)}`;
+  return '$0.00';
 }
 
 @Component({
@@ -77,8 +114,16 @@ function formatDayLabel(dateKey: string): string {
 
         <div class="calendar-scroll">
           <div class="calendar-grid">
+            <div class="months-spacer"></div>
+
+            <div class="months-strip">
+              @for (month of monthLabels(); track $index) {
+                <div class="month-label">{{ month }}</div>
+              }
+            </div>
+
             <div class="day-labels">
-              @for (day of dayLabels; track day) {
+              @for (day of dayLabels; track $index) {
                 <div class="day-label">{{ day }}</div>
               }
             </div>
@@ -90,13 +135,33 @@ function formatDayLabel(dateKey: string): string {
                     <div
                       class="day-cell"
                       [class.out-of-range]="!cell.inRange"
-                      [style.background]="cellBackground(cell)"
-                      [attr.title]="cellTitle(cell)">
+                      [style.background]="cellFill(cell)"
+                      [style.border-color]="cellBorder(cell)"
+                      [matTooltip]="cellTooltip(cell)"
+                      matTooltipPosition="above"
+                      [attr.aria-label]="cellTooltip(cell)">
                     </div>
                   }
                 </div>
               }
             </div>
+          </div>
+        </div>
+
+        <div class="calendar-footer">
+          <span class="footer-note">Hover a day to inspect the daily summary.</span>
+
+          <div class="legend-wrap">
+            <span class="legend-label">No trades</span>
+            <span class="legend-swatch" [style.background]="emptyTone.fill" [style.border-color]="emptyTone.border"></span>
+            <span class="legend-label">Loss</span>
+            @for (tone of lossLegend; track $index) {
+              <span class="legend-swatch" [style.background]="tone.fill" [style.border-color]="tone.border"></span>
+            }
+            <span class="legend-label">Profit</span>
+            @for (tone of profitLegend; track $index) {
+              <span class="legend-swatch" [style.background]="tone.fill" [style.border-color]="tone.border"></span>
+            }
           </div>
         </div>
       } @else {
@@ -206,8 +271,30 @@ function formatDayLabel(dateKey: string): string {
     .calendar-grid {
       display: grid;
       grid-template-columns: 40px auto;
+      grid-template-rows: auto auto;
       gap: 8px;
-      min-width: 680px;
+      min-width: 820px;
+      align-items: start;
+    }
+
+    .months-spacer {
+      min-height: 16px;
+    }
+
+    .months-strip {
+      display: flex;
+      gap: 4px;
+      min-height: 16px;
+      align-items: flex-end;
+    }
+
+    .month-label {
+      width: 14px;
+      flex: 0 0 14px;
+      font-size: 11px;
+      line-height: 14px;
+      color: var(--ab-text-secondary);
+      white-space: nowrap;
     }
 
     .day-labels,
@@ -232,11 +319,42 @@ function formatDayLabel(dateKey: string): string {
       width: 14px;
       height: 14px;
       border-radius: 4px;
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-sizing: border-box;
 
       &.out-of-range {
-        opacity: 0.35;
+        opacity: 0.2;
       }
+    }
+
+    .calendar-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+
+    .footer-note,
+    .legend-label {
+      font-size: 11px;
+      color: var(--ab-text-muted);
+    }
+
+    .legend-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .legend-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-sizing: border-box;
     }
 
     .empty-state {
@@ -253,13 +371,24 @@ export class AccountHistoryCalendarComponent {
   days = input.required<AccountHistoryCalendarDay[]>();
 
   protected readonly dayLabels = DAY_LABELS;
+  protected readonly emptyTone = EMPTY_TONE;
+  protected readonly profitLegend = PROFIT_TONES;
+  protected readonly lossLegend = LOSS_TONES;
 
   private readonly sortedDays = computed(() => [...this.days()].sort((left, right) => left.date.localeCompare(right.date)));
 
-  private readonly maxAbsPnl = computed(() => {
+  private readonly maxPositivePnl = computed(() => {
     let max = 0;
     for (const day of this.days()) {
-      max = Math.max(max, Math.abs(day.pnl));
+      if (day.pnl > 0) max = Math.max(max, day.pnl);
+    }
+    return max || 1;
+  });
+
+  private readonly maxLossAbs = computed(() => {
+    let max = 0;
+    for (const day of this.days()) {
+      if (day.pnl < 0) max = Math.max(max, Math.abs(day.pnl));
     }
     return max || 1;
   });
@@ -317,29 +446,54 @@ export class AccountHistoryCalendarComponent {
     return weeks;
   });
 
-  protected cellBackground(cell: CalendarCell): string {
-    if (!cell.inRange) return 'rgba(255,255,255,0.015)';
-    if (!cell.trades) return 'rgba(255,255,255,0.03)';
+  protected readonly monthLabels = computed<string[]>(() => {
+    const weeks = this.weeks();
+    return weeks.map((week, index) => {
+      const monthStartCell = week.find((cell) => cell.inRange && cell.date.slice(8, 10) === '01');
+      if (monthStartCell) return formatMonthLabel(monthStartCell.date);
 
-    const strength = Math.min(Math.abs(cell.pnl) / this.maxAbsPnl(), 1);
-    const mix = 16 + strength * 66;
+      if (index === 0) {
+        const firstVisible = week.find((cell) => cell.inRange);
+        return firstVisible ? formatMonthLabel(firstVisible.date) : '';
+      }
 
-    if (cell.pnl > 0) return `color-mix(in srgb, #22c55e ${mix}%, rgba(34,197,94,0.05))`;
-    if (cell.pnl < 0) return `color-mix(in srgb, #ef4444 ${mix}%, rgba(239,68,68,0.05))`;
-    return 'rgba(148,163,184,0.18)';
+      return '';
+    });
+  });
+
+  protected cellFill(cell: CalendarCell): string {
+    return this.cellTone(cell).fill;
   }
 
-  protected cellTitle(cell: CalendarCell): string {
+  protected cellBorder(cell: CalendarCell): string {
+    return this.cellTone(cell).border;
+  }
+
+  protected cellTooltip(cell: CalendarCell): string {
     const dateLabel = formatDayLabel(cell.date);
-    if (!cell.trades) return `${dateLabel}\nNo closed trades`;
+    if (!cell.inRange) return `${dateLabel} • Outside visible history window`;
+    if (!cell.trades) return `${dateLabel} • No closed trades`;
 
-    const pnlText = cell.pnl > 0
-      ? `+$${Math.abs(cell.pnl).toFixed(2)}`
-      : cell.pnl < 0
-        ? `-$${Math.abs(cell.pnl).toFixed(2)}`
-        : '$0.00';
+    const segments = [
+      dateLabel,
+      `${cell.trades} ${cell.trades === 1 ? 'trade' : 'trades'}`,
+      `Net ${formatPnl(cell.pnl)}`,
+      `Avg/trade ${formatPnl(cell.pnl / cell.trades)}`,
+    ];
 
-    return `${dateLabel}\nTrades: ${cell.trades}\nNet P&L: ${pnlText}`;
+    if (cell.wins != null || cell.losses != null || cell.breakEven != null) {
+      segments.push(`W/L/BE ${cell.wins ?? 0}/${cell.losses ?? 0}/${cell.breakEven ?? 0}`);
+    }
+
+    if ((cell.grossProfit ?? 0) > 0) {
+      segments.push(`Gross profit +$${Math.abs(cell.grossProfit ?? 0).toFixed(2)}`);
+    }
+
+    if ((cell.grossLossAbs ?? 0) > 0) {
+      segments.push(`Gross loss -$${Math.abs(cell.grossLossAbs ?? 0).toFixed(2)}`);
+    }
+
+    return segments.join(' • ');
   }
 
   protected summaryLabel(prefix: string, day: AccountHistoryCalendarDay | null): string {
@@ -350,5 +504,17 @@ export class AccountHistoryCalendarComponent {
         ? `-$${Math.abs(day.pnl).toFixed(2)}`
         : '$0.00';
     return `${prefix}: ${formatDayLabel(day.date)} (${pnlText})`;
+  }
+
+  private cellTone(cell: CalendarCell): CalendarLegendTone {
+    if (!cell.inRange) return { fill: 'rgba(255,255,255,0.015)', border: 'rgba(255,255,255,0.05)' };
+    if (!cell.trades) return EMPTY_TONE;
+    if (cell.pnl === 0) return BREAK_EVEN_TONE;
+
+    const isProfit = cell.pnl > 0;
+    const max = isProfit ? this.maxPositivePnl() : this.maxLossAbs();
+    const ratio = Math.min(Math.abs(cell.pnl) / max, 1);
+    const level = Math.min(3, Math.max(0, Math.ceil(ratio * 4) - 1));
+    return isProfit ? PROFIT_TONES[level] : LOSS_TONES[level];
   }
 }

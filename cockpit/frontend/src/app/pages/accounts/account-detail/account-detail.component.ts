@@ -593,9 +593,27 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
     for (const trade of this.analyticsTrades()) {
       if (!trade.dateKey) continue;
-      const current = byDay.get(trade.dateKey) ?? { date: trade.dateKey, pnl: 0, trades: 0 };
+      const current = byDay.get(trade.dateKey) ?? {
+        date: trade.dateKey,
+        pnl: 0,
+        trades: 0,
+        wins: 0,
+        losses: 0,
+        breakEven: 0,
+        grossProfit: 0,
+        grossLossAbs: 0,
+      };
       current.pnl += trade.pnl;
       current.trades += 1;
+      if (trade.pnl > 0) {
+        current.wins = (current.wins ?? 0) + 1;
+        current.grossProfit = (current.grossProfit ?? 0) + trade.pnl;
+      } else if (trade.pnl < 0) {
+        current.losses = (current.losses ?? 0) + 1;
+        current.grossLossAbs = (current.grossLossAbs ?? 0) + Math.abs(trade.pnl);
+      } else {
+        current.breakEven = (current.breakEven ?? 0) + 1;
+      }
       byDay.set(trade.dateKey, current);
     }
 
