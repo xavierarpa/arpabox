@@ -18,8 +18,7 @@
     var(--ab-surface);
 }
 
-.board-kicker,
-.board-banner-label {
+.board-kicker {
   margin: 0;
   text-transform: uppercase;
   letter-spacing: 0.12em;
@@ -49,14 +48,6 @@ h2 {
   min-width: 0;
 }
 
-.hero-facts {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  overflow: hidden;
-}
-
 .hero-chip {
   display: inline-flex;
   align-items: center;
@@ -75,18 +66,6 @@ h2 {
 
 .hero-chip.zone {
   background: transparent;
-}
-
-.hero-chip.active {
-  color: #9ae7ab;
-  border-color: rgba(123, 211, 137, 0.22);
-  background: rgba(123, 211, 137, 0.08);
-}
-
-.hero-chip.accent {
-  color: #9fc3ff;
-  border-color: rgba(59, 130, 246, 0.22);
-  background: rgba(59, 130, 246, 0.08);
 }
 
 .hero-clock {
@@ -116,8 +95,8 @@ h2 {
 }
 
 .board-title {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  align-items: center;
 }
 
 .board-side {
@@ -132,34 +111,6 @@ h2 {
   gap: 6px;
   color: var(--ab-text-secondary);
   font-size: 12px;
-}
-
-.board-banner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background:
-    linear-gradient(90deg, rgba(59, 130, 246, 0.08), rgba(123, 211, 137, 0.06)),
-    rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  overflow: hidden;
-}
-
-.board-banner-value {
-  min-width: 0;
-  font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.board-banner-separator {
-  width: 1px;
-  height: 18px;
-  background: rgba(255, 255, 255, 0.08);
-  flex-shrink: 0;
 }
 
 .legend-line {
@@ -410,13 +361,7 @@ h2 {
 
 @media (max-width: 1100px) {
   .hero {
-    grid-template-columns: 1fr;
-  }
-
-  .hero-facts {
-    order: 3;
-    overflow-x: auto;
-    padding-bottom: 2px;
+    grid-template-columns: 1fr auto;
   }
 }
 
@@ -429,15 +374,6 @@ h2 {
   .board-side {
     width: 100%;
     justify-content: flex-start;
-  }
-
-  .board-banner {
-    display: grid;
-    grid-template-columns: auto 1fr;
-  }
-
-  .board-banner-separator {
-    display: none;
   }
 
   .board-scroll {
@@ -477,6 +413,10 @@ h2 {
   .hero,
   .board {
     padding: 12px;
+  }
+
+  .hero {
+    grid-template-columns: 1fr;
   }
 
   .hero-clock {

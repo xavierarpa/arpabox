@@ -119,6 +119,8 @@ interface VolumeSegment {
   tone: VolumeTone;
   label: string;
   tooltip: string;
+  startColor: string;
+  endColor: string;
 }
 
 interface VolumeStatus {
@@ -267,6 +269,13 @@ const DAY_PHASES: DayPhaseView[] = [
   },
 ];
 
+const VOLUME_TONE_COLORS: Record<VolumeTone, string> = {
+  quiet: '#5a2f31',
+  low: '#d45245',
+  medium: '#d2b23c',
+  high: '#73c86c',
+};
+
 const zonedFormatterCache = new Map<string, Intl.DateTimeFormat>();
 
 function getZonedParts(date: Date, timeZone: string): TimeZoneParts {
@@ -382,6 +391,27 @@ function percentFromMinutes(minutes: number): number {
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+function getVolumeColor(tone: VolumeTone): string {
+  return VOLUME_TONE_COLORS[tone];
+}
+
+function buildVolumeGradient(segments: VolumeSegment[]): string {
+  if (segments.length === 0) {
+    return 'none';
+  }
+
+  const stops = segments.flatMap(segment => {
+    const left = `${segment.leftPercent}%`;
+    const right = `${segment.leftPercent + segment.widthPercent}%`;
+    return [
+      `${segment.startColor} ${left}`,
+      `${segment.endColor} ${right}`,
+    ];
+  });
+
+  return `linear-gradient(90deg, ${stops.join(', ')})`;
 }
 
 function clipToRange(start: Date, end: Date, rangeStart: Date, rangeEnd: Date): SessionOccurrence | null {
@@ -612,13 +642,13 @@ function getVolumeTone(
 function getVolumeToneLabel(tone: VolumeTone): string {
   switch (tone) {
     case 'high':
-      return 'Alto';
+      return 'High';
     case 'medium':
-      return 'Medio';
+      return 'Medium';
     case 'low':
-      return 'Bajo';
+      return 'Low';
     default:
-      return 'Muy bajo';
+      return 'Very low';
   }
 }
 
@@ -646,7 +676,7 @@ function buildVolumeSegments(
   }
 
   const ordered = [...boundaries].sort((left, right) => left - right);
-  const rawSegments: Array<VolumeSegment & { startMs: number; endMs: number }> = [];
+  const rawSegments: Array<Omit<VolumeSegment, 'startColor' | 'endColor'> & { startMs: number; endMs: number }> = [];
 
   for (let index = 0; index < ordered.length - 1; index += 1) {
     const startMs = ordered[index];
@@ -681,7 +711,7 @@ function buildVolumeSegments(
     });
   }
 
-  const merged: Array<VolumeSegment & { startMs: number; endMs: number }> = [];
+  const merged: Array<Omit<VolumeSegment, 'startColor' | 'endColor'> & { startMs: number; endMs: number }> = [];
   for (const segment of rawSegments) {
     const last = merged[merged.length - 1];
     if (last && last.tone === segment.tone) {
@@ -693,7 +723,15 @@ function buildVolumeSegments(
     }
   }
 
-  return merged.map(({ startMs: _startMs, endMs: _endMs, ...segment }) => segment);
+  return merged.map(({ startMs: _startMs, endMs: _endMs, ...segment }, index, array) => {
+    const startColor = getVolumeColor(segment.tone);
+    const endColor = index < array.length - 1 ? getVolumeColor(array[index + 1].tone) : startColor;
+    return {
+      ...segment,
+      startColor,
+      endColor,
+    };
+  });
 }
 
 function getVolumeStatus(tone: VolumeTone): VolumeStatus {
@@ -854,6 +892,8 @@ export class MarketHoursComponent implements OnInit, OnDestroy {
     );
     return getVolumeStatus(segment?.tone ?? 'quiet');
   });
+
+  protected readonly volumeGradient = computed(() => buildVolumeGradient(this.volumeSegments()));
 
   protected readonly highlightedWindow = computed(() => {
     const active = this.primeWindows().find(window => window.tone === 'active');

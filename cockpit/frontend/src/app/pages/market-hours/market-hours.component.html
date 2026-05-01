@@ -5,39 +5,18 @@
       <span class="hero-chip zone">{{ browserTimeZone }}</span>
     </div>
 
-    <div class="hero-facts">
-      <span class="hero-chip" [class.active]="activeSessionLabels().length > 0">
-        Open: {{ activeSessionsSummary() }}
-      </span>
-      <span class="hero-chip">
-        Next: {{ nextOpening() }}
-      </span>
-      <span class="hero-chip accent">
-        Focus: {{ highlightedWindow() }}
-      </span>
-    </div>
-
     <div class="hero-clock mono">{{ currentTimeLabel() }}</div>
   </header>
 
   <section class="board ab-card">
     <div class="board-header">
       <div class="board-title">
-        <p class="board-kicker">Local timeline</p>
-        <h2>{{ timelineDateLabel() }}</h2>
+        <h2>Local Timeline</h2>
       </div>
 
       <div class="board-side">
         <span class="legend-item"><span class="legend-line"></span>Now</span>
       </div>
-    </div>
-
-    <div class="board-banner">
-      <span class="board-banner-label">Market</span>
-      <strong class="board-banner-value">{{ marketPulse() }}</strong>
-      <span class="board-banner-separator"></span>
-      <span class="board-banner-label">Window</span>
-      <strong class="board-banner-value">{{ highlightedWindow() }}</strong>
     </div>
 
     <div class="board-scroll">
@@ -126,19 +105,7 @@
 
         <div class="volume-track">
           <div class="volume-track-grid"></div>
-
-          @for (segment of volumeSegments(); track segment.key) {
-            <div
-              class="volume-segment"
-              [class.quiet]="segment.tone === 'quiet'"
-              [class.low]="segment.tone === 'low'"
-              [class.medium]="segment.tone === 'medium'"
-              [class.high]="segment.tone === 'high'"
-              [style.left.%]="segment.leftPercent"
-              [style.width.%]="segment.widthPercent"
-              [attr.title]="segment.tooltip"
-            ></div>
-          }
+          <div class="volume-fill" [style.background-image]="volumeGradient()"></div>
         </div>
       </div>
     </div>
@@ -149,14 +116,6 @@
         <span class="volume-legend-item"><span class="volume-dot low"></span>Low</span>
         <span class="volume-legend-item"><span class="volume-dot medium"></span>Medium</span>
         <span class="volume-legend-item"><span class="volume-dot high"></span>High</span>
-      </div>
-
-      <div class="volume-highlights">
-        @for (window of primeWindows(); track window.id) {
-          <span class="volume-highlight" [class.active]="window.tone === 'active'">
-            {{ window.label }} {{ window.timeRange }}
-          </span>
-        }
       </div>
     </div>
   </section>
