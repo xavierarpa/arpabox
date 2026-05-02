@@ -139,6 +139,15 @@
     </div>
   }
 
+  @if (closedHistory().length) {
+    <div class="global-trading-diary-block">
+      <app-account-trading-diary
+        [trades]="analyticsTrades()"
+        [extraStats]="tradingDiaryOverviewCards()"
+        [showDetailedSummary]="false"></app-account-trading-diary>
+    </div>
+  }
+
   <div class="detail-tabs" role="tablist" aria-label="Account detail view mode">
     <button
       type="button"
@@ -242,7 +251,10 @@
           </div>
 
           <div class="analytics-panel-wide">
-            <app-account-trading-diary [trades]="analyticsTrades()"></app-account-trading-diary>
+            <app-account-trading-diary
+              [trades]="analyticsTrades()"
+              [showSectionTitle]="false"
+              [showStatistics]="false"></app-account-trading-diary>
           </div>
         }
       </div>

@@ -31,7 +31,7 @@ import { DataTableComponent, DataTableColumn, DataTablePreset } from '../../../s
 import { ChartCardComponent } from '../../../shared/components/chart-card/chart-card.component';
 import { AccountHistoryHeatmapComponent, AccountHistoryHeatmapCell } from './account-history-heatmap.component';
 import { AccountHistoryCalendarComponent, AccountHistoryCalendarDay } from './account-history-calendar.component';
-import { AccountTradingDiaryComponent, TradingDiaryTrade } from './account-trading-diary.component';
+import { AccountTradingDiaryComponent, TradingDiaryStatCard, TradingDiaryTrade } from './account-trading-diary.component';
 
 // ── Formatting helpers ─────────────────────────────────────────────────────
 function fmtNum(value: number | null | undefined, digits = 2, sign = false): string {
@@ -607,6 +607,70 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         tone: colorMoney(stats.netPnl) ?? 'neutral',
       },
     ];
+  });
+
+  tradingDiaryOverviewCards = computed<TradingDiaryStatCard[]>(() => {
+    const cash = this.isMT5() ? this.mt5AccountInfo()?.balance ?? null : this.availableCash();
+    const invested = this.totalInvested();
+    const unrealized = this.unrealizedPnl();
+    const equity = this.equity();
+    const cards: TradingDiaryStatCard[] = [
+      {
+        label: 'Equity',
+        value: fmtMoney(equity),
+        tone: colorMoney(equity) ?? 'neutral',
+      },
+      {
+        label: this.isMT5() ? 'Balance' : 'Available Cash',
+        value: fmtMoney(cash),
+        tone: colorMoney(cash) ?? 'neutral',
+      },
+      {
+        label: this.isMT5() ? 'Margin Used' : 'Total Invested',
+        value: fmtMoney(invested),
+        tone: 'neutral',
+      },
+      {
+        label: 'Unrealized P&L',
+        value: fmtMoney(unrealized, true),
+        tone: colorMoney(unrealized) ?? 'neutral',
+      },
+      ...this.historyMetricCards(),
+    ];
+
+    if (this.hasPositions()) {
+      const side = this.sideDistribution();
+      const risk = this.riskOverview();
+      cards.push(
+        {
+          label: 'Long Positions',
+          value: `${side.long.count} · ${side.long.pct.toFixed(1)}%`,
+          tone: side.long.count > 0 ? 'profit' : 'neutral',
+        },
+        {
+          label: 'Short Positions',
+          value: `${side.short.count} · ${side.short.pct.toFixed(1)}%`,
+          tone: side.short.count > 0 ? 'loss' : 'neutral',
+        },
+        {
+          label: 'Positions Without SL',
+          value: String(risk.positionsWithoutSL),
+          tone: risk.positionsWithoutSL > 0 ? 'loss' : 'neutral',
+        },
+        {
+          label: 'Max Potential Loss',
+          value: fmtMoney(risk.totalMaxLoss),
+          tone: 'loss',
+        },
+        {
+          label: 'Max Loss % of Equity',
+          value: fmtPct(risk.maxLossPctOfEquity),
+          tone: risk.maxLossPctOfEquity > 5 ? 'loss' : 'neutral',
+        },
+      );
+    }
+
+    return cards;
   });
 
   historyAnalyticsNote = computed(() => {
