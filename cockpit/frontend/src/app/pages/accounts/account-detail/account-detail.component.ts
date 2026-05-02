@@ -31,7 +31,7 @@ import { DataTableComponent, DataTableColumn, DataTablePreset } from '../../../s
 import { ChartCardComponent } from '../../../shared/components/chart-card/chart-card.component';
 import { AccountHistoryHeatmapComponent, AccountHistoryHeatmapCell } from './account-history-heatmap.component';
 import { AccountHistoryCalendarComponent, AccountHistoryCalendarDay } from './account-history-calendar.component';
-import { AccountTradingDiaryComponent, TradingDiaryStatCard, TradingDiaryTrade } from './account-trading-diary.component';
+import { AccountTradingDiaryComponent, TradingDiaryTrade } from './account-trading-diary.component';
 
 // ── Formatting helpers ─────────────────────────────────────────────────────
 function fmtNum(value: number | null | undefined, digits = 2, sign = false): string {
@@ -609,69 +609,66 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     ];
   });
 
-  tradingDiaryOverviewCards = computed<TradingDiaryStatCard[]>(() => {
-    const cash = this.isMT5() ? this.mt5AccountInfo()?.balance ?? null : this.availableCash();
-    const invested = this.totalInvested();
-    const unrealized = this.unrealizedPnl();
-    const equity = this.equity();
-    const cards: TradingDiaryStatCard[] = [
-      {
-        label: 'Equity',
-        value: fmtMoney(equity),
-        tone: colorMoney(equity) ?? 'neutral',
-      },
-      {
-        label: this.isMT5() ? 'Balance' : 'Available Cash',
-        value: fmtMoney(cash),
-        tone: colorMoney(cash) ?? 'neutral',
-      },
-      {
-        label: this.isMT5() ? 'Margin Used' : 'Total Invested',
-        value: fmtMoney(invested),
-        tone: 'neutral',
-      },
-      {
-        label: 'Unrealized P&L',
-        value: fmtMoney(unrealized, true),
-        tone: colorMoney(unrealized) ?? 'neutral',
-      },
-      ...this.historyMetricCards(),
-    ];
+  tradingDiaryMetricCards = computed<HistoryMetricCard[]>(() => {
+    const trades = this.analyticsTrades();
+    const byDay = new Map<string, { trades: number; totalSize: number; netPnl: number }>();
 
-    if (this.hasPositions()) {
-      const side = this.sideDistribution();
-      const risk = this.riskOverview();
-      cards.push(
-        {
-          label: 'Long Positions',
-          value: `${side.long.count} · ${side.long.pct.toFixed(1)}%`,
-          tone: side.long.count > 0 ? 'profit' : 'neutral',
-        },
-        {
-          label: 'Short Positions',
-          value: `${side.short.count} · ${side.short.pct.toFixed(1)}%`,
-          tone: side.short.count > 0 ? 'loss' : 'neutral',
-        },
-        {
-          label: 'Positions Without SL',
-          value: String(risk.positionsWithoutSL),
-          tone: risk.positionsWithoutSL > 0 ? 'loss' : 'neutral',
-        },
-        {
-          label: 'Max Potential Loss',
-          value: fmtMoney(risk.totalMaxLoss),
-          tone: 'loss',
-        },
-        {
-          label: 'Max Loss % of Equity',
-          value: fmtPct(risk.maxLossPctOfEquity),
-          tone: risk.maxLossPctOfEquity > 5 ? 'loss' : 'neutral',
-        },
-      );
+    for (const trade of trades) {
+      if (!trade.dateKey) continue;
+      const current = byDay.get(trade.dateKey) ?? { trades: 0, totalSize: 0, netPnl: 0 };
+      current.trades += 1;
+      current.totalSize += trade.size;
+      current.netPnl += trade.pnl;
+      byDay.set(trade.dateKey, current);
     }
 
-    return cards;
+    const dailyRows = Array.from(byDay.entries()).map(([dateKey, value]) => ({
+      dateKey,
+      trades: value.trades,
+      totalSize: value.totalSize,
+      avgSize: value.trades ? value.totalSize / value.trades : 0,
+      netPnl: value.netPnl,
+    }));
+    const wins = trades.filter((trade) => trade.pnl > 0).map((trade) => trade.pnl);
+    const losses = trades.filter((trade) => trade.pnl < 0).map((trade) => trade.pnl);
+    const symbols = new Set(trades.map((trade) => trade.symbol));
+    const avgPnl = trades.length ? trades.reduce((sum, trade) => sum + trade.pnl, 0) / trades.length : 0;
+    const avgDaily = dailyRows.length ? dailyRows.reduce((sum, day) => sum + day.netPnl, 0) / dailyRows.length : 0;
+    const bestDay = dailyRows.reduce<typeof dailyRows[number] | null>((best, row) => !best || row.netPnl > best.netPnl ? row : best, null);
+    const worstDay = dailyRows.reduce<typeof dailyRows[number] | null>((worst, row) => !worst || row.netPnl < worst.netPnl ? row : worst, null);
+
+    return [
+      { label: 'Active Days', value: String(dailyRows.length), tone: 'neutral' },
+      { label: 'Avg P&L / Trade', value: fmtMoney(avgPnl, true), tone: colorMoney(avgPnl) ?? 'neutral' },
+      { label: 'Avg Daily P&L', value: fmtMoney(avgDaily, true), tone: colorMoney(avgDaily) ?? 'neutral' },
+      {
+        label: 'Avg Win',
+        value: fmtMoney(wins.length ? wins.reduce((sum, value) => sum + value, 0) / wins.length : 0, true),
+        tone: wins.length ? 'profit' : 'neutral',
+      },
+      {
+        label: 'Avg Loss',
+        value: fmtMoney(losses.length ? losses.reduce((sum, value) => sum + value, 0) / losses.length : 0, true),
+        tone: losses.length ? 'loss' : 'neutral',
+      },
+      {
+        label: 'Best Day',
+        value: bestDay ? fmtMoney(bestDay.netPnl, true) : '—',
+        tone: bestDay ? colorMoney(bestDay.netPnl) ?? 'neutral' : 'neutral',
+      },
+      {
+        label: 'Worst Day',
+        value: worstDay ? fmtMoney(worstDay.netPnl, true) : '—',
+        tone: worstDay ? colorMoney(worstDay.netPnl) ?? 'neutral' : 'neutral',
+      },
+      { label: 'Active Symbols', value: String(symbols.size), tone: 'neutral' },
+    ];
   });
+
+  summaryMetricCards = computed<HistoryMetricCard[]>(() => [
+    ...this.historyMetricCards(),
+    ...this.tradingDiaryMetricCards(),
+  ]);
 
   historyAnalyticsNote = computed(() => {
     const trades = this.closedHistory();

@@ -79,7 +79,7 @@
 
   @if (closedHistory().length) {
     <div class="history-metrics-grid">
-      @for (card of historyMetricCards(); track card.label) {
+      @for (card of summaryMetricCards(); track card.label) {
         <div class="history-metric-card">
           <div class="card-label">{{ card.label }}</div>
           <div class="history-metric-value"
@@ -136,15 +136,6 @@
           </div>
         </div>
       </div>
-    </div>
-  }
-
-  @if (closedHistory().length) {
-    <div class="global-trading-diary-block">
-      <app-account-trading-diary
-        [trades]="analyticsTrades()"
-        [extraStats]="tradingDiaryOverviewCards()"
-        [showDetailedSummary]="false"></app-account-trading-diary>
     </div>
   }
 
