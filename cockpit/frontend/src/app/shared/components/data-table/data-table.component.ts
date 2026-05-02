@@ -67,6 +67,8 @@ export class DataTableComponent<T> {
   rowTrackBy = input<(row: T) => unknown>((row: T) => row);
   /** Optional per-row CSS class (e.g. win/loss highlighting). */
   rowClass = input<((row: T) => string) | null>(null);
+  /** Hide the horizontal scrollbar while keeping horizontal scrolling available. */
+  hideHorizontalScrollbar = input(false);
 
   protected actionsTemplate = contentChild<TemplateRef<{ $implicit: T }>>('actions');
 

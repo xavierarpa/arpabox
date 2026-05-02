@@ -136,7 +136,18 @@
 }
 
 // ── Table ──────────────────────────────────────────────────────────────
-.dt-table-scroll { overflow-x: auto; }
+.dt-table-scroll {
+  overflow-x: auto;
+}
+
+.dt-table-scroll.dt-table-scroll-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
 
 .dt-table {
   width: 100%;
