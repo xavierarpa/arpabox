@@ -318,8 +318,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     symbolConcentration: 'Pareto-style concentration view of the current open exposure. Bars show each symbol share, while the line shows how quickly the top symbols accumulate concentration.',
     closedTradeOutcome: 'Distribution of available closed trades by outcome: wins, losses, and break-even results.',
     sessionPerformance: 'Net realized P&L by UTC session bucket. The line shows how many closed trades were recorded in each session.',
-    equityCurve: 'Cumulative realized P&L reconstructed from the currently available closed-trade history. This is not broker equity sampling; it is the realized trade path only.',
-    underwaterCurve: 'Drawdown from the running peak of the realized equity curve. It highlights how far realized results fell below their previous high-water mark.',
+    equityCurve: 'Combined daily equity overview built from the available closed-trade history. It shows estimated total money, end-of-day realized equity, daily gross gains, and daily gross losses so large winning or losing days stand out immediately.',
     pnlBySymbol: 'Realized P&L aggregated by symbol over the current closed-trade history window.',
     avgTradeSizeVsResult: 'Compares average trade size and average realized result per symbol using only the history already loaded on the page.',
     heatmap: 'UTC day/hour heatmap of realized P&L. Cell color intensity reflects the result magnitude, and the number inside the cell is the count of closed trades in that slot.',
@@ -773,40 +772,106 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   });
 
   equityCurveChart = computed<ChartConfiguration>(() => {
-    const trades = this.closedHistory();
+    const days = this.calendarHistoryDays();
     let cumulative = 0;
-    const values = trades.map((trade) => {
-      cumulative += trade.pnl;
+    const realizedEquity = days.map((day) => {
+      cumulative += day.pnl;
       return cumulative;
     });
+
+    const dailyGain = days.map((day) => day.grossProfit ?? 0);
+    const dailyLoss = days.map((day) => -(day.grossLossAbs ?? 0));
+
+    const finalRealizedEquity = realizedEquity.at(-1) ?? 0;
+    const currentEquity = this.equity();
+    const moneyBase = currentEquity != null && Number.isFinite(currentEquity)
+      ? currentEquity - finalRealizedEquity
+      : 0;
+    const totalMoney = realizedEquity.map((value) => moneyBase + value);
 
     return {
       type: 'line',
       data: {
-        labels: trades.map((trade) => trade.closedAt),
-        datasets: [{
-          data: values,
-          borderColor: '#ffffff',
-          backgroundColor: 'transparent',
-          pointBackgroundColor: trades.map((trade) => trade.pnl > 0 ? '#22c55e' : trade.pnl < 0 ? '#ef4444' : '#666666'),
-          pointRadius: 3,
-          pointHoverRadius: 5,
-          tension: 0.28,
-          borderWidth: 2,
-        }],
+        labels: days.map((day) => `${day.date}T00:00:00.000Z`),
+        datasets: [
+          {
+            label: 'Total Money',
+            data: totalMoney,
+            yAxisID: 'yMoney',
+            borderColor: '#60a5fa',
+            backgroundColor: 'transparent',
+            pointRadius: 0,
+            pointHoverRadius: 0,
+            tension: 0.28,
+            borderWidth: 2.2,
+          },
+          {
+            label: 'Realized Equity',
+            data: realizedEquity,
+            yAxisID: 'yPnl',
+            borderColor: '#e5e7eb',
+            backgroundColor: 'transparent',
+            pointBackgroundColor: days.map((day) => day.pnl > 0 ? '#22c55e' : day.pnl < 0 ? '#ef4444' : '#666666'),
+            pointRadius: 2.5,
+            pointHoverRadius: 5,
+            tension: 0.28,
+            borderWidth: 2,
+            segment: {
+              borderColor: (ctx: any) => {
+                const start = Number(ctx.p0?.parsed?.y ?? 0);
+                const end = Number(ctx.p1?.parsed?.y ?? 0);
+                if (start >= 0 && end >= 0) return '#22c55e';
+                if (start <= 0 && end <= 0) return '#ef4444';
+                return '#e5e7eb';
+              },
+            },
+          },
+          {
+            label: 'Daily Gain',
+            data: dailyGain,
+            yAxisID: 'yPnl',
+            borderColor: '#34d399',
+            backgroundColor: 'transparent',
+            pointRadius: 2,
+            pointHoverRadius: 4,
+            tension: 0.2,
+            borderWidth: 1.8,
+            borderDash: [7, 5],
+          },
+          {
+            label: 'Daily Loss',
+            data: dailyLoss,
+            yAxisID: 'yPnl',
+            borderColor: '#ef4444',
+            backgroundColor: 'transparent',
+            pointRadius: 2,
+            pointHoverRadius: 4,
+            tension: 0.2,
+            borderWidth: 1.8,
+            borderDash: [4, 4],
+          },
+        ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { display: false },
+          legend: {
+            position: 'bottom',
+            labels: { color: '#ccc', padding: 14 },
+          },
           tooltip: {
             callbacks: {
               title: (items) => items[0] ? fmtDate(String(items[0].label)) : '',
-              label: (ctx) => `Equity: ${fmtMoney(Number(ctx.raw ?? 0), true)}`,
+              label: (ctx) => `${ctx.dataset.label}: ${fmtMoney(Number(ctx.raw ?? 0), true)}`,
               afterBody: (items) => {
-                const trade = trades[items[0]?.dataIndex ?? -1];
-                return trade ? [`${trade.symbol}`, `Trade P&L: ${fmtMoney(trade.pnl, true)}`] : [];
+                const day = days[items[0]?.dataIndex ?? -1];
+                return day ? [
+                  `Net Day P&L: ${fmtMoney(day.pnl, true)}`,
+                  `Gross Gain: ${fmtMoney(day.grossProfit ?? 0, true)}`,
+                  `Gross Loss: ${fmtMoney(-(day.grossLossAbs ?? 0), true)}`,
+                  `Trades: ${day.trades}`,
+                ] : [];
               },
             },
           },
@@ -815,15 +880,21 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
           x: {
             type: 'time',
             time: {
-              tooltipFormat: 'dd MMM yyyy HH:mm',
+              tooltipFormat: 'dd MMM yyyy',
               displayFormats: CHART_TIME_DISPLAY_FORMATS,
             },
             ticks: { color: '#888', maxRotation: 60, autoSkip: true },
             grid: { color: 'rgba(255,255,255,0.05)' },
           },
-          y: {
-            ticks: { color: '#888' },
+          yMoney: {
+            position: 'left',
+            ticks: { color: '#60a5fa' },
             grid: { color: 'rgba(255,255,255,0.05)' },
+          },
+          yPnl: {
+            position: 'right',
+            ticks: { color: '#888' },
+            grid: { drawOnChartArea: false },
           },
         },
       },
@@ -984,74 +1055,6 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         },
       },
       plugins: [sessionIconPlugin],
-    };
-  });
-
-  underwaterCurveChart = computed<ChartConfiguration>(() => {
-    const trades = this.closedHistory();
-    let cumulative = 0;
-    let peak = 0;
-    const cumulativeSeries: number[] = [];
-    const drawdowns = trades.map((trade) => {
-      cumulative += trade.pnl;
-      peak = Math.max(peak, cumulative);
-      cumulativeSeries.push(cumulative);
-      return cumulative - peak;
-    });
-
-    return {
-      type: 'line',
-      data: {
-        labels: trades.map((trade) => trade.closedAt),
-        datasets: [{
-          data: drawdowns,
-          borderColor: '#ef4444',
-          backgroundColor: 'rgba(239, 68, 68, 0.18)',
-          pointBackgroundColor: '#ef4444',
-          pointRadius: 2,
-          pointHoverRadius: 4,
-          tension: 0.24,
-          borderWidth: 2,
-          fill: true,
-        }],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            callbacks: {
-              title: (items) => items[0] ? fmtDate(String(items[0].label)) : '',
-              label: (ctx) => `Drawdown: ${fmtMoney(Number(ctx.raw ?? 0), true)}`,
-              afterBody: (items) => {
-                const index = items[0]?.dataIndex ?? -1;
-                const trade = trades[index];
-                return trade ? [
-                  `${trade.symbol}`,
-                  `Trade P&L: ${fmtMoney(trade.pnl, true)}`,
-                  `Realized Equity: ${fmtMoney(cumulativeSeries[index], true)}`,
-                ] : [];
-              },
-            },
-          },
-        },
-        scales: {
-          x: {
-            type: 'time',
-            time: {
-              tooltipFormat: 'dd MMM yyyy HH:mm',
-              displayFormats: CHART_TIME_DISPLAY_FORMATS,
-            },
-            ticks: { color: '#888', maxRotation: 60, autoSkip: true },
-            grid: { color: 'rgba(255,255,255,0.05)' },
-          },
-          y: {
-            ticks: { color: '#888' },
-            grid: { color: 'rgba(255,255,255,0.05)' },
-          },
-        },
-      },
     };
   });
 
