@@ -49,48 +49,17 @@
 } @else {
   <!-- Balance Cards -->
   <div class="balance-grid" [class.with-history-summary]="closedHistory().length > 0">
-    <div class="balance-card">
-      <div class="card-label">Equity</div>
-      <div class="card-value" [class.profit]="(equity() ?? 0) > 0" [class.loss]="(equity() ?? 0) < 0">
-        ${{ equity() | number:'1.2-2' }}
-      </div>
-    </div>
-    <div class="balance-card">
-      <div class="card-label">{{ isMT5() ? 'Balance' : 'Available Cash' }}</div>
-      <div class="card-value">
-        ${{ (isMT5() ? mt5AccountInfo()?.balance : availableCash()) | number:'1.2-2' }}
-      </div>
-    </div>
-    <div class="balance-card">
-      <div class="card-label">{{ isMT5() ? 'Margin Used' : 'Total Invested' }}</div>
-      <div class="card-value">
-        ${{ totalInvested() | number:'1.2-2' }}
-      </div>
-    </div>
-    <div class="balance-card">
-      <div class="card-label">Unrealized P&amp;L</div>
-      <div class="card-value" [class.profit]="(unrealizedPnl() ?? 0) > 0" [class.loss]="(unrealizedPnl() ?? 0) < 0">
-        @if (unrealizedPnl() !== null) {
-          {{ unrealizedPnl()! >= 0 ? '+' : '' }}${{ unrealizedPnl() | number:'1.2-2' }}
-        }
-      </div>
-    </div>
-  </div>
-
-  @if (closedHistory().length) {
-    <div class="history-metrics-grid">
-      @for (card of summaryMetricCards(); track card.label) {
-        <div class="history-metric-card">
-          <div class="card-label">{{ card.label }}</div>
-          <div class="history-metric-value"
-               [class.profit]="card.tone === 'profit'"
-               [class.loss]="card.tone === 'loss'">
-            {{ card.value }}
-          </div>
+    @for (card of topSummaryCards(); track card.label) {
+      <div class="balance-card">
+        <div class="card-label">{{ card.label }}</div>
+        <div class="card-value"
+             [class.profit]="card.tone === 'profit'"
+             [class.loss]="card.tone === 'loss'">
+          {{ card.value }}
         </div>
-      }
-    </div>
-  }
+      </div>
+    }
+  </div>
 
   <!-- Side Distribution & Risk Overview -->
   @if (hasPositions()) {

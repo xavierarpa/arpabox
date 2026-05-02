@@ -361,8 +361,8 @@ export class AccountTradingDiaryComponent {
     const symbols = new Set(trades.map((trade) => trade.symbol));
     const avgPnl = trades.length ? trades.reduce((sum, trade) => sum + trade.pnl, 0) / trades.length : 0;
     const avgDaily = days.length ? days.reduce((sum, day) => sum + day.netPnl, 0) / days.length : 0;
-    const bestDay = days.reduce<DailySummaryRow | null>((best, row) => !best || row.netPnl > best.netPnl ? row : best, null);
-    const worstDay = days.reduce<DailySummaryRow | null>((worst, row) => !worst || row.netPnl < worst.netPnl ? row : worst, null);
+    const bestTrade = trades.reduce<typeof trades[number] | null>((best, trade) => !best || trade.pnl > best.pnl ? trade : best, null);
+    const worstTrade = trades.reduce<typeof trades[number] | null>((worst, trade) => !worst || trade.pnl < worst.pnl ? trade : worst, null);
 
     return [
       { label: 'Closed Trades', value: String(trades.length), tone: 'neutral' },
@@ -380,14 +380,14 @@ export class AccountTradingDiaryComponent {
         tone: losses.length ? 'loss' : 'neutral',
       },
       {
-        label: 'Best Day',
-        value: bestDay ? fmtMoney(bestDay.netPnl, true) : '—',
-        tone: bestDay ? colorTone(bestDay.netPnl) : 'neutral',
+        label: 'Best',
+        value: bestTrade ? fmtMoney(bestTrade.pnl, true) : '—',
+        tone: bestTrade ? colorTone(bestTrade.pnl) : 'neutral',
       },
       {
-        label: 'Worst Day',
-        value: worstDay ? fmtMoney(worstDay.netPnl, true) : '—',
-        tone: worstDay ? colorTone(worstDay.netPnl) : 'neutral',
+        label: 'Worst',
+        value: worstTrade ? fmtMoney(worstTrade.pnl, true) : '—',
+        tone: worstTrade ? colorTone(worstTrade.pnl) : 'neutral',
       },
       { label: 'Active Symbols', value: String(symbols.size), tone: 'neutral' },
     ];

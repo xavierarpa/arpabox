@@ -44,6 +44,14 @@ function fmtMoney(value: number | null | undefined, sign = false): string {
   const prefix = sign && value >= 0 ? '+$' : value < 0 ? '-$' : '$';
   return `${prefix}${Math.abs(value).toFixed(2)}`;
 }
+function fmtMoneyGrouped(value: number | null | undefined, sign = false): string {
+  if (value == null || !Number.isFinite(value)) return '—';
+  const prefix = sign && value >= 0 ? '+$' : value < 0 ? '-$' : '$';
+  return `${prefix}${new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Math.abs(value))}`;
+}
 function fmtPct(value: number | null | undefined, digits = 2, sign = false): string {
   if (value == null || !Number.isFinite(value)) return '—';
   const s = value.toFixed(digits);
@@ -55,6 +63,44 @@ function fmtDate(iso: string | null | undefined): string {
   if (isNaN(d.getTime())) return '—';
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${String(d.getFullYear()).slice(2)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function parseUtcDate(iso: string | null | undefined): Date | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+function toIsoWeekKey(iso: string | null | undefined): string | null {
+  const date = parseUtcDate(iso);
+  if (!date) return null;
+
+  const utcDate = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const isoDay = utcDate.getUTCDay() || 7;
+  utcDate.setUTCDate(utcDate.getUTCDate() + 4 - isoDay);
+
+  const yearStart = new Date(Date.UTC(utcDate.getUTCFullYear(), 0, 1));
+  const weekNumber = Math.ceil((((utcDate.getTime() - yearStart.getTime()) / 86_400_000) + 1) / 7);
+  return `${utcDate.getUTCFullYear()}-W${String(weekNumber).padStart(2, '0')}`;
+}
+function toMonthKey(iso: string | null | undefined): string | null {
+  const date = parseUtcDate(iso);
+  if (!date) return null;
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+function averageGroupedPnl(
+  trades: TradingDiaryTrade[],
+  keySelector: (trade: TradingDiaryTrade) => string | null,
+): number {
+  const totalsByKey = new Map<string, number>();
+
+  for (const trade of trades) {
+    const key = keySelector(trade);
+    if (!key) continue;
+    totalsByKey.set(key, (totalsByKey.get(key) ?? 0) + trade.pnl);
+  }
+
+  return totalsByKey.size
+    ? Array.from(totalsByKey.values()).reduce((sum, value) => sum + value, 0) / totalsByKey.size
+    : 0;
 }
 function fmtUnixDate(unix: number | null | undefined): string {
   if (unix == null || !Number.isFinite(unix)) return '—';
@@ -597,11 +643,6 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         tone: stats.total === 0 ? 'neutral' : stats.winRate >= 50 ? 'profit' : 'loss',
       },
       {
-        label: 'Win/Loss Ratio',
-        value: Number.isFinite(stats.winLossRatio) ? stats.winLossRatio.toFixed(2) : stats.winLossRatio > 0 ? '∞' : '—',
-        tone: stats.wins > stats.losses ? 'profit' : stats.losses > stats.wins ? 'loss' : 'neutral',
-      },
-      {
         label: 'Realized P&L',
         value: fmtMoney(stats.netPnl, true),
         tone: colorMoney(stats.netPnl) ?? 'neutral',
@@ -631,37 +672,46 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     }));
     const wins = trades.filter((trade) => trade.pnl > 0).map((trade) => trade.pnl);
     const losses = trades.filter((trade) => trade.pnl < 0).map((trade) => trade.pnl);
-    const symbols = new Set(trades.map((trade) => trade.symbol));
     const avgPnl = trades.length ? trades.reduce((sum, trade) => sum + trade.pnl, 0) / trades.length : 0;
     const avgDaily = dailyRows.length ? dailyRows.reduce((sum, day) => sum + day.netPnl, 0) / dailyRows.length : 0;
-    const bestDay = dailyRows.reduce<typeof dailyRows[number] | null>((best, row) => !best || row.netPnl > best.netPnl ? row : best, null);
-    const worstDay = dailyRows.reduce<typeof dailyRows[number] | null>((worst, row) => !worst || row.netPnl < worst.netPnl ? row : worst, null);
+    const avgWeekly = averageGroupedPnl(trades, (trade) => toIsoWeekKey(trade.closedAt));
+    const avgMonthly = averageGroupedPnl(trades, (trade) => toMonthKey(trade.closedAt));
+    const avgWin = wins.length ? wins.reduce((sum, value) => sum + value, 0) / wins.length : 0;
+    const avgLossAbs = losses.length ? Math.abs(losses.reduce((sum, value) => sum + value, 0) / losses.length) : 0;
+    const rewardRisk = avgLossAbs > 0 ? avgWin / avgLossAbs : avgWin > 0 ? Number.POSITIVE_INFINITY : null;
+    const bestTrade = trades.reduce<typeof trades[number] | null>((best, trade) => !best || trade.pnl > best.pnl ? trade : best, null);
+    const worstTrade = trades.reduce<typeof trades[number] | null>((worst, trade) => !worst || trade.pnl < worst.pnl ? trade : worst, null);
 
     return [
-      { label: 'Active Days', value: String(dailyRows.length), tone: 'neutral' },
-      { label: 'Avg P&L / Trade', value: fmtMoney(avgPnl, true), tone: colorMoney(avgPnl) ?? 'neutral' },
+      { label: 'Avg Trade P&L', value: fmtMoney(avgPnl, true), tone: colorMoney(avgPnl) ?? 'neutral' },
       { label: 'Avg Daily P&L', value: fmtMoney(avgDaily, true), tone: colorMoney(avgDaily) ?? 'neutral' },
+      { label: 'Avg Weekly P&L', value: fmtMoney(avgWeekly, true), tone: colorMoney(avgWeekly) ?? 'neutral' },
+      { label: 'Avg Monthly P&L', value: fmtMoney(avgMonthly, true), tone: colorMoney(avgMonthly) ?? 'neutral' },
       {
         label: 'Avg Win',
-        value: fmtMoney(wins.length ? wins.reduce((sum, value) => sum + value, 0) / wins.length : 0, true),
+        value: fmtMoney(avgWin, true),
         tone: wins.length ? 'profit' : 'neutral',
       },
       {
         label: 'Avg Loss',
-        value: fmtMoney(losses.length ? losses.reduce((sum, value) => sum + value, 0) / losses.length : 0, true),
+        value: fmtMoney(losses.length ? -avgLossAbs : 0, true),
         tone: losses.length ? 'loss' : 'neutral',
       },
       {
-        label: 'Best Day',
-        value: bestDay ? fmtMoney(bestDay.netPnl, true) : '—',
-        tone: bestDay ? colorMoney(bestDay.netPnl) ?? 'neutral' : 'neutral',
+        label: 'Reward/Risk',
+        value: rewardRisk == null ? '—' : Number.isFinite(rewardRisk) ? `${rewardRisk.toFixed(2)}:1` : '∞',
+        tone: rewardRisk == null ? 'neutral' : rewardRisk > 1 ? 'profit' : rewardRisk < 1 ? 'loss' : 'neutral',
       },
       {
-        label: 'Worst Day',
-        value: worstDay ? fmtMoney(worstDay.netPnl, true) : '—',
-        tone: worstDay ? colorMoney(worstDay.netPnl) ?? 'neutral' : 'neutral',
+        label: 'Best',
+        value: bestTrade ? fmtMoney(bestTrade.pnl, true) : '—',
+        tone: bestTrade ? colorMoney(bestTrade.pnl) ?? 'neutral' : 'neutral',
       },
-      { label: 'Active Symbols', value: String(symbols.size), tone: 'neutral' },
+      {
+        label: 'Worst',
+        value: worstTrade ? fmtMoney(worstTrade.pnl, true) : '—',
+        tone: worstTrade ? colorMoney(worstTrade.pnl) ?? 'neutral' : 'neutral',
+      },
     ];
   });
 
@@ -669,6 +719,47 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     ...this.historyMetricCards(),
     ...this.tradingDiaryMetricCards(),
   ]);
+
+  topSummaryCards = computed<HistoryMetricCard[]>(() => {
+    const byLabel = new Map(this.summaryMetricCards().map((card) => [card.label, card]));
+    const cashLabel = this.isMT5() ? 'Balance' : 'Available Cash';
+    const investedLabel = this.isMT5() ? 'Margin Used' : 'Total Invested';
+
+    return [
+      {
+        label: 'Equity',
+        value: fmtMoneyGrouped(this.equity()),
+        tone: colorMoney(this.equity()) ?? 'neutral',
+      },
+      {
+        label: cashLabel,
+        value: fmtMoneyGrouped(this.isMT5() ? this.mt5AccountInfo()?.balance ?? null : this.availableCash()),
+        tone: 'neutral',
+      },
+      {
+        label: investedLabel,
+        value: fmtMoneyGrouped(this.totalInvested()),
+        tone: 'neutral',
+      },
+      byLabel.get('Closed Trades'),
+      byLabel.get('Realized P&L'),
+      {
+        label: 'Unrealized P&L',
+        value: fmtMoneyGrouped(this.unrealizedPnl(), true),
+        tone: colorMoney(this.unrealizedPnl()) ?? 'neutral',
+      },
+      byLabel.get('Win Rate'),
+      byLabel.get('Reward/Risk'),
+      byLabel.get('Avg Win'),
+      byLabel.get('Avg Loss'),
+      byLabel.get('Best'),
+      byLabel.get('Worst'),
+      byLabel.get('Avg Trade P&L'),
+      byLabel.get('Avg Daily P&L'),
+      byLabel.get('Avg Weekly P&L'),
+      byLabel.get('Avg Monthly P&L'),
+    ].filter((card): card is HistoryMetricCard => !!card);
+  });
 
   historyAnalyticsNote = computed(() => {
     const trades = this.closedHistory();

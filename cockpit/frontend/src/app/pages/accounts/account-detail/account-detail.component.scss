@@ -650,34 +650,6 @@ h1 {
   font-size: 12px;
 }
 
-.history-metrics-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 12px;
-
-  @media (max-width: 900px) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  @media (max-width: 560px) {
-    grid-template-columns: 1fr;
-  }
-}
-
-.history-metric-card {
-  padding: 16px;
-  border-radius: var(--ab-radius-sm);
-  border: 1px solid var(--ab-border);
-  background: var(--ab-surface);
-}
-
-.history-metric-value {
-  font-size: 20px;
-  font-weight: 600;
-  font-family: var(--ab-font-mono);
-}
-
 .analytics-panels-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
