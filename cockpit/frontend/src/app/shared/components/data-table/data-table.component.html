@@ -1,7 +1,12 @@
-<div class="dt-card">
+<div class="dt-card" [class.embedded]="embedded()">
   @if (title() || true) {
     <div class="dt-header">
-      @if (title()) { <h3>{{ title() }}</h3> } @else { <span></span> }
+      <div class="dt-title-group">
+        @if (title()) { <h3>{{ title() }}</h3> } @else { <span></span> }
+        @if (titleInfo(); as info) {
+          <app-info-popover [text]="info" label="Table information" />
+        }
+      </div>
       <button mat-icon-button
         class="dt-config-btn"
         matTooltip="Configure columns"
@@ -43,7 +48,10 @@
     </div>
   }
 
-  <div class="dt-table-scroll" [class.dt-table-scroll-hidden]="hideHorizontalScrollbar()">
+  <div class="dt-table-scroll"
+       [class.dt-table-scroll-hidden]="hideHorizontalScrollbar()"
+       [class.dt-table-scroll-bounded]="!!maxTableHeight()"
+       [style.maxHeight]="maxTableHeight() || null">
     <table class="dt-table">
       <thead>
         <tr>

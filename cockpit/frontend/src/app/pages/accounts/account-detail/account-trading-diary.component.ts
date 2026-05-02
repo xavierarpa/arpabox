@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { InfoPopoverComponent } from '../../../shared/components/info-popover/info-popover.component';
+import { DataTableComponent, DataTableColumn, DataTablePreset } from '../../../shared/components/data-table';
 
 export type TradingDiarySide = 'buy' | 'sell' | 'other';
 
@@ -55,7 +56,7 @@ function colorTone(value: number): 'neutral' | 'profit' | 'loss' {
 @Component({
   selector: 'app-account-trading-diary',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [InfoPopoverComponent],
+  imports: [InfoPopoverComponent, DataTableComponent],
   template: `
     <section class="diary-section">
       @if (showSectionTitle()) {
@@ -93,42 +94,19 @@ function colorTone(value: number): 'neutral' | 'profit' | 'loss' {
 
       @if (showDetailedSummary()) {
         <div class="diary-panel full-width">
-          <div class="panel-header">
-            <div class="title-with-info">
-              <h3>Detailed Daily Summary</h3>
-              <app-info-popover [text]="help.dailySummaryDetailed" label="Detailed daily summary information" />
-            </div>
-          </div>
-
           @if (dailyRows().length) {
-            <div class="summary-table-wrap detailed">
-              <table class="summary-table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th class="right">Trades</th>
-                    <th class="right">Buy</th>
-                    <th class="right">Sell</th>
-                    <th class="right">Total size</th>
-                    <th class="right">Avg size</th>
-                    <th class="right">Result</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (row of dailyRows(); track row.dateKey) {
-                    <tr>
-                      <td class="mono accent">{{ fmtDate(row.dateKey) }}</td>
-                      <td class="right">{{ row.trades }}</td>
-                      <td class="right">{{ row.buyTrades }}</td>
-                      <td class="right">{{ row.sellTrades }}</td>
-                      <td class="right mono">{{ fmtMoney(row.totalSize) }}</td>
-                      <td class="right mono">{{ fmtMoney(row.avgSize) }}</td>
-                      <td class="right mono" [class.profit]="row.netPnl > 0" [class.loss]="row.netPnl < 0">{{ fmtMoney(row.netPnl, true) }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
+            <app-data-table
+              [data]="dailyRows()"
+              [columns]="dailySummaryColumns"
+              [presets]="dailySummaryPresets"
+              storageKey="ab-account-daily-summary-cols"
+              [initialSort]="dailySummaryInitialSort"
+              [rowTrackBy]="trackDailySummary"
+              title="Detailed Daily Summary"
+              [titleInfo]="help.dailySummaryDetailed"
+              [embedded]="true"
+              [maxTableHeight]="'560px'">
+            </app-data-table>
           } @else {
             <p class="empty-state">No daily summary available.</p>
           }
@@ -237,59 +215,6 @@ function colorTone(value: number): 'neutral' | 'profit' | 'loss' {
       font-family: var(--ab-font-mono);
     }
 
-    .summary-table-wrap {
-      overflow: auto;
-      border: 1px solid var(--ab-border);
-      border-radius: 12px;
-    }
-
-    .summary-table-wrap.detailed {
-      max-height: 560px;
-    }
-
-    .summary-table {
-      width: 100%;
-      border-collapse: collapse;
-      min-width: 560px;
-      font-size: 13px;
-      white-space: nowrap;
-
-      th,
-      td {
-        padding: 12px 14px;
-        border-bottom: 1px solid var(--ab-border);
-      }
-
-      th {
-        position: sticky;
-        top: 0;
-        z-index: 1;
-        text-align: left;
-        font-size: 11px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: var(--ab-text-muted);
-        background: var(--ab-surface-alt);
-      }
-
-      tr:last-child td {
-        border-bottom: 0;
-      }
-
-      .right {
-        text-align: right;
-      }
-    }
-
-    .mono {
-      font-family: var(--ab-font-mono);
-    }
-
-    .accent {
-      color: #3ea6ff;
-    }
-
     .profit {
       color: var(--ab-profit);
     }
@@ -317,6 +242,69 @@ export class AccountTradingDiaryComponent {
     statistics: 'This section combines account-level snapshot metrics with trading-diary metrics computed from the currently available closed-trade history. Duplicate labels are collapsed automatically.',
     dailySummaryDetailed: 'Detailed day-by-day rollup of the available closed-trade history. Buy/Sell counts are inferred from the closed trade side where available.',
   };
+
+  protected readonly dailySummaryColumns: DataTableColumn<DailySummaryRow>[] = [
+    {
+      key: 'dateKey',
+      label: 'Date',
+      sortValue: (row) => row.dateKey,
+      format: (row) => fmtDate(row.dateKey),
+    },
+    {
+      key: 'trades',
+      label: 'Trades',
+      align: 'right',
+      sortValue: (row) => row.trades,
+      format: (row) => String(row.trades),
+    },
+    {
+      key: 'buyTrades',
+      label: 'Buy',
+      align: 'right',
+      sortValue: (row) => row.buyTrades,
+      format: (row) => String(row.buyTrades),
+    },
+    {
+      key: 'sellTrades',
+      label: 'Sell',
+      align: 'right',
+      sortValue: (row) => row.sellTrades,
+      format: (row) => String(row.sellTrades),
+    },
+    {
+      key: 'totalSize',
+      label: 'Total Size',
+      align: 'right',
+      sortValue: (row) => row.totalSize,
+      format: (row) => fmtMoney(row.totalSize),
+      extraClass: () => 'mono',
+    },
+    {
+      key: 'avgSize',
+      label: 'Avg Size',
+      align: 'right',
+      sortValue: (row) => row.avgSize,
+      format: (row) => fmtMoney(row.avgSize),
+      extraClass: () => 'mono',
+    },
+    {
+      key: 'netPnl',
+      label: 'Result',
+      align: 'right',
+      sortValue: (row) => row.netPnl,
+      format: (row) => fmtMoney(row.netPnl, true),
+      color: (row) => row.netPnl > 0 ? 'profit' : row.netPnl < 0 ? 'loss' : null,
+      extraClass: () => 'mono',
+    },
+  ];
+
+  protected readonly dailySummaryPresets: DataTablePreset[] = [{
+    label: 'Xavi Default',
+    keys: ['dateKey', 'trades', 'buyTrades', 'sellTrades', 'totalSize', 'avgSize', 'netPnl'],
+  }];
+
+  protected readonly dailySummaryInitialSort = { key: 'dateKey', dir: 'desc' as const };
+  protected readonly trackDailySummary = (row: DailySummaryRow): string => row.dateKey;
 
   protected readonly dailyRows = computed<DailySummaryRow[]>(() => {
     const byDay = new Map<string, { trades: number; buyTrades: number; sellTrades: number; totalSize: number; netPnl: number }>();

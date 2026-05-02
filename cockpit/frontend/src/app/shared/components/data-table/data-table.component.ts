@@ -14,6 +14,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
+import { InfoPopoverComponent } from '../info-popover/info-popover.component';
 import { DataTableColumn, DataTablePreset, DataTableSort } from './data-table.types';
 
 interface ColumnState {
@@ -42,7 +43,7 @@ interface ColumnState {
 @Component({
   selector: 'app-data-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, FormsModule, MatButtonModule, MatIconModule, MatTooltipModule, DragDropModule],
+  imports: [NgTemplateOutlet, FormsModule, MatButtonModule, MatIconModule, MatTooltipModule, DragDropModule, InfoPopoverComponent],
   templateUrl: './data-table.component.html',
   styleUrl: './data-table.component.scss',
 })
@@ -57,6 +58,8 @@ export class DataTableComponent<T> {
   presets = input<DataTablePreset[]>([]);
   /** Title displayed above the table (empty → no header row). */
   title = input<string>('');
+  /** Optional contextual help shown next to the title. */
+  titleInfo = input<string | null>(null);
   /** Optional actions column label. */
   actionsLabel = input<string>('');
   /** Enable client-side pagination. 0/null disables. */
@@ -69,6 +72,10 @@ export class DataTableComponent<T> {
   rowClass = input<((row: T) => string) | null>(null);
   /** Hide the horizontal scrollbar while keeping horizontal scrolling available. */
   hideHorizontalScrollbar = input(false);
+  /** Render without the default card chrome when the parent already provides it. */
+  embedded = input(false);
+  /** Optional max height for the table scroll area. */
+  maxTableHeight = input<string | null>(null);
 
   protected actionsTemplate = contentChild<TemplateRef<{ $implicit: T }>>('actions');
 

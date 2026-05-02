@@ -5,6 +5,19 @@
   border-radius: var(--ab-radius);
   padding: 16px;
   border: 1px solid var(--ab-border);
+
+  &.embedded {
+    background: transparent;
+    border: 0;
+    padding: 0;
+
+    .dt-header h3 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+  }
 }
 
 // ── Header ────────────────────────────────────────────────────────────────
@@ -21,6 +34,13 @@
     text-transform: uppercase;
     letter-spacing: 0.05em;
   }
+}
+
+.dt-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .dt-config-btn {
@@ -138,6 +158,12 @@
 // ── Table ──────────────────────────────────────────────────────────────
 .dt-table-scroll {
   overflow-x: auto;
+}
+
+.dt-table-scroll.dt-table-scroll-bounded {
+  overflow: auto;
+  border: 1px solid var(--ab-border);
+  border-radius: 12px;
 }
 
 .dt-table-scroll.dt-table-scroll-hidden {
