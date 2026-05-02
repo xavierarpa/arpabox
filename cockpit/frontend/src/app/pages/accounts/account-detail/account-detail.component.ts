@@ -27,6 +27,11 @@ import {
   getPlatformDef,
 } from '../models/account.models';
 import { ManualTradeDialogComponent } from '../manual-trade-dialog/manual-trade-dialog.component';
+import {
+  RuleConfigDialogComponent,
+  RULE_TYPES,
+  type AccountRuleConfigMap,
+} from './rule-config-dialog/rule-config-dialog.component';
 import { DataTableComponent, DataTableColumn, DataTablePreset } from '../../../shared/components/data-table';
 import { ChartCardComponent } from '../../../shared/components/chart-card/chart-card.component';
 import { AccountHistoryHeatmapComponent, AccountHistoryHeatmapCell } from './account-history-heatmap.component';
@@ -144,7 +149,11 @@ interface HistoryMetricCard {
   tone: 'profit' | 'loss' | 'neutral';
 }
 
-type DetailViewTab = 'general' | 'analytics';
+type DetailViewTab =
+  | 'general'
+  | 'analytics'
+  | 'behavior'
+  | 'journal';
 
 type SessionBucket = 'Asia' | 'London' | 'New York' | 'Off-hours';
 
@@ -1527,6 +1536,574 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     this.detailViewTab.set(tab);
   }
 
+  // ── Performance tab ───────────────────────────────────────────────────
+  performanceMetrics = computed(() => {
+    const trades = this.analyticsTrades();
+    const total = trades.length;
+    let wins = 0, losses = 0, breakEven = 0;
+    let grossProfit = 0, grossLoss = 0;
+    let bestTrade: TradingDiaryTrade | null = null;
+    let worstTrade: TradingDiaryTrade | null = null;
+    let totalDurationMs = 0;
+    let durationSamples = 0;
+
+    for (const trade of trades) {
+      if (trade.pnl > 0) { wins++; grossProfit += trade.pnl; }
+      else if (trade.pnl < 0) { losses++; grossLoss += Math.abs(trade.pnl); }
+      else breakEven++;
+      if (!bestTrade || trade.pnl > bestTrade.pnl) bestTrade = trade;
+      if (!worstTrade || trade.pnl < worstTrade.pnl) worstTrade = trade;
+    }
+
+    const netPnl = grossProfit - grossLoss;
+    const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? Number.POSITIVE_INFINITY : null;
+    const avgWin = wins ? grossProfit / wins : 0;
+    const avgLossAbs = losses ? grossLoss / losses : 0;
+    const winRate = total ? (wins / total) * 100 : 0;
+    const expectancy = total
+      ? ((winRate / 100) * avgWin) - ((1 - winRate / 100) * avgLossAbs)
+      : 0;
+    const rewardRisk = avgLossAbs > 0
+      ? avgWin / avgLossAbs
+      : avgWin > 0 ? Number.POSITIVE_INFINITY : null;
+    const avgDurationMs = durationSamples ? totalDurationMs / durationSamples : 0;
+
+    return {
+      total, wins, losses, breakEven,
+      grossProfit, grossLoss, netPnl,
+      profitFactor, avgWin, avgLossAbs, winRate,
+      expectancy, rewardRisk, bestTrade, worstTrade,
+      avgDurationMs,
+    };
+  });
+
+  performanceMetricCards = computed<HistoryMetricCard[]>(() => {
+    const m = this.performanceMetrics();
+    return [
+      { label: 'Profit Factor',
+        value: m.profitFactor == null ? '—' : Number.isFinite(m.profitFactor) ? `${m.profitFactor.toFixed(2)}x` : '∞',
+        tone: m.profitFactor == null ? 'neutral' : (m.profitFactor as number) >= 1 ? 'profit' : 'loss' },
+      { label: 'Expectancy', value: fmtMoney(m.expectancy, true), tone: colorMoney(m.expectancy) ?? 'neutral' },
+      { label: 'Win Rate', value: m.total ? `${m.winRate.toFixed(1)}%` : '—',
+        tone: m.total === 0 ? 'neutral' : m.winRate >= 50 ? 'profit' : 'loss' },
+      { label: 'Reward / Risk',
+        value: m.rewardRisk == null ? '—' : Number.isFinite(m.rewardRisk) ? `${m.rewardRisk.toFixed(2)}:1` : '∞',
+        tone: m.rewardRisk == null ? 'neutral' : (m.rewardRisk as number) > 1 ? 'profit' : 'loss' },
+      { label: 'Avg Win', value: fmtMoney(m.avgWin, true), tone: m.wins ? 'profit' : 'neutral' },
+      { label: 'Avg Loss', value: fmtMoney(m.losses ? -m.avgLossAbs : 0, true), tone: m.losses ? 'loss' : 'neutral' },
+      { label: 'Gross Profit', value: fmtMoney(m.grossProfit), tone: m.grossProfit ? 'profit' : 'neutral' },
+      { label: 'Gross Loss', value: fmtMoney(-m.grossLoss), tone: m.grossLoss ? 'loss' : 'neutral' },
+      { label: 'Net Realized', value: fmtMoney(m.netPnl, true), tone: colorMoney(m.netPnl) ?? 'neutral' },
+    ];
+  });
+
+  performanceStreaks = computed(() => {
+    const trades = this.analyticsTrades();
+    let curStreak = 0;
+    let curStreakKind: 'win' | 'loss' | 'flat' = 'flat';
+    let bestWin = 0;
+    let worstLoss = 0;
+    let runningWin = 0;
+    let runningLoss = 0;
+
+    for (const trade of trades) {
+      if (trade.pnl > 0) {
+        runningWin += 1; runningLoss = 0;
+        if (runningWin > bestWin) bestWin = runningWin;
+      } else if (trade.pnl < 0) {
+        runningLoss += 1; runningWin = 0;
+        if (runningLoss > worstLoss) worstLoss = runningLoss;
+      } else {
+        runningWin = 0; runningLoss = 0;
+      }
+    }
+
+    if (runningWin > 0) { curStreak = runningWin; curStreakKind = 'win'; }
+    else if (runningLoss > 0) { curStreak = runningLoss; curStreakKind = 'loss'; }
+
+    return { curStreak, curStreakKind, bestWin, worstLoss };
+  });
+
+  performanceRolling = computed(() => {
+    const trades = this.analyticsTrades();
+    const now = Date.now();
+    const ms7 = 7 * 86_400_000;
+    const ms30 = 30 * 86_400_000;
+    let pnl7 = 0, count7 = 0;
+    let pnl30 = 0, count30 = 0;
+
+    for (const trade of trades) {
+      const ts = new Date(trade.closedAt).getTime();
+      if (!Number.isFinite(ts)) continue;
+      const age = now - ts;
+      if (age <= ms7) { pnl7 += trade.pnl; count7 += 1; }
+      if (age <= ms30) { pnl30 += trade.pnl; count30 += 1; }
+    }
+
+    return { pnl7, count7, pnl30, count30 };
+  });
+
+  performanceByWeek = computed(() => {
+    const trades = this.analyticsTrades();
+    const map = new Map<string, { weekKey: string; trades: number; wins: number; losses: number; netPnl: number }>();
+    for (const trade of trades) {
+      const key = toIsoWeekKey(trade.closedAt);
+      if (!key) continue;
+      const cur = map.get(key) ?? { weekKey: key, trades: 0, wins: 0, losses: 0, netPnl: 0 };
+      cur.trades += 1;
+      cur.netPnl += trade.pnl;
+      if (trade.pnl > 0) cur.wins += 1;
+      else if (trade.pnl < 0) cur.losses += 1;
+      map.set(key, cur);
+    }
+    return Array.from(map.values())
+      .sort((a, b) => a.weekKey < b.weekKey ? -1 : 1)
+      .map((row) => ({
+        ...row,
+        winRate: row.trades ? (row.wins / row.trades) * 100 : 0,
+      }));
+  });
+
+  performanceByMonth = computed(() => {
+    const trades = this.analyticsTrades();
+    const map = new Map<string, { monthKey: string; trades: number; wins: number; losses: number; netPnl: number }>();
+    for (const trade of trades) {
+      const key = toMonthKey(trade.closedAt);
+      if (!key) continue;
+      const cur = map.get(key) ?? { monthKey: key, trades: 0, wins: 0, losses: 0, netPnl: 0 };
+      cur.trades += 1;
+      cur.netPnl += trade.pnl;
+      if (trade.pnl > 0) cur.wins += 1;
+      else if (trade.pnl < 0) cur.losses += 1;
+      map.set(key, cur);
+    }
+    return Array.from(map.values())
+      .sort((a, b) => a.monthKey < b.monthKey ? -1 : 1)
+      .map((row) => ({
+        ...row,
+        winRate: row.trades ? (row.wins / row.trades) * 100 : 0,
+      }));
+  });
+
+  performanceTopTrades = computed(() => {
+    return [...this.analyticsTrades()]
+      .filter((trade) => trade.pnl > 0)
+      .sort((a, b) => b.pnl - a.pnl)
+      .slice(0, 10);
+  });
+
+  performanceWorstTrades = computed(() => {
+    return [...this.analyticsTrades()]
+      .filter((trade) => trade.pnl < 0)
+      .sort((a, b) => a.pnl - b.pnl)
+      .slice(0, 10);
+  });
+
+  // ── Risk tab ──────────────────────────────────────────────────────────
+  riskOpenBySymbol = computed(() => {
+    const exposure = this.currentExposure();
+    const equity = this.equity() ?? 0;
+    return exposure.map((slice) => ({
+      ...slice,
+      pctOfEquity: equity ? (slice.invested / equity) * 100 : 0,
+    }));
+  });
+
+  riskBudget = computed(() => {
+    const trades = this.analyticsTrades();
+    const now = new Date();
+    const todayKey = toUtcDateKey(now.toISOString());
+    const weekKey = toIsoWeekKey(now.toISOString());
+    const monthKey = toMonthKey(now.toISOString());
+    let pnlToday = 0, pnlWeek = 0, pnlMonth = 0;
+    let countToday = 0, countWeek = 0, countMonth = 0;
+    for (const trade of trades) {
+      if (trade.dateKey === todayKey) { pnlToday += trade.pnl; countToday += 1; }
+      if (toIsoWeekKey(trade.closedAt) === weekKey) { pnlWeek += trade.pnl; countWeek += 1; }
+      if (toMonthKey(trade.closedAt) === monthKey) { pnlMonth += trade.pnl; countMonth += 1; }
+    }
+    return { pnlToday, pnlWeek, pnlMonth, countToday, countWeek, countMonth };
+  });
+
+  riskPositionsWithoutSL = computed(() => {
+    if (this.isMT5()) {
+      return this.mt5Positions()
+        .filter((p) => !(p.sl > 0))
+        .map((p) => ({
+          symbol: p.symbol,
+          side: p.type as 'buy' | 'sell',
+          volume: p.volume,
+          notional: p.volume * p.priceOpen,
+          profit: p.profit,
+          ticket: p.ticket,
+        }));
+    }
+    return this.positions()
+      .filter((p) => p.isNoStopLoss || !((p.stopLossRate ?? 0) > 0))
+      .map((p) => ({
+        symbol: p.symbolFull || p.instrumentDisplayName || '#' + p.instrumentID,
+        side: (p.isBuy ? 'buy' : 'sell') as 'buy' | 'sell',
+        volume: p.amount,
+        notional: p.amount,
+        profit: p.unrealizedPnL?.pnL ?? 0,
+        ticket: p.positionID ?? 0,
+      }));
+  });
+
+  // ── Rules tab ─────────────────────────────────────────────────────────
+  ruleConfig = signal<AccountRuleConfigMap>({});
+
+  private rulesStorageKey(): string {
+    return `arpabox.rules.${this.accountId ?? 'unknown'}`;
+  }
+
+  private loadRuleConfig(): void {
+    try {
+      const raw = localStorage.getItem(this.rulesStorageKey());
+      this.ruleConfig.set(raw ? JSON.parse(raw) : {});
+    } catch {
+      this.ruleConfig.set({});
+    }
+  }
+
+  private saveRuleConfig(config: AccountRuleConfigMap): void {
+    this.ruleConfig.set(config);
+    try {
+      localStorage.setItem(this.rulesStorageKey(), JSON.stringify(config));
+    } catch { /* storage may be unavailable */ }
+  }
+
+  rulesStatus = computed(() => {
+    const config = this.ruleConfig();
+    const enabledIds = new Set(
+      Object.entries(config)
+        .filter(([, value]) => value?.enabled)
+        .map(([id]) => id),
+    );
+    if (enabledIds.size === 0) return [];
+
+    type RuleState = 'pass' | 'warning' | 'breach' | 'info';
+    type RuleResult = { detail: string; state: RuleState };
+
+    const risk = this.riskOverview();
+    const isMt5 = this.isMT5();
+    const mt5Pos = this.mt5Positions();
+    const etoroPos = this.positions();
+    const positionsCount = isMt5 ? mt5Pos.length : etoroPos.length;
+    const budget = this.riskBudget();
+    const floatingPnl = isMt5
+      ? mt5Pos.reduce((acc, p) => acc + (p.profit ?? 0), 0)
+      : (this.unrealizedPnl() ?? 0);
+    const dailyPnlNow = budget.pnlToday + floatingPnl;
+    const weeklyPnlNow = budget.pnlWeek + floatingPnl;
+    const equity = this.equity() ?? 0;
+    const dailyPctNow = equity ? (dailyPnlNow / equity) * 100 : 0;
+    const weeklyPctNow = equity ? (weeklyPnlNow / equity) * 100 : 0;
+    const trades = this.analyticsTrades();
+
+    // Unified open positions view
+    interface OpenPos {
+      symbol: string;
+      side: 'buy' | 'sell';
+      hasSL: boolean;
+      hasTP: boolean;
+      volume: number;
+      notional: number;
+      lossMoney: number; // worst-case money loss for this position
+      rrRatio: number | null;
+    }
+    const openPositions: OpenPos[] = isMt5
+      ? mt5Pos.map((p) => {
+          const hasSL = p.sl > 0;
+          const hasTP = p.tp > 0;
+          const slDist = hasSL ? Math.abs(p.priceOpen - p.sl) : 0;
+          const tpDist = hasTP ? Math.abs(p.tp - p.priceOpen) : 0;
+          const notional = p.volume * p.priceOpen;
+          // Without SL: assume gross notional could be lost; with SL: distance × volume.
+          const lossMoney = hasSL ? slDist * p.volume : notional;
+          return {
+            symbol: p.symbol,
+            side: p.type,
+            hasSL,
+            hasTP,
+            volume: p.volume,
+            notional,
+            lossMoney,
+            rrRatio: slDist > 0 && tpDist > 0 ? tpDist / slDist : null,
+          };
+        })
+      : etoroPos.map((p) => {
+          const hasSL = !p.isNoStopLoss && (p.stopLossRate ?? 0) > 0;
+          const hasTP = !p.isNoTakeProfit && (p.takeProfitRate ?? 0) > 0;
+          const slDist = hasSL ? Math.abs(p.openRate - (p.stopLossRate ?? 0)) : 0;
+          const tpDist = hasTP ? Math.abs((p.takeProfitRate ?? 0) - p.openRate) : 0;
+          const notional = p.amount * p.leverage;
+          // Without SL: cap at margin (p.amount); with SL: amount × leverage × SL distance %.
+          const lossMoney = hasSL && p.openRate > 0
+            ? notional * (slDist / p.openRate)
+            : p.amount;
+          return {
+            symbol: p.symbolFull || p.instrumentDisplayName || String(p.instrumentID),
+            side: p.isBuy ? 'buy' : 'sell',
+            hasSL,
+            hasTP,
+            volume: p.units,
+            notional,
+            lossMoney,
+            rrRatio: slDist > 0 && tpDist > 0 ? tpDist / slDist : null,
+          };
+        });
+
+    const totalNotional = openPositions.reduce((acc, p) => acc + p.notional, 0);
+    const symbolCounts = new Map<string, { buy: number; sell: number }>();
+    for (const p of openPositions) {
+      const c = symbolCounts.get(p.symbol) ?? { buy: 0, sell: 0 };
+      c[p.side] += 1;
+      symbolCounts.set(p.symbol, c);
+    }
+
+    // Closed-trades helpers (sorted oldest → newest)
+    const tradesAsc = [...trades].sort((a, b) => a.closedAt.localeCompare(b.closedAt));
+    let maxLossStreak = 0;
+    let currentStreak = 0;
+    for (const t of tradesAsc) {
+      if (t.pnl < 0) {
+        currentStreak += 1;
+        maxLossStreak = Math.max(maxLossStreak, currentStreak);
+      } else if (t.pnl >= 0) {
+        currentStreak = 0;
+      }
+    }
+
+    const pctState = (value: number, limit: number): RuleState => {
+      if (limit <= 0) return 'pass';
+      const ratio = value / limit;
+      if (ratio <= 0.7) return 'pass';
+      if (ratio <= 1) return 'warning';
+      return 'breach';
+    };
+
+    const evaluators: Record<string, () => RuleResult> = {
+      'sl-required': () => {
+        const noSl = openPositions.filter((p) => !p.hasSL).length;
+        return {
+          detail: `${noSl} of ${positionsCount} open positions without SL`,
+          state: noSl === 0 ? 'pass' : noSl <= 1 ? 'warning' : 'breach',
+        };
+      },
+      'max-risk-per-trade': () => {
+        const limit = config['max-risk-per-trade']?.threshold ?? 1;
+        if (!equity || openPositions.length === 0) {
+          return { detail: `No open positions (limit ${limit}%)`, state: 'pass' };
+        }
+        let worstPos: typeof openPositions[number] | null = null;
+        let worstPct = 0;
+        for (const p of openPositions) {
+          const pct = (p.lossMoney / equity) * 100;
+          if (pct > worstPct) { worstPct = pct; worstPos = p; }
+        }
+        const tag = worstPos
+          ? worstPos.hasSL ? '' : ' (no SL → margin at risk)'
+          : '';
+        return {
+          detail: `Worst single-trade risk: ${worstPct.toFixed(2)}% of equity (limit ${limit}%)${tag}`,
+          state: pctState(worstPct, limit),
+        };
+      },
+      'max-loss-pct': () => {
+        const limit = config['max-loss-pct']?.threshold ?? 5;
+        const totalLoss = openPositions.reduce((acc, p) => acc + p.lossMoney, 0);
+        const pct = equity > 0 ? (totalLoss / equity) * 100 : 0;
+        return {
+          detail: `${pct.toFixed(2)}% at risk across ${openPositions.length} position(s) (limit ${limit}%)`,
+          state: pctState(pct, limit),
+        };
+      },
+
+      'daily-loss-guard': () => {
+        const limit = config['daily-loss-guard']?.threshold ?? 5;
+        const lossPct = Math.max(0, -dailyPctNow);
+        return {
+          detail: `Today (realized + floating): ${fmtMoney(dailyPnlNow, true)} (${dailyPctNow.toFixed(2)}%, limit -${limit}%)`,
+          state: pctState(lossPct, limit),
+        };
+      },
+      'max-consecutive-losses': () => {
+        const limit = Math.round(config['max-consecutive-losses']?.threshold ?? 4);
+        const detail = `Current streak: ${currentStreak} losing trade(s) · worst ever: ${maxLossStreak} (limit ${limit})`;
+        return {
+          detail,
+          state: currentStreak < limit ? 'pass' : currentStreak === limit ? 'warning' : 'breach',
+        };
+      },
+      'weekly-loss-cap': () => {
+        const limit = config['weekly-loss-cap']?.threshold ?? 10;
+        const lossPct = Math.max(0, -weeklyPctNow);
+        return {
+          detail: `This week (realized + floating): ${fmtMoney(weeklyPnlNow, true)} (${weeklyPctNow.toFixed(2)}%, limit -${limit}%)`,
+          state: pctState(lossPct, limit),
+        };
+      },
+
+      'max-positions': () => {
+        const limit = Math.round(config['max-positions']?.threshold ?? 10);
+        return {
+          detail: `${positionsCount} open (limit ${limit})`,
+          state: positionsCount <= limit ? 'pass' : positionsCount <= limit * 1.2 ? 'warning' : 'breach',
+        };
+      },
+      'max-leverage': () => {
+        const limit = config['max-leverage']?.threshold ?? 10;
+        const lev = equity > 0 ? totalNotional / equity : 0;
+        return {
+          detail: `Effective leverage: ${lev.toFixed(2)}x (limit ${limit}x)`,
+          state: lev <= limit ? 'pass' : lev <= limit * 1.2 ? 'warning' : 'breach',
+        };
+      },
+      'no-hedging': () => {
+        let hedgedSymbols: string[] = [];
+        for (const [symbol, c] of symbolCounts) if (c.buy > 0 && c.sell > 0) hedgedSymbols.push(symbol);
+        return {
+          detail: hedgedSymbols.length === 0
+            ? 'No hedged symbols'
+            : `Hedged on: ${hedgedSymbols.slice(0, 3).join(', ')}${hedgedSymbols.length > 3 ? ` +${hedgedSymbols.length - 3}` : ''}`,
+          state: hedgedSymbols.length === 0 ? 'pass' : 'breach',
+        };
+      },
+
+      'max-trades-per-day': () => {
+        const limit = Math.round(config['max-trades-per-day']?.threshold ?? 20);
+        return {
+          detail: `${budget.countToday} trade(s) closed today (limit ${limit})`,
+          state: budget.countToday <= limit ? 'pass' : budget.countToday <= limit * 1.2 ? 'warning' : 'breach',
+        };
+      },
+      'lockout-on-stopout': () => {
+        const limit = config['daily-loss-guard']?.threshold ?? 5;
+        if (dailyPctNow > -limit) {
+          return { detail: `Today: ${dailyPctNow.toFixed(2)}% (stop-out at -${limit}%)`, state: 'pass' };
+        }
+        return { detail: `Today: ${dailyPctNow.toFixed(2)}% — stop-out reached, trading locked`, state: 'breach' };
+      },
+    };
+
+    return RULE_TYPES
+      .filter((def) => enabledIds.has(def.id))
+      .map((def) => {
+        const evalFn = evaluators[def.id];
+        const result: RuleResult = evalFn ? evalFn() : { detail: '—', state: 'info' };
+        return { id: def.id, label: def.label, detail: result.detail, state: result.state };
+      })
+      .filter((rule) => rule.state !== 'info');
+  });
+
+  openRulesDialog(): void {
+    const ref = this.dialog.open(RuleConfigDialogComponent, {
+      data: {
+        accountLabel: this.account()?.label || 'Account',
+        config: this.ruleConfig(),
+      },
+      width: '560px',
+      maxWidth: 'calc(100vw - 32px)',
+    });
+    ref.afterClosed().subscribe((result) => {
+      if (result) this.saveRuleConfig(result);
+    });
+  }
+
+  // ── Journal tab ───────────────────────────────────────────────────────
+  journalDailyRows = computed(() => {
+    const trades = this.analyticsTrades();
+    const map = new Map<string, {
+      dateKey: string;
+      trades: number;
+      wins: number;
+      losses: number;
+      netPnl: number;
+      symbols: Set<string>;
+    }>();
+    for (const trade of trades) {
+      if (!trade.dateKey) continue;
+      const cur = map.get(trade.dateKey) ?? {
+        dateKey: trade.dateKey,
+        trades: 0, wins: 0, losses: 0, netPnl: 0,
+        symbols: new Set<string>(),
+      };
+      cur.trades += 1;
+      cur.netPnl += trade.pnl;
+      if (trade.pnl > 0) cur.wins += 1;
+      else if (trade.pnl < 0) cur.losses += 1;
+      cur.symbols.add(trade.symbol);
+      map.set(trade.dateKey, cur);
+    }
+    return Array.from(map.values())
+      .sort((a, b) => a.dateKey < b.dateKey ? 1 : -1)
+      .map((row) => ({
+        dateKey: row.dateKey,
+        trades: row.trades,
+        wins: row.wins,
+        losses: row.losses,
+        netPnl: row.netPnl,
+        winRate: row.trades ? (row.wins / row.trades) * 100 : 0,
+        symbolList: Array.from(row.symbols).sort().join(', '),
+      }));
+  });
+
+  journalNotes = signal<Record<string, string>>({});
+
+  private journalStorageKey(): string {
+    return `arpabox.journal.${this.accountId ?? 'unknown'}`;
+  }
+
+  private loadJournalNotes(): void {
+    try {
+      const raw = localStorage.getItem(this.journalStorageKey());
+      this.journalNotes.set(raw ? JSON.parse(raw) : {});
+    } catch {
+      this.journalNotes.set({});
+    }
+  }
+
+  setJournalNote(dateKey: string, note: string): void {
+    const next = { ...this.journalNotes(), [dateKey]: note };
+    if (!note) delete next[dateKey];
+    this.journalNotes.set(next);
+    try {
+      localStorage.setItem(this.journalStorageKey(), JSON.stringify(next));
+    } catch { /* storage may be unavailable */ }
+  }
+
+  // ── Formatting helpers exposed to template ────────────────────────────
+  fmtMoney = fmtMoney;
+  fmtMoneyGrouped = fmtMoneyGrouped;
+  fmtPct = fmtPct;
+  fmtNum = fmtNum;
+  fmtUnixDate = fmtUnixDate;
+
+  formatProfitFactor(value: number | null): string {
+    if (value == null) return '—';
+    if (!Number.isFinite(value)) return '∞';
+    return `${value.toFixed(2)}x`;
+  }
+
+  formatRewardRisk(value: number | null): string {
+    if (value == null) return '—';
+    if (!Number.isFinite(value)) return '∞';
+    return `${value.toFixed(2)}:1`;
+  }
+
+  pnlTone(value: number | null | undefined): 'profit' | 'loss' | 'neutral' {
+    if (value == null || value === 0) return 'neutral';
+    return value > 0 ? 'profit' : 'loss';
+  }
+
+  trackByDateKey = (_: number, row: { dateKey: string }) => row.dateKey;
+  trackByWeekKey = (_: number, row: { weekKey: string }) => row.weekKey;
+  trackByMonthKey = (_: number, row: { monthKey: string }) => row.monthKey;
+  trackByRuleId = (_: number, row: { id: string }) => row.id;
+  trackByTradeId = (_: number, row: { id: string }) => row.id;
+  trackByTicket = (_: number, row: { ticket: number }) => row.ticket;
+
   // ── Table columns ──────────────────────────────────────────────────────
   /** eToro Open Positions. */
   readonly etoroPosColumns: DataTableColumn<EtoroPosition>[] = [
@@ -1805,6 +2382,8 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     this.loadData(id);
     this.startRefreshTimer();
     this.tickTimer = setInterval(() => this.updateLastUpdatedText(), 1_000);
+    this.loadJournalNotes();
+    this.loadRuleConfig();
   }
 
   /** Bridge service signals into local component signals once the account is known. */
