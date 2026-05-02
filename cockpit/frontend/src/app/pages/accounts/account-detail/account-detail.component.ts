@@ -789,6 +789,28 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       : 0;
     const totalMoney = realizedEquity.map((value) => moneyBase + value);
 
+    const equityHoverGuidePlugin: Plugin = {
+      id: 'equityHoverGuide',
+      afterDraw: (chart) => {
+        const activeElements = chart.tooltip?.getActiveElements?.() ?? [];
+        if (!activeElements.length) return;
+
+        const x = activeElements[0]?.element?.x;
+        if (x == null) return;
+
+        const { ctx, chartArea } = chart;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x, chartArea.top);
+        ctx.lineTo(x, chartArea.bottom);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.setLineDash([5, 5]);
+        ctx.stroke();
+        ctx.restore();
+      },
+    };
+
     return {
       type: 'line',
       data: {
@@ -855,12 +877,19 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        interaction: {
+          mode: 'index',
+          intersect: false,
+          axis: 'x',
+        },
         plugins: {
           legend: {
             position: 'bottom',
             labels: { color: '#ccc', padding: 14 },
           },
           tooltip: {
+            mode: 'index',
+            intersect: false,
             callbacks: {
               title: (items) => items[0] ? fmtDate(String(items[0].label)) : '',
               label: (ctx) => `${ctx.dataset.label}: ${fmtMoney(Number(ctx.raw ?? 0), true)}`,
@@ -898,6 +927,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
           },
         },
       },
+      plugins: [equityHoverGuidePlugin],
     };
   });
 
