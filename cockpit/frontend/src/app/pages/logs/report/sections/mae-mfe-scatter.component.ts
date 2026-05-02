@@ -9,7 +9,7 @@ import { buildMaeMfeScatterData, ScatterPoint } from '../../../../shared/utils/b
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ChartCardComponent],
   template: `
-    <app-chart-card title="MAE vs MFE" [config]="config()" />
+    <app-chart-card [chartTitle]="'MAE vs MFE'" [config]="config()" />
   `,
 })
 export class MaeMfeScatterComponent {

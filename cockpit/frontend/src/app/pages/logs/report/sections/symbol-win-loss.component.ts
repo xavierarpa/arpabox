@@ -9,7 +9,7 @@ import { buildSymbolWinLossData } from '../../../../shared/utils/backtest-charts
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ChartCardComponent],
   template: `
-    <app-chart-card title="Wins & Losses by Symbol" [config]="config()" />
+    <app-chart-card [chartTitle]="'Wins & Losses by Symbol'" [config]="config()" />
   `,
 })
 export class SymbolWinLossComponent {

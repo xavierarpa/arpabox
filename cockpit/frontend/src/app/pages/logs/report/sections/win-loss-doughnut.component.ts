@@ -9,7 +9,7 @@ import { buildWinLossData } from '../../../../shared/utils/backtest-charts.util'
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ChartCardComponent],
   template: `
-    <app-chart-card title="Win / Loss Ratio" [config]="config()" />
+    <app-chart-card [chartTitle]="'Win / Loss Ratio'" [config]="config()" />
   `,
 })
 export class WinLossDoughnutComponent {

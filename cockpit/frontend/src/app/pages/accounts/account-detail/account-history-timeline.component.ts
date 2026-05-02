@@ -14,6 +14,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Chart, ChartConfiguration, registerables } from 'chart.js';
 import 'chartjs-adapter-date-fns';
+import { InfoPopoverComponent } from '../../../shared/components/info-popover/info-popover.component';
 
 Chart.register(...registerables);
 
@@ -109,16 +110,14 @@ function formatBucketTitle(timestamp: number, unit: ResolvedTimelineUnit): strin
 @Component({
   selector: 'app-account-history-timeline',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonToggleModule, MatIconModule, MatTooltipModule],
+  imports: [MatButtonToggleModule, MatIconModule, MatTooltipModule, InfoPopoverComponent],
   template: `
     <div class="timeline-card">
       <div class="timeline-header">
         <div class="title-row">
           <h2>Trade Timeline</h2>
           @if (info(); as tooltip) {
-            <span class="info-trigger" tabindex="0" [matTooltip]="tooltip" aria-label="Timeline information">
-              <mat-icon>info</mat-icon>
-            </span>
+            <app-info-popover [text]="tooltip" label="Timeline information" />
           }
         </div>
         <mat-button-toggle-group

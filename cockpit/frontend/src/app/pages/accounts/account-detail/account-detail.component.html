@@ -176,14 +176,14 @@
       <div class="analytics-panels-grid">
         @if (currentExposure().length) {
           <app-chart-card
-            title="Current Allocation"
+            [chartTitle]="'Current Allocation'"
             [config]="currentAllocationChart()"
             [maxHeight]="430"
             [info]="chartInfo.currentAllocation">
           </app-chart-card>
 
           <app-chart-card
-            title="Symbol Concentration"
+            [chartTitle]="'Symbol Concentration (Pareto)'"
             [config]="symbolConcentrationChart()"
             [maxHeight]="430"
             [info]="chartInfo.symbolConcentration">
@@ -192,14 +192,14 @@
 
         @if (closedHistory().length) {
           <app-chart-card
-            title="Closed Trade Outcome"
+            [chartTitle]="'Closed Trade Outcome'"
             [config]="winLossChart()"
             [maxHeight]="380"
             [info]="chartInfo.closedTradeOutcome">
           </app-chart-card>
 
           <app-chart-card
-            title="Session Performance (UTC)"
+            [chartTitle]="'Session Performance (UTC)'"
             [config]="sessionPerformanceChart()"
             [maxHeight]="380"
             [info]="chartInfo.sessionPerformance">
@@ -207,7 +207,7 @@
 
           <div class="analytics-panel-wide">
             <app-chart-card
-              title="Equity Curve"
+              [chartTitle]="'Equity Curve'"
               [config]="equityCurveChart()"
               [maxHeight]="560"
               [info]="chartInfo.equityCurve">
@@ -216,7 +216,7 @@
 
           <div class="analytics-panel-wide">
             <app-chart-card
-              title="Realized Underwater Curve"
+              [chartTitle]="'Realized Underwater Curve'"
               [config]="underwaterCurveChart()"
               [maxHeight]="420"
               [info]="chartInfo.underwaterCurve">
@@ -225,7 +225,7 @@
 
           <div class="analytics-panel-wide">
             <app-chart-card
-              title="P&amp;L by Symbol"
+              [chartTitle]="'P&L by Symbol'"
               [config]="pnlBySymbolChart()"
               [maxHeight]="480"
               [info]="chartInfo.pnlBySymbol">
@@ -234,7 +234,7 @@
 
           <div class="analytics-panel-wide">
             <app-chart-card
-              title="Average Trade Size vs Average Result by Symbol"
+              [chartTitle]="'Average Trade Size vs Average Result by Symbol'"
               [config]="avgTradeSizeVsResultChart()"
               [maxHeight]="480"
               [info]="chartInfo.avgTradeSizeVsResult">

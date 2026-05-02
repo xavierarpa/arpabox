@@ -9,7 +9,7 @@ import { buildEquityCurveData } from '../../../../shared/utils/backtest-charts.u
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ChartCardComponent],
   template: `
-    <app-chart-card title="Equity Curve" [config]="config()" [maxHeight]="400" />
+    <app-chart-card [chartTitle]="'Equity Curve'" [config]="config()" [maxHeight]="400" />
   `,
 })
 export class EquityCurveComponent {

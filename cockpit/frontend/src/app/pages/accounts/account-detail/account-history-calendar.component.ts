@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { InfoPopoverComponent } from '../../../shared/components/info-popover/info-popover.component';
 
 export interface AccountHistoryCalendarDay {
   date: string;
@@ -86,7 +87,10 @@ function formatPnl(value: number): string {
 @Component({
   selector: 'app-account-history-calendar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, MatTooltipModule],
+  imports: [MatIconModule, MatTooltipModule, InfoPopoverComponent],
+  host: {
+    '[attr.title]': 'null',
+  },
   template: `
     <div class="calendar-card">
       <div class="calendar-header">
@@ -94,9 +98,7 @@ function formatPnl(value: number): string {
           <div class="title-row">
             <h2>{{ title() }}</h2>
             @if (info(); as tooltip) {
-              <span class="info-trigger" tabindex="0" [matTooltip]="tooltip" aria-label="Calendar information">
-                <mat-icon>info</mat-icon>
-              </span>
+              <app-info-popover [text]="tooltip" label="Calendar information" />
             }
           </div>
           <p>{{ subtitle() }}</p>

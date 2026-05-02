@@ -9,7 +9,7 @@ import { buildSymbolPnlData } from '../../../../shared/utils/backtest-charts.uti
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ChartCardComponent],
   template: `
-    <app-chart-card title="P&L by Symbol" [config]="config()" />
+    <app-chart-card [chartTitle]="'P&L by Symbol'" [config]="config()" />
   `,
 })
 export class SymbolPnlComponent {

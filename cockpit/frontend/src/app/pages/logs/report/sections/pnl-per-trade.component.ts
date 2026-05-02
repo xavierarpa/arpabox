@@ -9,7 +9,7 @@ import { buildPnlPerTradeData } from '../../../../shared/utils/backtest-charts.u
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ChartCardComponent],
   template: `
-    <app-chart-card title="P&L per Trade" [config]="config()" [maxHeight]="400" />
+    <app-chart-card [chartTitle]="'P&L per Trade'" [config]="config()" [maxHeight]="400" />
   `,
 })
 export class PnlPerTradeComponent {

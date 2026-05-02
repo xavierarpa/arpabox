@@ -9,7 +9,7 @@ import { buildRMultipleData } from '../../../../shared/utils/backtest-charts.uti
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ChartCardComponent],
   template: `
-    <app-chart-card title="R-Multiple per Trade" [config]="config()" [maxHeight]="400" />
+    <app-chart-card [chartTitle]="'R-Multiple per Trade'" [config]="config()" [maxHeight]="400" />
   `,
 })
 export class RMultipleChartComponent {

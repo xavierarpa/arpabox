@@ -103,7 +103,6 @@ type DetailViewTab = 'general' | 'analytics';
 
 type SessionBucket = 'Asia' | 'London' | 'New York' | 'Off-hours';
 
-const CHART_PALETTE = ['#22c55e', '#3b82f6', '#f59e0b', '#8b5cf6', '#06b6d4', '#ef4444', '#14b8a6', '#f97316'];
 const CHART_TIME_DISPLAY_FORMATS = {
   hour: 'dd MMM yyyy HH:mm',
   day: 'dd MMM yyyy',
@@ -112,8 +111,11 @@ const CHART_TIME_DISPLAY_FORMATS = {
   year: 'yyyy',
 };
 
-function paletteColor(index: number): string {
-  return CHART_PALETTE[index % CHART_PALETTE.length];
+function grayscalePaletteColor(index: number, total: number): string {
+  if (total <= 1) return 'rgb(245, 245, 245)';
+  const normalized = index / Math.max(total - 1, 1);
+  const channel = Math.round(245 - normalized * 201);
+  return `rgb(${channel}, ${channel}, ${channel})`;
 }
 
 function toUtcDayIndex(iso: string): number {
@@ -204,7 +206,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
   readonly chartInfo = {
     currentAllocation: 'Breakdown of the current open exposure by symbol. Slice size represents invested notional, while the tooltip shows exact weight, unrealized P&L, and the number of open positions behind that slice.',
-    symbolConcentration: 'Detailed concentration view of the current open exposure. Each slice is one active symbol, and the tooltip shows the rank plus the cumulative concentration up to that symbol.',
+    symbolConcentration: 'Pareto-style concentration view of the current open exposure. Bars show each symbol share, while the line shows how quickly the top symbols accumulate concentration.',
     closedTradeOutcome: 'Distribution of available closed trades by outcome: wins, losses, and break-even results.',
     sessionPerformance: 'Net realized P&L by UTC session bucket. The line shows how many closed trades were recorded in each session.',
     equityCurve: 'Cumulative realized P&L reconstructed from the currently available closed-trade history. This is not broker equity sampling; it is the realized trade path only.',
@@ -622,6 +624,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
   currentAllocationChart = computed<ChartConfiguration>(() => {
     const slices = this.currentExposure();
+    const grayscaleColors = slices.map((_, index) => grayscalePaletteColor(index, slices.length));
 
     return {
       type: 'doughnut',
@@ -629,7 +632,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         labels: slices.map((slice) => slice.symbol),
         datasets: [{
           data: slices.map((slice) => slice.invested),
-          backgroundColor: slices.map((_, index) => paletteColor(index)),
+          backgroundColor: grayscaleColors,
           borderColor: '#0a0a0a',
           borderWidth: 2,
         }],
@@ -910,31 +913,57 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     const cumulativeWeights = exposure.map((_, index) =>
       exposure.slice(0, index + 1).reduce((sum, slice) => sum + slice.weightPct, 0),
     );
+    const grayscaleColors = exposure.map((_, index) => grayscalePaletteColor(index, exposure.length));
 
     return {
-      type: 'doughnut',
+      type: 'bar',
       data: {
         labels: exposure.map((slice) => slice.symbol),
-        datasets: [{
-          data: exposure.map((slice) => slice.weightPct),
-          backgroundColor: exposure.map((_, index) => paletteColor(index)),
-          borderColor: '#0a0a0a',
-          borderWidth: 3,
-        }],
+        datasets: [
+          {
+            type: 'bar',
+            label: 'Share %',
+            data: exposure.map((slice) => slice.weightPct),
+            backgroundColor: grayscaleColors,
+            borderColor: '#0a0a0a',
+            borderWidth: 1,
+            borderRadius: 6,
+            yAxisID: 'y',
+            order: 2,
+          },
+          {
+            type: 'line',
+            label: 'Cumulative %',
+            data: cumulativeWeights,
+            borderColor: '#22c55e',
+            backgroundColor: '#22c55e',
+            pointBackgroundColor: '#22c55e',
+            pointBorderColor: '#0a0a0a',
+            pointBorderWidth: 1,
+            pointRadius: 4,
+            pointHoverRadius: 5,
+            tension: 0.22,
+            yAxisID: 'y1',
+            borderWidth: 3,
+            order: 1,
+          },
+        ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        cutout: '68%',
         plugins: {
           legend: {
             position: 'bottom',
-            labels: { color: '#ccc', padding: 10 },
+            labels: { color: '#ccc', padding: 12 },
           },
           tooltip: {
             callbacks: {
-              label: (ctx) => `${ctx.label}: ${Number(ctx.raw ?? 0).toFixed(1)}% of open exposure`,
+              label: (ctx) => ctx.dataset.label === 'Cumulative %'
+                ? `Cumulative: ${Number(ctx.raw ?? 0).toFixed(1)}%`
+                : `${ctx.label}: ${Number(ctx.raw ?? 0).toFixed(1)}% of open exposure`,
               afterLabel: (ctx) => {
+                if (ctx.dataset.label === 'Cumulative %') return '';
                 const slice = exposure[ctx.dataIndex];
                 if (!slice) return '';
                 return [
@@ -945,6 +974,32 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
                 ];
               },
             },
+          },
+        },
+        scales: {
+          x: {
+            ticks: { color: '#ccc', maxRotation: 0, minRotation: 0 },
+            grid: { display: false },
+          },
+          y: {
+            position: 'left',
+            min: 0,
+            max: 100,
+            ticks: {
+              color: '#888',
+              callback: (value) => `${value}%`,
+            },
+            grid: { color: 'rgba(255,255,255,0.05)' },
+          },
+          y1: {
+            position: 'right',
+            min: 0,
+            max: 100,
+            ticks: {
+              color: '#22c55e',
+              callback: (value) => `${value}%`,
+            },
+            grid: { drawOnChartArea: false },
           },
         },
       },

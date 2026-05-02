@@ -4,6 +4,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { ChartConfiguration } from 'chart.js';
 import { AccountHistoryCalendarComponent, AccountHistoryCalendarDay } from './account-history-calendar.component';
 import { ChartCardComponent } from '../../../shared/components/chart-card/chart-card.component';
+import { InfoPopoverComponent } from '../../../shared/components/info-popover/info-popover.component';
 
 export type TradingDiarySide = 'buy' | 'sell' | 'other';
 
@@ -67,15 +68,13 @@ function sizeBucketLabel(start: number, end: number, last: boolean): string {
 @Component({
   selector: 'app-account-trading-diary',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, MatTooltipModule, AccountHistoryCalendarComponent, ChartCardComponent],
+  imports: [MatIconModule, MatTooltipModule, AccountHistoryCalendarComponent, ChartCardComponent, InfoPopoverComponent],
   template: `
     <section class="diary-section">
       <div class="section-title-row">
         <div class="title-with-info">
           <h2>Trading Diary</h2>
-          <span class="info-trigger" tabindex="0" [matTooltip]="help.overview" aria-label="Trading diary information">
-            <mat-icon>info</mat-icon>
-          </span>
+          <app-info-popover [text]="help.overview" label="Trading diary information" />
         </div>
       </div>
 
@@ -84,9 +83,7 @@ function sizeBucketLabel(start: number, end: number, last: boolean): string {
           <div class="panel-header">
             <div class="title-with-info">
               <h3>Statistics</h3>
-              <span class="info-trigger" tabindex="0" [matTooltip]="help.statistics" aria-label="Statistics information">
-                <mat-icon>info</mat-icon>
-              </span>
+              <app-info-popover [text]="help.statistics" label="Statistics information" />
             </div>
           </div>
 
@@ -108,9 +105,7 @@ function sizeBucketLabel(start: number, end: number, last: boolean): string {
           <div class="panel-header">
             <div class="title-with-info">
               <h3>Daily Summary</h3>
-              <span class="info-trigger" tabindex="0" [matTooltip]="help.dailySummary" aria-label="Daily summary information">
-                <mat-icon>info</mat-icon>
-              </span>
+              <app-info-popover [text]="help.dailySummary" label="Daily summary information" />
             </div>
           </div>
 
@@ -176,9 +171,7 @@ function sizeBucketLabel(start: number, end: number, last: boolean): string {
           <div class="panel-header">
             <div class="title-with-info">
               <h3>Resumen Diario Detallado</h3>
-              <span class="info-trigger" tabindex="0" [matTooltip]="help.dailySummaryDetailed" aria-label="Detailed daily summary information">
-                <mat-icon>info</mat-icon>
-              </span>
+              <app-info-popover [text]="help.dailySummaryDetailed" label="Detailed daily summary information" />
             </div>
           </div>
 
@@ -218,28 +211,28 @@ function sizeBucketLabel(start: number, end: number, last: boolean): string {
       } @else {
         <div class="diary-charts-grid">
           <app-chart-card
-            title="Hora de Cierre (UTC)"
+            [chartTitle]="'Hora de Cierre (UTC)'"
             [config]="closeHourChart()"
             [maxHeight]="320"
             [info]="help.closeHourChart">
           </app-chart-card>
 
           <app-chart-card
-            title="Compra vs Venta"
+            [chartTitle]="'Compra vs Venta'"
             [config]="buySellChart()"
             [maxHeight]="320"
             [info]="help.buySellChart">
           </app-chart-card>
 
           <app-chart-card
-            title="Tamaño de Trade"
+            [chartTitle]="'Tamaño de Trade'"
             [config]="tradeSizeChart()"
             [maxHeight]="320"
             [info]="help.tradeSizeChart">
           </app-chart-card>
 
           <app-chart-card
-            title="Símbolo"
+            [chartTitle]="'Símbolo'"
             [config]="symbolBreakdownChart()"
             [maxHeight]="320"
             [info]="help.symbolChart">

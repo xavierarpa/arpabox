@@ -9,7 +9,7 @@ import { buildMaeMfeData } from '../../../../shared/utils/backtest-charts.util';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ChartCardComponent],
   template: `
-    <app-chart-card title="MAE & MFE per Trade" [config]="config()" />
+    <app-chart-card [chartTitle]="'MAE & MFE per Trade'" [config]="config()" />
   `,
 })
 export class MaeMfeChartComponent {
