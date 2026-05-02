@@ -224,15 +224,6 @@
           </div>
 
           <div class="analytics-panel-wide">
-            <app-chart-card
-              [chartTitle]="'Average Trade Size vs Average Result by Symbol'"
-              [config]="avgTradeSizeVsResultChart()"
-              [maxHeight]="480"
-              [info]="chartInfo.avgTradeSizeVsResult">
-            </app-chart-card>
-          </div>
-
-          <div class="analytics-panel-wide">
             <app-account-history-heatmap
               [cells]="historyHeatmapCells()"
               title="P&amp;L Heatmap by Day and Hour"
@@ -248,14 +239,6 @@
               subtitle="Daily realized P&amp;L from the current history window"
               [info]="chartInfo.calendar">
             </app-account-history-calendar>
-          </div>
-
-          <div class="analytics-panel-wide">
-            <app-account-history-timeline
-              [trades]="closedHistory()"
-              [height]="500"
-              [info]="chartInfo.timeline">
-            </app-account-history-timeline>
           </div>
 
           <div class="analytics-panel-wide">

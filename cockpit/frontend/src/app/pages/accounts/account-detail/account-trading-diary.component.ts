@@ -1,9 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ChartConfiguration } from 'chart.js';
-import { AccountHistoryCalendarComponent, AccountHistoryCalendarDay } from './account-history-calendar.component';
-import { ChartCardComponent } from '../../../shared/components/chart-card/chart-card.component';
 import { InfoPopoverComponent } from '../../../shared/components/info-popover/info-popover.component';
 
 export type TradingDiarySide = 'buy' | 'sell' | 'other';
@@ -20,8 +18,6 @@ export interface TradingDiaryTrade {
   hour: number;
   dateKey: string;
 }
-
-type TradingDiaryTab = 'daily-pnl' | 'daily-summary' | 'charts';
 
 interface DailySummaryRow {
   dateKey: string;
@@ -68,7 +64,7 @@ function sizeBucketLabel(start: number, end: number, last: boolean): string {
 @Component({
   selector: 'app-account-trading-diary',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, MatTooltipModule, AccountHistoryCalendarComponent, ChartCardComponent, InfoPopoverComponent],
+  imports: [MatIconModule, MatTooltipModule, InfoPopoverComponent],
   template: `
     <section class="diary-section">
       <div class="section-title-row">
@@ -78,167 +74,69 @@ function sizeBucketLabel(start: number, end: number, last: boolean): string {
         </div>
       </div>
 
-      <div class="diary-top-grid">
-        <div class="diary-panel">
-          <div class="panel-header">
-            <div class="title-with-info">
-              <h3>Statistics</h3>
-              <app-info-popover [text]="help.statistics" label="Statistics information" />
-            </div>
+      <div class="diary-panel full-width">
+        <div class="panel-header">
+          <div class="title-with-info">
+            <h3>Statistics</h3>
+            <app-info-popover [text]="help.statistics" label="Statistics information" />
           </div>
+        </div>
 
-          <div class="stats-grid">
-            @for (card of statsCards(); track card.label) {
-              <div class="stat-card">
-                <div class="stat-label">{{ card.label }}</div>
-                <div class="stat-value"
-                     [class.profit]="card.tone === 'profit'"
-                     [class.loss]="card.tone === 'loss'">
-                  {{ card.value }}
-                </div>
+        <div class="stats-grid">
+          @for (card of statsCards(); track card.label) {
+            <div class="stat-card">
+              <div class="stat-label">{{ card.label }}</div>
+              <div class="stat-value"
+                   [class.profit]="card.tone === 'profit'"
+                   [class.loss]="card.tone === 'loss'">
+                {{ card.value }}
               </div>
-            }
-          </div>
-        </div>
-
-        <div class="diary-panel">
-          <div class="panel-header">
-            <div class="title-with-info">
-              <h3>Daily Summary</h3>
-              <app-info-popover [text]="help.dailySummary" label="Daily summary information" />
             </div>
-          </div>
-
-          @if (dailyRows().length) {
-            <div class="summary-table-wrap preview">
-              <table class="summary-table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th class="right">Trades</th>
-                    <th class="right">Avg size</th>
-                    <th class="right">Result</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (row of previewRows(); track row.dateKey) {
-                    <tr>
-                      <td class="mono accent">{{ fmtDate(row.dateKey) }}</td>
-                      <td class="right">{{ row.trades }}</td>
-                      <td class="right mono">{{ fmtMoney(row.avgSize) }}</td>
-                      <td class="right mono" [class.profit]="row.netPnl > 0" [class.loss]="row.netPnl < 0">{{ fmtMoney(row.netPnl, true) }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          } @else {
-            <p class="empty-state">No daily summary available.</p>
           }
         </div>
       </div>
 
-      <div class="diary-tabs" role="tablist" aria-label="Trading diary views">
-        <button type="button" class="diary-tab" role="tab"
-                [class.active]="tab() === 'daily-pnl'"
-                [attr.aria-selected]="tab() === 'daily-pnl'"
-                (click)="setTab('daily-pnl')">
-          P&amp;L Diario
-        </button>
-        <button type="button" class="diary-tab" role="tab"
-                [class.active]="tab() === 'daily-summary'"
-                [attr.aria-selected]="tab() === 'daily-summary'"
-                (click)="setTab('daily-summary')">
-          Resumen Diario
-        </button>
-        <button type="button" class="diary-tab" role="tab"
-                [class.active]="tab() === 'charts'"
-                [attr.aria-selected]="tab() === 'charts'"
-                (click)="setTab('charts')">
-          Gráficos
-        </button>
-      </div>
-
-      @if (tab() === 'daily-pnl') {
-        <app-account-history-calendar
-          [days]="calendarDays()"
-          title="P&amp;L Diario"
-          subtitle="Calendario del resultado neto diario con el historial actual"
-          [info]="help.dailyPnlCalendar">
-        </app-account-history-calendar>
-      } @else if (tab() === 'daily-summary') {
-        <div class="diary-panel full-width">
-          <div class="panel-header">
-            <div class="title-with-info">
-              <h3>Resumen Diario Detallado</h3>
-              <app-info-popover [text]="help.dailySummaryDetailed" label="Detailed daily summary information" />
-            </div>
+      <div class="diary-panel full-width">
+        <div class="panel-header">
+          <div class="title-with-info">
+            <h3>Resumen Diario Detallado</h3>
+            <app-info-popover [text]="help.dailySummaryDetailed" label="Detailed daily summary information" />
           </div>
+        </div>
 
-          @if (dailyRows().length) {
-            <div class="summary-table-wrap detailed">
-              <table class="summary-table">
-                <thead>
+        @if (dailyRows().length) {
+          <div class="summary-table-wrap detailed">
+            <table class="summary-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th class="right">Trades</th>
+                  <th class="right">Buy</th>
+                  <th class="right">Sell</th>
+                  <th class="right">Total size</th>
+                  <th class="right">Avg size</th>
+                  <th class="right">Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of dailyRows(); track row.dateKey) {
                   <tr>
-                    <th>Date</th>
-                    <th class="right">Trades</th>
-                    <th class="right">Buy</th>
-                    <th class="right">Sell</th>
-                    <th class="right">Total size</th>
-                    <th class="right">Avg size</th>
-                    <th class="right">Result</th>
+                    <td class="mono accent">{{ fmtDate(row.dateKey) }}</td>
+                    <td class="right">{{ row.trades }}</td>
+                    <td class="right">{{ row.buyTrades }}</td>
+                    <td class="right">{{ row.sellTrades }}</td>
+                    <td class="right mono">{{ fmtMoney(row.totalSize) }}</td>
+                    <td class="right mono">{{ fmtMoney(row.avgSize) }}</td>
+                    <td class="right mono" [class.profit]="row.netPnl > 0" [class.loss]="row.netPnl < 0">{{ fmtMoney(row.netPnl, true) }}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  @for (row of dailyRows(); track row.dateKey) {
-                    <tr>
-                      <td class="mono accent">{{ fmtDate(row.dateKey) }}</td>
-                      <td class="right">{{ row.trades }}</td>
-                      <td class="right">{{ row.buyTrades }}</td>
-                      <td class="right">{{ row.sellTrades }}</td>
-                      <td class="right mono">{{ fmtMoney(row.totalSize) }}</td>
-                      <td class="right mono">{{ fmtMoney(row.avgSize) }}</td>
-                      <td class="right mono" [class.profit]="row.netPnl > 0" [class.loss]="row.netPnl < 0">{{ fmtMoney(row.netPnl, true) }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          } @else {
-            <p class="empty-state">No daily summary available.</p>
-          }
-        </div>
-      } @else {
-        <div class="diary-charts-grid">
-          <app-chart-card
-            [chartTitle]="'Hora de Cierre (UTC)'"
-            [config]="closeHourChart()"
-            [maxHeight]="320"
-            [info]="help.closeHourChart">
-          </app-chart-card>
-
-          <app-chart-card
-            [chartTitle]="'Compra vs Venta'"
-            [config]="buySellChart()"
-            [maxHeight]="320"
-            [info]="help.buySellChart">
-          </app-chart-card>
-
-          <app-chart-card
-            [chartTitle]="'Tamaño de Trade'"
-            [config]="tradeSizeChart()"
-            [maxHeight]="320"
-            [info]="help.tradeSizeChart">
-          </app-chart-card>
-
-          <app-chart-card
-            [chartTitle]="'Símbolo'"
-            [config]="symbolBreakdownChart()"
-            [maxHeight]="320"
-            [info]="help.symbolChart">
-          </app-chart-card>
-        </div>
-      }
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p class="empty-state">No daily summary available.</p>
+        }
+      </div>
     </section>
   `,
   styles: `
@@ -308,16 +206,6 @@ function sizeBucketLabel(start: number, end: number, last: boolean): string {
       }
     }
 
-    .diary-top-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: 16px;
-
-      @media (max-width: 1100px) {
-        grid-template-columns: 1fr;
-      }
-    }
-
     .diary-panel {
       background: var(--ab-surface);
       border-radius: var(--ab-radius);
@@ -371,51 +259,10 @@ function sizeBucketLabel(start: number, end: number, last: boolean): string {
       font-family: var(--ab-font-mono);
     }
 
-    .diary-tabs {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      padding: 6px;
-      border: 1px solid var(--ab-border);
-      border-radius: 14px;
-      background: var(--ab-surface);
-      width: fit-content;
-      max-width: 100%;
-      flex-wrap: wrap;
-    }
-
-    .diary-tab {
-      appearance: none;
-      border: 0;
-      border-radius: 10px;
-      background: transparent;
-      color: var(--ab-text-muted);
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      padding: 10px 14px;
-      cursor: pointer;
-
-      &:hover {
-        color: var(--ab-text);
-        background: rgba(255, 255, 255, 0.04);
-      }
-
-      &.active {
-        background: color-mix(in srgb, var(--ab-accent) 18%, transparent);
-        color: var(--ab-text);
-        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ab-accent) 38%, transparent);
-      }
-    }
-
     .summary-table-wrap {
       overflow: auto;
       border: 1px solid var(--ab-border);
       border-radius: 12px;
-    }
-
-    .summary-table-wrap.preview {
-      max-height: 420px;
     }
 
     .summary-table-wrap.detailed {
@@ -492,14 +339,11 @@ function sizeBucketLabel(start: number, end: number, last: boolean): string {
 })
 export class AccountTradingDiaryComponent {
   trades = input.required<TradingDiaryTrade[]>();
-  protected readonly tab = signal<TradingDiaryTab>('daily-pnl');
 
   protected readonly help = {
-    overview: 'This block turns the closed-trade history into a diary view: summary metrics, daily rollups, a calendar of realized P&L, and small breakdown charts for timing, side, size, and symbols.',
+    overview: 'This block turns the closed-trade history into a diary view with summary metrics and day-by-day rollups based on the currently available history window.',
     statistics: 'Statistics are computed only from the currently available closed trades. They do not use open positions, future candles, or any external market feed.',
-    dailySummary: 'Preview of the most recent active trading days. Each row groups all closed trades for that UTC day.',
     dailySummaryDetailed: 'Detailed day-by-day rollup of the available closed-trade history. Buy/Sell counts are inferred from the closed trade side where available.',
-    dailyPnlCalendar: 'Calendar heatmap of realized P&L by UTC day. Cell color intensity reflects the magnitude of the day result, and the tooltip shows daily trade count and net P&L.',
     closeHourChart: 'Breakdown of realized P&L by close hour in UTC. This shows when trades are being closed profitably or unprofitably within the available history.',
     buySellChart: 'Net realized P&L split by trade direction. Use it to see whether long or short trades are currently contributing more to results.',
     tradeSizeChart: 'Trades are grouped into size buckets using the notional size already present in the history payload. Bars show the net realized P&L generated by each size tier.',
@@ -532,14 +376,6 @@ export class AccountTradingDiaryComponent {
       }))
       .sort((left, right) => right.dateKey.localeCompare(left.dateKey));
   });
-
-  protected readonly previewRows = computed(() => this.dailyRows().slice(0, 10));
-
-  protected readonly calendarDays = computed<AccountHistoryCalendarDay[]>(() =>
-    this.dailyRows()
-      .map((row) => ({ date: row.dateKey, pnl: row.netPnl, trades: row.trades }))
-      .sort((left, right) => left.date.localeCompare(right.date)),
-  );
 
   protected readonly statsCards = computed<DiaryStatCard[]>(() => {
     const trades = this.trades();
@@ -778,10 +614,6 @@ export class AccountTradingDiaryComponent {
       },
     };
   });
-
-  protected setTab(tab: TradingDiaryTab): void {
-    this.tab.set(tab);
-  }
 
   protected readonly fmtDate = fmtDate;
   protected readonly fmtMoney = fmtMoney;

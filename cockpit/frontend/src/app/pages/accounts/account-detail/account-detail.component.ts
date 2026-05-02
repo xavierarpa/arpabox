@@ -29,7 +29,6 @@ import {
 import { ManualTradeDialogComponent } from '../manual-trade-dialog/manual-trade-dialog.component';
 import { DataTableComponent, DataTableColumn, DataTablePreset } from '../../../shared/components/data-table';
 import { ChartCardComponent } from '../../../shared/components/chart-card/chart-card.component';
-import { AccountHistoryTimelineComponent } from './account-history-timeline.component';
 import { AccountHistoryHeatmapComponent, AccountHistoryHeatmapCell } from './account-history-heatmap.component';
 import { AccountHistoryCalendarComponent, AccountHistoryCalendarDay } from './account-history-calendar.component';
 import { AccountTradingDiaryComponent, TradingDiaryTrade } from './account-trading-diary.component';
@@ -268,7 +267,6 @@ function toSessionBucket(iso: string): SessionBucket {
     FormsModule,
     DataTableComponent,
     ChartCardComponent,
-    AccountHistoryTimelineComponent,
     AccountHistoryHeatmapComponent,
     AccountHistoryCalendarComponent,
     AccountTradingDiaryComponent,
