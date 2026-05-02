@@ -31,7 +31,7 @@
             (click)="openManualTrade()"
             [matTooltip]="isReadonly() ? 'Trading is disabled for read-only accounts' : 'Open the manual trading dialog'">
       <mat-icon>candlestick_chart</mat-icon>
-      Operar Manual
+      Manual Trade
     </button>
   </div>
 </div>
@@ -199,15 +199,6 @@
               subtitle="Based on closed trade time (UTC)"
               [info]="chartInfo.heatmap">
             </app-account-history-heatmap>
-          </div>
-
-          <div class="analytics-panel-wide">
-            <app-account-history-calendar
-              [days]="calendarHistoryDays()"
-              title="Best / Worst Trading Days Calendar"
-              subtitle="Daily realized P&amp;L from the current history window"
-              [info]="chartInfo.calendar">
-            </app-account-history-calendar>
           </div>
 
           <div class="analytics-panel-wide">

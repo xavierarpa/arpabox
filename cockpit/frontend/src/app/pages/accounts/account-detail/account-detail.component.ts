@@ -30,7 +30,7 @@ import { ManualTradeDialogComponent } from '../manual-trade-dialog/manual-trade-
 import { DataTableComponent, DataTableColumn, DataTablePreset } from '../../../shared/components/data-table';
 import { ChartCardComponent } from '../../../shared/components/chart-card/chart-card.component';
 import { AccountHistoryHeatmapComponent, AccountHistoryHeatmapCell } from './account-history-heatmap.component';
-import { AccountHistoryCalendarComponent, AccountHistoryCalendarDay } from './account-history-calendar.component';
+import { AccountHistoryCalendarDay } from './account-history-calendar.component';
 import { AccountTradingDiaryComponent, TradingDiaryTrade } from './account-trading-diary.component';
 
 // ── Formatting helpers ─────────────────────────────────────────────────────
@@ -314,7 +314,6 @@ function toSessionBucket(iso: string): SessionBucket {
     DataTableComponent,
     ChartCardComponent,
     AccountHistoryHeatmapComponent,
-    AccountHistoryCalendarComponent,
     AccountTradingDiaryComponent,
   ],
   templateUrl: './account-detail.component.html',
@@ -366,7 +365,6 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     pnlBySymbol: 'Realized P&L aggregated by symbol over the current closed-trade history window.',
     avgTradeSizeVsResult: 'Compares average trade size and average realized result per symbol using only the history already loaded on the page.',
     heatmap: 'UTC day/hour heatmap of realized P&L. Cell color intensity reflects the result magnitude, and the number inside the cell is the count of closed trades in that slot.',
-    calendar: 'Daily realized P&L calendar built from the available closed trades. It highlights the best and worst active days in the loaded history window.',
     timeline: 'Time-bucketed timeline of closed-trade results. Switch the grouping unit to inspect hourly, daily, weekly, monthly, or yearly clustering of outcomes.',
   };
 

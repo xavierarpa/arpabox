@@ -95,7 +95,7 @@ function colorTone(value: number): 'neutral' | 'profit' | 'loss' {
         <div class="diary-panel full-width">
           <div class="panel-header">
             <div class="title-with-info">
-              <h3>Resumen Diario Detallado</h3>
+              <h3>Detailed Daily Summary</h3>
               <app-info-popover [text]="help.dailySummaryDetailed" label="Detailed daily summary information" />
             </div>
           </div>
