@@ -77,6 +77,21 @@
     </div>
   </div>
 
+  @if (closedHistory().length) {
+    <div class="history-metrics-grid">
+      @for (card of historyMetricCards(); track card.label) {
+        <div class="history-metric-card">
+          <div class="card-label">{{ card.label }}</div>
+          <div class="history-metric-value"
+               [class.profit]="card.tone === 'profit'"
+               [class.loss]="card.tone === 'loss'">
+            {{ card.value }}
+          </div>
+        </div>
+      }
+    </div>
+  }
+
   <!-- Side Distribution & Risk Overview -->
   @if (hasPositions()) {
     <div class="analysis-grid">
@@ -156,21 +171,6 @@
 
       @if (historyAnalyticsNote(); as note) {
         <div class="analytics-note">{{ note }}</div>
-      }
-
-      @if (closedHistory().length) {
-        <div class="history-metrics-grid">
-          @for (card of historyMetricCards(); track card.label) {
-            <div class="history-metric-card">
-              <div class="card-label">{{ card.label }}</div>
-              <div class="history-metric-value"
-                   [class.profit]="card.tone === 'profit'"
-                   [class.loss]="card.tone === 'loss'">
-                {{ card.value }}
-              </div>
-            </div>
-          }
-        </div>
       }
 
       <div class="analytics-panels-grid">
