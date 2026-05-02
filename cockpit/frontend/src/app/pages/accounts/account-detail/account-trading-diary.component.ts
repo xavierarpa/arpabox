@@ -163,6 +163,7 @@ function colorTone(value: number): 'neutral' | 'profit' | 'loss' {
       border-radius: var(--ab-radius);
       padding: 20px;
       border: 1px solid var(--ab-border);
+      box-sizing: border-box;
       min-width: 0;
     }
 
