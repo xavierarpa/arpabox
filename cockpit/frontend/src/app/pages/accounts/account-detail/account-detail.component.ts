@@ -8,7 +8,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ChartConfiguration } from 'chart.js';
+import { ChartConfiguration, Plugin } from 'chart.js';
 import { catchError, forkJoin, of, Subscription } from 'rxjs';
 import { ApiService } from '../../../core/api.service';
 import { Mt5StreamService, MT5Tick } from '../../../core/mt5-stream.service';
@@ -102,6 +102,115 @@ interface HistoryMetricCard {
 type DetailViewTab = 'general' | 'analytics';
 
 type SessionBucket = 'Asia' | 'London' | 'New York' | 'Off-hours';
+
+const SESSION_LABELS: Record<SessionBucket, string> = {
+  Asia: 'Asia',
+  London: 'London',
+  'New York': 'New York',
+  'Off-hours': 'Off-hours',
+};
+
+function drawJapanFlag(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number): void {
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x, y, width, height);
+  ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+  ctx.fillStyle = '#bc002d';
+  ctx.beginPath();
+  ctx.arc(x + width / 2, y + height / 2, Math.min(width, height) * 0.26, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawUkFlag(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, width, height);
+  ctx.clip();
+
+  ctx.fillStyle = '#012169';
+  ctx.fillRect(x, y, width, height);
+
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = height * 0.36;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + width, y + height);
+  ctx.moveTo(x + width, y);
+  ctx.lineTo(x, y + height);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#c8102e';
+  ctx.lineWidth = height * 0.18;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + width, y + height);
+  ctx.moveTo(x + width, y);
+  ctx.lineTo(x, y + height);
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x + width * 0.4, y, width * 0.2, height);
+  ctx.fillRect(x, y + height * 0.4, width, height * 0.2);
+
+  ctx.fillStyle = '#c8102e';
+  ctx.fillRect(x + width * 0.45, y, width * 0.1, height);
+  ctx.fillRect(x, y + height * 0.45, width, height * 0.1);
+
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+}
+
+function drawUsFlag(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number): void {
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x, y, width, height);
+
+  const stripeHeight = height / 13;
+  ctx.fillStyle = '#b22234';
+  for (let stripe = 0; stripe < 13; stripe += 2) {
+    ctx.fillRect(x, y + stripe * stripeHeight, width, stripeHeight);
+  }
+
+  ctx.fillStyle = '#3c3b6e';
+  ctx.fillRect(x, y, width * 0.42, stripeHeight * 7);
+
+  ctx.fillStyle = '#ffffff';
+  for (let row = 0; row < 4; row += 1) {
+    for (let col = 0; col < 3; col += 1) {
+      ctx.beginPath();
+      ctx.arc(
+        x + width * 0.09 + col * width * 0.1,
+        y + stripeHeight * 0.7 + row * stripeHeight * 1.5,
+        0.7,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
+  }
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+}
+
+function drawMoonIcon(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number): void {
+  const radius = Math.min(width, height) * 0.45;
+  const centerX = x + width / 2;
+  const centerY = y + height / 2;
+
+  ctx.fillStyle = '#f59e0b';
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#0b0b0c';
+  ctx.beginPath();
+  ctx.arc(centerX + radius * 0.45, centerY - radius * 0.1, radius * 0.9, 0, Math.PI * 2);
+  ctx.fill();
+}
 
 const CHART_TIME_DISPLAY_FORMATS = {
   hour: 'dd MMM yyyy HH:mm',
@@ -774,15 +883,49 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       const trades = this.analyticsTrades().filter((trade) => trade.session === session);
       return {
         session,
+        label: SESSION_LABELS[session],
         pnl: trades.reduce((sum, trade) => sum + trade.pnl, 0),
         trades: trades.length,
       };
     });
 
+    const sessionIconPlugin: Plugin = {
+      id: 'sessionIcons',
+      afterDraw: (chart) => {
+        const xScale = chart.scales['x'];
+        if (!xScale) return;
+
+        const ctx = chart.ctx;
+        const iconWidth = 18;
+        const iconHeight = 12;
+        const labelY = chart.chartArea.bottom + 6;
+
+        ctx.save();
+        rows.forEach((row, index) => {
+          const x = xScale.getPixelForTick(index) - iconWidth / 2;
+          switch (row.session) {
+            case 'Asia':
+              drawJapanFlag(ctx, x, labelY, iconWidth, iconHeight);
+              break;
+            case 'London':
+              drawUkFlag(ctx, x, labelY, iconWidth, iconHeight);
+              break;
+            case 'New York':
+              drawUsFlag(ctx, x, labelY, iconWidth, iconHeight);
+              break;
+            case 'Off-hours':
+              drawMoonIcon(ctx, x + 1, labelY, iconWidth - 2, iconHeight);
+              break;
+          }
+        });
+        ctx.restore();
+      },
+    };
+
     return {
       type: 'bar',
       data: {
-        labels: rows.map((row) => row.session),
+        labels: rows.map((row) => row.label),
         datasets: [
           {
             label: 'Net P&L',
@@ -822,7 +965,10 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         },
         scales: {
           x: {
-            ticks: { color: '#ccc' },
+            ticks: {
+              color: '#ccc',
+              padding: 22,
+            },
             grid: { display: false },
           },
           y: {
@@ -837,6 +983,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
           },
         },
       },
+      plugins: [sessionIconPlugin],
     };
   });
 

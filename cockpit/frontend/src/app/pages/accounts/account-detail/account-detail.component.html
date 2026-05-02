@@ -48,7 +48,7 @@
   </div>
 } @else {
   <!-- Balance Cards -->
-  <div class="balance-grid">
+  <div class="balance-grid" [class.with-history-summary]="closedHistory().length > 0">
     <div class="balance-card">
       <div class="card-label">Equity</div>
       <div class="card-value" [class.profit]="(equity() ?? 0) > 0" [class.loss]="(equity() ?? 0) < 0">
