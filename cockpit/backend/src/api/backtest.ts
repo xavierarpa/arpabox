@@ -60,7 +60,7 @@ const YAHOO_SYMBOLS = [
 ];
 
 const SAFE_SYMBOL = /^[\w.\-/]+$/;
-const SAFE_SCRIPT = /^[\w\-.]+\.js$/;
+const SAFE_SCRIPT = /^[\w./-]+\.js$/;
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -76,6 +76,50 @@ function loadInstruments(path: string): Array<{ symbol: string; label: string; g
 
 function resolvePeriod(tv: string): string {
   return TIMEFRAME_MAP[tv] ?? 'OneMinute';
+}
+
+function safeScriptPath(rel: string): boolean {
+  return SAFE_SCRIPT.test(rel) && !rel.includes('..') && !rel.includes('\\') && !rel.startsWith('/');
+}
+
+function walkJs(dir: string, acc: string[] = [], prefix = ''): string[] {
+  if (!existsSync(dir)) return acc;
+  for (const item of readdirSync(dir)) {
+    if (item.startsWith('__')) continue;
+    const full = resolve(dir, item);
+    const rel = prefix ? `${prefix}/${item}` : item;
+    if (statSync(full).isDirectory()) walkJs(full, acc, rel);
+    else if (item.endsWith('.js')) acc.push(rel);
+  }
+  return acc;
+}
+
+function readPineDeclKind(file: string): string | null {
+  try {
+    const source = readFileSync(file, 'utf-8');
+    const match = /PINE_DECL_KIND\s*=\s*["'](strategy|indicator|library)["']/.exec(source);
+    return match?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function listStrategyScripts(root: string): string[] {
+  const jsDir = resolve(root, 'scripts/pines/js');
+  return walkJs(jsDir)
+    .filter(rel => rel !== 'pine-runtime.js')
+    .filter(rel => !rel.includes('/'))
+    .filter(rel => safeScriptPath(rel))
+    .filter(rel => readPineDeclKind(resolve(jsDir, rel)) === 'strategy')
+    .sort();
+}
+
+function validateStrategyScript(root: string, strategy?: string): string | null {
+  if (!strategy) return null;
+  if (!safeScriptPath(strategy)) return `Invalid script: ${strategy}`;
+  const scripts = new Set(listStrategyScripts(root));
+  if (!scripts.has(strategy)) return `Strategy script is not available: ${strategy}`;
+  return null;
 }
 
 /**
@@ -126,11 +170,7 @@ backtest.get('/backtest/config', (c) => {
     mt5: loadInstruments(resolve(root, 'scripts/platforms/metatrader5/config/instruments.json')),
   };
 
-  const jsDir = resolve(root, 'scripts/pines/js');
-  let scripts: string[] = [];
-  if (existsSync(jsDir)) {
-    scripts = readdirSync(jsDir).filter(f => f.endsWith('.js') && !f.startsWith('__')).sort();
-  }
+  const scripts = listStrategyScripts(root);
 
   const sessions = [
     { value: 'always', label: 'Always — no filter, 24/7' },
@@ -162,7 +202,6 @@ backtest.post('/backtest/run', async (c) => {
   const req = await c.req.json<BacktestRunReq>();
   if (!SOURCES.has(req.source)) return c.json({ error: `Invalid source: ${req.source}` }, 400);
   for (const sym of req.symbols ?? []) { if (!SAFE_SYMBOL.test(sym)) return c.json({ error: `Invalid symbol: ${sym}` }, 400); }
-  if (req.strategy && !SAFE_SCRIPT.test(req.strategy)) return c.json({ error: `Invalid script: ${req.strategy}` }, 400);
   if (req.session && !SESSIONS.has(req.session)) return c.json({ error: `Invalid session: ${req.session}` }, 400);
   const period = req.period ?? '1m';
   if (!(period in TIMEFRAME_MAP)) return c.json({ error: `Invalid period: ${period}` }, 400);
@@ -173,6 +212,8 @@ backtest.post('/backtest/run', async (c) => {
 
   const s = getSettings();
   const root = s.workspaceRoot;
+  const strategyError = validateStrategyScript(root, req.strategy);
+  if (strategyError) return c.json({ error: strategyError }, 400);
   const cwd = backendCwd();
 
   const cmd = buildCmd(req, root);
@@ -291,9 +332,6 @@ backtest.post('/backtest/run/start', async (c) => {
   for (const sym of req.symbols ?? []) {
     if (!SAFE_SYMBOL.test(sym)) return c.json({ error: `Invalid symbol: ${sym}` }, 400);
   }
-  if (req.strategy && !SAFE_SCRIPT.test(req.strategy)) {
-    return c.json({ error: `Invalid script: ${req.strategy}` }, 400);
-  }
   if (req.session && !SESSIONS.has(req.session)) {
     return c.json({ error: `Invalid session: ${req.session}` }, 400);
   }
@@ -308,6 +346,8 @@ backtest.post('/backtest/run/start', async (c) => {
   }
 
   const s = getSettings();
+  const strategyError = validateStrategyScript(s.workspaceRoot, req.strategy);
+  if (strategyError) return c.json({ error: strategyError }, 400);
   const cwd = backendCwd();
   const cmd = buildCmd(req, s.workspaceRoot);
   const runId = generateRunId();

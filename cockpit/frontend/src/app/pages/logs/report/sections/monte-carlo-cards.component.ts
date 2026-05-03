@@ -43,13 +43,25 @@ export class MonteCarloCardsComponent {
   cards = computed<StatConfig[]>(() => {
     const mc = this.monteCarlo();
     const cap = this.initialCapital();
-    const pctReturn = ((mc.median_final_equity - cap) / cap * 100);
+    const medianFinalEquity = this.mcNumber(mc, 'median_final_equity', 'medianFinalEquity');
+    const p5Equity = this.mcNumber(mc, 'p5_equity', 'p5Equity');
+    const p95Equity = this.mcNumber(mc, 'p95_equity', 'p95Equity');
+    const medianMaxDrawdownPct = this.mcNumber(mc, 'median_max_drawdown_pct', 'medianMaxDrawdownPct');
+    const probRuin = this.mcNumber(mc, 'prob_ruin', 'probRuin');
+    const pctReturn = ((medianFinalEquity - cap) / cap * 100);
     return [
-      { value: mc.median_final_equity.toFixed(0), label: 'Median Equity', tooltip: 'Median final equity across simulations', colorClass: pctReturn >= 0 ? 'positive' : 'negative' as const },
-      { value: mc.p5_equity.toFixed(0), label: 'P5 Equity', tooltip: '5th percentile — worst-case scenario', colorClass: 'negative' as const },
-      { value: mc.p95_equity.toFixed(0), label: 'P95 Equity', tooltip: '95th percentile — best-case scenario', colorClass: 'positive' as const },
-      { value: `${mc.median_max_drawdown_pct.toFixed(2)}%`, label: 'Median Max DD', tooltip: 'Median maximum drawdown across simulations', colorClass: 'negative' as const },
-      { value: `${(mc.prob_ruin * 100).toFixed(1)}%`, label: 'P(Ruin)', tooltip: 'Probability of account ruin', colorClass: mc.prob_ruin > 0.1 ? 'negative' : 'neutral' as const },
+      { value: medianFinalEquity.toFixed(0), label: 'Median Equity', tooltip: 'Median final equity across simulations', colorClass: pctReturn >= 0 ? 'positive' : 'negative' as const },
+      { value: p5Equity.toFixed(0), label: 'P5 Equity', tooltip: '5th percentile — worst-case scenario', colorClass: 'negative' as const },
+      { value: p95Equity.toFixed(0), label: 'P95 Equity', tooltip: '95th percentile — best-case scenario', colorClass: 'positive' as const },
+      { value: `${medianMaxDrawdownPct.toFixed(2)}%`, label: 'Median Max DD', tooltip: 'Median maximum drawdown across simulations', colorClass: 'negative' as const },
+      { value: `${(probRuin * 100).toFixed(1)}%`, label: 'P(Ruin)', tooltip: 'Probability of account ruin', colorClass: probRuin > 0.1 ? 'negative' : 'neutral' as const },
     ];
   });
+
+  private mcNumber(mc: MonteCarlo, snakeKey: string, camelKey: string): number {
+    const raw = mc as unknown as Record<string, unknown>;
+    const value = raw[snakeKey] ?? raw[camelKey] ?? 0;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+  }
 }

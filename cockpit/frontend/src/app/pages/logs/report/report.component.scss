@@ -46,12 +46,20 @@
     gap: 4px;
   }
 
+  .disabled-chip-wrap {
+    display: inline-flex;
+  }
+
   ::ng-deep .chip-positive .mdc-evolution-chip__text-label {
     color: var(--ab-profit, #22c55e) !important;
   }
 
   ::ng-deep .chip-negative .mdc-evolution-chip__text-label {
     color: var(--ab-loss, #ef4444) !important;
+  }
+
+  ::ng-deep .chip-empty .mdc-evolution-chip__text-label {
+    color: var(--ab-text-secondary, #8a8a8a) !important;
   }
 }
 

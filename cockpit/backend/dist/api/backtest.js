@@ -1,7 +1,7 @@
 /** Backtest API — config defaults, symbols, scripts, and execution. */
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { getSettings } from '../config.js';
@@ -50,7 +50,7 @@ const YAHOO_SYMBOLS = [
     { symbol: 'GOOG', label: 'GOOG', group: 'Stocks' },
 ];
 const SAFE_SYMBOL = /^[\w.\-/]+$/;
-const SAFE_SCRIPT = /^[\w\-.]+\.js$/;
+const SAFE_SCRIPT = /^[\w./-]+\.js$/;
 // ── Helpers ─────────────────────────────────────────────────────────────────
 function loadInstruments(path) {
     if (!existsSync(path))
@@ -64,6 +64,53 @@ function loadInstruments(path) {
 }
 function resolvePeriod(tv) {
     return TIMEFRAME_MAP[tv] ?? 'OneMinute';
+}
+function safeScriptPath(rel) {
+    return SAFE_SCRIPT.test(rel) && !rel.includes('..') && !rel.includes('\\') && !rel.startsWith('/');
+}
+function walkJs(dir, acc = [], prefix = '') {
+    if (!existsSync(dir))
+        return acc;
+    for (const item of readdirSync(dir)) {
+        if (item.startsWith('__'))
+            continue;
+        const full = resolve(dir, item);
+        const rel = prefix ? `${prefix}/${item}` : item;
+        if (statSync(full).isDirectory())
+            walkJs(full, acc, rel);
+        else if (item.endsWith('.js'))
+            acc.push(rel);
+    }
+    return acc;
+}
+function readPineDeclKind(file) {
+    try {
+        const source = readFileSync(file, 'utf-8');
+        const match = /PINE_DECL_KIND\s*=\s*["'](strategy|indicator|library)["']/.exec(source);
+        return match?.[1] ?? null;
+    }
+    catch {
+        return null;
+    }
+}
+function listStrategyScripts(root) {
+    const jsDir = resolve(root, 'scripts/pines/js');
+    return walkJs(jsDir)
+        .filter(rel => rel !== 'pine-runtime.js')
+        .filter(rel => !rel.includes('/'))
+        .filter(rel => safeScriptPath(rel))
+        .filter(rel => readPineDeclKind(resolve(jsDir, rel)) === 'strategy')
+        .sort();
+}
+function validateStrategyScript(root, strategy) {
+    if (!strategy)
+        return null;
+    if (!safeScriptPath(strategy))
+        return `Invalid script: ${strategy}`;
+    const scripts = new Set(listStrategyScripts(root));
+    if (!scripts.has(strategy))
+        return `Strategy script is not available: ${strategy}`;
+    return null;
 }
 /**
  * Spawn cwd for the platform CLI processes. The cockpit/backend folder owns
@@ -105,11 +152,7 @@ backtest.get('/backtest/config', (c) => {
         yahoo: YAHOO_SYMBOLS,
         mt5: loadInstruments(resolve(root, 'scripts/platforms/metatrader5/config/instruments.json')),
     };
-    const jsDir = resolve(root, 'scripts/pines/js');
-    let scripts = [];
-    if (existsSync(jsDir)) {
-        scripts = readdirSync(jsDir).filter(f => f.endsWith('.js') && !f.startsWith('__')).sort();
-    }
+    const scripts = listStrategyScripts(root);
     const sessions = [
         { value: 'always', label: 'Always — no filter, 24/7' },
         { value: 'strict', label: 'Strict — London 09-10 + NY 15:30-16:30 UTC' },
@@ -134,8 +177,6 @@ backtest.post('/backtest/run', async (c) => {
         if (!SAFE_SYMBOL.test(sym))
             return c.json({ error: `Invalid symbol: ${sym}` }, 400);
     }
-    if (req.strategy && !SAFE_SCRIPT.test(req.strategy))
-        return c.json({ error: `Invalid script: ${req.strategy}` }, 400);
     if (req.session && !SESSIONS.has(req.session))
         return c.json({ error: `Invalid session: ${req.session}` }, 400);
     const period = req.period ?? '1m';
@@ -146,6 +187,9 @@ backtest.post('/backtest/run', async (c) => {
     // packages.)
     const s = getSettings();
     const root = s.workspaceRoot;
+    const strategyError = validateStrategyScript(root, req.strategy);
+    if (strategyError)
+        return c.json({ error: strategyError }, 400);
     const cwd = backendCwd();
     const cmd = buildCmd(req, root);
     return new Promise((resolveP) => {
@@ -243,9 +287,6 @@ backtest.post('/backtest/run/start', async (c) => {
         if (!SAFE_SYMBOL.test(sym))
             return c.json({ error: `Invalid symbol: ${sym}` }, 400);
     }
-    if (req.strategy && !SAFE_SCRIPT.test(req.strategy)) {
-        return c.json({ error: `Invalid script: ${req.strategy}` }, 400);
-    }
     if (req.session && !SESSIONS.has(req.session)) {
         return c.json({ error: `Invalid session: ${req.session}` }, 400);
     }
@@ -258,6 +299,9 @@ backtest.post('/backtest/run/start', async (c) => {
         return c.json({ error: `Invalid source: ${req.source}` }, 400);
     }
     const s = getSettings();
+    const strategyError = validateStrategyScript(s.workspaceRoot, req.strategy);
+    if (strategyError)
+        return c.json({ error: strategyError }, 400);
     const cwd = backendCwd();
     const cmd = buildCmd(req, s.workspaceRoot);
     const runId = generateRunId();

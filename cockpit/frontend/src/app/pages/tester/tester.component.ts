@@ -11,6 +11,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { MatInputModule } from '@angular/material/input';
 import { MatChipsModule } from '@angular/material/chips';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
@@ -31,6 +32,17 @@ interface ModeOption {
   help?: string;
 }
 
+type InstrumentOption = BacktestConfigResponse['symbols'][string][number];
+
+interface InstrumentGroupOption {
+  value: string;
+  label: string;
+  count: number;
+}
+
+const ALL_INSTRUMENT_GROUP = '__all';
+const EMPTY_INSTRUMENT_GROUP = '__empty';
+
 /**
  * Bars-per-day per timeframe — used by the range-to-count converter.
  * Mirrors the heuristic in `cockpit/backend/src/api/simulator.ts` (`TF_TO_YAHOO`).
@@ -48,7 +60,7 @@ const TIMEFRAME_BARS_PER_DAY: Record<string, number> = {
     CommonModule, FormsModule, RouterLink,
     MatCardModule, MatButtonModule, MatIconModule,
     MatFormFieldModule, MatSelectModule, MatInputModule,
-    MatChipsModule, MatProgressBarModule, MatTooltipModule,
+    MatChipsModule, MatCheckboxModule, MatProgressBarModule, MatTooltipModule,
   ],
   template: `
     <div class="page-header">
@@ -111,27 +123,106 @@ const TIMEFRAME_BARS_PER_DAY: Record<string, number> = {
           @if (mode() === 'manual') { Manual mode allows one instrument. }
           @else { Pick one or more instruments. }
         </p>
-        <mat-form-field appearance="outline" class="full-width">
-          <mat-label>{{ mode() === 'manual' ? 'Symbol' : 'Symbols' }}</mat-label>
-          @if (mode() === 'manual') {
-            <mat-select
-              [ngModel]="symbolSingle()"
-              (ngModelChange)="symbolSingle.set($event)">
-              @for (sym of availableSymbols(); track sym.symbol) {
-                <mat-option [value]="sym.symbol">{{ sym.label }}</mat-option>
+        <div class="instrument-picker">
+          <div class="instrument-toolbar">
+            <mat-form-field appearance="outline" class="instrument-search">
+              <mat-label>Search instruments</mat-label>
+              <mat-icon matPrefix>search</mat-icon>
+              <input matInput
+                [ngModel]="instrumentQuery()"
+                (ngModelChange)="instrumentQuery.set($event)">
+              @if (instrumentQuery()) {
+                <button mat-icon-button matSuffix type="button"
+                        aria-label="Clear search"
+                        (click)="instrumentQuery.set('')">
+                  <mat-icon>close</mat-icon>
+                </button>
               }
-            </mat-select>
-          } @else {
-            <mat-select
-              [ngModel]="symbolMulti()"
-              (ngModelChange)="symbolMulti.set($event)"
-              multiple>
-              @for (sym of availableSymbols(); track sym.symbol) {
-                <mat-option [value]="sym.symbol">{{ sym.label }}</mat-option>
+            </mat-form-field>
+
+            <div class="instrument-actions">
+              <span class="instrument-count">
+                <strong>{{ selectedInstrumentCount() }}</strong>
+                <small>{{ mode() === 'manual' ? 'selected' : 'selected' }}</small>
+              </span>
+              @if (mode() !== 'manual') {
+                <button mat-stroked-button type="button"
+                        (click)="selectVisibleInstruments()"
+                        [disabled]="filteredSymbols().length === 0">
+                  <mat-icon>playlist_add_check</mat-icon>
+                  Select visible
+                </button>
               }
-            </mat-select>
+              <button mat-stroked-button type="button"
+                      (click)="clearInstruments()"
+                      [disabled]="selectedInstrumentCount() === 0">
+                <mat-icon>backspace</mat-icon>
+                Clear
+              </button>
+            </div>
+          </div>
+
+          @if (instrumentGroups().length > 0) {
+            <mat-chip-listbox class="instrument-groups"
+              [ngModel]="instrumentGroup()"
+              (ngModelChange)="setInstrumentGroup($event)"
+              hideSingleSelectionIndicator>
+              <mat-chip-option [value]="allInstrumentGroupValue">
+                All {{ availableSymbols().length }}
+              </mat-chip-option>
+              @for (group of instrumentGroups(); track group.value) {
+                <mat-chip-option [value]="group.value">
+                  {{ group.label }} {{ group.count }}
+                </mat-chip-option>
+              }
+            </mat-chip-listbox>
           }
-        </mat-form-field>
+
+          @if (selectedSymbolOptions().length > 0) {
+            <div class="selected-instruments" aria-label="Selected instruments">
+              @for (sym of selectedSymbolOptions(); track sym.symbol) {
+                <button type="button" class="selected-instrument"
+                        (click)="removeInstrument(sym.symbol)">
+                  <span>{{ sym.label }}</span>
+                  <mat-icon>close</mat-icon>
+                </button>
+              }
+            </div>
+          }
+
+          <div class="instrument-list" role="listbox" [attr.aria-multiselectable]="mode() !== 'manual'">
+            @for (sym of filteredSymbols(); track sym.symbol) {
+              <button type="button" class="instrument-row"
+                      role="option"
+                      [class.selected]="selectedSymbolSet().has(sym.symbol)"
+                      [attr.aria-selected]="selectedSymbolSet().has(sym.symbol)"
+                      (click)="toggleInstrument(sym.symbol)">
+                @if (mode() === 'manual') {
+                  <mat-icon class="row-check">
+                    {{ selectedSymbolSet().has(sym.symbol) ? 'radio_button_checked' : 'radio_button_unchecked' }}
+                  </mat-icon>
+                } @else {
+                  <mat-checkbox
+                    [checked]="selectedSymbolSet().has(sym.symbol)"
+                    (click)="$event.stopPropagation()"
+                    (change)="toggleInstrument(sym.symbol)" />
+                }
+                <span class="instrument-main">
+                  <strong>{{ sym.symbol }}</strong>
+                  <small>{{ sym.label }}</small>
+                </span>
+                @if (sym.group) {
+                  <span class="instrument-group-label">{{ sym.group }}</span>
+                }
+              </button>
+            } @empty {
+              <div class="empty-instruments">
+                <mat-icon>search_off</mat-icon>
+                <span>No instruments found</span>
+              </div>
+            }
+          </div>
+        </div>
       </section>
 
       <!-- Step 4 — Metadata -->
@@ -390,7 +481,130 @@ const TIMEFRAME_BARS_PER_DAY: Record<string, number> = {
       font-size: 10px; padding: 1px 6px; border-radius: 6px;
       background: rgba(255,167,38,0.2); color: #ffb74d; text-transform: uppercase;
     }
-    .full-width { width: 100%; max-width: 480px; }
+    .instrument-picker {
+      display: grid;
+      gap: 12px;
+      max-width: 980px;
+    }
+    .instrument-toolbar {
+      display: grid;
+      grid-template-columns: minmax(240px, 1fr) auto;
+      gap: 12px;
+      align-items: start;
+    }
+    .instrument-search { width: 100%; }
+    .instrument-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      min-height: 56px;
+      flex-wrap: wrap;
+    }
+    .instrument-actions button { white-space: nowrap; }
+    .instrument-count {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: rgba(255,255,255,0.05);
+      color: var(--ab-text-secondary);
+      min-height: 36px;
+    }
+    .instrument-count strong { color: var(--ab-text); font-size: 16px; }
+    .instrument-count small { font-size: 12px; }
+    .instrument-groups {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .selected-instruments {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      min-height: 28px;
+      max-height: 82px;
+      overflow: auto;
+      padding-right: 4px;
+    }
+    .selected-instrument {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: min(100%, 280px);
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(76,175,80,0.38);
+      background: rgba(76,175,80,0.12);
+      color: #b7e4bd;
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .selected-instrument span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .selected-instrument mat-icon { font-size: 16px; width: 16px; height: 16px; flex: 0 0 auto; }
+    .instrument-list {
+      display: grid;
+      gap: 6px;
+      max-height: 340px;
+      overflow: auto;
+      padding: 4px;
+      border: 1px solid var(--ab-border, rgba(255,255,255,0.1));
+      border-radius: 8px;
+      background: rgba(0,0,0,0.18);
+    }
+    .instrument-row {
+      display: grid;
+      grid-template-columns: 28px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      min-height: 52px;
+      padding: 8px 10px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      background: rgba(255,255,255,0.02);
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .instrument-row:hover { background: rgba(255,255,255,0.05); border-color: rgba(148,163,184,0.32); }
+    .instrument-row.selected { background: rgba(59,130,246,0.12); border-color: rgba(147,197,253,0.62); }
+    .instrument-main { display: grid; gap: 2px; min-width: 0; }
+    .instrument-main strong,
+    .instrument-main small {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .instrument-main strong { font-size: 13px; font-weight: 600; }
+    .instrument-main small { color: var(--ab-text-secondary); font-size: 12px; }
+    .instrument-group-label {
+      max-width: 150px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      padding: 3px 7px;
+      border-radius: 5px;
+      background: rgba(255,255,255,0.06);
+      color: var(--ab-text-secondary);
+      font-size: 11px;
+    }
+    .row-check { color: #93c5fd; }
+    .empty-instruments {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 96px;
+      color: var(--ab-text-secondary);
+      font-size: 13px;
+    }
     .meta-grid {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;
     }
@@ -418,6 +632,12 @@ const TIMEFRAME_BARS_PER_DAY: Record<string, number> = {
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     .ok { color: var(--ab-profit, #4caf50); margin-right: 6px; }
     .loss { color: var(--ab-loss, #ef5350); margin-right: 6px; }
+    @media (max-width: 760px) {
+      .instrument-toolbar { grid-template-columns: 1fr; }
+      .instrument-actions { justify-content: flex-start; min-height: 0; }
+      .instrument-row { grid-template-columns: 28px minmax(0, 1fr); }
+      .instrument-group-label { grid-column: 2; justify-self: start; max-width: 100%; }
+    }
   `,
 })
 export class TesterComponent implements OnInit {
@@ -425,6 +645,7 @@ export class TesterComponent implements OnInit {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private injector = inject(Injector);
+  protected readonly allInstrumentGroupValue = ALL_INSTRUMENT_GROUP;
 
   /** localStorage key for form persistence — bump suffix when the schema changes. */
   private static readonly STORAGE_KEY = 'arpabox.tester.form.v1';
@@ -453,6 +674,8 @@ export class TesterComponent implements OnInit {
   // Step 3 — instruments
   protected symbolSingle = signal<string>('');
   protected symbolMulti = signal<string[]>([]);
+  protected instrumentQuery = signal('');
+  protected instrumentGroup = signal(ALL_INSTRUMENT_GROUP);
 
   // Step 4 — metadata
   protected timeframe = signal('1H');
@@ -496,6 +719,39 @@ export class TesterComponent implements OnInit {
   protected scripts = computed(() => this.config()?.scripts ?? []);
   protected rangePeriods = computed(() => this.config()?.range_periods ?? ['1mo', '3mo', '6mo', '1y', '2y', '5y']);
   protected availableSymbols = computed(() => this.config()?.symbols?.[this.source()] ?? []);
+  protected selectedSymbolSet = computed(() => new Set(this.finalSymbols()));
+  protected selectedInstrumentCount = computed(() => this.finalSymbols().length);
+  protected instrumentGroups = computed<InstrumentGroupOption[]>(() => {
+    const counts = new Map<string, InstrumentGroupOption>();
+    for (const sym of this.availableSymbols()) {
+      const raw = sym.group?.trim() || '';
+      const value = raw ? raw : EMPTY_INSTRUMENT_GROUP;
+      const existing = counts.get(value);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        counts.set(value, { value, label: raw || 'Other', count: 1 });
+      }
+    }
+    return [...counts.values()].sort((a, b) => a.label.localeCompare(b.label));
+  });
+  protected filteredSymbols = computed(() => {
+    const query = this.instrumentQuery().trim().toLowerCase();
+    const group = this.instrumentGroup();
+    return this.availableSymbols().filter((sym) => {
+      const rawGroup = sym.group?.trim() || '';
+      const groupValue = rawGroup ? rawGroup : EMPTY_INSTRUMENT_GROUP;
+      const matchesGroup = group === ALL_INSTRUMENT_GROUP || groupValue === group;
+      if (!matchesGroup) return false;
+      if (!query) return true;
+      return [sym.symbol, sym.label, rawGroup]
+        .some(value => value.toLowerCase().includes(query));
+    });
+  });
+  protected selectedSymbolOptions = computed<InstrumentOption[]>(() => {
+    const bySymbol = new Map(this.availableSymbols().map(sym => [sym.symbol, sym]));
+    return this.finalSymbols().map(symbol => bySymbol.get(symbol) ?? { symbol, label: symbol, group: '' });
+  });
 
   protected summarizedSymbols = computed(() => {
     const syms = this.finalSymbols();
@@ -673,13 +929,13 @@ export class TesterComponent implements OnInit {
       const symParam = this.mode() === 'manual'
         ? this.symbolSingle()
         : this.symbolMulti().join(',');
-      const params: Record<string, string> = {
+      const params: Record<string, string | null> = {
         mode: this.mode(),
         source: this.source(),
         tf: this.timeframe(),
+        symbol: symParam || null,
+        strategy: this.mode() === 'bot' && this.strategy() ? this.strategy() : null,
       };
-      if (symParam) params['symbol'] = symParam;
-      if (this.mode() === 'bot' && this.strategy()) params['strategy'] = this.strategy();
       this.router.navigate([], {
         relativeTo: this.route,
         queryParams: params,
@@ -726,6 +982,8 @@ export class TesterComponent implements OnInit {
     const opt = this.sources().find(s => s.id === id);
     if (!opt?.enabled || !this.sourceAllowedForMode(id)) return;
     this.source.set(id);
+    this.instrumentQuery.set('');
+    this.instrumentGroup.set(ALL_INSTRUMENT_GROUP);
     // Symbol catalogues differ per source: reset the picker so the user
     // sees the new list and the validation flags “pick one” again.
     this.symbolSingle.set('');
@@ -737,6 +995,47 @@ export class TesterComponent implements OnInit {
     // mode also accepts every source — the per-source range capabilities are
     // surfaced separately by `range_capabilities` from /backtest/config.
     return true;
+  }
+
+  protected setInstrumentGroup(value: string | null): void {
+    this.instrumentGroup.set(value || ALL_INSTRUMENT_GROUP);
+  }
+
+  protected toggleInstrument(symbol: string): void {
+    if (this.mode() === 'manual') {
+      this.symbolSingle.set(symbol);
+      return;
+    }
+
+    const selected = new Set(this.symbolMulti());
+    if (selected.has(symbol)) selected.delete(symbol);
+    else selected.add(symbol);
+    this.symbolMulti.set([...selected]);
+  }
+
+  protected removeInstrument(symbol: string): void {
+    if (this.mode() === 'manual') {
+      if (this.symbolSingle() === symbol) this.symbolSingle.set('');
+      return;
+    }
+    this.symbolMulti.set(this.symbolMulti().filter(item => item !== symbol));
+  }
+
+  protected clearInstruments(): void {
+    this.symbolSingle.set('');
+    this.symbolMulti.set([]);
+  }
+
+  protected selectVisibleInstruments(): void {
+    if (this.mode() === 'manual') {
+      const first = this.filteredSymbols()[0];
+      if (first) this.symbolSingle.set(first.symbol);
+      return;
+    }
+
+    const selected = new Set(this.symbolMulti());
+    for (const sym of this.filteredSymbols()) selected.add(sym.symbol);
+    this.symbolMulti.set([...selected]);
   }
 
   protected run(): void {

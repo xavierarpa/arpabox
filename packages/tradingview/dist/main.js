@@ -10,7 +10,7 @@ import { analyzeMulti } from './analyzer.js';
 import { scan, scanReport } from './scanner.js';
 import { backtestComparison } from './backtester.js';
 import { getLatestPrice } from './data.js';
-import { makeRunPine } from './runtime/pine-adapter.js';
+import { buildRunPineOptions, makeRunPine } from './runtime/pine-adapter.js';
 function formatAnalysis(r) {
     const trend = r.trend === 'BULLISH' ? '🟢 BULLISH' : r.trend === 'BEARISH' ? '🔴 BEARISH' : '⚪ UNDEFINED';
     const lines = [
@@ -71,10 +71,27 @@ program
     .command('backtest')
     .description('Run backtest comparison on symbols')
     .argument('<symbols...>', 'Symbols to backtest')
-    .option('-p, --period <period>', 'Data period', '5y')
+    .option('-p, --period <period>', 'Candle period (OneMinute, OneHour, OneDay, ...)', 'OneDay')
+    .option('-c, --count <count>', 'Number of candles per symbol', (v) => Number(v), 1000)
+    .option('--strategy <file>', 'Strategy JS file under scripts/pines/js/', 'ArpaBox_Strategy.js')
+    .option('--capital <n>', 'Initial capital', (v) => Number(v))
+    .option('--risk-pct <n>', 'Risk per trade as fraction', (v) => Number(v))
+    .option('--max-trades <n>', 'Max concurrent trades', (v) => Number(v))
+    .option('--session <s>', 'Session filter (always|strict|extended)', 'always')
+    .option('--no-cache', 'Skip candle cache (no-op for now)')
+    .option('--range-period <p>', 'Yahoo-style lookback period')
+    .option('--from <date>', 'Date range start')
+    .option('--to <date>', 'Date range end')
     .action(async (symbols, opts) => {
-    const runPine = getRunPine();
-    const table = await backtestComparison(symbols, runPine, { period: opts.period });
+    const runPine = makeRunPine(opts.strategy, buildRunPineOptions(opts));
+    const table = await backtestComparison(symbols, runPine, {
+        period: opts.period,
+        count: opts.count,
+        rangePeriod: opts.rangePeriod,
+        start: opts.from,
+        end: opts.to,
+        initialCapital: opts.capital,
+    });
     console.log(table);
 });
 program

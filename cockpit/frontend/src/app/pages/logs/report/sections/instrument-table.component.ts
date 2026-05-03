@@ -133,14 +133,14 @@ export class InstrumentTableComponent {
     const sort = this.sortState();
     const rows: Row[] = Object.entries(data).map(([symbol, s]) => ({
       symbol,
-      trades: s.metrics.total_trades,
-      winRate: (s.metrics.win_rate ?? 0) * 100,
-      netPnl: s.metrics.net_pnl ?? 0,
-      profitFactor: s.metrics.profit_factor ?? 0,
-      sharpe: s.metrics.sharpe_ratio ?? 0,
-      maxDd: s.metrics.max_drawdown_pct ?? 0,
-      expectancy: s.metrics.expectancy ?? 0,
-      riskOfRuin: s.metrics.risk_of_ruin ?? 0,
+      trades: this.metricNumber(s.metrics, 'total_trades', 'totalTrades'),
+      winRate: this.metricNumber(s.metrics, 'win_rate', 'winRate') * 100,
+      netPnl: this.metricNumber(s.metrics, 'net_pnl', 'netPnl'),
+      profitFactor: this.metricNumber(s.metrics, 'profit_factor', 'profitFactor'),
+      sharpe: this.metricNumber(s.metrics, 'sharpe_ratio', 'sharpeRatio'),
+      maxDd: this.metricNumber(s.metrics, 'max_drawdown_pct', 'maxDrawdownPct'),
+      expectancy: this.metricNumber(s.metrics, 'expectancy', 'expectancy'),
+      riskOfRuin: this.metricNumber(s.metrics, 'risk_of_ruin', 'riskOfRuin'),
     }));
     return this.applySorting(rows, sort);
   });
@@ -159,5 +159,12 @@ export class InstrumentTableComponent {
       if (typeof va === 'string') return dir * va.localeCompare(vb as string);
       return dir * ((va as number) - (vb as number));
     });
+  }
+
+  private metricNumber(metrics: InstrumentSummary['metrics'], snakeKey: string, camelKey: string): number {
+    const raw = metrics as unknown as Record<string, unknown>;
+    const value = raw[snakeKey] ?? raw[camelKey] ?? 0;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
   }
 }

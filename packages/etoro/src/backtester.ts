@@ -20,6 +20,8 @@ import {
   monteCarloEquity,
   generateReport,
   generateConsolidatedReport,
+  normalizePineRuntimeTrades,
+  saveBacktestCandles,
 } from '@arpabox/core';
 import { EtoroClient } from './lib/client.js';
 import { loadConfig, type AppConfig } from './config.js';
@@ -97,7 +99,7 @@ export async function runBacktest(
   runPine: PineEngineRunFn,
   client: EtoroClient,
   instrumentMap: Map<string, number>,
-  opts: { period?: string; count?: number; cfg?: AppConfig; outputDir?: string } = {},
+  opts: { period?: string; count?: number; initialCapital?: number; cfg?: AppConfig; outputDir?: string } = {},
 ): Promise<EtoroBacktestOutput> {
   const config = opts.cfg ?? loadConfig();
   const period = opts.period ?? 'OneHour';
@@ -120,11 +122,12 @@ export async function runBacktest(
     o: c.open, h: c.high, l: c.low, c: c.close, v: c.volume, t: c.timestamp,
   }));
   const pineResult = runPine(candleDicts);
+  const trades = normalizePineRuntimeTrades(pineResult.trades);
   const equity = pineResult.equityCurve;
-  const initialCapital = config.backtest.initial_capital ?? 10_000;
+  const initialCapital = opts.initialCapital ?? config.backtest.initial_capital ?? 10_000;
 
   const btResult: BacktestResult = {
-    trades: pineResult.trades as BacktestResult['trades'],
+    trades,
     equityCurve: equity,
     initialCapital,
   };
@@ -145,6 +148,7 @@ export async function runBacktest(
   if (opts.outputDir) {
     reportDir = resolve(opts.outputDir, symbol);
     mkdirSync(reportDir, { recursive: true });
+    saveBacktestCandles(candles, reportDir);
     generateReport(btResult, reportDir, config.backtest.monte_carlo_iterations ?? 1000);
   }
 
@@ -160,7 +164,7 @@ export async function runBacktest(
 export async function backtestComparison(
   symbols: string[],
   runPine: PineEngineRunFn,
-  opts: { period?: string; count?: number; cfg?: AppConfig } = {},
+  opts: { period?: string; count?: number; initialCapital?: number; cfg?: AppConfig } = {},
 ): Promise<string> {
   const cfg = opts.cfg ?? loadConfig();
   if (!cfg.keys.apiKey || (!cfg.keys.userKeyDemo && !cfg.keys.userKeyReal)) {
@@ -208,7 +212,7 @@ export async function backtestComparison(
   }
   console.log(`[arpabox] progress=${symbols.length}/${symbols.length}`);
 
-  generateConsolidatedReport(runDir, opts.period ?? 'OneHour', symbols.length);
+  generateConsolidatedReport(runDir, opts.period ?? 'OneHour', opts.count ?? 0);
 
   return rows.join('\n');
 }

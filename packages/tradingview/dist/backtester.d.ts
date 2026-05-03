@@ -11,13 +11,21 @@ export interface BacktestOutput {
 }
 export declare function runBacktest(symbol: string, runPine: PineEngineRunFn, opts?: {
     period?: string;
+    count?: number;
+    rangePeriod?: string;
     start?: string;
     end?: string;
+    initialCapital?: number;
     cfg?: ToolsConfig;
     outputDir?: string;
 }): Promise<BacktestOutput>;
 export declare function backtestComparison(symbols: string[], runPine: PineEngineRunFn, opts?: {
     period?: string;
+    count?: number;
+    rangePeriod?: string;
+    start?: string;
+    end?: string;
+    initialCapital?: number;
     cfg?: ToolsConfig;
 }): Promise<string>;
 //# sourceMappingURL=backtester.d.ts.map

@@ -30,6 +30,28 @@ function deriveTradeStats(trades) {
     }
     return { sl_moved_to_be: beCount, sl_trailed: trailCount };
 }
+function deriveRunDateRange(runDir) {
+    let dateStart = null;
+    let dateEnd = null;
+    for (const child of readdirSync(runDir, { withFileTypes: true })) {
+        if (!child.isDirectory())
+            continue;
+        const candlesFile = join(runDir, child.name, 'candles.json');
+        if (!existsSync(candlesFile))
+            continue;
+        const candles = JSON.parse(readFileSync(candlesFile, 'utf-8'));
+        const first = candles[0]?.t;
+        const last = candles[candles.length - 1]?.t;
+        if (typeof first === 'string' && (!dateStart || first < dateStart))
+            dateStart = first;
+        if (typeof last === 'string' && (!dateEnd || last > dateEnd))
+            dateEnd = last;
+    }
+    return {
+        ...(dateStart ? { date_start: dateStart } : {}),
+        ...(dateEnd ? { date_end: dateEnd } : {}),
+    };
+}
 export function generateReport(result, outputDir, mcIterations = 10_000) {
     mkdirSync(outputDir, { recursive: true });
     // Derive PnL from source fields
@@ -148,6 +170,7 @@ export function generateConsolidatedReport(runDir, period, count) {
     // Aggregate trade stats
     const beCount = summaries.reduce((s, [, d]) => s + (d['trade_stats']?.sl_moved_to_be ?? 0), 0);
     const trailCount = summaries.reduce((s, [, d]) => s + (d['trade_stats']?.sl_trailed ?? 0), 0);
+    const dateRange = deriveRunDateRange(runDir);
     const consolidated = {
         instruments: summaries.length,
         period,
@@ -170,6 +193,7 @@ export function generateConsolidatedReport(runDir, period, count) {
             avg_sharpe_ratio: Math.round(avgSharpe * 100) / 100,
         },
         trade_stats: { sl_moved_to_be: beCount, sl_trailed: trailCount },
+        ...dateRange,
     };
     const outPath = join(runDir, 'summary.json');
     writeFileSync(outPath, JSON.stringify(consolidated, null, 2));

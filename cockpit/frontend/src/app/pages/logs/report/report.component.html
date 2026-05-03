@@ -28,13 +28,18 @@
         All
       </mat-chip-option>
       @for (sym of symbols(); track sym) {
-        @if (symbolHasTrades(sym)) {
-          <mat-chip-option [value]="sym" [ngClass]="symbolPnlClass(sym)" (click)="selectSymbol(sym)">
+        @if (symbolTradeCount(sym) > 0) {
+          <mat-chip-option
+            [value]="sym"
+            [class.chip-positive]="symbolPnlState(sym) === 'positive'"
+            [class.chip-negative]="symbolPnlState(sym) === 'negative'"
+            [matTooltip]="symbolChipTooltip(sym)"
+            (click)="selectSymbol(sym)">
             {{ sym }}
           </mat-chip-option>
         } @else {
-          <span [matTooltip]="'0 trades'">
-            <mat-chip-option [value]="sym" disabled>
+          <span class="disabled-chip-wrap" [matTooltip]="symbolChipTooltip(sym)">
+            <mat-chip-option [value]="sym" class="chip-empty" disabled>
               {{ sym }}
             </mat-chip-option>
           </span>
@@ -61,7 +66,7 @@
 
     <!-- Monte Carlo cards — only for symbol view with trades -->
     @if (currentInstrument(); as inst) {
-      @if (inst.metrics.total_trades > 0 && inst.monte_carlo; as mc) {
+      @if (instrumentTradeCount(inst) > 0 && inst.monte_carlo; as mc) {
         <app-monte-carlo-cards [monteCarlo]="mc" [initialCapital]="initialCapital()" />
       }
     }

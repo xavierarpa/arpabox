@@ -62,10 +62,23 @@ export async function fetchCandles(symbol, period = '5y', interval = '1d') {
         candles = resampleTo4h(candles);
     return candles;
 }
+export async function fetchCandlesCount(symbol, count = 1000, interval = '1d') {
+    const ticker = resolveTicker(symbol);
+    const fetchInterval = interval === '4h' ? '1h' : interval;
+    const rows = await fetchYfChart(ticker, subtractBars(count, interval), undefined, fetchInterval);
+    let candles = rows.map(toCandle).filter((c) => c != null);
+    if (interval === '4h')
+        candles = resampleTo4h(candles);
+    return candles.slice(-count);
+}
 export async function fetchCandlesRange(symbol, start, end, interval = '1d') {
     const ticker = resolveTicker(symbol);
-    const rows = await fetchYfChart(ticker, start, end, interval);
-    return rows.map(toCandle).filter((c) => c != null);
+    const fetchInterval = interval === '4h' ? '1h' : interval;
+    const rows = await fetchYfChart(ticker, start, end, fetchInterval);
+    let candles = rows.map(toCandle).filter((c) => c != null);
+    if (interval === '4h')
+        candles = resampleTo4h(candles);
+    return candles;
 }
 export async function getLatestPrice(symbol) {
     const ticker = resolveTicker(symbol);
@@ -106,20 +119,30 @@ export function resampleTo4h(candles) {
     }
     return result;
 }
+function subtractBars(count, interval) {
+    const minutesByInterval = {
+        '1m': 1, '2m': 2, '5m': 5, '15m': 15, '30m': 30,
+        '60m': 60, '1h': 60, '4h': 240, '1d': 1440, '1wk': 10080,
+    };
+    const minutes = minutesByInterval[interval] ?? 1440;
+    const spanMs = Math.max(count * minutes * 60_000 * 3, 5 * 86_400_000);
+    return new Date(Date.now() - spanMs).toISOString().slice(0, 10);
+}
 function subtractPeriod(period) {
     const now = new Date();
-    const match = period.match(/^(\d+)([dywm])$/i);
+    const match = period.match(/^(\d+)(mo|[dywm])$/i);
     if (!match)
         return new Date(now.getTime() - 5 * 365.25 * 86400_000).toISOString().slice(0, 10);
     const [, n, unit] = match;
     const num = Number(n);
-    switch (unit) {
+    switch (unit.toLowerCase()) {
         case 'd':
             now.setDate(now.getDate() - num);
             break;
         case 'w':
             now.setDate(now.getDate() - num * 7);
             break;
+        case 'mo':
         case 'm':
             now.setMonth(now.getMonth() - num);
             break;

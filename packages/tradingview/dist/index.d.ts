@@ -3,6 +3,7 @@ export { fetchCandles, fetchCandlesRange, getLatestPrice, resampleTo4h } from '.
 export { analyze, analyzeMulti, type AnalysisResult } from './analyzer.js';
 export { scan, scanReport, type ScanOptions } from './scanner.js';
 export { runBacktest, backtestComparison, type BacktestOutput } from './backtester.js';
-export { makeRunPine } from './runtime/pine-adapter.js';
+export { buildRunPineOptions, makeRunPine } from './runtime/pine-adapter.js';
+export type { RunPineControlOptions, RunPineOptions } from './runtime/pine-adapter.js';
 export { main } from './main.js';
 //# sourceMappingURL=index.d.ts.map

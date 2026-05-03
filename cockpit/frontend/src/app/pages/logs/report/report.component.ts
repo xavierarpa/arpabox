@@ -12,7 +12,6 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { NgClass } from '@angular/common';
 import { forkJoin } from 'rxjs';
 
 import { ApiService } from '../../../core/api.service';
@@ -20,6 +19,7 @@ import {
   BacktestSummary,
   DerivedTrade,
   InstrumentSummary,
+  InstrumentMetrics,
   StatConfig,
 } from '../../../shared/models/backtest.models';
 import { buildStatCards } from '../../../shared/utils/backtest-charts.util';
@@ -45,7 +45,6 @@ import { MonteCarloCardsComponent } from './sections/monte-carlo-cards.component
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
-    NgClass,
     MatButtonModule,
     MatIconModule,
     MatProgressBarModule,
@@ -88,13 +87,25 @@ export class ReportComponent implements OnInit {
   protected isSymbolView = computed(() => this.selectedSymbol() !== null);
   protected hasMultipleInstruments = computed(() => Object.keys(this.instrumentSummaries()).length > 1);
 
-  protected symbolHasTrades(sym: string): boolean {
-    return (this.instrumentSummaries()[sym]?.metrics?.total_trades ?? 0) > 0;
+  protected symbolTradeCount(sym: string): number {
+    const inst = this.instrumentSummaries()[sym];
+    if (inst) return this.instrumentTradeCount(inst);
+    return this.allTrades().filter(t => t.symbol === sym).length;
   }
 
-  protected symbolPnlClass(sym: string): string {
-    const pnl = this.instrumentSummaries()[sym]?.metrics?.net_pnl ?? 0;
-    return pnl > 0 ? 'chip-positive' : pnl < 0 ? 'chip-negative' : '';
+  protected symbolPnlState(sym: string): 'positive' | 'negative' | 'neutral' {
+    const pnl = this.symbolNetPnl(sym);
+    return pnl > 0 ? 'positive' : pnl < 0 ? 'negative' : 'neutral';
+  }
+
+  protected symbolChipTooltip(sym: string): string {
+    const trades = this.symbolTradeCount(sym);
+    if (trades === 0) return '0 trades — open instrument report';
+    return `${trades} trades — open instrument report`;
+  }
+
+  protected instrumentTradeCount(inst: InstrumentSummary): number {
+    return this.metricNumber(inst.metrics, 'total_trades', 'totalTrades');
   }
 
   protected trades = computed(() => {
@@ -187,23 +198,47 @@ export class ReportComponent implements OnInit {
     const m = inst.metrics;
     const mc = inst.monte_carlo;
     const ts = inst.trade_stats ?? { sl_moved_to_be: 0, sl_trailed: 0 };
-    const pf = Number.isFinite(m.profit_factor) ? m.profit_factor.toFixed(2) : '∞';
+    const totalTrades = this.metricNumber(m, 'total_trades', 'totalTrades');
+    const winRate = this.metricNumber(m, 'win_rate', 'winRate');
+    const netPnl = this.metricNumber(m, 'net_pnl', 'netPnl');
+    const profitFactor = this.metricNumber(m, 'profit_factor', 'profitFactor');
+    const expectancy = this.metricNumber(m, 'expectancy', 'expectancy');
+    const sharpeRatio = this.metricNumber(m, 'sharpe_ratio', 'sharpeRatio');
+    const maxDrawdownPct = this.metricNumber(m, 'max_drawdown_pct', 'maxDrawdownPct');
+    const kellyFraction = this.metricNumber(m, 'kelly_fraction', 'kellyFraction');
+    const riskOfRuin = this.metricNumber(m, 'risk_of_ruin', 'riskOfRuin');
+    const pf = Number.isFinite(profitFactor) ? profitFactor.toFixed(2) : '∞';
     const fmt = (v: number) => v >= 0 ? `+${v.toFixed(2)}` : v.toFixed(2);
     const cls = (v: number): 'positive' | 'negative' | 'neutral' =>
       v > 0 ? 'positive' : v < 0 ? 'negative' : 'neutral';
 
     return [
-      { value: `${m.total_trades}`, label: 'Total Trades', tooltip: 'Number of completed trades', colorClass: 'neutral' },
-      { value: `${(m.win_rate * 100).toFixed(1)}%`, label: 'Win Rate', tooltip: 'Percentage of profitable trades', colorClass: cls(m.win_rate - 0.5) },
-      { value: fmt(m.net_pnl), label: 'Net P&L', tooltip: 'Total profit or loss', colorClass: cls(m.net_pnl) },
+      { value: `${totalTrades}`, label: 'Total Trades', tooltip: 'Number of completed trades', colorClass: 'neutral' },
+      { value: `${(winRate * 100).toFixed(1)}%`, label: 'Win Rate', tooltip: 'Percentage of profitable trades', colorClass: cls(winRate - 0.5) },
+      { value: fmt(netPnl), label: 'Net P&L', tooltip: 'Total profit or loss', colorClass: cls(netPnl) },
       { value: pf, label: 'Profit Factor', tooltip: 'Gross profit / Gross loss', colorClass: 'neutral' },
-      { value: fmt(m.expectancy), label: 'Expectancy', tooltip: 'Average expected P&L per trade', colorClass: cls(m.expectancy) },
-      { value: m.sharpe_ratio.toFixed(2), label: 'Sharpe', tooltip: 'Risk-adjusted return', colorClass: 'neutral' },
-      { value: `${m.max_drawdown_pct.toFixed(2)}%`, label: 'Max DD %', tooltip: 'Maximum peak-to-trough decline', colorClass: 'negative' },
-      { value: m.kelly_fraction.toFixed(3), label: 'Kelly', tooltip: 'Kelly Criterion: optimal fraction to risk', colorClass: 'neutral' },
-      { value: m.risk_of_ruin.toFixed(2), label: 'Risk of Ruin', tooltip: 'Probability of account ruin', colorClass: m.risk_of_ruin > 0.5 ? 'negative' : 'neutral' },
+      { value: fmt(expectancy), label: 'Expectancy', tooltip: 'Average expected P&L per trade', colorClass: cls(expectancy) },
+      { value: sharpeRatio.toFixed(2), label: 'Sharpe', tooltip: 'Risk-adjusted return', colorClass: 'neutral' },
+      { value: `${maxDrawdownPct.toFixed(2)}%`, label: 'Max DD %', tooltip: 'Maximum peak-to-trough decline', colorClass: 'negative' },
+      { value: kellyFraction.toFixed(3), label: 'Kelly', tooltip: 'Kelly Criterion: optimal fraction to risk', colorClass: 'neutral' },
+      { value: riskOfRuin.toFixed(2), label: 'Risk of Ruin', tooltip: 'Probability of account ruin', colorClass: riskOfRuin > 0.5 ? 'negative' : 'neutral' },
       { value: `${ts.sl_moved_to_be}`, label: 'SL → BE', tooltip: 'SL moved to breakeven count', colorClass: 'neutral' },
       { value: `${ts.sl_trailed}`, label: 'SL Trailed', tooltip: 'SL trailed forward count', colorClass: 'neutral' },
     ];
+  }
+
+  private symbolNetPnl(sym: string): number {
+    const inst = this.instrumentSummaries()[sym];
+    if (inst) return this.metricNumber(inst.metrics, 'net_pnl', 'netPnl');
+    return this.allTrades()
+      .filter(t => t.symbol === sym)
+      .reduce((sum, trade) => sum + trade.pnl, 0);
+  }
+
+  private metricNumber(metrics: InstrumentMetrics, snakeKey: keyof InstrumentMetrics, camelKey: string): number {
+    const rawMetrics = metrics as unknown as Record<string, unknown>;
+    const value = rawMetrics[snakeKey] ?? rawMetrics[camelKey] ?? 0;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
   }
 }

@@ -3,25 +3,44 @@
  */
 import { resolve } from 'node:path';
 import { mkdirSync } from 'node:fs';
-import { computeMetrics, monteCarloEquity, generateReport, generateConsolidatedReport, } from '@arpabox/core';
-import { fetchCandles, fetchCandlesRange, resolveTicker } from './data.js';
+import { computeMetrics, monteCarloEquity, generateReport, generateConsolidatedReport, normalizePineRuntimeTrades, saveBacktestCandles, } from '@arpabox/core';
+import { fetchCandles, fetchCandlesCount, fetchCandlesRange } from './data.js';
 import { loadConfig } from './config.js';
+function resolveYahooInterval(period) {
+    switch (period) {
+        case 'OneMinute': return '1m';
+        case 'FiveMinutes': return '5m';
+        case 'FifteenMinutes': return '15m';
+        case 'ThirtyMinutes': return '30m';
+        case 'OneHour': return '1h';
+        case 'FourHours': return '4h';
+        case 'OneDay': return '1d';
+        case 'OneWeek': return '1wk';
+        default: return '1d';
+    }
+}
 export async function runBacktest(symbol, runPine, opts = {}) {
     const config = opts.cfg ?? loadConfig();
-    const ticker = resolveTicker(symbol);
+    const interval = resolveYahooInterval(opts.period);
     // Fetch candles
     const candles = opts.start && opts.end
-        ? await fetchCandlesRange(symbol, opts.start, opts.end, '1d')
-        : await fetchCandles(symbol, opts.period ?? '5y', '1d');
+        ? await fetchCandlesRange(symbol, opts.start, opts.end, interval)
+        : opts.rangePeriod
+            ? await fetchCandles(symbol, opts.rangePeriod, interval)
+            : await fetchCandlesCount(symbol, opts.count ?? 1000, interval);
+    if (candles.length === 0) {
+        throw new Error(`Yahoo Finance returned no candles for ${symbol} (period=${opts.period ?? 'OneDay'}, interval=${interval})`);
+    }
     // Run strategy via PineEngine adapter
     const candleDicts = candles.map((c) => ({
         o: c.open, h: c.high, l: c.low, c: c.close, v: c.volume, t: c.timestamp,
     }));
     const pineResult = runPine(candleDicts);
+    const trades = normalizePineRuntimeTrades(pineResult.trades);
     const equity = pineResult.equityCurve;
-    const initialCapital = config.backtest.initial_capital ?? 10_000;
+    const initialCapital = opts.initialCapital ?? config.backtest.initial_capital ?? 10_000;
     const btResult = {
-        trades: pineResult.trades,
+        trades,
         equityCurve: equity,
         initialCapital,
     };
@@ -35,6 +54,7 @@ export async function runBacktest(symbol, runPine, opts = {}) {
     if (opts.outputDir) {
         reportDir = resolve(opts.outputDir, symbol);
         mkdirSync(reportDir, { recursive: true });
+        saveBacktestCandles(candles, reportDir);
         generateReport(btResult, reportDir, config.backtest.monte_carlo_iterations ?? 1000);
     }
     return { result: btResult, metrics, monteCarlo, reportDir };
@@ -80,8 +100,8 @@ export async function backtestComparison(symbols, runPine, opts = {}) {
     }
     console.log(`[arpabox] progress=${symbols.length}/${symbols.length}`);
     // Consolidated report
-    const period = opts.period ?? '5y';
-    generateConsolidatedReport(runDir, period, symbols.length);
+    const period = opts.period ?? 'OneDay';
+    generateConsolidatedReport(runDir, period, opts.count ?? 0);
     return rows.join('\n');
 }
 //# sourceMappingURL=backtester.js.map

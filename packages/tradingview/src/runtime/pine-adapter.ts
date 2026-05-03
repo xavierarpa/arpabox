@@ -7,7 +7,7 @@
 // auto-generated CommonJS strategies under scripts/pines/js/.
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 
 import type { PineEngineRunFn, PineEngineResult } from '@arpabox/core';
 
@@ -59,7 +59,67 @@ interface PineRuntimeCtor {
 
 interface StrategyModule {
   pineMain: (rt: unknown) => void;
-  PINE_SETTINGS: { strategy?: string; indicator?: string; inputs: unknown[]; styles: unknown[] };
+  PINE_SETTINGS?: { strategy?: string; indicator?: string; inputs?: unknown[]; styles?: unknown[] };
+  PINE_DECL_KIND?: string;
+}
+
+export interface RunPineOptions {
+  initialCapital?: number;
+  pointValue?: number;
+  inputOverrides?: Record<string, unknown>;
+}
+
+export interface RunPineControlOptions {
+  capital?: unknown;
+  riskPct?: unknown;
+  maxTrades?: unknown;
+  session?: unknown;
+}
+
+function finiteNumber(value: unknown): number | undefined {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+export function buildRunPineOptions(opts: RunPineControlOptions): RunPineOptions {
+  const inputOverrides: Record<string, unknown> = {};
+  const riskPct = finiteNumber(opts.riskPct);
+  const maxTrades = finiteNumber(opts.maxTrades);
+  const capital = finiteNumber(opts.capital);
+  const session = typeof opts.session === 'string' ? opts.session : 'always';
+
+  if (riskPct != null) inputOverrides['Risk % per trade'] = riskPct * 100;
+  if (maxTrades != null) inputOverrides['Max trades/day'] = maxTrades;
+  if (session !== 'always') inputOverrides['Session Filter'] = true;
+
+  return {
+    initialCapital: capital,
+    inputOverrides,
+  };
+}
+
+function resolveStrategyPath(scriptsDir: string, strategyFile: string): string {
+  if (!/^[\w./-]+\.js$/.test(strategyFile) || strategyFile.includes('..') || strategyFile.includes('\\')) {
+    throw new Error(`Invalid strategy script path: ${strategyFile}`);
+  }
+  const full = resolve(scriptsDir, strategyFile);
+  const rel = relative(scriptsDir, full);
+  if (rel.startsWith('..') || isAbsolute(rel)) {
+    throw new Error(`Strategy script is outside scripts/pines/js: ${strategyFile}`);
+  }
+  return full;
+}
+
+function applyInputOverrides(inputs: unknown[], overrides?: Record<string, unknown>): unknown[] {
+  if (!overrides || Object.keys(overrides).length === 0) return inputs;
+  return inputs.map((input) => {
+    if (!input || typeof input !== 'object') return input;
+    const row = input as Record<string, unknown>;
+    const key = typeof row['key'] === 'string' ? row['key'] : '';
+    const title = typeof row['title'] === 'string' ? row['title'] : '';
+    const value = key in overrides ? overrides[key] : title in overrides ? overrides[title] : undefined;
+    return value === undefined ? row : { ...row, value };
+  });
 }
 
 /**
@@ -68,21 +128,34 @@ interface StrategyModule {
  * @param strategyFile - filename inside `scripts/pines/js/`, e.g.
  *   `ArpaBox_Strategy.js`. Defaults to the canonical ArpaBox strategy.
  */
-export function makeRunPine(strategyFile = 'ArpaBox_Strategy.js'): PineEngineRunFn {
+export function makeRunPine(strategyFile = 'ArpaBox_Strategy.js', options: RunPineOptions = {}): PineEngineRunFn {
   const scriptsDir = resolveScriptsDir();
   const runtimeMod = require(`${scriptsDir}/pine-runtime.js`) as { PineRuntime: PineRuntimeCtor };
-  const strategyMod = require(`${scriptsDir}/${strategyFile}`) as StrategyModule;
+  const strategyMod = require(resolveStrategyPath(scriptsDir, strategyFile)) as StrategyModule;
+  if (strategyMod.PINE_DECL_KIND !== 'strategy') {
+    throw new Error(`Pine script ${strategyFile} is ${strategyMod.PINE_DECL_KIND ?? 'untyped'}, not strategy.`);
+  }
+  if (typeof strategyMod.pineMain !== 'function') {
+    throw new Error(`Pine script ${strategyFile} does not export pineMain().`);
+  }
+  const rawInputs = Array.isArray(strategyMod.PINE_SETTINGS?.inputs)
+    ? strategyMod.PINE_SETTINGS.inputs
+    : [];
   const settings = {
-    indicator: strategyMod.PINE_SETTINGS.indicator ?? strategyMod.PINE_SETTINGS.strategy ?? 'ArpaBox',
-    inputs: strategyMod.PINE_SETTINGS.inputs,
-    styles: strategyMod.PINE_SETTINGS.styles,
+    indicator: strategyMod.PINE_SETTINGS?.strategy ?? strategyMod.PINE_SETTINGS?.indicator ?? 'ArpaBox',
+    inputs: applyInputOverrides(rawInputs, options.inputOverrides),
+    styles: Array.isArray(strategyMod.PINE_SETTINGS?.styles) ? strategyMod.PINE_SETTINGS.styles : [],
   };
 
   return (candleDicts: Record<string, unknown>[]): PineEngineResult => {
     // strategyMode=true tells the Strategy to actually record entries/exits
     // when pine2js-generated code calls strategy.entry/exit/close.
     // Without this flag, every backtest produces 0 trades.
-    const rt = new runtimeMod.PineRuntime(settings, { strategyMode: true });
+    const rt = new runtimeMod.PineRuntime(settings, {
+      strategyMode: true,
+      initialCapital: options.initialCapital,
+      pointValue: options.pointValue,
+    });
     const candles = (candleDicts as unknown as CandleDict[]).map(c => ({
       time: typeof c.t === 'string' ? Date.parse(c.t) / 1000 : c.t,
       open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v,
