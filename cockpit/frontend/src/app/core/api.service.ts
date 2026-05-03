@@ -577,8 +577,6 @@ export interface AlertFeedEntry {
 
 // ── Operate shared types ────────────────────────────────────────────────────
 
-export type OperateMode = 'paper' | 'demo' | 'real';
-
 export type OperateStatus =
   | 'idle'
   | 'starting'
@@ -591,7 +589,6 @@ export type OperateStatus =
 export interface OperateSessionSummary {
   id: string;
   accountId: string;
-  mode: OperateMode;
   status: OperateStatus;
   startedAt?: string;
   stoppedAt?: string;
@@ -613,7 +610,6 @@ export interface OperateSessionSummary {
 
 export interface CreateOperateSessionRequest {
   accountId: string;
-  mode: OperateMode;
   strategyFile: string;
   instruments: string[];
   risk: {

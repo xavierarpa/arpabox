@@ -106,12 +106,17 @@ interface AccountSnapshot {
       } @else {
         <div class="session-list">
           @for (s of sessions(); track s.id) {
-            <article class="session-card" [class.real]="s.mode === 'real'">
+            <article class="session-card" [class.real]="environmentFor(s.accountId) === 'real'">
               <header>
                 <span class="status-dot" [class]="'status-' + s.status"></span>
                 <span class="status-text">{{ s.status | uppercase }}</span>
-                <span class="mode-pill" [class]="'mode-' + s.mode">{{ s.mode | uppercase }}</span>
-                <span class="card-title">{{ s.strategyFile }}</span>
+                <span
+                  class="env-pill"
+                  [class.real]="environmentFor(s.accountId) === 'real'"
+                >{{ environmentFor(s.accountId) | uppercase }}</span>
+                <span class="card-title">
+                  {{ accountLabelFor(s.accountId) }} · {{ s.strategyFile }}
+                </span>
                 <span class="card-spacer"></span>
                 <button
                   mat-stroked-button
@@ -277,7 +282,7 @@ interface AccountSnapshot {
           @for (s of stoppedSessions(); track s.id) {
             <li>
               <span class="stopped-when">{{ s.stoppedAt | date:'shortTime' }}</span>
-              <span class="stopped-mode">{{ s.mode }}</span>
+              <span class="stopped-mode">{{ environmentFor(s.accountId) }}</span>
               <span class="stopped-strategy">{{ s.strategyFile }}</span>
               <span
                 class="stopped-pnl"
@@ -382,11 +387,11 @@ interface AccountSnapshot {
       &.status-error { background: var(--ab-loss); }
     }
     .status-text { font-size: 11px; font-weight: 600; letter-spacing: 0.5px; }
-    .mode-pill {
+    .env-pill {
       font-size: 10px; padding: 2px 8px; border-radius: 10px; font-weight: 600; letter-spacing: 0.4px;
       background: color-mix(in srgb, var(--ab-text-muted) 18%, transparent);
       color: var(--ab-text-secondary);
-      &.mode-real { background: var(--ab-loss-bg); color: var(--ab-loss); }
+      &.real { background: var(--ab-loss-bg); color: var(--ab-loss); }
     }
     .card-title { font-size: 13px; font-weight: 500; }
     .card-spacer { flex: 1; }
@@ -640,6 +645,16 @@ export class OperateComponent implements OnInit, OnDestroy {
 
   hasActiveSessionFor(accountId: string): boolean {
     return this.sessions().some((s) => s.accountId === accountId);
+  }
+
+  environmentFor(accountId: string): string {
+    return this.snapshots().find((s) => s.account.id === accountId)?.environment ?? 'unknown';
+  }
+
+  accountLabelFor(accountId: string): string {
+    return (
+      this.snapshots().find((s) => s.account.id === accountId)?.account.label || 'Unknown account'
+    );
   }
 
   openWizardForFirstReadwrite(): void {

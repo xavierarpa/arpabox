@@ -1,19 +1,18 @@
 /**
  * Operate API — autonomous trading sessions.
  *
- * Phase 2 slice A (wizard UI only): adds an in-memory session store and
- * POST /sessions / POST /sessions/:id/stop. No engine is wired yet — created
- * sessions stay in `starting` status until the user stops them. This lets the
- * frontend wizard be exercised end-to-end without misleading the user into
- * thinking trades are placed.
+ * Operate is real-trading only. The session always places live orders against
+ * the chosen account; whether those orders hit a demo or real broker is a
+ * property of the account itself, not a per-session toggle. There is no paper
+ * mode and no demo-vs-real selector here.
  *
- * See docs/planning/OPERATE_PAGE_DESIGN.md for the full plan.
+ * This module currently keeps sessions in memory only; the engine, persistence
+ * and order routing are wired in subsequent phases. See
+ * docs/planning/OPERATE_PAGE_DESIGN.md for the full plan.
  */
 
 import { Hono } from 'hono';
 import { randomUUID } from 'node:crypto';
-
-export type OperateMode = 'paper' | 'demo' | 'real';
 
 export type OperateStatus =
   | 'idle'
@@ -27,7 +26,6 @@ export type OperateStatus =
 export interface OperateSessionSummary {
   id: string;
   accountId: string;
-  mode: OperateMode;
   status: OperateStatus;
   startedAt?: string;
   stoppedAt?: string;
@@ -49,7 +47,6 @@ export interface OperateSessionSummary {
 
 export interface CreateOperateSessionBody {
   accountId: string;
-  mode: OperateMode;
   strategyFile: string;
   instruments: string[];
   risk: {
@@ -62,8 +59,8 @@ export interface CreateOperateSessionBody {
 const operate = new Hono();
 
 // In-memory store. Persistence to logs/operate/index.json arrives with the
-// engine work in Phase 2; for the wizard slice we only need a process-lifetime
-// store so the user can see the session they just created in the active list.
+// engine work; for now the store is process-lifetime so the user can see the
+// session they just created in the active list.
 const SESSIONS = new Map<string, OperateSessionSummary>();
 
 operate.get('/sessions', (c) => {
@@ -78,22 +75,14 @@ operate.post('/sessions', async (c) => {
     return c.json({ error: 'Invalid JSON body' }, 400);
   }
 
-  if (!body.accountId || !body.mode || !body.strategyFile) {
-    return c.json({ error: 'Missing required fields: accountId, mode, strategyFile' }, 400);
+  if (!body.accountId || !body.strategyFile) {
+    return c.json({ error: 'Missing required fields: accountId, strategyFile' }, 400);
   }
   if (!Array.isArray(body.instruments) || body.instruments.length === 0) {
     return c.json({ error: 'At least one instrument is required' }, 400);
   }
 
-  // Phase 2 slice A: only paper mode is allowed. Demo and real arrive in Phase 3/4.
-  if (body.mode !== 'paper') {
-    return c.json(
-      { error: 'Only paper mode is available in this build. Demo and real ship in Phase 3 / 4.' },
-      400,
-    );
-  }
-
-  // Reject more than one active session per account regardless of mode (design §5.3).
+  // Reject more than one active session per account (design §5.3).
   const existing = Array.from(SESSIONS.values()).find(
     (s) =>
       s.accountId === body.accountId &&
@@ -106,7 +95,6 @@ operate.post('/sessions', async (c) => {
   const session: OperateSessionSummary = {
     id: randomUUID(),
     accountId: body.accountId,
-    mode: body.mode,
     status: 'starting',
     startedAt: new Date().toISOString(),
     strategyFile: body.strategyFile,

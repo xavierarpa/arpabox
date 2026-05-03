@@ -4,31 +4,33 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { MatRadioModule } from '@angular/material/radio';
-import { MatChipsModule, MatChipInputEvent } from '@angular/material/chips';
+import { MatChipsModule } from '@angular/material/chips';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { FormsModule } from '@angular/forms';
+import { forkJoin } from 'rxjs';
 import {
   ApiService,
   CreateOperateSessionRequest,
-  OperateMode,
   OperateSessionSummary,
 } from '../../../core/api.service';
 import { PineFileInfo } from '../../pines/models/pine.models';
+import { ManualTradeInstrument } from '../../accounts/models/account.models';
 
 /**
- * Phase 2 slice A — wizard for creating an autonomous session.
+ * New autonomous session wizard.
  *
- * Only the `paper` mode is selectable in this build. The dialog gathers the
- * minimal config the engine will need (account, strategy, instruments, risk),
- * POSTs it to /api/operate/sessions and returns the created summary. No engine
- * is wired yet; the session lands in `starting` status until the user stops it.
+ * Operate is real-trading only — the account itself decides whether the broker
+ * environment is demo or real. There is no mode selector here. The session
+ * places live orders against the account.
+ *
+ * Instruments are loaded from the account's broker list (eToro instruments.json
+ * or MT5 watchlist) so the user can only pick symbols that the account can
+ * actually trade.
  */
 
 export interface NewSessionDialogData {
-  /** Pre-selected account from the eligible-accounts list. */
   presetAccountId: string;
   presetAccountLabel: string;
   presetPlatform: 'etoro' | 'mt5';
@@ -40,6 +42,11 @@ export interface NewSessionDialogResult {
   session?: OperateSessionSummary;
 }
 
+interface InstrumentGroup {
+  group: string;
+  items: ManualTradeInstrument[];
+}
+
 @Component({
   selector: 'app-new-session-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,7 +56,6 @@ export interface NewSessionDialogResult {
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
-    MatRadioModule,
     MatChipsModule,
     MatIconModule,
     MatProgressSpinnerModule,
@@ -63,35 +69,24 @@ export interface NewSessionDialogResult {
     </h2>
 
     <mat-dialog-content class="dialog-body">
-      <p class="hint">
-        Configure a paper-trading session on
-        <strong>{{ data.presetAccountLabel }}</strong> ({{ platformLabel }} ·
-        {{ data.presetEnvironment }}).
-      </p>
-
-      <!-- Mode -->
-      <section class="block">
-        <h3>Mode</h3>
-        <mat-radio-group [value]="mode()" (change)="mode.set($any($event.value))" class="mode-group">
-          <mat-radio-button value="paper">
-            <strong>Paper</strong>
-            <span class="mode-desc">Live data, simulated orders. Safe to try anywhere.</span>
-          </mat-radio-button>
-          <mat-radio-button value="demo" [disabled]="true" matTooltip="Demo trading ships in Phase 3">
-            <strong>Demo</strong>
-            <span class="mode-desc">Live data, demo broker orders.</span>
-          </mat-radio-button>
-          <mat-radio-button value="real" [disabled]="true" matTooltip="Real-money trading ships in Phase 4">
-            <strong>Real</strong>
-            <span class="mode-desc">Live data, REAL MONEY.</span>
-          </mat-radio-button>
-        </mat-radio-group>
-      </section>
+      <!-- Account summary -->
+      <div class="account-banner" [class.real]="data.presetEnvironment === 'real'">
+        <mat-icon>{{ data.presetPlatform === 'mt5' ? 'show_chart' : 'public' }}</mat-icon>
+        <div>
+          <div class="account-label">{{ data.presetAccountLabel }}</div>
+          <div class="account-meta">
+            <span>{{ platformLabel }}</span>
+            <span class="env-badge" [class.real]="data.presetEnvironment === 'real'">
+              {{ data.presetEnvironment }}
+            </span>
+          </div>
+        </div>
+      </div>
 
       <!-- Strategy -->
       <section class="block">
         <h3>Strategy</h3>
-        @if (pinesLoading()) {
+        @if (loadingPines()) {
           <div class="loading-row"><mat-spinner diameter="20"></mat-spinner><span>Loading strategies…</span></div>
         } @else if (pineError()) {
           <div class="error-row">
@@ -116,24 +111,41 @@ export interface NewSessionDialogResult {
       <!-- Instruments -->
       <section class="block">
         <h3>Instruments</h3>
-        <mat-form-field appearance="outline" class="full">
-          <mat-label>Symbols</mat-label>
-          <mat-chip-grid #grid>
-            @for (s of instruments(); track s) {
-              <mat-chip-row (removed)="removeInstrument(s)">
-                {{ s }}
-                <button matChipRemove><mat-icon>cancel</mat-icon></button>
-              </mat-chip-row>
-            }
-            <input
-              placeholder="Type a symbol and press Enter"
-              [matChipInputFor]="grid"
-              [matChipInputAddOnBlur]="true"
-              (matChipInputTokenEnd)="addInstrument($event)"
-            />
-          </mat-chip-grid>
-          <mat-hint>e.g. XAUUSD, EURUSD. Symbols must exist on this account's broker list.</mat-hint>
-        </mat-form-field>
+        @if (loadingInstruments()) {
+          <div class="loading-row"><mat-spinner diameter="20"></mat-spinner><span>Loading account instruments…</span></div>
+        } @else if (instrumentsError()) {
+          <div class="error-row">
+            <mat-icon>error_outline</mat-icon>
+            {{ instrumentsError() }}
+          </div>
+        } @else {
+          <mat-form-field appearance="outline" class="full">
+            <mat-label>Symbols (multi-select)</mat-label>
+            <mat-select
+              multiple
+              [value]="selectedSymbols()"
+              (selectionChange)="selectedSymbols.set($event.value)"
+              panelClass="instrument-panel"
+            >
+              @for (g of instrumentGroups(); track g.group) {
+                <mat-optgroup [label]="g.group || 'Other'">
+                  @for (inst of g.items; track inst.symbol) {
+                    <mat-option [value]="inst.symbol">
+                      <strong>{{ inst.symbol }}</strong>
+                      @if (inst.label && inst.label !== inst.symbol) {
+                        <span class="muted"> — {{ inst.label }}</span>
+                      }
+                    </mat-option>
+                  }
+                </mat-optgroup>
+              }
+            </mat-select>
+            <mat-hint>
+              {{ availableInstrumentsCount() }} instruments available on this account.
+              Selected: {{ selectedSymbols().length }}.
+            </mat-hint>
+          </mat-form-field>
+        }
       </section>
 
       <!-- Risk -->
@@ -195,8 +207,7 @@ export interface NewSessionDialogResult {
   styles: `
     :host { display: block; }
     .title-icon { vertical-align: middle; margin-right: 6px; }
-    .dialog-body { min-width: 480px; max-width: 560px; }
-    .hint { margin: 0 0 16px; color: var(--ab-text-muted); font-size: 13px; }
+    .dialog-body { min-width: 520px; max-width: 600px; }
     .block { margin-bottom: 18px; }
     .block h3 {
       margin: 0 0 8px;
@@ -208,9 +219,27 @@ export interface NewSessionDialogResult {
     }
     .full { width: 100%; }
     .muted { color: var(--ab-text-muted); font-size: 12px; }
-    .mode-group { display: flex; flex-direction: column; gap: 6px; }
-    .mode-group mat-radio-button { display: block; }
-    .mode-desc { display: block; font-size: 11px; color: var(--ab-text-muted); margin-left: 26px; }
+
+    .account-banner {
+      display: flex; align-items: center; gap: 12px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      border-radius: var(--ab-radius-sm);
+      border: 1px solid var(--ab-border);
+      background: var(--ab-surface);
+      &.real { border-left: 3px solid var(--ab-loss); }
+      mat-icon { color: var(--ab-text-muted); }
+    }
+    .account-label { font-size: 14px; font-weight: 500; }
+    .account-meta { display: flex; align-items: center; gap: 8px; margin-top: 2px; font-size: 12px; color: var(--ab-text-muted); }
+    .env-badge {
+      display: inline-block; padding: 1px 8px; border-radius: 8px;
+      font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px;
+      background: color-mix(in srgb, var(--ab-text-muted) 15%, transparent);
+      color: var(--ab-text-secondary);
+      &.real { background: var(--ab-loss-bg); color: var(--ab-loss); }
+    }
+
     .loading-row, .error-row {
       display: flex; align-items: center; gap: 8px;
       font-size: 13px; color: var(--ab-text-muted);
@@ -236,14 +265,17 @@ export class NewSessionDialogComponent implements OnInit {
   private readonly dialogRef = inject(MatDialogRef<NewSessionDialogComponent, NewSessionDialogResult>);
   private readonly api = inject(ApiService);
 
-  readonly mode = signal<OperateMode>('paper');
   readonly strategyFile = signal<string>('');
-  readonly instruments = signal<string[]>([]);
+  readonly selectedSymbols = signal<string[]>([]);
   readonly risk = signal({ maxRiskPctPerTrade: 1, maxOpenPositions: 3, maxDailyLossPct: 3 });
 
-  readonly pinesLoading = signal(true);
+  readonly loadingPines = signal(true);
+  readonly loadingInstruments = signal(true);
   readonly pineError = signal<string>('');
+  readonly instrumentsError = signal<string>('');
   readonly strategyPines = signal<PineFileInfo[]>([]);
+  readonly instrumentGroups = signal<InstrumentGroup[]>([]);
+  readonly availableInstrumentsCount = signal(0);
 
   readonly submitting = signal(false);
   readonly submitError = signal<string>('');
@@ -251,36 +283,49 @@ export class NewSessionDialogComponent implements OnInit {
   readonly platformLabel = this.data.presetPlatform === 'mt5' ? 'MetaTrader 5' : 'eToro';
 
   readonly canSubmit = computed(
-    () => !!this.strategyFile() && this.instruments().length > 0 && this.mode() === 'paper',
+    () => !!this.strategyFile() && this.selectedSymbols().length > 0,
   );
 
   ngOnInit(): void {
-    this.api.getPines().subscribe({
-      next: (pines) => {
+    forkJoin({
+      pines: this.api.getPines(),
+      config: this.api.getManualTradeConfig(this.data.presetAccountId),
+    }).subscribe({
+      next: ({ pines, config }) => {
         this.strategyPines.set(pines.filter((p) => p.kind === 'strategy'));
-        this.pinesLoading.set(false);
+        this.loadingPines.set(false);
+
+        const grouped = new Map<string, ManualTradeInstrument[]>();
+        for (const inst of config.instruments) {
+          const key = inst.group || 'Other';
+          if (!grouped.has(key)) grouped.set(key, []);
+          grouped.get(key)!.push(inst);
+        }
+        this.instrumentGroups.set(
+          Array.from(grouped.entries())
+            .sort((a, b) => a[0].localeCompare(b[0]))
+            .map(([group, items]) => ({
+              group,
+              items: items.sort((a, b) => a.symbol.localeCompare(b.symbol)),
+            })),
+        );
+        this.availableInstrumentsCount.set(config.instruments.length);
+        this.loadingInstruments.set(false);
       },
-      error: () => {
-        this.pineError.set('Failed to load Pine strategies');
-        this.pinesLoading.set(false);
+      error: (err: unknown) => {
+        const msg =
+          (err as { error?: { error?: string } })?.error?.error ??
+          (err instanceof Error ? err.message : 'Failed to load wizard data');
+        if (this.loadingPines()) this.pineError.set(msg);
+        if (this.loadingInstruments()) this.instrumentsError.set(msg);
+        this.loadingPines.set(false);
+        this.loadingInstruments.set(false);
       },
     });
   }
 
   patchRisk(patch: Partial<{ maxRiskPctPerTrade: number; maxOpenPositions: number; maxDailyLossPct: number }>): void {
     this.risk.update((r) => ({ ...r, ...patch }));
-  }
-
-  addInstrument(event: MatChipInputEvent): void {
-    const value = event.value.trim().toUpperCase();
-    if (value && !this.instruments().includes(value)) {
-      this.instruments.update((list) => [...list, value]);
-    }
-    event.chipInput?.clear();
-  }
-
-  removeInstrument(symbol: string): void {
-    this.instruments.update((list) => list.filter((s) => s !== symbol));
   }
 
   cancel(): void {
@@ -294,9 +339,8 @@ export class NewSessionDialogComponent implements OnInit {
 
     const body: CreateOperateSessionRequest = {
       accountId: this.data.presetAccountId,
-      mode: this.mode(),
       strategyFile: this.strategyFile(),
-      instruments: this.instruments(),
+      instruments: this.selectedSymbols(),
       risk: this.risk(),
     };
 
