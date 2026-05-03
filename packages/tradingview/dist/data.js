@@ -11,8 +11,12 @@ async function fetchYfChart(ticker, period1, period2, interval) {
         interval,
         includeAdjustedClose: 'true',
     });
-    if (period2)
-        params.set('period2', String(Math.floor(new Date(period2).getTime() / 1000)));
+    // Yahoo's chart API treats a missing period2 as -1 and rejects when
+    // period1 is recent, so always send an explicit upper bound.
+    const p2 = period2
+        ? Math.floor(new Date(period2).getTime() / 1000)
+        : Math.floor(Date.now() / 1000);
+    params.set('period2', String(p2));
     const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?${params}`;
     const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
     if (!res.ok)

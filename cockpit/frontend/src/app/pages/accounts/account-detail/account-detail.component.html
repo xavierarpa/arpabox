@@ -662,22 +662,47 @@
       @if (journalDailyRows().length) {
         <div class="journal-list">
           @for (row of journalDailyRows(); track row.dateKey) {
-            <article class="journal-entry">
+            <article
+              class="journal-entry"
+              [class.profit-entry]="row.netPnl > 0"
+              [class.loss-entry]="row.netPnl < 0"
+              [class.flat-entry]="row.netPnl === 0">
               <header class="journal-entry-header">
-                <div class="journal-entry-date">{{ row.dateKey }}</div>
-                <div class="journal-entry-stats">
-                  <span class="journal-stat">{{ row.trades }} trades</span>
-                  <span class="journal-stat">{{ fmtPct(row.winRate, 1) }} win rate</span>
-                  <span class="journal-stat" [class.profit-fg]="row.netPnl > 0" [class.loss-fg]="row.netPnl < 0">
+                <div class="journal-entry-overview">
+                  <div class="journal-entry-date">{{ row.dateKey }}</div>
+                  <div class="journal-entry-symbols">
+                    @for (symbol of row.symbolItems; track symbol) {
+                      <span class="journal-symbol-chip">{{ symbol }}</span>
+                    }
+                  </div>
+                </div>
+                <div class="journal-entry-pnl">
+                  <span class="journal-entry-pnl-label">Net P&amp;L</span>
+                  <span class="journal-entry-pnl-value" [class.profit-fg]="row.netPnl > 0" [class.loss-fg]="row.netPnl < 0">
                     {{ fmtMoney(row.netPnl, true) }}
                   </span>
                 </div>
               </header>
-              <div class="journal-entry-symbols">{{ row.symbolList }}</div>
+              <div class="journal-entry-stats-grid">
+                <div class="journal-stat-card metric-card">
+                  <span class="metric-card-label">Trades</span>
+                  <span class="metric-card-value">{{ row.trades }}</span>
+                </div>
+                <div class="journal-stat-card metric-card" [class.profit]="row.winRate >= 50" [class.loss]="row.winRate < 50">
+                  <span class="metric-card-label">Win Rate</span>
+                  <span class="metric-card-value">{{ fmtPct(row.winRate, 1) }}</span>
+                </div>
+                <div class="journal-stat-card metric-card" [class.profit]="row.wins > row.losses" [class.loss]="row.losses > row.wins">
+                  <span class="metric-card-label">Record</span>
+                  <span class="metric-card-value">{{ row.wins }}W / {{ row.losses }}L</span>
+                </div>
+              </div>
+              <label class="journal-note-label" [for]="'journal-note-' + row.dateKey">Day notes</label>
               <textarea
+                [id]="'journal-note-' + row.dateKey"
                 class="journal-note"
-                rows="2"
-                placeholder="Notes for this day (setup, mistakes, lessons)â€¦"
+                rows="3"
+                placeholder="Notes for this day (setup, mistakes, lessons)..."
                 [value]="journalNotes()[row.dateKey] || ''"
                 (change)="setJournalNote(row.dateKey, $any($event.target).value)"></textarea>
             </article>

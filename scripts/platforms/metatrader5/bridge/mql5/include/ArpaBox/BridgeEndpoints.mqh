@@ -50,6 +50,7 @@ bool HandleRoute(SOCKET64 sock, HttpRequest &req, const string &authToken) {
     if (req.path == "/api/orders")           { HandleOrders(sock);              return true; }
     if (req.path == "/api/symbol-info")      { HandleSymbolInfo(sock, req);     return true; }
     if (req.path == "/api/tick")             { HandleTick(sock, req);           return true; }
+    if (req.path == "/api/candles")          { HandleCandles(sock, req);        return true; }
     if (req.path == "/api/history/deals")    { HandleHistoryDeals(sock, req);   return true; }
     if (req.path == "/api/open-position"  && req.method == "POST") { HandleOpenPosition(sock, req);  return true; }
     if (req.path == "/api/close-position" && req.method == "POST") { HandleClosePosition(sock, req); return true; }
@@ -307,6 +308,78 @@ void HandleTick(SOCKET64 sock, HttpRequest &req) {
         JInt("time_msc", tick.time_msc)
     );
     SendJsonResponse(sock, 200, json);
+}
+
+//+------------------------------------------------------------------+
+//| GET /api/candles?symbol=XAUUSD&timeframe=M1&count=1000           |
+//| Returns OHLCV candles using CopyRates. timeframe must be one of  |
+//| M1, M5, M15, M30, H1, H4, D1, W1, MN1.                           |
+//+------------------------------------------------------------------+
+ENUM_TIMEFRAMES ParseTimeframe(const string tf) {
+    if (tf == "M1")  return PERIOD_M1;
+    if (tf == "M5")  return PERIOD_M5;
+    if (tf == "M15") return PERIOD_M15;
+    if (tf == "M30") return PERIOD_M30;
+    if (tf == "H1")  return PERIOD_H1;
+    if (tf == "H4")  return PERIOD_H4;
+    if (tf == "D1")  return PERIOD_D1;
+    if (tf == "W1")  return PERIOD_W1;
+    if (tf == "MN1") return PERIOD_MN1;
+    return PERIOD_CURRENT;
+}
+
+void HandleCandles(SOCKET64 sock, HttpRequest &req) {
+    string symbol = GetQueryParam(req, "symbol");
+    string tfStr  = GetQueryParam(req, "timeframe");
+    string countStr = GetQueryParam(req, "count");
+
+    if (StringLen(symbol) == 0) {
+        SendJsonResponse(sock, 400, "{\"error\":\"missing symbol parameter\"}");
+        return;
+    }
+    if (!SymbolInfoInteger(symbol, SYMBOL_EXIST)) {
+        SendJsonResponse(sock, 404, "{\"error\":\"symbol not found\"}");
+        return;
+    }
+
+    ENUM_TIMEFRAMES tf = (StringLen(tfStr) > 0) ? ParseTimeframe(tfStr) : PERIOD_M1;
+    if (tf == PERIOD_CURRENT) {
+        SendJsonResponse(sock, 400, "{\"error\":\"invalid timeframe (use M1,M5,M15,M30,H1,H4,D1,W1,MN1)\"}");
+        return;
+    }
+
+    int count = (StringLen(countStr) > 0) ? (int)StringToInteger(countStr) : 1000;
+    if (count < 1) count = 1;
+    if (count > 10000) count = 10000;
+
+    // Ensure the symbol is selected so CopyRates can serve it.
+    SymbolSelect(symbol, true);
+
+    MqlRates rates[];
+    int copied = CopyRates(symbol, tf, 0, count, rates);
+    if (copied <= 0) {
+        SendJsonResponse(sock, 500, "{\"error\":\"copy_rates failed\"}");
+        return;
+    }
+
+    int digits = (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS);
+    string items = "";
+    for (int i = 0; i < copied; i++) {
+        string item = JObj(
+            JInt("time", (long)rates[i].time) + "," +
+            JDbl("open",  rates[i].open,  digits) + "," +
+            JDbl("high",  rates[i].high,  digits) + "," +
+            JDbl("low",   rates[i].low,   digits) + "," +
+            JDbl("close", rates[i].close, digits) + "," +
+            JInt("tick_volume", (long)rates[i].tick_volume) + "," +
+            JInt("real_volume", (long)rates[i].real_volume) + "," +
+            JInt("spread", (long)rates[i].spread)
+        );
+        if (StringLen(items) > 0) items += ",";
+        items += item;
+    }
+
+    SendJsonResponse(sock, 200, JArr(items));
 }
 
 //+------------------------------------------------------------------+

@@ -18,6 +18,7 @@ import { CandleCache } from '@arpabox/core';
 import { makeRunPine } from '@arpabox/tradingview';
 import { getSettings } from '../config.js';
 import { credentialsConfigPath, loadMergedWorkspaceConfig } from '../config-files.js';
+import { bridgeCall, getTerminalManager } from '../mt5/index.js';
 
 const simulator = new Hono();
 
@@ -41,6 +42,7 @@ simulator.get('/simulator/config', (c) => {
     sources: [
       { id: 'yahoo', label: 'Yahoo Finance', enabled: true },
       { id: 'etoro', label: 'eToro API', enabled: true },
+      { id: 'mt5', label: 'MetaTrader 5', enabled: true },
     ],
     timeframes: ['1m', '5m', '15m', '30m', '1H', '4H', '1D', '1W'],
     sessions: ['always', 'strict', 'extended'],
@@ -132,8 +134,12 @@ async function fetchYahooCandles(symbol: string, timeframe: string, count: numbe
   const fetchCount = meta.resample4h ? count * 4 : count;
   const period = estimateYahooPeriod(timeframe, fetchCount);
   const period1 = Math.floor(new Date(periodToStartIso(period)).getTime() / 1000);
+  // Yahoo's chart API treats a missing period2 as -1 and rejects when period1
+  // is in the future or close to now. Always send an explicit period2 = now.
+  const period2 = Math.floor(Date.now() / 1000);
   const params = new URLSearchParams({
     period1: String(period1),
+    period2: String(period2),
     interval: meta.interval,
     includeAdjustedClose: 'true',
   });
@@ -330,8 +336,60 @@ async function fetchEtoroCandles(
     .slice(-count);
 }
 
-// ── POST /simulator/run ─────────────────────────────────────────────────────
+// ── MT5 candle fetch (talks to a running EA bridge instance) ────────────────
 
+const TF_TO_MT5: Record<string, string> = {
+  '1m':  'M1',
+  '5m':  'M5',
+  '15m': 'M15',
+  '30m': 'M30',
+  '1H':  'H1',
+  '4H':  'H4',
+  '1D':  'D1',
+  '1W':  'W1',
+};
+
+interface Mt5BridgeCandle {
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  tick_volume?: number;
+  real_volume?: number;
+}
+
+async function fetchMt5Candles(symbol: string, timeframe: string, count: number): Promise<RawCandle[]> {
+  const mt5Tf = TF_TO_MT5[timeframe];
+  if (!mt5Tf) throw new Error(`Unsupported timeframe for MT5: ${timeframe}`);
+
+  const tm = getTerminalManager();
+  const instance = tm.getAllInstances().find((i) => i.status === 'running')
+    ?? tm.getAllInstances()[0];
+  if (!instance) {
+    throw new Error(
+      'No MT5 instance registered. Start an MT5 account from the Accounts page first.',
+    );
+  }
+
+  const path = `/api/candles?symbol=${encodeURIComponent(symbol)}`
+    + `&timeframe=${mt5Tf}&count=${count}`;
+  const rows = await bridgeCall<Mt5BridgeCandle[]>(instance, path);
+
+  return rows
+    .map((r) => ({
+      t: new Date(r.time * 1000).toISOString(),
+      o: Number(r.open),
+      h: Number(r.high),
+      l: Number(r.low),
+      c: Number(r.close),
+      v: Number(r.real_volume ?? r.tick_volume ?? 0),
+    } satisfies RawCandle))
+    .sort((a, b) => a.t.localeCompare(b.t))
+    .slice(-count);
+}
+
+// ── POST /simulator/run ─────────────────────────────────────────────────────
 interface SimReq {
   source: string;
   symbol: string;
@@ -352,9 +410,9 @@ const SAFE_SCRIPT = /^[\w\-.]+\.js$/;
 simulator.post('/simulator/run', async (c) => {
   const req = await c.req.json<SimReq>();
 
-  if (req.source !== 'yahoo' && req.source !== 'etoro') {
+  if (req.source !== 'yahoo' && req.source !== 'etoro' && req.source !== 'mt5') {
     return c.json({
-      error: `Source "${req.source}" not yet supported by the in-process simulator. Use 'yahoo' or 'etoro'.`,
+      error: `Source "${req.source}" not yet supported by the in-process simulator. Use 'yahoo', 'etoro', or 'mt5'.`,
     }, 400);
   }
   if (!req.symbol || !SAFE_SYMBOL.test(req.symbol)) {
@@ -367,6 +425,9 @@ simulator.post('/simulator/run', async (c) => {
   if (req.source === 'etoro' && !(period in TF_TO_ETORO)) {
     return c.json({ error: `Invalid period: ${period}` }, 400);
   }
+  if (req.source === 'mt5' && !(period in TF_TO_MT5)) {
+    return c.json({ error: `Invalid period: ${period}` }, 400);
+  }
   const count = Math.min(Math.max(req.count ?? 1000, 1), 5000);
 
   if (req.strategy && !SAFE_SCRIPT.test(req.strategy)) {
@@ -377,7 +438,9 @@ simulator.post('/simulator/run', async (c) => {
     const useCache = req.use_cache !== false;
     const candles = req.source === 'etoro'
       ? await fetchEtoroCandles(req.symbol, period, count, useCache)
-      : await fetchYahooCandles(req.symbol, period, count);
+      : req.source === 'mt5'
+        ? await fetchMt5Candles(req.symbol, period, count)
+        : await fetchYahooCandles(req.symbol, period, count);
     if (candles.length === 0) {
       return c.json({ error: `No candle data returned for ${req.symbol} (${period}).` }, 400);
     }

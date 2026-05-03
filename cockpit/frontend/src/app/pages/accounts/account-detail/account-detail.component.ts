@@ -2045,6 +2045,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         losses: row.losses,
         netPnl: row.netPnl,
         winRate: row.trades ? (row.wins / row.trades) * 100 : 0,
+        symbolItems: Array.from(row.symbols).sort(),
         symbolList: Array.from(row.symbols).sort().join(', '),
       }));
   });
