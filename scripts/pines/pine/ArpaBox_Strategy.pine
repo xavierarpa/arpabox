@@ -22,7 +22,7 @@ strategy("ArpaBox Strategy", overlay=true, shorttitle="ArpaBox Strategy",
 
 // ── Box Engine ────────────────────────────────────────────────────
 GRP_BOX = "▸ Box Engine"
-i_bxLookback     = input.int(1,      "Swing Lookback",  group=GRP_BOX, minval=1, maxval=20)
+i_bxLookback     = input.int(20,      "Swing Lookback",  group=GRP_BOX, minval=1, maxval=20)
 i_bxConfirmRatio = input.float(0.50, "Confirm Ratio",   group=GRP_BOX, minval=0.10, maxval=0.90, step=0.05)
 
 
@@ -33,14 +33,14 @@ i_riskPct = input.float(1.0, "Risk % per trade", group=XC_GRP_RISK, minval=0.1, 
 
 // ── Filters ───────────────────────────────────────────────────────
 GRP_FIL = "▸ Filters"
-i_useMaFilter  = input.bool(true,  "MA500 Filter",           group=GRP_FIL)
+i_useMaFilter  = input.bool(false,  "MA500 Filter",           group=GRP_FIL)
 i_maLength     = input.int(500,    "MA Length",              group=GRP_FIL, minval=50)
 i_useSession   = input.bool(false, "Session Filter",         group=GRP_FIL, tooltip="Only trade during London (09-10 UTC) and NY (15:30-16:30 UTC)")
 i_sessionLon   = input.session("0900-1000", "London Session",   group=GRP_FIL)
 i_sessionNY    = input.session("1530-1630", "New York Session", group=GRP_FIL)
 
 FL_GRP_RISK = "▸ Risk Management"
-i_maxTrades   = input.int(3, "Max trades/day", group=FL_GRP_RISK, minval=1, maxval=10)
+i_maxTrades   = input.int(10, "Max trades/day", group=FL_GRP_RISK, minval=1, maxval=10)
 
 
 // ── Risk Management ───────────────────────────────────────────────
@@ -78,15 +78,15 @@ if strategy.position_size == 0
 // ── Signals ───────────────────────────────────────────────────────
 GRP_SIG = "▸ Signals"
 i_sigA       = input.bool(true,  "Signal A — 50% Retracement",    group=GRP_SIG, tooltip="Entry when price retraces to 50% of confirmed box with rejection")
-i_sigB       = input.bool(true,  "Signal B — Breakout + MA500",   group=GRP_SIG, tooltip="Entry on box extreme breakout + MA500 cross")
+i_sigB       = input.bool(false,  "Signal B — Breakout + MA500",   group=GRP_SIG, tooltip="Entry on box extreme breakout + MA500 cross")
 i_fragmented = input.bool(false, "Fragmented Entries (Fib)",      group=GRP_SIG, tooltip="Splits entry into 3 orders: 0.5, 0.618, 0.764")
 
 
 // ── Visual ────────────────────────────────────────────────────────
 GRP_VIS = "▸ Visual"
-i_showBoxes = input.bool(true, "Show Boxes",      group=GRP_VIS)
-i_showMA    = input.bool(true, "Show MA500",      group=GRP_VIS)
-i_showFib   = input.bool(true, "Show Fib Levels", group=GRP_VIS)
+i_showBoxes = input.bool(false, "Show Boxes",      group=GRP_VIS)
+i_showMA    = input.bool(false, "Show MA500",      group=GRP_VIS)
+i_showFib   = input.bool(false, "Show Fib Levels", group=GRP_VIS)
 
 
 // ═══════════════════════════════════════════════════════════════════════════

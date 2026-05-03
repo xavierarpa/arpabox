@@ -270,7 +270,7 @@ function pineMain(rt) {
 
   let GRP_BOX = '▸ Box Engine';
   rt.state['GRP_BOX'] = GRP_BOX;
-  let i_bxLookback = rt.inputInt(1, 'Swing Lookback', 1, 20, undefined, undefined, undefined, GRP_BOX);
+  let i_bxLookback = rt.inputInt(20, 'Swing Lookback', 1, 20, undefined, undefined, undefined, GRP_BOX);
   rt.state['i_bxLookback'] = i_bxLookback;
   let i_bxConfirmRatio = rt.inputFloat(0.5, 'Confirm Ratio', 0.1, 0.9, 0.05, undefined, undefined, GRP_BOX);
   rt.state['i_bxConfirmRatio'] = i_bxConfirmRatio;
@@ -280,7 +280,7 @@ function pineMain(rt) {
   rt.state['i_riskPct'] = i_riskPct;
   let GRP_FIL = '▸ Filters';
   rt.state['GRP_FIL'] = GRP_FIL;
-  let i_useMaFilter = rt.inputBool(true, 'MA500 Filter', undefined, undefined, GRP_FIL);
+  let i_useMaFilter = rt.inputBool(false, 'MA500 Filter', undefined, undefined, GRP_FIL);
   rt.state['i_useMaFilter'] = i_useMaFilter;
   let i_maLength = rt.inputInt(500, 'MA Length', 50, undefined, undefined, undefined, undefined, GRP_FIL);
   rt.state['i_maLength'] = i_maLength;
@@ -292,7 +292,7 @@ function pineMain(rt) {
   rt.state['i_sessionNY'] = i_sessionNY;
   let FL_GRP_RISK = '▸ Risk Management';
   rt.state['FL_GRP_RISK'] = FL_GRP_RISK;
-  let i_maxTrades = rt.inputInt(3, 'Max trades/day', 1, 10, undefined, undefined, undefined, FL_GRP_RISK);
+  let i_maxTrades = rt.inputInt(10, 'Max trades/day', 1, 10, undefined, undefined, undefined, FL_GRP_RISK);
   rt.state['i_maxTrades'] = i_maxTrades;
   let RS_GRP_RISK = '▸ Risk Management';
   rt.state['RS_GRP_RISK'] = RS_GRP_RISK;
@@ -330,17 +330,17 @@ function pineMain(rt) {
   rt.state['GRP_SIG'] = GRP_SIG;
   let i_sigA = rt.inputBool(true, 'Signal A — 50% Retracement', 'Entry when price retraces to 50% of confirmed box with rejection', undefined, GRP_SIG);
   rt.state['i_sigA'] = i_sigA;
-  let i_sigB = rt.inputBool(true, 'Signal B — Breakout + MA500', 'Entry on box extreme breakout + MA500 cross', undefined, GRP_SIG);
+  let i_sigB = rt.inputBool(false, 'Signal B — Breakout + MA500', 'Entry on box extreme breakout + MA500 cross', undefined, GRP_SIG);
   rt.state['i_sigB'] = i_sigB;
   let i_fragmented = rt.inputBool(false, 'Fragmented Entries (Fib)', 'Splits entry into 3 orders: 0.5, 0.618, 0.764', undefined, GRP_SIG);
   rt.state['i_fragmented'] = i_fragmented;
   let GRP_VIS = '▸ Visual';
   rt.state['GRP_VIS'] = GRP_VIS;
-  let i_showBoxes = rt.inputBool(true, 'Show Boxes', undefined, undefined, GRP_VIS);
+  let i_showBoxes = rt.inputBool(false, 'Show Boxes', undefined, undefined, GRP_VIS);
   rt.state['i_showBoxes'] = i_showBoxes;
-  let i_showMA = rt.inputBool(true, 'Show MA500', undefined, undefined, GRP_VIS);
+  let i_showMA = rt.inputBool(false, 'Show MA500', undefined, undefined, GRP_VIS);
   rt.state['i_showMA'] = i_showMA;
-  let i_showFib = rt.inputBool(true, 'Show Fib Levels', undefined, undefined, GRP_VIS);
+  let i_showFib = rt.inputBool(false, 'Show Fib Levels', undefined, undefined, GRP_VIS);
   rt.state['i_showFib'] = i_showFib;
   if (barstate.isconfirmed) {
     bxBreak = 0;
@@ -790,7 +790,7 @@ function pineMain(rt) {
   rt.state['bx_fibLine764'] = bx_fibLine764;
 }
 
-const PINE_SETTINGS = {"strategy":"ArpaBox Strategy","inputs":[{"key":"▸ Box Engine::Swing Lookback","title":"Swing Lookback","group":"▸ Box Engine","type":"int","defval":1,"value":1,"minval":"1","maxval":"20"},{"key":"▸ Box Engine::Confirm Ratio","title":"Confirm Ratio","group":"▸ Box Engine","type":"float","defval":0.5,"value":0.5,"minval":"0.10","maxval":"0.90","step":"0.05"},{"key":"▸ Risk Management::Risk % per trade","title":"Risk % per trade","group":"▸ Risk Management","type":"float","defval":1,"value":1,"minval":"0.1","maxval":"5.0","step":"0.1"},{"key":"▸ Filters::MA500 Filter","title":"MA500 Filter","group":"▸ Filters","type":"bool","defval":true,"value":true},{"key":"▸ Filters::MA Length","title":"MA Length","group":"▸ Filters","type":"int","defval":500,"value":500,"minval":"50"},{"key":"▸ Filters::Session Filter","title":"Session Filter","group":"▸ Filters","type":"bool","defval":false,"value":false,"tooltip":"Only trade during London (09-10 UTC) and NY (15:30-16:30 UTC)"},{"key":"▸ Risk Management::Max trades/day","title":"Max trades/day","group":"▸ Risk Management","type":"int","defval":3,"value":3,"minval":"1","maxval":"10"},{"key":"▸ Risk Management::Move SL to Breakeven","title":"Move SL to Breakeven","group":"▸ Risk Management","type":"bool","defval":true,"value":true,"tooltip":"Move SL to entry when P&L > 0"},{"key":"▸ Risk Management::Box Trailing","title":"Box Trailing","group":"▸ Risk Management","type":"bool","defval":true,"value":true,"tooltip":"Trail SL to extreme of new confirmed box"},{"key":"▸ Signals::Signal A — 50% Retracement","title":"Signal A — 50% Retracement","group":"▸ Signals","type":"bool","defval":true,"value":true,"tooltip":"Entry when price retraces to 50% of confirmed box with rejection"},{"key":"▸ Signals::Signal B — Breakout + MA500","title":"Signal B — Breakout + MA500","group":"▸ Signals","type":"bool","defval":true,"value":true,"tooltip":"Entry on box extreme breakout + MA500 cross"},{"key":"▸ Signals::Fragmented Entries (Fib)","title":"Fragmented Entries (Fib)","group":"▸ Signals","type":"bool","defval":false,"value":false},{"key":"▸ Visual::Show Boxes","title":"Show Boxes","group":"▸ Visual","type":"bool","defval":true,"value":true},{"key":"▸ Visual::Show MA500","title":"Show MA500","group":"▸ Visual","type":"bool","defval":true,"value":true},{"key":"▸ Visual::Show Fib Levels","title":"Show Fib Levels","group":"▸ Visual","type":"bool","defval":true,"value":true}],"styles":[]};
+const PINE_SETTINGS = {"strategy":"ArpaBox Strategy","inputs":[{"key":"▸ Box Engine::Swing Lookback","title":"Swing Lookback","group":"▸ Box Engine","type":"int","defval":20,"value":20,"minval":"1","maxval":"20"},{"key":"▸ Box Engine::Confirm Ratio","title":"Confirm Ratio","group":"▸ Box Engine","type":"float","defval":0.5,"value":0.5,"minval":"0.10","maxval":"0.90","step":"0.05"},{"key":"▸ Risk Management::Risk % per trade","title":"Risk % per trade","group":"▸ Risk Management","type":"float","defval":1,"value":1,"minval":"0.1","maxval":"5.0","step":"0.1"},{"key":"▸ Filters::MA500 Filter","title":"MA500 Filter","group":"▸ Filters","type":"bool","defval":false,"value":false},{"key":"▸ Filters::MA Length","title":"MA Length","group":"▸ Filters","type":"int","defval":500,"value":500,"minval":"50"},{"key":"▸ Filters::Session Filter","title":"Session Filter","group":"▸ Filters","type":"bool","defval":false,"value":false,"tooltip":"Only trade during London (09-10 UTC) and NY (15:30-16:30 UTC)"},{"key":"▸ Risk Management::Max trades/day","title":"Max trades/day","group":"▸ Risk Management","type":"int","defval":10,"value":10,"minval":"1","maxval":"10"},{"key":"▸ Risk Management::Move SL to Breakeven","title":"Move SL to Breakeven","group":"▸ Risk Management","type":"bool","defval":true,"value":true,"tooltip":"Move SL to entry when P&L > 0"},{"key":"▸ Risk Management::Box Trailing","title":"Box Trailing","group":"▸ Risk Management","type":"bool","defval":true,"value":true,"tooltip":"Trail SL to extreme of new confirmed box"},{"key":"▸ Signals::Signal A — 50% Retracement","title":"Signal A — 50% Retracement","group":"▸ Signals","type":"bool","defval":true,"value":true,"tooltip":"Entry when price retraces to 50% of confirmed box with rejection"},{"key":"▸ Signals::Signal B — Breakout + MA500","title":"Signal B — Breakout + MA500","group":"▸ Signals","type":"bool","defval":false,"value":false,"tooltip":"Entry on box extreme breakout + MA500 cross"},{"key":"▸ Signals::Fragmented Entries (Fib)","title":"Fragmented Entries (Fib)","group":"▸ Signals","type":"bool","defval":false,"value":false},{"key":"▸ Visual::Show Boxes","title":"Show Boxes","group":"▸ Visual","type":"bool","defval":false,"value":false},{"key":"▸ Visual::Show MA500","title":"Show MA500","group":"▸ Visual","type":"bool","defval":false,"value":false},{"key":"▸ Visual::Show Fib Levels","title":"Show Fib Levels","group":"▸ Visual","type":"bool","defval":false,"value":false}],"styles":[]};
 
 module.exports = { pineMain, PINE_SETTINGS };
 module.exports.PINE_DECL_KIND = "strategy";
