@@ -494,6 +494,20 @@ export class ApiService {
     Observable<{ status: string }> {
     return this.http.post<{ status: string }>(`${this.base}/alerts/emit`, body);
   }
+
+  // --- Operate ---
+
+  getOperateSessions(): Observable<{ sessions: OperateSessionSummary[] }> {
+    return this.http.get<{ sessions: OperateSessionSummary[] }>(`${this.base}/operate/sessions`);
+  }
+
+  createOperateSession(body: CreateOperateSessionRequest): Observable<{ session: OperateSessionSummary }> {
+    return this.http.post<{ session: OperateSessionSummary }>(`${this.base}/operate/sessions`, body);
+  }
+
+  stopOperateSession(id: string): Observable<{ session: OperateSessionSummary }> {
+    return this.http.post<{ session: OperateSessionSummary }>(`${this.base}/operate/sessions/${encodeURIComponent(id)}/stop`, {});
+  }
 }
 
 // ── Alerts shared types ─────────────────────────────────────────────────────
@@ -559,4 +573,52 @@ export interface AlertFeedEntry {
     error?: string;
     at: string;
   }>;
+}
+
+// ── Operate shared types ────────────────────────────────────────────────────
+
+export type OperateMode = 'paper' | 'demo' | 'real';
+
+export type OperateStatus =
+  | 'idle'
+  | 'starting'
+  | 'running'
+  | 'paused'
+  | 'stopping'
+  | 'stopped'
+  | 'error';
+
+export interface OperateSessionSummary {
+  id: string;
+  accountId: string;
+  mode: OperateMode;
+  status: OperateStatus;
+  startedAt?: string;
+  stoppedAt?: string;
+  strategyFile: string;
+  instruments: string[];
+  risk?: {
+    maxRiskPctPerTrade: number;
+    maxOpenPositions: number;
+    maxDailyLossPct: number;
+  };
+  metrics: {
+    realizedPnl: number;
+    unrealizedPnl: number;
+    ordersSent: number;
+    signalsTaken: number;
+  };
+  lastError?: { code: string; message: string; at: string };
+}
+
+export interface CreateOperateSessionRequest {
+  accountId: string;
+  mode: OperateMode;
+  strategyFile: string;
+  instruments: string[];
+  risk: {
+    maxRiskPctPerTrade: number;
+    maxOpenPositions: number;
+    maxDailyLossPct: number;
+  };
 }
