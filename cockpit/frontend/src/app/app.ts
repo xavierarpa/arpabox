@@ -14,6 +14,7 @@ interface NavItem {
   route: string;
   disabled: boolean;
   badge?: string;
+  showUnread?: boolean;
 }
 
 @Component({
@@ -36,8 +37,10 @@ export class App implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private healthSub?: Subscription;
   private mt5Sub?: Subscription;
+  private alertsSub?: Subscription;
   protected backendConnected = signal(false);
   protected mt5Running = signal(false);
+  protected alertsUnread = signal(0);
   protected sidebarCollapsed = signal(true);
 
   protected readonly navItems: NavItem[] = [
@@ -51,6 +54,7 @@ export class App implements OnInit, OnDestroy {
     { icon: 'forest', label: 'Pines', route: '/pines', disabled: false },
     { icon: 'settings', label: 'Config', route: '/config', disabled: false },
     { icon: 'group', label: 'Accounts', route: '/accounts', disabled: false },
+    { icon: 'notifications', label: 'Alerts', route: '/alerts', disabled: false, showUnread: true },
   ];
 
   protected sidebarWidth = computed(() =>
@@ -73,11 +77,20 @@ export class App implements OnInit, OnDestroy {
         catchError(() => of(false)),
       )),
     ).subscribe(running => this.mt5Running.set(running));
+
+    this.alertsSub = interval(15_000).pipe(
+      startWith(0),
+      switchMap(() => this.api.getAlertsUnread().pipe(
+        map(r => r.unread),
+        catchError(() => of(0)),
+      )),
+    ).subscribe(n => this.alertsUnread.set(n));
   }
 
   ngOnDestroy(): void {
     this.healthSub?.unsubscribe();
     this.mt5Sub?.unsubscribe();
+    this.alertsSub?.unsubscribe();
   }
 
   protected toggleSidebar(): void {

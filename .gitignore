@@ -6,6 +6,7 @@
 *.key
 arpabox.credentials.toml
 arpabox.local.toml
+arpabox.alerts.json
 
 # OS
 Thumbs.db

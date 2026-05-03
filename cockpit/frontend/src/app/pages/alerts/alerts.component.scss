@@ -1,0 +1,244 @@
+.alerts-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.alerts-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+
+  h1 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 600;
+  }
+
+  .header-actions {
+    display: flex;
+    gap: 8px;
+  }
+}
+
+.muted { color: var(--ab-text-muted); }
+.error { color: var(--ab-loss); }
+.small { font-size: 12px; }
+.spacer { flex: 1; }
+
+.tab-pane {
+  padding: 16px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tab-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 48px 16px;
+  color: var(--ab-text-muted);
+
+  mat-icon {
+    font-size: 48px;
+    width: 48px;
+    height: 48px;
+  }
+}
+
+// ── Channels ────────────────────────────────────────────────────────────────
+
+.channels-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.channel-card {
+  padding: 12px;
+}
+
+.channel-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.channel-icon {
+  font-size: 28px;
+  width: 28px;
+  height: 28px;
+  color: var(--ab-text-secondary);
+
+  &.failing { color: var(--ab-loss); }
+}
+
+.channel-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.channel-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.channel-name {
+  font-weight: 600;
+}
+
+.channel-type {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--ab-text-muted);
+}
+
+.channel-meta { font-size: 12px; }
+
+.status-pill {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--ab-inactive);
+  color: var(--ab-text-secondary);
+
+  &.ok { background: rgba(16, 185, 129, 0.15); color: #10b981; }
+  &.failing { background: rgba(239, 68, 68, 0.15); color: #ef4444; }
+  &.unverified { background: rgba(245, 158, 11, 0.15); color: #f59e0b; }
+}
+
+.channel-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+// ── Subscriptions ──────────────────────────────────────────────────────────
+
+.subscriptions-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.sub-row {
+  display: grid;
+  grid-template-columns: minmax(280px, 2fr) repeat(8, minmax(120px, 1fr));
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ab-border);
+  gap: 8px;
+
+  &.sub-header {
+    font-weight: 600;
+    background: var(--ab-surface-hover);
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+}
+
+.sub-group-header {
+  padding: 12px 12px 4px;
+  font-weight: 600;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--ab-text-muted);
+  border-bottom: 1px solid var(--ab-border);
+}
+
+.sub-event-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sub-event-info {
+  display: flex;
+  flex-direction: column;
+
+  code {
+    font-size: 13px;
+  }
+}
+
+.sub-channel-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.severity-debug { color: #6b7280; }
+.severity-info { color: #3b82f6; }
+.severity-success { color: #10b981; }
+.severity-warning { color: #f59e0b; }
+.severity-error { color: #ef4444; }
+
+mat-icon.small {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  line-height: 16px;
+}
+
+// ── Feed ────────────────────────────────────────────────────────────────────
+
+.feed-entry {
+  margin-bottom: 4px;
+
+  &.unread {
+    border-left: 3px solid var(--ab-loss);
+  }
+
+  .feed-title {
+    margin-left: 8px;
+    font-weight: 500;
+  }
+}
+
+.deliveries {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.delivery-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--ab-inactive);
+  font-size: 12px;
+
+  &.ok { background: rgba(16, 185, 129, 0.15); color: #10b981; }
+  &.failed { background: rgba(239, 68, 68, 0.15); color: #ef4444; }
+}
+
+.payload {
+  margin-top: 12px;
+
+  pre {
+    background: var(--ab-surface-hover);
+    padding: 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    overflow-x: auto;
+  }
+}

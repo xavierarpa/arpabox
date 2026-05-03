@@ -5,6 +5,7 @@ import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { getSettings } from '../config.js';
+import { emitAlert } from '../alerts/index.js';
 const backtest = new Hono();
 // ── Constants ───────────────────────────────────────────────────────────────
 const TIMEFRAME_MAP = {
@@ -322,6 +323,13 @@ backtest.post('/backtest/run/start', async (c) => {
         listeners: new Set(),
     };
     RUN_SESSIONS.set(runId, sess);
+    void emitAlert({
+        eventDefId: 'run.started',
+        title: `Backtest started · ${sess.platform}`,
+        message: `Run ${runId} on ${req.source} (${req.period ?? '?'})`,
+        payload: { runId, platform: sess.platform, source: req.source },
+        eventUid: `run-started-${runId}`,
+    });
     child.stdout?.setEncoding('utf-8');
     child.stderr?.setEncoding('utf-8');
     child.stdout?.on('data', (chunk) => {
@@ -355,6 +363,24 @@ backtest.post('/backtest/run/start', async (c) => {
         const exitCode = cancelled ? 130 : (code ?? 1);
         sess.exit = { code: exitCode, cancelled };
         broadcast(sess, { type: 'done', exitCode, cancelled });
+        if (cancelled || exitCode !== 0) {
+            void emitAlert({
+                eventDefId: 'run.failed',
+                title: `Backtest failed · ${sess.platform}`,
+                message: cancelled ? `Run ${runId} cancelled.` : `Run ${runId} exited with code ${exitCode}.`,
+                payload: { runId, platform: sess.platform, exitCode, cancelled },
+                eventUid: `run-failed-${runId}`,
+            });
+        }
+        else {
+            void emitAlert({
+                eventDefId: 'run.finished',
+                title: `Backtest finished · ${sess.platform}`,
+                message: `Run ${runId} completed successfully.`,
+                payload: { runId, platform: sess.platform },
+                eventUid: `run-finished-${runId}`,
+            });
+        }
     });
     child.on('error', (err) => {
         sess.stderrBuf = '';

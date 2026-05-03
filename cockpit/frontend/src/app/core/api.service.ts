@@ -420,4 +420,143 @@ export class ApiService {
       `${this.base}/simulator/save-report`, body,
     );
   }
+
+  // ── Alerts ────────────────────────────────────────────────────────────────
+
+  getAlertsChannels(): Observable<{ channels: AlertChannel[] }> {
+    return this.http.get<{ channels: AlertChannel[] }>(`${this.base}/alerts/channels`);
+  }
+
+  createAlertChannel(body: AlertChannelCreateRequest): Observable<{ channel: AlertChannel }> {
+    return this.http.post<{ channel: AlertChannel }>(`${this.base}/alerts/channels`, body);
+  }
+
+  updateAlertChannel(id: string, body: AlertChannelPatchRequest): Observable<{ channel: AlertChannel }> {
+    return this.http.patch<{ channel: AlertChannel }>(`${this.base}/alerts/channels/${id}`, body);
+  }
+
+  deleteAlertChannel(id: string): Observable<{ status: string }> {
+    return this.http.delete<{ status: string }>(`${this.base}/alerts/channels/${id}`);
+  }
+
+  testAlertChannel(id: string): Observable<{ status: string; channel?: AlertChannel; error?: string }> {
+    return this.http.post<{ status: string; channel?: AlertChannel }>(
+      `${this.base}/alerts/channels/${id}/test`, {},
+    );
+  }
+
+  inspectTelegramBot(botToken: string): Observable<{
+    identity: { username: string; firstName: string };
+    chats: Array<{ id: string; title: string; type: string }>;
+  }> {
+    return this.http.post<{
+      identity: { username: string; firstName: string };
+      chats: Array<{ id: string; title: string; type: string }>;
+    }>(`${this.base}/alerts/telegram/inspect`, { botToken });
+  }
+
+  getAlertEvents(): Observable<{ events: AlertEventDef[] }> {
+    return this.http.get<{ events: AlertEventDef[] }>(`${this.base}/alerts/events`);
+  }
+
+  getAlertSubscriptions(): Observable<{ subscriptions: AlertSubscription[] }> {
+    return this.http.get<{ subscriptions: AlertSubscription[] }>(`${this.base}/alerts/subscriptions`);
+  }
+
+  saveAlertSubscriptions(subscriptions: AlertSubscription[]): Observable<{ status: string }> {
+    return this.http.put<{ status: string }>(
+      `${this.base}/alerts/subscriptions`, { subscriptions },
+    );
+  }
+
+  getAlertsFeed(opts: { limit?: number; severity?: string; category?: string; search?: string } = {}):
+    Observable<{ entries: AlertFeedEntry[]; unread: number }> {
+    const params: string[] = [];
+    if (opts.limit) params.push(`limit=${opts.limit}`);
+    if (opts.severity) params.push(`severity=${opts.severity}`);
+    if (opts.category) params.push(`category=${encodeURIComponent(opts.category)}`);
+    if (opts.search) params.push(`search=${encodeURIComponent(opts.search)}`);
+    const qs = params.length ? '?' + params.join('&') : '';
+    return this.http.get<{ entries: AlertFeedEntry[]; unread: number }>(`${this.base}/alerts/feed${qs}`);
+  }
+
+  getAlertsUnread(): Observable<{ unread: number }> {
+    return this.http.get<{ unread: number }>(`${this.base}/alerts/feed/unread`);
+  }
+
+  markAlertsRead(): Observable<{ status: string; updated: number }> {
+    return this.http.post<{ status: string; updated: number }>(
+      `${this.base}/alerts/feed/mark-read`, {},
+    );
+  }
+
+  emitTestAlert(body: { eventDefId: string; title: string; message: string; severity?: string }):
+    Observable<{ status: string }> {
+    return this.http.post<{ status: string }>(`${this.base}/alerts/emit`, body);
+  }
+}
+
+// ── Alerts shared types ─────────────────────────────────────────────────────
+
+export type AlertSeverity = 'debug' | 'info' | 'success' | 'warning' | 'error';
+export type AlertChannelType = 'inapp' | 'telegram' | 'discord';
+export type AlertChannelStatus = 'unverified' | 'ok' | 'failing';
+
+export interface AlertChannel {
+  id: string;
+  type: AlertChannelType;
+  name: string;
+  enabled: boolean;
+  status: AlertChannelStatus;
+  lastDeliveryAt?: string;
+  lastError?: string;
+  failureCount: number;
+  config?: { masked: string };
+}
+
+export interface AlertChannelCreateRequest {
+  type: AlertChannelType;
+  name: string;
+  enabled?: boolean;
+  config?: { botToken?: string; chatId?: string; webhookUrl?: string };
+}
+
+export interface AlertChannelPatchRequest {
+  name?: string;
+  enabled?: boolean;
+  config?: { botToken?: string; chatId?: string; webhookUrl?: string };
+}
+
+export interface AlertEventDef {
+  id: string;
+  category: string;
+  description: string;
+  defaultEnabled: boolean;
+  severity: AlertSeverity;
+}
+
+export interface AlertSubscription {
+  eventId: string;
+  channelId: string;
+  enabled: boolean;
+}
+
+export interface AlertFeedEntry {
+  id: string;
+  eventDefId: string;
+  severity: AlertSeverity;
+  category: string;
+  title: string;
+  message: string;
+  payload?: Record<string, unknown>;
+  createdAt: string;
+  read: boolean;
+  deliveries: Array<{
+    channelId: string;
+    channelName: string;
+    channelType: AlertChannelType;
+    status: 'ok' | 'failed' | 'skipped';
+    error?: string;
+    at: string;
+  }>;
 }

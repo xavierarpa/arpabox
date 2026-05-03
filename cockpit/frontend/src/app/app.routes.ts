@@ -92,6 +92,11 @@ export const routes: Routes = [
       import('./pages/pines/detail/pine-detail.component').then(m => m.PineDetailComponent),
   },
   {
+    path: 'alerts',
+    loadComponent: () =>
+      import('./pages/alerts/alerts.component').then(m => m.AlertsComponent),
+  },
+  {
     path: '**',
     redirectTo: 'dashboard',
   },

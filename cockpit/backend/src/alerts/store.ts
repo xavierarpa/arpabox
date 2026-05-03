@@ -1,0 +1,192 @@
+/** Persistent storage for alerts config (channels + subscriptions).
+ *
+ * For simplicity v1 keeps everything in a single JSON file at the workspace
+ * root: `arpabox.alerts.json`. This file contains both metadata and secrets
+ * and is gitignored. The future split into TOML + credentials.toml (per the
+ * design doc) can layer on top of this without changing the public API.
+ */
+
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { getSettings } from '../config.js';
+import { EVENT_CATALOG } from './events.js';
+import {
+  AlertsConfig,
+  Channel,
+  ChannelPublic,
+  INAPP_CHANNEL_ID,
+  Subscription,
+} from './types.js';
+
+const FILE_NAME = 'arpabox.alerts.json';
+
+function configPath(): string {
+  return resolve(getSettings().workspaceRoot, FILE_NAME);
+}
+
+function defaultConfig(): AlertsConfig {
+  const subs: Subscription[] = EVENT_CATALOG.map(e => ({
+    eventId: e.id,
+    channelId: INAPP_CHANNEL_ID,
+    enabled: e.defaultEnabled,
+  }));
+  return {
+    channels: [
+      {
+        id: INAPP_CHANNEL_ID,
+        type: 'inapp',
+        name: 'In-app feed',
+        enabled: true,
+        status: 'ok',
+        failureCount: 0,
+      },
+    ],
+    subscriptions: subs,
+  };
+}
+
+let cache: AlertsConfig | null = null;
+
+export function loadConfig(): AlertsConfig {
+  if (cache) return cache;
+  const path = configPath();
+  if (!existsSync(path)) {
+    cache = defaultConfig();
+    saveConfig(cache);
+    return cache;
+  }
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf-8')) as AlertsConfig;
+    // Ensure inapp channel always exists.
+    if (!parsed.channels?.some(c => c.id === INAPP_CHANNEL_ID)) {
+      parsed.channels = [
+        {
+          id: INAPP_CHANNEL_ID,
+          type: 'inapp',
+          name: 'In-app feed',
+          enabled: true,
+          status: 'ok',
+          failureCount: 0,
+        },
+        ...(parsed.channels ?? []),
+      ];
+    }
+    if (!parsed.subscriptions) parsed.subscriptions = [];
+    // Add missing subscriptions for new events with default state for inapp.
+    for (const ev of EVENT_CATALOG) {
+      const exists = parsed.subscriptions.some(
+        s => s.eventId === ev.id && s.channelId === INAPP_CHANNEL_ID,
+      );
+      if (!exists) {
+        parsed.subscriptions.push({
+          eventId: ev.id,
+          channelId: INAPP_CHANNEL_ID,
+          enabled: ev.defaultEnabled,
+        });
+      }
+    }
+    cache = parsed;
+    return cache;
+  } catch (err) {
+    console.error('[alerts] Failed to read config, using defaults:', err);
+    cache = defaultConfig();
+    return cache;
+  }
+}
+
+export function saveConfig(cfg: AlertsConfig): void {
+  cache = cfg;
+  writeFileSync(configPath(), JSON.stringify(cfg, null, 2), 'utf-8');
+}
+
+export function listChannels(): Channel[] {
+  return loadConfig().channels;
+}
+
+export function getChannel(id: string): Channel | undefined {
+  return listChannels().find(c => c.id === id);
+}
+
+export function maskChannel(c: Channel): ChannelPublic {
+  const base: ChannelPublic = {
+    id: c.id,
+    type: c.type,
+    name: c.name,
+    enabled: c.enabled,
+    status: c.status,
+    lastDeliveryAt: c.lastDeliveryAt,
+    lastError: c.lastError,
+    failureCount: c.failureCount,
+  };
+  if (c.type === 'telegram') {
+    const tail = c.config.botToken.slice(-4);
+    base.config = { masked: `bot***${tail} → chat ${c.config.chatId}` };
+  } else if (c.type === 'discord') {
+    const url = c.config.webhookUrl;
+    base.config = { masked: url.slice(0, 32) + '…' };
+  }
+  return base;
+}
+
+export function upsertChannel(channel: Channel): void {
+  const cfg = loadConfig();
+  const idx = cfg.channels.findIndex(c => c.id === channel.id);
+  if (idx >= 0) cfg.channels[idx] = channel;
+  else cfg.channels.push(channel);
+  saveConfig(cfg);
+}
+
+export function deleteChannel(id: string): boolean {
+  if (id === INAPP_CHANNEL_ID) return false;
+  const cfg = loadConfig();
+  const before = cfg.channels.length;
+  cfg.channels = cfg.channels.filter(c => c.id !== id);
+  cfg.subscriptions = cfg.subscriptions.filter(s => s.channelId !== id);
+  if (cfg.channels.length === before) return false;
+  saveConfig(cfg);
+  return true;
+}
+
+export function listSubscriptions(): Subscription[] {
+  return loadConfig().subscriptions;
+}
+
+export function replaceSubscriptions(subs: Subscription[]): void {
+  const cfg = loadConfig();
+  cfg.subscriptions = subs;
+  saveConfig(cfg);
+}
+
+export function isSubscribed(eventId: string, channelId: string): boolean {
+  return loadConfig().subscriptions.some(
+    s => s.eventId === eventId && s.channelId === channelId && s.enabled,
+  );
+}
+
+export function recordChannelDelivery(
+  channelId: string,
+  ok: boolean,
+  error?: string,
+): void {
+  const cfg = loadConfig();
+  const ch = cfg.channels.find(c => c.id === channelId);
+  if (!ch) return;
+  ch.lastDeliveryAt = new Date().toISOString();
+  if (ok) {
+    ch.status = 'ok';
+    ch.failureCount = 0;
+    ch.lastError = undefined;
+  } else {
+    ch.failureCount += 1;
+    ch.lastError = error;
+    if (ch.failureCount >= 5) {
+      ch.status = 'failing';
+      ch.enabled = false;
+    }
+  }
+  saveConfig(cfg);
+}
+
+export function resetCache(): void {
+  cache = null;
+}
