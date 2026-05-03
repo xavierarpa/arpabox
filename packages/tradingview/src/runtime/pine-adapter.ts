@@ -39,7 +39,10 @@ interface CandleDict {
 }
 
 interface PineRuntimeCtor {
-  new (settings: { indicator: string; inputs: unknown[]; styles: unknown[] }): {
+  new (
+    settings: { indicator: string; inputs: unknown[]; styles: unknown[] },
+    opts?: { strategyMode?: boolean; initialCapital?: number; pointValue?: number },
+  ): {
     run(
       candles: Array<{ time: number; open: number; high: number; low: number; close: number; volume?: number }>,
       mainFn: (rt: unknown) => void,
@@ -76,7 +79,10 @@ export function makeRunPine(strategyFile = 'ArpaBox_Strategy.js'): PineEngineRun
   };
 
   return (candleDicts: Record<string, unknown>[]): PineEngineResult => {
-    const rt = new runtimeMod.PineRuntime(settings);
+    // strategyMode=true tells the Strategy to actually record entries/exits
+    // when pine2js-generated code calls strategy.entry/exit/close.
+    // Without this flag, every backtest produces 0 trades.
+    const rt = new runtimeMod.PineRuntime(settings, { strategyMode: true });
     const candles = (candleDicts as unknown as CandleDict[]).map(c => ({
       time: typeof c.t === 'string' ? Date.parse(c.t) / 1000 : c.t,
       open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v,

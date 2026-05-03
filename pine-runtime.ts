@@ -1151,6 +1151,7 @@ export class Strategy {
   private _positions: Map<string, OpenPosition> = new Map();
   private _pendingEntries: Map<string, PendingEntry> = new Map();
   private _stops: Map<string, number> = new Map();
+  private _limits: Map<string, number> = new Map();
   private _globalStop: number | null = null;
   private _barIdx = -1;
   private _barTime = 0;
@@ -1179,35 +1180,144 @@ export class Strategy {
   // Pine-style snake_case alias
   get position_size(): number { return this.positionSize; }
 
+  /**
+   * Pine `strategy.opentrades` — namespace that doubles as a count.
+   *
+   * Pine code uses it both as a number (`if strategy.opentrades > 0`) and as
+   * a namespace exposing per-trade lookups (`strategy.opentrades.entry_id(i)`).
+   * The returned object's `valueOf` yields the count so it works in JS
+   * arithmetic / comparisons, while the methods read from the ordered
+   * `_positions` map (insertion order = oldest first, matching Pine).
+   *
+   * `size(i)` returns signed qty (positive = long, negative = short) which
+   * is how Pine reports it.
+   */
+  get opentrades(): {
+    valueOf(): number;
+    entry_id(idx: number): string;
+    entry_price(idx: number): number;
+    entry_bar_index(idx: number): number;
+    size(idx: number): number;
+  } {
+    const positions = this._positions;
+    const entries = (): Array<[string, OpenPosition]> => [...positions.entries()];
+    return {
+      valueOf: () => positions.size,
+      entry_id: (idx: number) => entries()[idx]?.[0] ?? '',
+      entry_price: (idx: number) => entries()[idx]?.[1].entryPrice ?? 0,
+      entry_bar_index: (idx: number) => entries()[idx]?.[1].entryBar ?? 0,
+      size: (idx: number) => {
+        const p = entries()[idx]?.[1];
+        return p ? p.qty * p.direction : 0;
+      },
+    };
+  }
+
   get equity(): number {
     return this._live ? this._equity : this._initialCapital;
   }
 
-  entry(id: string, direction: number, qty: number = 1, opts?: { limit?: number | null }): void {
+  /**
+   * Pine `strategy.entry` — accepts Pine's positional signature so that
+   * pine2js-generated code can call this directly:
+   *   strategy.entry(id, direction, qty, limit, stop, oca_name, oca_type, comment, alert_message)
+   *
+   * `limit` and `stop` are entry-order modifiers (limit price for the entry
+   * fill and an associated stop). Both are optional; when omitted the order
+   * fills at the next bar's open and no stop is registered.
+   */
+  entry(
+    id: string,
+    direction: number,
+    qty: number | null | undefined = 1,
+    limit: number | null | undefined = null,
+    stop: number | null | undefined = null,
+    _ocaName?: unknown,
+    _ocaType?: unknown,
+    _comment?: unknown,
+    _alertMessage?: unknown,
+  ): void {
     if (!this._live) return;
-    this._pendingEntries.set(id, {
-      id, direction, qty,
-      limit: opts?.limit ?? null,
-    });
-  }
-
-  exit(id: string, opts?: { from_entry?: string; stop?: number | null }): void {
-    if (!this._live) return;
-    const stop = opts?.stop ?? null;
-    if (stop !== null && !isNa(stop)) {
-      const fromEntry = opts?.from_entry;
-      if (fromEntry) {
-        this._stops.set(fromEntry, stop);
-      } else {
-        this._globalStop = stop;
-      }
+    const safeQty = qty == null || isNa(qty as number) ? 1 : (qty as number);
+    const safeLimit = limit != null && !isNa(limit as number) ? (limit as number) : null;
+    this._pendingEntries.set(id, { id, direction, qty: safeQty, limit: safeLimit });
+    if (stop != null && !isNa(stop as number)) {
+      this._stops.set(id, stop as number);
     }
   }
+
+  /**
+   * Pine `strategy.exit` — accepts Pine's positional signature so that
+   * pine2js-generated code can call this directly:
+   *   strategy.exit(id, from_entry, qty, qty_percent, profit, limit, loss, stop,
+   *                 trail_price, trail_points, trail_offset, oca_name,
+   *                 comment, alert_message, ...)
+   *
+   * Only the SL (`stop`) and TP (`limit`) are honored today — they bind to
+   * the position identified by `from_entry` (or globally when omitted).
+   * The trailing-stop and OCA arguments are accepted for parity but ignored.
+   */
+  exit(
+    _id: string,
+    fromEntry?: string,
+    _qty?: unknown,
+    _qtyPercent?: unknown,
+    _profit?: unknown,
+    limit?: number | null,
+    _loss?: unknown,
+    stop?: number | null,
+    _trailPrice?: unknown,
+    _trailPoints?: unknown,
+    _trailOffset?: unknown,
+    _ocaName?: unknown,
+    _comment?: unknown,
+    _alertMessage?: unknown,
+  ): void {
+    if (!this._live) return;
+    const stopValid = stop != null && !isNa(stop as number);
+    const limitValid = limit != null && !isNa(limit as number);
+    if (stopValid) {
+      if (fromEntry) this._stops.set(fromEntry, stop as number);
+      else this._globalStop = stop as number;
+    }
+    if (limitValid) {
+      if (fromEntry) this._limits.set(fromEntry, limit as number);
+    }
+  }
+
+  /**
+   * Pine `strategy.close` — closes the open position identified by `id` at
+   * the next bar's open. The full Pine signature carries `qty`/`qty_percent`
+   * for partial closes, but the runtime only supports full closes today;
+   * partial-close calls collapse to a full close.
+   */
+  close(id: string, ..._rest: unknown[]): void {
+    if (!this._live) return;
+    if (!this._positions.has(id)) return;
+    // Mark this position for close-at-next-open by registering a pending
+    // "market" exit through the limit/stop path. Simplest: close immediately
+    // at the current bar's close price proxy — _barIdx still represents the
+    // bar that called us; the next bar will fire processBar and we want to
+    // exit there, not here. To match Pine semantics use a flag.
+    this._closeAtNextOpen.add(id);
+  }
+
+  private _closeAtNextOpen: Set<string> = new Set();
 
   // Called by engine BEFORE pine_main each bar
   processBar(barIdx: number, time: number, o: number, h: number, l: number, c: number): void {
     this._barIdx = barIdx;
     this._barTime = time;
+
+    // 0. Honor close-at-next-open requests (strategy.close)
+    if (this._closeAtNextOpen.size > 0) {
+      for (const posId of [...this._closeAtNextOpen]) {
+        if (this._positions.has(posId)) {
+          this._closePosition(posId, o, 'Close');
+        }
+      }
+      this._closeAtNextOpen.clear();
+    }
 
     // 1. Fill pending entries from previous bar
     const stillPending = new Map<string, PendingEntry>();
@@ -1226,8 +1336,8 @@ export class Strategy {
     }
     this._pendingEntries = stillPending;
 
-    // 2. Update MAE/MFE and check stops
-    const toClose: Array<[string, number]> = [];
+    // 2. Update MAE/MFE and check stops + TP limits
+    const toClose: Array<[string, number, string]> = [];
     for (const [posId, pos] of this._positions) {
       const pv = this._pointValue;
       if (pos.direction === Strategy.long) {
@@ -1243,16 +1353,31 @@ export class Strategy {
       }
 
       const stop = this._stops.get(posId) ?? this._globalStop;
-      if (stop === null) continue;
-      if (pos.direction === Strategy.long && l <= stop) {
-        toClose.push([posId, stop]);
-      } else if (pos.direction === Strategy.short && h >= stop) {
-        toClose.push([posId, stop]);
+      const limit = this._limits.get(posId) ?? null;
+      // Conservative ordering: when both SL and TP would trigger on the same
+      // bar we assume SL hit first (worst case for the strategy) — matches
+      // Pine's default `strategy(...) calc_on_order_fills=false` behavior.
+      let hitStop = false;
+      if (stop !== null) {
+        if (pos.direction === Strategy.long && l <= stop) {
+          toClose.push([posId, stop, 'SL hit']);
+          hitStop = true;
+        } else if (pos.direction === Strategy.short && h >= stop) {
+          toClose.push([posId, stop, 'SL hit']);
+          hitStop = true;
+        }
+      }
+      if (!hitStop && limit !== null) {
+        if (pos.direction === Strategy.long && h >= limit) {
+          toClose.push([posId, limit, 'TP hit']);
+        } else if (pos.direction === Strategy.short && l <= limit) {
+          toClose.push([posId, limit, 'TP hit']);
+        }
       }
     }
 
-    for (const [posId, exitPrice] of toClose) {
-      this._closePosition(posId, exitPrice, 'SL hit');
+    for (const [posId, exitPrice, reason] of toClose) {
+      this._closePosition(posId, exitPrice, reason);
     }
 
     this.equityCurve.push(this._equity);
@@ -1304,6 +1429,7 @@ export class Strategy {
     });
 
     this._stops.delete(posId);
+    this._limits.delete(posId);
   }
 
   closeRemaining(closePrice: number, time: number): void {

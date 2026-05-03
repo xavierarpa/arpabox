@@ -581,6 +581,143 @@ function sanitizeRunId(raw: string): string {
   return raw.trim().replace(/\s+/g, '_').replace(/[^\w.\-]/g, '');
 }
 
+// ── Normalization to canonical backtest report schema ───────────────────────
+// Matches BacktestSummary / InstrumentSummary / BacktestTrade in
+// cockpit/frontend/src/app/shared/models/backtest.models.ts.
+
+interface SimTradeIn {
+  id?: number;
+  dir: string;
+  entry_bar: number;
+  exit_bar: number | null;
+  entry_price: number;
+  exit_price: number | null;
+  sl?: number;
+  tp?: number | null;
+  pnl?: number;
+  pips?: number;
+  status?: string;
+  sl_history?: Array<{ bar: number; price: number }>;
+  tp_history?: Array<{ bar: number; price: number }>;
+}
+
+interface CanonicalTrade {
+  dir: 'LONG' | 'SHORT';
+  entry: number;
+  exit: number;
+  t_in: string;
+  t_out: string;
+  reason: string;
+  sl: Array<{ t: string; p: number }>;
+  tp: Array<{ t: string; p: number }>;
+  pnl: number;
+}
+
+function tsAt(candles: Array<{ t?: string }> | undefined, bar: number, fallback: string): string {
+  if (!candles || bar < 0) return fallback;
+  const c = candles[Math.min(bar, candles.length - 1)];
+  return (c && typeof c.t === 'string') ? c.t : fallback;
+}
+
+function normalizeTrade(t: SimTradeIn, candles: Array<{ t?: string }> | undefined): CanonicalTrade | null {
+  if (t.exit_bar === null || t.exit_bar === undefined) return null; // skip open trades
+  if (t.exit_price === null || t.exit_price === undefined) return null;
+
+  const dir: 'LONG' | 'SHORT' = t.dir === 'SHORT' ? 'SHORT' : 'LONG';
+  const t_in = tsAt(candles, t.entry_bar, '');
+  const t_out = tsAt(candles, t.exit_bar, t_in);
+  const sl = (t.sl_history ?? []).map(h => ({ t: tsAt(candles, h.bar, t_in), p: h.price }));
+  const tp = (t.tp_history ?? []).map(h => ({ t: tsAt(candles, h.bar, t_in), p: h.price }));
+
+  return {
+    dir,
+    entry: t.entry_price,
+    exit: t.exit_price,
+    t_in,
+    t_out,
+    reason: t.status ?? 'closed',
+    sl,
+    tp,
+    pnl: typeof t.pnl === 'number' ? t.pnl : 0,
+  };
+}
+
+interface CanonicalMetrics {
+  total_trades: number;
+  wins: number;
+  losses: number;
+  win_rate: number;
+  avg_win: number;
+  avg_loss: number;
+  profit_factor: number;
+  expectancy: number;
+  max_drawdown_pct: number;
+  max_drawdown_abs: number;
+  net_pnl: number;
+  worst_instrument_drawdown_pct: number;
+  avg_sharpe_ratio: number;
+  sharpe_ratio: number;
+  risk_of_ruin: number;
+  kelly_fraction: number;
+}
+
+function round(n: number, d = 4): number {
+  const f = 10 ** d;
+  return Math.round(n * f) / f;
+}
+
+function computeMetrics(trades: CanonicalTrade[], capital: number): { metrics: CanonicalMetrics; finalEquity: number; maxDdAbs: number; maxDdPct: number } {
+  const total = trades.length;
+  const winsArr = trades.filter(t => t.pnl > 0);
+  const lossArr = trades.filter(t => t.pnl <= 0);
+  const wins = winsArr.length;
+  const losses = lossArr.length;
+  const totalProfit = winsArr.reduce((s, t) => s + t.pnl, 0);
+  const totalLoss = Math.abs(lossArr.reduce((s, t) => s + t.pnl, 0));
+  const netPnl = trades.reduce((s, t) => s + t.pnl, 0);
+  const avgWin = wins ? totalProfit / wins : 0;
+  const avgLoss = losses ? -totalLoss / losses : 0;
+  const winRate = total ? wins / total : 0;
+  const profitFactor = totalLoss > 0 ? totalProfit / totalLoss : (totalProfit > 0 ? Infinity : 0);
+  const expectancy = total ? netPnl / total : 0;
+
+  // Equity curve drawdown
+  let equity = capital;
+  let peak = capital;
+  let maxDdAbs = 0;
+  for (const t of trades) {
+    equity += t.pnl;
+    if (equity > peak) peak = equity;
+    const dd = peak - equity;
+    if (dd > maxDdAbs) maxDdAbs = dd;
+  }
+  const maxDdPct = peak > 0 ? (maxDdAbs / peak) * 100 : 0;
+
+  return {
+    metrics: {
+      total_trades: total,
+      wins,
+      losses,
+      win_rate: round(winRate, 4),
+      avg_win: round(avgWin, 2),
+      avg_loss: round(avgLoss, 2),
+      profit_factor: Number.isFinite(profitFactor) ? round(profitFactor, 4) : 0,
+      expectancy: round(expectancy, 2),
+      max_drawdown_pct: round(maxDdPct, 2),
+      max_drawdown_abs: round(maxDdAbs, 2),
+      net_pnl: round(netPnl, 2),
+      worst_instrument_drawdown_pct: round(maxDdPct, 2),
+      avg_sharpe_ratio: 0,
+      sharpe_ratio: 0,
+      risk_of_ruin: 0,
+      kelly_fraction: 0,
+    },
+    finalEquity: round(equity, 2),
+    maxDdAbs: round(maxDdAbs, 2),
+    maxDdPct: round(maxDdPct, 2),
+  };
+}
+
 simulator.post('/simulator/save-report', async (c) => {
   const req = await c.req.json<SaveReportReq>();
   const summary = req.summary ?? req.data;
@@ -604,6 +741,17 @@ simulator.post('/simulator/save-report', async (c) => {
   mkdirSync(runDir, { recursive: true });
 
   const dateRange = deriveDateRange(req.candles);
+  const capital = typeof req.capital === 'number' && req.capital > 0 ? req.capital : 10000;
+
+  // Normalize trades into canonical (timestamp-based) format. Open trades are skipped.
+  const rawTrades = (req.trades ?? []) as SimTradeIn[];
+  const canonical: CanonicalTrade[] = rawTrades
+    .map(t => normalizeTrade(t, req.candles))
+    .filter((t): t is CanonicalTrade => t !== null);
+
+  const { metrics, finalEquity, maxDdAbs, maxDdPct } = computeMetrics(canonical, capital);
+  const tradeStats = { sl_moved_to_be: 0, sl_trailed: 0 };
+  const candleCount = Array.isArray(req.candles) ? req.candles.length : 0;
 
   // Top-level manifest (shared report contract — see BACKTEST_SIMULATOR_UNIFICATION.md §5.4).
   // The Logs page becomes mode-aware by reading this file.
@@ -619,7 +767,7 @@ simulator.post('/simulator/save-report', async (c) => {
         symbol: symbol || null,
         generated_at: new Date().toISOString(),
         params: {
-          capital: req.capital ?? null,
+          capital,
           timeframe: req.timeframe ?? null,
           count: req.count ?? null,
           strategy: req.strategy ?? null,
@@ -632,20 +780,21 @@ simulator.post('/simulator/save-report', async (c) => {
     'utf-8',
   );
 
-  // Top-level summary (consumed by GET /backtests/:platform/:id/summary)
-  writeFileSync(
-    resolve(runDir, 'summary.json'),
-    JSON.stringify(
-      {
-        ...summary,
-        symbols: symbol ? [symbol] : [],
-        capital: req.capital,
-        ...dateRange,
-      },
-      null, 2,
-    ),
-    'utf-8',
-  );
+  // Top-level summary — canonical BacktestSummary shape consumed by Logs/Report pages.
+  const topSummary = {
+    instruments: symbol ? 1 : 0,
+    period: req.timeframe ?? 'Simulator',
+    candles: candleCount,
+    initial_capital_per_instrument: capital,
+    total_initial_capital: capital,
+    total_final_equity: finalEquity,
+    metrics: { ...metrics, max_drawdown_pct: maxDdPct, max_drawdown_abs: maxDdAbs },
+    trade_stats: tradeStats,
+    symbols: symbol ? [symbol] : [],
+    capital,
+    ...dateRange,
+  };
+  writeFileSync(resolve(runDir, 'summary.json'), JSON.stringify(topSummary, null, 2), 'utf-8');
 
   // Per-symbol artifacts (consumed by Logs page trade viewer + report views)
   if (symbol) {
@@ -654,14 +803,18 @@ simulator.post('/simulator/save-report', async (c) => {
     if (req.candles) {
       writeFileSync(resolve(symDir, 'candles.json'), JSON.stringify(req.candles), 'utf-8');
     }
-    if (req.trades) {
-      writeFileSync(resolve(symDir, 'trades.json'), JSON.stringify(req.trades, null, 2), 'utf-8');
-    }
-    writeFileSync(
-      resolve(symDir, 'summary.json'),
-      JSON.stringify({ ...summary, ...dateRange }, null, 2),
-      'utf-8',
-    );
+    // trades.jsonl — line-delimited canonical format consumed by /trades endpoint.
+    const jsonl = canonical.map(t => JSON.stringify(t)).join('\n');
+    writeFileSync(resolve(symDir, 'trades.jsonl'), jsonl + (jsonl ? '\n' : ''), 'utf-8');
+
+    // Per-instrument summary — InstrumentSummary shape.
+    const instSummary = {
+      metrics,
+      initial_capital: capital,
+      final_equity: finalEquity,
+      trade_stats: tradeStats,
+    };
+    writeFileSync(resolve(symDir, 'summary.json'), JSON.stringify(instSummary, null, 2), 'utf-8');
   }
 
   return c.json({ status: 'saved', platform: source, run_id: runId, path: runDir });
