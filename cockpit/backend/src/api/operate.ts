@@ -13,6 +13,9 @@
 
 import { Hono } from 'hono';
 import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { getSettings } from '../config.js';
 
 export type OperateStatus =
   | 'idle'
@@ -58,16 +61,64 @@ export interface CreateOperateSessionBody {
 
 const operate = new Hono();
 
-// In-memory store. Persistence to logs/operate/index.json arrives with the
-// engine work; for now the store is process-lifetime so the user can see the
-// session they just created in the active list.
+// In-memory store, hydrated from logs/operate/index.json on first access and
+// flushed back to disk after every mutation. The format is a single JSON file
+// with the shape `{ sessions: OperateSessionSummary[] }` per design §3.2.
+// Persistence keeps sessions visible after a cockpit restart so the user can
+// see the history (and reattach to active ones once the engine is wired).
 const SESSIONS = new Map<string, OperateSessionSummary>();
+let storeLoaded = false;
+
+function storePath(): string {
+  return resolve(getSettings().workspaceRoot, 'logs/operate/index.json');
+}
+
+function loadStore(): void {
+  if (storeLoaded) return;
+  storeLoaded = true;
+  const file = storePath();
+  if (!existsSync(file)) return;
+  try {
+    const raw = readFileSync(file, 'utf-8');
+    const data = JSON.parse(raw) as { sessions?: OperateSessionSummary[] };
+    for (const s of data.sessions ?? []) {
+      // Sessions left in transient states by a previous process are no longer
+      // actually running — treat them as stopped on rehydrate so the user can
+      // start a fresh one. The engine work will replace this with reattach.
+      if (s.status === 'starting' || s.status === 'running' || s.status === 'paused' || s.status === 'stopping') {
+        s.status = 'stopped';
+        s.stoppedAt = s.stoppedAt ?? new Date().toISOString();
+      }
+      SESSIONS.set(s.id, s);
+    }
+  } catch (err) {
+    // Corrupt file should not crash the cockpit; surface in console and start
+    // empty. The user can delete the file manually if needed.
+    console.error('[operate] Failed to load session store:', err);
+  }
+}
+
+function saveStore(): void {
+  const file = storePath();
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(
+      file,
+      JSON.stringify({ sessions: Array.from(SESSIONS.values()) }, null, 2),
+      'utf-8',
+    );
+  } catch (err) {
+    console.error('[operate] Failed to persist session store:', err);
+  }
+}
 
 operate.get('/sessions', (c) => {
+  loadStore();
   return c.json({ sessions: Array.from(SESSIONS.values()) });
 });
 
 operate.post('/sessions', async (c) => {
+  loadStore();
   let body: CreateOperateSessionBody;
   try {
     body = await c.req.json<CreateOperateSessionBody>();
@@ -107,15 +158,18 @@ operate.post('/sessions', async (c) => {
     metrics: { realizedPnl: 0, unrealizedPnl: 0, ordersSent: 0, signalsTaken: 0 },
   };
   SESSIONS.set(session.id, session);
+  saveStore();
   return c.json({ session }, 201);
 });
 
 operate.post('/sessions/:id/stop', (c) => {
+  loadStore();
   const id = c.req.param('id');
   const s = SESSIONS.get(id);
   if (!s) return c.json({ error: 'Session not found' }, 404);
   s.status = 'stopped';
   s.stoppedAt = new Date().toISOString();
+  saveStore();
   return c.json({ session: s });
 });
 
