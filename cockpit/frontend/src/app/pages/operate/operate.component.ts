@@ -1,5 +1,6 @@
-import { Component, ChangeDetectionStrategy, OnInit, OnDestroy, inject, signal } from '@angular/core';
+import { Component, ChangeDetectionStrategy, OnInit, OnDestroy, inject, signal, computed, effect } from '@angular/core';
 import { Router } from '@angular/router';
+import { Title } from '@angular/platform-browser';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -7,8 +8,8 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { DecimalPipe, DatePipe, UpperCasePipe } from '@angular/common';
-import { Subscription, forkJoin, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { Subscription, forkJoin, interval, of } from 'rxjs';
+import { catchError, startWith, switchMap } from 'rxjs/operators';
 import { ApiService, OperateSessionSummary } from '../../core/api.service';
 import {
   AccountEntry,
@@ -20,11 +21,14 @@ import {
   NewSessionDialogData,
   NewSessionDialogResult,
 } from './new-session-dialog/new-session-dialog.component';
+import {
+  EditRiskDialogComponent,
+  EditRiskDialogData,
+  EditRiskDialogResult,
+} from './edit-risk-dialog/edit-risk-dialog.component';
 
 /**
- * Operate page (Phase 2 slice A).
- *
- * See docs/planning/OPERATE_PAGE_DESIGN.md.
+ * Operate page.
  *
  * Three zones:
  *  A) Active sessions — sessions created via the wizard. The engine is not
@@ -58,31 +62,58 @@ interface AccountSnapshot {
     <div class="page-header">
       <div>
         <h1>Operate</h1>
-        <p class="subtitle">Autonomous trading sessions — paper, demo or real.</p>
+        <p class="subtitle">Autonomous trading sessions on real-trading accounts.</p>
       </div>
-      <button
-        mat-flat-button
-        color="primary"
-        [disabled]="readwriteCount() === 0"
-        [matTooltip]="readwriteCount() === 0 ? 'No read-write accounts available' : 'Open the new-session wizard'"
-        (click)="openWizardForFirstReadwrite()"
-      >
-        <mat-icon>add</mat-icon>
-        New session
-      </button>
+      <div class="header-actions">
+        @if (realRunningCount() > 0) {
+          <button
+            mat-stroked-button
+            color="warn"
+            (click)="pauseAllReal()"
+            matTooltip="Pause every running session whose account is real"
+          >
+            <mat-icon>pause_circle</mat-icon>
+            Pause all real ({{ realRunningCount() }})
+          </button>
+          <button
+            mat-flat-button
+            color="warn"
+            (click)="flattenAllReal()"
+            matTooltip="Stop and flatten every real session. Requires confirmation."
+          >
+            <mat-icon>warning</mat-icon>
+            Flatten all real
+          </button>
+        }
+        <button
+          mat-flat-button
+          color="primary"
+          [disabled]="readwriteCount() === 0"
+          [matTooltip]="readwriteCount() === 0 ? 'No read-write accounts available' : 'Open the new-session wizard'"
+          (click)="openWizardForFirstReadwrite()"
+        >
+          <mat-icon>add</mat-icon>
+          New session
+        </button>
+      </div>
     </div>
 
-    <div class="phase-banner">
-      <mat-icon>construction</mat-icon>
-      <div>
-        <strong>Phase 2 — paper-mode wizard available.</strong>
-        <span>
-          You can create paper sessions on read-write accounts. The engine is
-          not wired yet, so sessions stay in <code>starting</code> status until
-          you stop them. Demo and real ship in Phase 3 / 4.
-        </span>
+    @if (orphanedSessions().length > 0) {
+      <div class="alert-banner warn">
+        <mat-icon>restart_alt</mat-icon>
+        <div class="alert-body">
+          <strong>Cockpit restart detected.</strong>
+          <span>
+            {{ orphanedSessions().length }} session(s) were forcibly stopped because the cockpit
+            restarted while they were running. Review them below before starting again.
+          </span>
+        </div>
+        <button mat-stroked-button (click)="acknowledgeRestart()">
+          <mat-icon>check</mat-icon>
+          Acknowledge
+        </button>
       </div>
-    </div>
+    }
 
     <!-- Zone A: Active sessions ------------------------------------------ -->
     <section class="zone">
@@ -117,19 +148,67 @@ interface AccountSnapshot {
                 <span class="card-title">
                   {{ accountLabelFor(s.accountId) }} · {{ s.strategyFile }}
                 </span>
+                @if (s.strategyDrift) {
+                  <span
+                    class="drift-chip"
+                    matTooltip="The strategy file on disk has changed since this session started. Stop and create a new session to pick up the new version."
+                  >
+                    <mat-icon>history</mat-icon>
+                    Strategy drift
+                  </span>
+                }
                 <span class="card-spacer"></span>
+                @if (s.status === 'running' || s.status === 'starting') {
+                  <button
+                    mat-stroked-button
+                    [disabled]="mutatingId() === s.id"
+                    (click)="pauseSession(s.id)"
+                  >
+                    <mat-icon>pause</mat-icon>
+                    Pause
+                  </button>
+                } @else if (s.status === 'paused') {
+                  <button
+                    mat-stroked-button
+                    [disabled]="mutatingId() === s.id"
+                    (click)="resumeSession(s.id)"
+                  >
+                    <mat-icon>play_arrow</mat-icon>
+                    Resume
+                  </button>
+                }
+                <button
+                  mat-stroked-button
+                  [disabled]="mutatingId() === s.id"
+                  (click)="editRisk(s)"
+                  matTooltip="Edit soft-risk parameters (open positions, daily loss)."
+                >
+                  <mat-icon>tune</mat-icon>
+                  Edit risk
+                </button>
                 <button
                   mat-stroked-button
                   color="warn"
-                  [disabled]="stoppingId() === s.id"
-                  (click)="stopSession(s.id)"
+                  [disabled]="mutatingId() === s.id"
+                  (click)="stopSession(s.id, false)"
+                  matTooltip="Soft stop: no new entries, existing positions keep running."
                 >
-                  @if (stoppingId() === s.id) {
+                  @if (mutatingId() === s.id) {
                     <mat-spinner diameter="16"></mat-spinner>
                   } @else {
                     <mat-icon>stop</mat-icon>
                   }
                   Stop
+                </button>
+                <button
+                  mat-flat-button
+                  color="warn"
+                  [disabled]="mutatingId() === s.id"
+                  (click)="stopSession(s.id, true)"
+                  matTooltip="Hard stop: close every open position immediately."
+                >
+                  <mat-icon>flash_on</mat-icon>
+                  Flatten &amp; Stop
                 </button>
               </header>
               <div class="metrics">
@@ -326,6 +405,44 @@ interface AccountSnapshot {
       strong { display: block; margin-bottom: 2px; color: var(--ab-text-primary); font-weight: 600; }
     }
 
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .drift-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      background: color-mix(in srgb, var(--ab-warning, #f59e0b) 18%, transparent);
+      color: var(--ab-warning, #f59e0b);
+      border: 1px solid color-mix(in srgb, var(--ab-warning, #f59e0b) 50%, transparent);
+      mat-icon { font-size: 13px; width: 13px; height: 13px; }
+    }
+
+    .alert-banner {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      margin-bottom: 20px;
+      border-radius: var(--ab-radius-sm);
+      border: 1px solid var(--ab-border);
+      background: var(--ab-surface);
+      font-size: 13px;
+      line-height: 1.5;
+      .alert-body { flex: 1; }
+      .alert-body strong { display: block; color: var(--ab-text-primary); font-weight: 600; }
+      mat-icon { flex-shrink: 0; }
+      &.warn {
+        border-left: 3px solid var(--ab-warning, #f59e0b);
+        mat-icon { color: var(--ab-warning, #f59e0b); }
+      }
+    }
+
     .zone { margin-bottom: 28px; }
     .zone-header {
       display: flex;
@@ -472,53 +589,88 @@ export class OperateComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly title = inject(Title);
   private readonly subs = new Subscription();
 
   readonly sessions = signal<OperateSessionSummary[]>([]);
   readonly stoppedSessions = signal<OperateSessionSummary[]>([]);
   readonly sessionsLoading = signal(true);
-  readonly stoppingId = signal<string | null>(null);
+  /** Id of the session currently being mutated (stop / pause / resume). */
+  readonly mutatingId = signal<string | null>(null);
+  readonly restartAcknowledged = signal(false);
 
   readonly snapshots = signal<AccountSnapshot[]>([]);
   readonly accountsLoading = signal(true);
   readonly accountsError = signal<string | null>(null);
 
+  /** Sessions stopped because the cockpit restarted while they were running. */
+  readonly orphanedSessions = computed(() =>
+    this.restartAcknowledged()
+      ? []
+      : this.stoppedSessions().filter((s) => s.lastError?.code === 'cockpit-restart'),
+  );
+
+  /** Number of running sessions whose account environment is `real`. */
+  readonly realRunningCount = computed(
+    () =>
+      this.sessions().filter(
+        (s) => s.status === 'running' && this.environmentFor(s.accountId) === 'real',
+      ).length,
+  );
+
+  constructor() {
+    // Tab title flips while at least one real session is running so the user
+    // never confuses an Operate tab with another cockpit tab. Restored on dispose.
+    effect(() => {
+      const count = this.realRunningCount();
+      const base = 'ArpaBox';
+      this.title.setTitle(count > 0 ? `\u25CF REAL \u00B7 ${base}` : base);
+    });
+  }
+
   ngOnInit(): void {
-    this.reload();
+    this.startSessionPolling();
+    this.reloadAccounts();
   }
 
   ngOnDestroy(): void {
     this.subs.unsubscribe();
   }
 
-  reload(): void {
+  /**
+   * Sessions are polled every 5 s so the page reflects status changes (e.g. an
+   * engine-driven stop, or another tab creating a session) without a manual
+   * reload. The first emission fires immediately so the UI hydrates fast.
+   */
+  private startSessionPolling(): void {
     this.sessionsLoading.set(true);
-    this.accountsLoading.set(true);
-    this.accountsError.set(null);
-
     this.subs.add(
-      this.api.getOperateSessions().subscribe({
-        next: ({ sessions }) => {
+      interval(5000)
+        .pipe(
+          startWith(0),
+          switchMap(() => this.api.getOperateSessions().pipe(catchError(() => of(null)))),
+        )
+        .subscribe((res) => {
+          this.sessionsLoading.set(false);
+          if (!res) return;
           this.sessions.set(
-            sessions.filter(
-              s => s.status === 'running' || s.status === 'paused' || s.status === 'starting',
+            res.sessions.filter(
+              (s) => s.status === 'running' || s.status === 'paused' || s.status === 'starting',
             ),
           );
           this.stoppedSessions.set(
-            sessions
-              .filter(s => s.status === 'stopped' || s.status === 'error')
+            res.sessions
+              .filter((s) => s.status === 'stopped' || s.status === 'error')
               .slice(0, 10),
           );
-          this.sessionsLoading.set(false);
-        },
-        error: () => {
-          this.sessions.set([]);
-          this.stoppedSessions.set([]);
-          this.sessionsLoading.set(false);
-        },
-      }),
+        }),
     );
+  }
 
+  /** Accounts and capability snapshots are reloaded only on demand (init or user action). */
+  reloadAccounts(): void {
+    this.accountsLoading.set(true);
+    this.accountsError.set(null);
     this.subs.add(
       this.api.getAccounts().subscribe({
         next: (accs: AccountEntry[]) => {
@@ -532,6 +684,35 @@ export class OperateComponent implements OnInit, OnDestroy {
         error: (err: unknown) => {
           this.accountsError.set(err instanceof Error ? err.message : 'Failed to load accounts');
           this.accountsLoading.set(false);
+        },
+      }),
+    );
+  }
+
+  /** Manual full reload (button / after creating a session). */
+  reload(): void {
+    this.refreshSessionsOnce();
+    this.reloadAccounts();
+  }
+
+  /** One-shot session fetch used after mutations to update the UI immediately. */
+  private refreshSessionsOnce(): void {
+    this.subs.add(
+      this.api.getOperateSessions().subscribe({
+        next: ({ sessions }) => {
+          this.sessions.set(
+            sessions.filter(
+              (s) => s.status === 'running' || s.status === 'paused' || s.status === 'starting',
+            ),
+          );
+          this.stoppedSessions.set(
+            sessions
+              .filter((s) => s.status === 'stopped' || s.status === 'error')
+              .slice(0, 10),
+          );
+        },
+        error: () => {
+          /* polling will recover */
         },
       }),
     );
@@ -700,23 +881,125 @@ export class OperateComponent implements OnInit, OnDestroy {
     );
   }
 
-  stopSession(id: string): void {
-    if (this.stoppingId()) return;
-    this.stoppingId.set(id);
+  stopSession(id: string, flatten: boolean): void {
+    if (this.mutatingId()) return;
+    if (flatten) {
+      const ok = window.confirm(
+        'Flatten & Stop will close every open position immediately. Continue?',
+      );
+      if (!ok) return;
+    }
+    this.mutatingId.set(id);
     this.subs.add(
-      this.api.stopOperateSession(id).subscribe({
+      this.api.stopOperateSession(id, flatten).subscribe({
         next: () => {
-          this.stoppingId.set(null);
+          this.mutatingId.set(null);
           this.reload();
         },
         error: (err: unknown) => {
-          this.stoppingId.set(null);
-          const msg =
-            (err as { error?: { error?: string } })?.error?.error ??
-            (err instanceof Error ? err.message : 'Failed to stop session');
-          this.snackBar.open(msg, 'OK', { duration: 4000 });
+          this.mutatingId.set(null);
+          this.showError(err, 'Failed to stop session');
         },
       }),
     );
+  }
+
+  pauseSession(id: string): void {
+    if (this.mutatingId()) return;
+    this.mutatingId.set(id);
+    this.subs.add(
+      this.api.pauseOperateSession(id).subscribe({
+        next: () => {
+          this.mutatingId.set(null);
+          this.reload();
+        },
+        error: (err: unknown) => {
+          this.mutatingId.set(null);
+          this.showError(err, 'Failed to pause session');
+        },
+      }),
+    );
+  }
+
+  resumeSession(id: string): void {
+    if (this.mutatingId()) return;
+    this.mutatingId.set(id);
+    this.subs.add(
+      this.api.resumeOperateSession(id).subscribe({
+        next: () => {
+          this.mutatingId.set(null);
+          this.reload();
+        },
+        error: (err: unknown) => {
+          this.mutatingId.set(null);
+          this.showError(err, 'Failed to resume session');
+        },
+      }),
+    );
+  }
+
+  pauseAllReal(): void {
+    const targets = this.sessions().filter(
+      (s) => s.status === 'running' && this.environmentFor(s.accountId) === 'real',
+    );
+    for (const s of targets) {
+      this.subs.add(
+        this.api.pauseOperateSession(s.id).subscribe({
+          error: (err: unknown) => this.showError(err, `Failed to pause ${s.id}`),
+        }),
+      );
+    }
+    this.snackBar.open(`Pausing ${targets.length} real session(s)\u2026`, 'OK', { duration: 3000 });
+  }
+
+  flattenAllReal(): void {
+    const targets = this.sessions().filter(
+      (s) =>
+        (s.status === 'running' || s.status === 'paused') &&
+        this.environmentFor(s.accountId) === 'real',
+    );
+    if (targets.length === 0) return;
+    const ok = window.confirm(
+      `Flatten & Stop ${targets.length} real session(s)? Every open position will be closed.`,
+    );
+    if (!ok) return;
+    for (const s of targets) {
+      this.subs.add(
+        this.api.stopOperateSession(s.id, true).subscribe({
+          error: (err: unknown) => this.showError(err, `Failed to flatten ${s.id}`),
+        }),
+      );
+    }
+    this.snackBar.open(`Flattening ${targets.length} real session(s)\u2026`, 'OK', {
+      duration: 4000,
+    });
+  }
+
+  acknowledgeRestart(): void {
+    this.restartAcknowledged.set(true);
+  }
+
+  editRisk(session: OperateSessionSummary): void {
+    const ref = this.dialog.open<
+      EditRiskDialogComponent,
+      EditRiskDialogData,
+      EditRiskDialogResult
+    >(EditRiskDialogComponent, {
+      data: { session },
+      autoFocus: false,
+    });
+    ref.afterClosed().subscribe((result) => {
+      if (result?.updated) {
+        this.snackBar.open('Risk updated.', 'OK', { duration: 2500 });
+        this.reload();
+      }
+    });
+  }
+
+  private showError(err: unknown, fallback: string): void {
+    const msg =
+      (err as { error?: { error?: string } })?.error?.error ??
+      (err instanceof Error ? err.message : fallback);
+    this.snackBar.open(msg, 'OK', { duration: 4000 });
   }
 }

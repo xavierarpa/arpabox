@@ -173,6 +173,30 @@ interface InstrumentGroup {
         </div>
       </section>
 
+      @if (isReal) {
+        <section class="block real-confirm">
+          <h3>Real-money confirmation</h3>
+          <div class="real-warning">
+            <mat-icon>warning</mat-icon>
+            <div>
+              <strong>This account is real money.</strong>
+              The session will place orders on the broker. Type the account label
+              <code>{{ data.presetAccountLabel }}</code> to enable the start button.
+            </div>
+          </div>
+          <mat-form-field appearance="outline" class="full">
+            <mat-label>Account label</mat-label>
+            <input
+              matInput
+              autocomplete="off"
+              [ngModel]="realConfirmText()"
+              (ngModelChange)="realConfirmText.set($event)"
+              [placeholder]="data.presetAccountLabel"
+            />
+          </mat-form-field>
+        </section>
+      }
+
       @if (submitError()) {
         <div class="error-row submit-error">
           <mat-icon>error_outline</mat-icon>
@@ -191,16 +215,16 @@ interface InstrumentGroup {
       <button mat-button (click)="cancel()">Cancel</button>
       <button
         mat-flat-button
-        color="primary"
+        [color]="isReal ? 'warn' : 'primary'"
         [disabled]="!canSubmit() || submitting()"
         (click)="submit()"
       >
         @if (submitting()) {
           <mat-spinner diameter="18"></mat-spinner>
         } @else {
-          <mat-icon>play_arrow</mat-icon>
+          <mat-icon>{{ isReal ? 'warning' : 'play_arrow' }}</mat-icon>
         }
-        Start session
+        {{ isReal ? 'START REAL MONEY SESSION' : 'Start session' }}
       </button>
     </mat-dialog-actions>
   `,
@@ -258,6 +282,19 @@ interface InstrumentGroup {
       mat-icon { color: var(--ab-warning, #f59e0b); flex-shrink: 0; font-size: 18px; width: 18px; height: 18px; }
       code { font-family: var(--ab-font-mono, monospace); }
     }
+    .real-warning {
+      display: flex; align-items: flex-start; gap: 10px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      border-radius: var(--ab-radius-sm);
+      background: var(--ab-loss-bg);
+      color: var(--ab-text-primary);
+      font-size: 12px;
+      line-height: 1.4;
+      mat-icon { color: var(--ab-loss); flex-shrink: 0; }
+      strong { display: block; margin-bottom: 2px; color: var(--ab-loss); font-weight: 600; }
+      code { font-family: var(--ab-font-mono, monospace); padding: 1px 4px; border-radius: 3px; background: color-mix(in srgb, var(--ab-loss) 18%, transparent); }
+    }
   `,
 })
 export class NewSessionDialogComponent implements OnInit {
@@ -281,9 +318,15 @@ export class NewSessionDialogComponent implements OnInit {
   readonly submitError = signal<string>('');
 
   readonly platformLabel = this.data.presetPlatform === 'mt5' ? 'MetaTrader 5' : 'eToro';
+  readonly isReal = this.data.presetEnvironment === 'real';
+  readonly realConfirmText = signal('');
 
   readonly canSubmit = computed(
-    () => !!this.strategyFile() && this.selectedSymbols().length > 0,
+    () =>
+      !!this.strategyFile() &&
+      this.selectedSymbols().length > 0 &&
+      (!this.isReal ||
+        this.realConfirmText().trim() === this.data.presetAccountLabel.trim()),
   );
 
   ngOnInit(): void {

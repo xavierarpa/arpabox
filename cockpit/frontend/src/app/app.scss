@@ -188,3 +188,50 @@
     background: var(--ab-loss);
   }
 }
+// --- Real-money floating chip ---
+.real-session-chip {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  z-index: 1100;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 8px 10px;
+  border: 1px solid var(--ab-loss, #ef4444);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ab-loss, #ef4444) 18%, #1a0a0a);
+  color: var(--ab-text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 4px 18px rgba(239, 68, 68, 0.35);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+.real-session-chip:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 22px rgba(239, 68, 68, 0.5);
+}
+.real-session-chip mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  color: var(--ab-loss, #ef4444);
+}
+.real-session-chip .chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ab-loss, #ef4444);
+  box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+  animation: real-chip-pulse 1.6s ease-out infinite;
+}
+.real-session-chip .chip-label {
+  white-space: nowrap;
+}
+@keyframes real-chip-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+  70%  { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}

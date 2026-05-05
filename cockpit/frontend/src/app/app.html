@@ -89,3 +89,20 @@
     <router-outlet />
   </main>
 </div>
+
+@if (realRunningCount() > 0) {
+  <button
+    type="button"
+    class="real-session-chip"
+    (click)="goToOperate()"
+    [matTooltip]="'Click to open Operate'"
+    matTooltipPosition="left"
+  >
+    <span class="chip-dot"></span>
+    <mat-icon>warning</mat-icon>
+    <span class="chip-label">
+      {{ realRunningCount() }}
+      {{ realRunningCount() === 1 ? 'real session running' : 'real sessions running' }}
+    </span>
+  </button>
+}

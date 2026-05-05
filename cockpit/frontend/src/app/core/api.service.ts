@@ -505,8 +505,35 @@ export class ApiService {
     return this.http.post<{ session: OperateSessionSummary }>(`${this.base}/operate/sessions`, body);
   }
 
-  stopOperateSession(id: string): Observable<{ session: OperateSessionSummary }> {
-    return this.http.post<{ session: OperateSessionSummary }>(`${this.base}/operate/sessions/${encodeURIComponent(id)}/stop`, {});
+  stopOperateSession(id: string, flatten = false): Observable<{ session: OperateSessionSummary }> {
+    return this.http.post<{ session: OperateSessionSummary }>(
+      `${this.base}/operate/sessions/${encodeURIComponent(id)}/stop`,
+      { flatten },
+    );
+  }
+
+  pauseOperateSession(id: string): Observable<{ session: OperateSessionSummary }> {
+    return this.http.post<{ session: OperateSessionSummary }>(
+      `${this.base}/operate/sessions/${encodeURIComponent(id)}/pause`,
+      {},
+    );
+  }
+
+  resumeOperateSession(id: string): Observable<{ session: OperateSessionSummary }> {
+    return this.http.post<{ session: OperateSessionSummary }>(
+      `${this.base}/operate/sessions/${encodeURIComponent(id)}/resume`,
+      {},
+    );
+  }
+
+  patchOperateSessionRisk(
+    id: string,
+    body: Partial<OperateSessionSummary['risk']>,
+  ): Observable<{ session: OperateSessionSummary }> {
+    return this.http.patch<{ session: OperateSessionSummary }>(
+      `${this.base}/operate/sessions/${encodeURIComponent(id)}/risk`,
+      body,
+    );
   }
 }
 
@@ -606,6 +633,9 @@ export interface OperateSessionSummary {
     signalsTaken: number;
   };
   lastError?: { code: string; message: string; at: string };
+  flattenRequested?: boolean;
+  strategyHash?: string;
+  strategyDrift?: boolean;
 }
 
 export interface CreateOperateSessionRequest {

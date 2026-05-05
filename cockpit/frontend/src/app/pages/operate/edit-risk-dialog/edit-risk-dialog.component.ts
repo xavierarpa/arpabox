@@ -1,0 +1,177 @@
+import { ChangeDetectionStrategy, Component, inject, signal, computed } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import {
+  MAT_DIALOG_DATA,
+  MatDialogModule,
+  MatDialogRef,
+} from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { ApiService, OperateSessionSummary } from '../../../core/api.service';
+
+export interface EditRiskDialogData {
+  session: OperateSessionSummary;
+}
+
+export interface EditRiskDialogResult {
+  updated: boolean;
+}
+
+/**
+ * Soft-edit the risk parameters of a running Operate session.
+ *
+ * Only `maxOpenPositions` and `maxDailyLossPct` are mutable while running
+ * (per design §4.2). `maxRiskPctPerTrade` is shown read-only as a reminder.
+ */
+@Component({
+  selector: 'app-edit-risk-dialog',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    FormsModule,
+    MatButtonModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatProgressSpinnerModule,
+  ],
+  template: `
+    <h2 mat-dialog-title>
+      <mat-icon class="title-icon">tune</mat-icon>
+      Edit risk
+    </h2>
+    <mat-dialog-content class="dialog-body">
+      <p class="hint">
+        Soft parameters take effect immediately. <code>Max risk per trade</code>
+        is frozen for the lifetime of the session — stop and create a new one to
+        change it.
+      </p>
+
+      <div class="risk-grid">
+        <mat-form-field appearance="outline">
+          <mat-label>Max risk per trade (%)</mat-label>
+          <input matInput type="number" [value]="maxRiskPctPerTrade" disabled />
+          <mat-icon matSuffix matTooltip="Frozen at session start">lock</mat-icon>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Max open positions</mat-label>
+          <input
+            matInput
+            type="number"
+            min="1"
+            step="1"
+            [ngModel]="maxOpenPositions()"
+            (ngModelChange)="maxOpenPositions.set(+$event || 0)"
+          />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Max daily loss (%)</mat-label>
+          <input
+            matInput
+            type="number"
+            min="0"
+            step="0.1"
+            [ngModel]="maxDailyLossPct()"
+            (ngModelChange)="maxDailyLossPct.set(+$event || 0)"
+          />
+        </mat-form-field>
+      </div>
+
+      @if (submitError()) {
+        <div class="error-row">
+          <mat-icon>error_outline</mat-icon>
+          {{ submitError() }}
+        </div>
+      }
+    </mat-dialog-content>
+
+    <mat-dialog-actions align="end">
+      <button mat-button (click)="cancel()">Cancel</button>
+      <button
+        mat-flat-button
+        color="primary"
+        [disabled]="!dirty() || submitting()"
+        (click)="submit()"
+      >
+        @if (submitting()) {
+          <mat-spinner diameter="18"></mat-spinner>
+        } @else {
+          <mat-icon>save</mat-icon>
+        }
+        Save
+      </button>
+    </mat-dialog-actions>
+  `,
+  styles: `
+    :host { display: block; }
+    .title-icon { vertical-align: middle; margin-right: 6px; }
+    .dialog-body { min-width: 480px; max-width: 560px; }
+    .hint { margin: 0 0 14px; font-size: 12px; color: var(--ab-text-muted); line-height: 1.5; }
+    .hint code { font-family: var(--ab-font-mono, monospace); }
+    .risk-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .error-row {
+      margin-top: 10px;
+      display: flex; align-items: center; gap: 6px;
+      color: var(--ab-loss);
+      font-size: 12px;
+    }
+  `,
+})
+export class EditRiskDialogComponent {
+  readonly data = inject<EditRiskDialogData>(MAT_DIALOG_DATA);
+  private readonly dialogRef = inject(
+    MatDialogRef<EditRiskDialogComponent, EditRiskDialogResult>,
+  );
+  private readonly api = inject(ApiService);
+
+  private readonly initialRisk = this.data.session.risk ?? {
+    maxRiskPctPerTrade: 1,
+    maxOpenPositions: 3,
+    maxDailyLossPct: 3,
+  };
+
+  readonly maxOpenPositions = signal(this.initialRisk.maxOpenPositions);
+  readonly maxDailyLossPct = signal(this.initialRisk.maxDailyLossPct);
+  readonly maxRiskPctPerTrade = this.initialRisk.maxRiskPctPerTrade;
+  readonly submitting = signal(false);
+  readonly submitError = signal<string>('');
+
+  readonly dirty = computed(
+    () =>
+      this.maxOpenPositions() !== this.initialRisk.maxOpenPositions ||
+      this.maxDailyLossPct() !== this.initialRisk.maxDailyLossPct,
+  );
+
+  cancel(): void {
+    this.dialogRef.close({ updated: false });
+  }
+
+  submit(): void {
+    if (!this.dirty() || this.submitting()) return;
+    this.submitting.set(true);
+    this.submitError.set('');
+    this.api
+      .patchOperateSessionRisk(this.data.session.id, {
+        maxOpenPositions: this.maxOpenPositions(),
+        maxDailyLossPct: this.maxDailyLossPct(),
+      })
+      .subscribe({
+        next: () => {
+          this.submitting.set(false);
+          this.dialogRef.close({ updated: true });
+        },
+        error: (err: unknown) => {
+          this.submitting.set(false);
+          const msg =
+            (err as { error?: { error?: string } })?.error?.error ??
+            (err instanceof Error ? err.message : 'Failed to update risk');
+          this.submitError.set(msg);
+        },
+      });
+  }
+}

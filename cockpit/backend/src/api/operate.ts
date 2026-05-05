@@ -3,16 +3,16 @@
  *
  * Operate is real-trading only. The session always places live orders against
  * the chosen account; whether those orders hit a demo or real broker is a
- * property of the account itself, not a per-session toggle. There is no paper
- * mode and no demo-vs-real selector here.
+ * property of the account itself, not a per-session toggle.
  *
- * This module currently keeps sessions in memory only; the engine, persistence
- * and order routing are wired in subsequent phases. See
- * docs/planning/OPERATE_PAGE_DESIGN.md for the full plan.
+ * The actual trading engine (live ticks → candles → strategy → orders) is not
+ * wired here yet. This module provides the full control surface around it:
+ * lifecycle endpoints (start / pause / resume / stop / flatten), risk hot-edit,
+ * persistence to logs/operate/index.json, and cockpit-restart rescue.
  */
 
 import { Hono } from 'hono';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { getSettings } from '../config.js';
@@ -26,6 +26,12 @@ export type OperateStatus =
   | 'stopped'
   | 'error';
 
+export interface OperateSessionRisk {
+  maxRiskPctPerTrade: number;
+  maxOpenPositions: number;
+  maxDailyLossPct: number;
+}
+
 export interface OperateSessionSummary {
   id: string;
   accountId: string;
@@ -34,11 +40,7 @@ export interface OperateSessionSummary {
   stoppedAt?: string;
   strategyFile: string;
   instruments: string[];
-  risk: {
-    maxRiskPctPerTrade: number;
-    maxOpenPositions: number;
-    maxDailyLossPct: number;
-  };
+  risk: OperateSessionRisk;
   metrics: {
     realizedPnl: number;
     unrealizedPnl: number;
@@ -46,26 +48,33 @@ export interface OperateSessionSummary {
     signalsTaken: number;
   };
   lastError?: { code: string; message: string; at: string };
+  /**
+   * `true` when the session was stopped with `flatten=true`. The actual
+   * position-flattening happens once the OrderRouter exists; for now the flag
+   * is recorded so the engine can act on it on first start-up.
+   */
+  flattenRequested?: boolean;
+  /** SHA-256 of the strategy file content captured at session start. */
+  strategyHash?: string;
+  /** Set transiently on every GET when the on-disk file differs from `strategyHash`. */
+  strategyDrift?: boolean;
 }
 
 export interface CreateOperateSessionBody {
   accountId: string;
   strategyFile: string;
   instruments: string[];
-  risk: {
-    maxRiskPctPerTrade: number;
-    maxOpenPositions: number;
-    maxDailyLossPct: number;
-  };
+  risk: OperateSessionRisk;
+}
+
+export interface StopOperateSessionBody {
+  flatten?: boolean;
 }
 
 const operate = new Hono();
 
 // In-memory store, hydrated from logs/operate/index.json on first access and
-// flushed back to disk after every mutation. The format is a single JSON file
-// with the shape `{ sessions: OperateSessionSummary[] }` per design §3.2.
-// Persistence keeps sessions visible after a cockpit restart so the user can
-// see the history (and reattach to active ones once the engine is wired).
+// flushed back to disk after every mutation.
 const SESSIONS = new Map<string, OperateSessionSummary>();
 let storeLoaded = false;
 
@@ -81,19 +90,23 @@ function loadStore(): void {
   try {
     const raw = readFileSync(file, 'utf-8');
     const data = JSON.parse(raw) as { sessions?: OperateSessionSummary[] };
+    const now = new Date().toISOString();
     for (const s of data.sessions ?? []) {
       // Sessions left in transient states by a previous process are no longer
-      // actually running — treat them as stopped on rehydrate so the user can
-      // start a fresh one. The engine work will replace this with reattach.
+      // actually running. Mark them stopped and tag with the dedicated
+      // `cockpit-restart` error code so the UI can show the restart banner.
       if (s.status === 'starting' || s.status === 'running' || s.status === 'paused' || s.status === 'stopping') {
         s.status = 'stopped';
-        s.stoppedAt = s.stoppedAt ?? new Date().toISOString();
+        s.stoppedAt = s.stoppedAt ?? now;
+        s.lastError = {
+          code: 'cockpit-restart',
+          message: 'Session was forcibly stopped because the cockpit restarted while it was running.',
+          at: now,
+        };
       }
       SESSIONS.set(s.id, s);
     }
   } catch (err) {
-    // Corrupt file should not crash the cockpit; surface in console and start
-    // empty. The user can delete the file manually if needed.
     console.error('[operate] Failed to load session store:', err);
   }
 }
@@ -112,9 +125,33 @@ function saveStore(): void {
   }
 }
 
+function isActive(s: OperateSessionSummary): boolean {
+  return s.status === 'running' || s.status === 'starting' || s.status === 'paused';
+}
+
+/** Compute SHA-256 of `scripts/pines/pine/<strategyFile>`, or `undefined` if unreadable. */
+function hashStrategyFile(strategyFile: string): string | undefined {
+  if (!strategyFile) return undefined;
+  const file = resolve(getSettings().workspaceRoot, 'scripts/pines/pine', strategyFile);
+  if (!existsSync(file)) return undefined;
+  try {
+    return createHash('sha256').update(readFileSync(file)).digest('hex');
+  } catch {
+    return undefined;
+  }
+}
+
+/** Compute strategy-drift flag for active sessions. Read-only on the entity. */
+function withDrift(s: OperateSessionSummary): OperateSessionSummary {
+  if (!isActive(s) || !s.strategyHash) return s;
+  const current = hashStrategyFile(s.strategyFile);
+  if (!current) return s;
+  return { ...s, strategyDrift: current !== s.strategyHash };
+}
+
 operate.get('/sessions', (c) => {
   loadStore();
-  return c.json({ sessions: Array.from(SESSIONS.values()) });
+  return c.json({ sessions: Array.from(SESSIONS.values()).map(withDrift) });
 });
 
 operate.post('/sessions', async (c) => {
@@ -133,11 +170,9 @@ operate.post('/sessions', async (c) => {
     return c.json({ error: 'At least one instrument is required' }, 400);
   }
 
-  // Reject more than one active session per account (design §5.3).
+  // One active session per account (design §5.3).
   const existing = Array.from(SESSIONS.values()).find(
-    (s) =>
-      s.accountId === body.accountId &&
-      (s.status === 'running' || s.status === 'starting' || s.status === 'paused'),
+    (s) => s.accountId === body.accountId && isActive(s),
   );
   if (existing) {
     return c.json({ error: 'This account already has an active session' }, 409);
@@ -156,19 +191,75 @@ operate.post('/sessions', async (c) => {
       maxDailyLossPct: body.risk?.maxDailyLossPct ?? 3,
     },
     metrics: { realizedPnl: 0, unrealizedPnl: 0, ordersSent: 0, signalsTaken: 0 },
+    strategyHash: hashStrategyFile(body.strategyFile),
   };
   SESSIONS.set(session.id, session);
   saveStore();
   return c.json({ session }, 201);
 });
 
-operate.post('/sessions/:id/stop', (c) => {
+operate.post('/sessions/:id/pause', (c) => {
   loadStore();
-  const id = c.req.param('id');
-  const s = SESSIONS.get(id);
+  const s = SESSIONS.get(c.req.param('id'));
   if (!s) return c.json({ error: 'Session not found' }, 404);
+  if (s.status !== 'running' && s.status !== 'starting') {
+    return c.json({ error: `Cannot pause a session in status ${s.status}` }, 409);
+  }
+  s.status = 'paused';
+  saveStore();
+  return c.json({ session: s });
+});
+
+operate.post('/sessions/:id/resume', (c) => {
+  loadStore();
+  const s = SESSIONS.get(c.req.param('id'));
+  if (!s) return c.json({ error: 'Session not found' }, 404);
+  if (s.status !== 'paused') {
+    return c.json({ error: `Cannot resume a session in status ${s.status}` }, 409);
+  }
+  s.status = 'running';
+  saveStore();
+  return c.json({ session: s });
+});
+
+operate.post('/sessions/:id/stop', async (c) => {
+  loadStore();
+  const s = SESSIONS.get(c.req.param('id'));
+  if (!s) return c.json({ error: 'Session not found' }, 404);
+  let body: StopOperateSessionBody = {};
+  try {
+    body = (await c.req.json<StopOperateSessionBody>()) ?? {};
+  } catch {
+    // Empty body is fine — defaults to soft stop.
+  }
   s.status = 'stopped';
   s.stoppedAt = new Date().toISOString();
+  s.flattenRequested = body.flatten === true;
+  saveStore();
+  return c.json({ session: s });
+});
+
+/**
+ * Hot-edit of soft risk parameters. The strategy file and per-trade risk are
+ * frozen at session start (changes require stop / restart).
+ */
+operate.patch('/sessions/:id/risk', async (c) => {
+  loadStore();
+  const s = SESSIONS.get(c.req.param('id'));
+  if (!s) return c.json({ error: 'Session not found' }, 404);
+  let body: Partial<OperateSessionRisk>;
+  try {
+    body = await c.req.json<Partial<OperateSessionRisk>>();
+  } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400);
+  }
+  if (typeof body.maxOpenPositions === 'number' && body.maxOpenPositions > 0) {
+    s.risk.maxOpenPositions = Math.floor(body.maxOpenPositions);
+  }
+  if (typeof body.maxDailyLossPct === 'number' && body.maxDailyLossPct > 0) {
+    s.risk.maxDailyLossPct = body.maxDailyLossPct;
+  }
+  // maxRiskPctPerTrade is intentionally not mutable here — design §4.2.
   saveStore();
   return c.json({ session: s });
 });
