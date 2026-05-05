@@ -17,8 +17,10 @@ import economicCalendar from './api/economic-calendar.js';
 import tools from './api/tools.js';
 import mt5 from './api/mt5.js';
 import alerts from './api/alerts.js';
+import operate from './api/operate.js';
 import { registerMt5StreamRoutes } from './api/mt5-stream.js';
 import { shutdownTerminalManager, autoRegisterMt5Accounts, autoConnectMt5AccountsOnStartup } from './mt5/index.js';
+import { shutdownOperateManager } from './operate/manager.js';
 const app = new Hono();
 const settings = getSettings();
 const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
@@ -37,6 +39,7 @@ app.route('/api', economicCalendar); // /api/economic-calendar/*
 app.route('/api/tools', tools);
 app.route('/api/mt5', mt5);
 app.route('/api/alerts', alerts);
+app.route('/api/operate', operate);
 app.all('/api/*', c => c.json({ error: 'API route not found' }, 404));
 // ── WebSocket routes ────────────────────────────────────────────────────────
 registerMt5StreamRoutes(app, upgradeWebSocket);
@@ -61,14 +64,17 @@ void (async () => {
     }
 })();
 process.on('SIGINT', async () => {
+    await shutdownOperateManager();
     await shutdownTerminalManager();
     process.exit(0);
 });
 process.on('SIGTERM', async () => {
+    await shutdownOperateManager();
     await shutdownTerminalManager();
     process.exit(0);
 });
 process.on('SIGHUP', async () => {
+    await shutdownOperateManager();
     await shutdownTerminalManager();
     process.exit(0);
 });

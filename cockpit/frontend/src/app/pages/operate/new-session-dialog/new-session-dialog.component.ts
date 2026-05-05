@@ -47,6 +47,11 @@ interface InstrumentGroup {
   items: ManualTradeInstrument[];
 }
 
+function clampNumber(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
+  return Math.max(min, Math.min(max, value));
+}
+
 @Component({
   selector: 'app-new-session-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -148,13 +153,27 @@ interface InstrumentGroup {
         }
       </section>
 
+      <!-- Timeframe -->
+      <section class="block">
+        <h3>Timeframe</h3>
+        <mat-form-field appearance="outline" class="full">
+          <mat-label>Candle timeframe</mat-label>
+          <mat-select [value]="timeframe()" (selectionChange)="timeframe.set($event.value)">
+            @for (tf of TIMEFRAMES; track tf) {
+              <mat-option [value]="tf">{{ tf }}</mat-option>
+            }
+          </mat-select>
+          <mat-hint>The strategy will be evaluated on every closed candle of this size.</mat-hint>
+        </mat-form-field>
+      </section>
+
       <!-- Risk -->
       <section class="block">
         <h3>Risk</h3>
         <div class="risk-grid">
           <mat-form-field appearance="outline">
             <mat-label>Max risk per trade (%)</mat-label>
-            <input matInput type="number" min="0.01" max="10" step="0.1"
+            <input matInput type="number" min="0.01" max="5" step="0.1"
                    [ngModel]="risk().maxRiskPctPerTrade"
                    (ngModelChange)="patchRisk({ maxRiskPctPerTrade: +$event })" />
           </mat-form-field>
@@ -203,12 +222,6 @@ interface InstrumentGroup {
           {{ submitError() }}
         </div>
       }
-
-      <div class="phase-warning">
-        <mat-icon>info</mat-icon>
-        The engine is not wired yet. The session is created in <code>starting</code>
-        status as a UI placeholder. No orders will be placed.
-      </div>
     </mat-dialog-content>
 
     <mat-dialog-actions align="end">
@@ -271,17 +284,6 @@ interface InstrumentGroup {
     .error-row { color: var(--ab-loss); }
     .submit-error { margin: 0 0 12px; }
     .risk-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-    .phase-warning {
-      display: flex; align-items: flex-start; gap: 8px;
-      padding: 10px 12px;
-      border-radius: var(--ab-radius-sm);
-      background: color-mix(in srgb, var(--ab-warning, #f59e0b) 10%, transparent);
-      color: var(--ab-text-secondary);
-      font-size: 12px;
-      line-height: 1.4;
-      mat-icon { color: var(--ab-warning, #f59e0b); flex-shrink: 0; font-size: 18px; width: 18px; height: 18px; }
-      code { font-family: var(--ab-font-mono, monospace); }
-    }
     .real-warning {
       display: flex; align-items: flex-start; gap: 10px;
       padding: 10px 12px;
@@ -304,6 +306,8 @@ export class NewSessionDialogComponent implements OnInit {
 
   readonly strategyFile = signal<string>('');
   readonly selectedSymbols = signal<string[]>([]);
+  readonly timeframe = signal<'M1' | 'M5' | 'M15' | 'M30' | 'H1' | 'H4' | 'D1'>('M5');
+  readonly TIMEFRAMES = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'] as const;
   readonly risk = signal({ maxRiskPctPerTrade: 1, maxOpenPositions: 3, maxDailyLossPct: 3 });
 
   readonly loadingPines = signal(true);
@@ -368,7 +372,15 @@ export class NewSessionDialogComponent implements OnInit {
   }
 
   patchRisk(patch: Partial<{ maxRiskPctPerTrade: number; maxOpenPositions: number; maxDailyLossPct: number }>): void {
-    this.risk.update((r) => ({ ...r, ...patch }));
+    this.risk.update((r) => {
+      const next = { ...r, ...patch };
+      // Hard guards so the user cannot accidentally type 100. The strategy is
+      // frozen at session start so these values are critical to validate here.
+      next.maxRiskPctPerTrade = clampNumber(next.maxRiskPctPerTrade, 0.01, 5);
+      next.maxOpenPositions = Math.max(1, Math.min(20, Math.floor(next.maxOpenPositions || 1)));
+      next.maxDailyLossPct = clampNumber(next.maxDailyLossPct, 0.1, 50);
+      return next;
+    });
   }
 
   cancel(): void {
@@ -384,6 +396,7 @@ export class NewSessionDialogComponent implements OnInit {
       accountId: this.data.presetAccountId,
       strategyFile: this.strategyFile(),
       instruments: this.selectedSymbols(),
+      timeframe: this.timeframe(),
       risk: this.risk(),
     };
 

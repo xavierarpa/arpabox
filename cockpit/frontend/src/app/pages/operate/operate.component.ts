@@ -26,6 +26,10 @@ import {
   EditRiskDialogData,
   EditRiskDialogResult,
 } from './edit-risk-dialog/edit-risk-dialog.component';
+import {
+  SessionReportDialogComponent,
+  SessionReportDialogData,
+} from './session-report-dialog/session-report-dialog.component';
 
 /**
  * Operate page.
@@ -145,9 +149,30 @@ interface AccountSnapshot {
                   class="env-pill"
                   [class.real]="environmentFor(s.accountId) === 'real'"
                 >{{ environmentFor(s.accountId) | uppercase }}</span>
+                @if (s.timeframe) {
+                  <span class="tf-chip" matTooltip="Strategy timeframe">{{ s.timeframe }}</span>
+                }
+                @if (isStale(s)) {
+                  <span
+                    class="stale-chip"
+                    [matTooltip]="staleTooltip(s)"
+                  >
+                    <mat-icon>signal_wifi_bad</mat-icon>
+                    STALE DATA
+                  </span>
+                }
                 <span class="card-title">
                   {{ accountLabelFor(s.accountId) }} · {{ s.strategyFile }}
                 </span>
+                @if (s.lastError) {
+                  <span
+                    class="err-chip"
+                    [matTooltip]="s.lastError.message"
+                  >
+                    <mat-icon>error_outline</mat-icon>
+                    {{ formatErrorCode(s.lastError.code) }}
+                  </span>
+                }
                 @if (s.strategyDrift) {
                   <span
                     class="drift-chip"
@@ -185,6 +210,14 @@ interface AccountSnapshot {
                 >
                   <mat-icon>tune</mat-icon>
                   Edit risk
+                </button>
+                <button
+                  mat-stroked-button
+                  (click)="openReport(s)"
+                  matTooltip="Open the session report (events, equity sparkline, log path)."
+                >
+                  <mat-icon>insights</mat-icon>
+                  Open report
                 </button>
                 <button
                   mat-stroked-button
@@ -348,17 +381,17 @@ interface AccountSnapshot {
     <section class="zone">
       <header class="zone-header">
         <h2>Recent stopped sessions</h2>
-        <span class="zone-meta">{{ stoppedSessions().length }} entries</span>
+        <span class="zone-meta">{{ displayedStoppedSessions().length }} entries</span>
       </header>
 
-      @if (stoppedSessions().length === 0) {
+      @if (displayedStoppedSessions().length === 0) {
         <div class="empty-card">
           <mat-icon class="empty-icon">history</mat-icon>
           <p>No past sessions yet.</p>
         </div>
       } @else {
         <ul class="stopped-list">
-          @for (s of stoppedSessions(); track s.id) {
+          @for (s of displayedStoppedSessions(); track s.id) {
             <li>
               <span class="stopped-when">{{ s.stoppedAt | date:'shortTime' }}</span>
               <span class="stopped-mode">{{ environmentFor(s.accountId) }}</span>
@@ -370,6 +403,14 @@ interface AccountSnapshot {
               >
                 {{ s.metrics.realizedPnl | number:'1.2-2' }}
               </span>
+              <button
+                mat-icon-button
+                class="stopped-report"
+                (click)="openReport(s)"
+                matTooltip="Open report"
+              >
+                <mat-icon>insights</mat-icon>
+              </button>
             </li>
           }
         </ul>
@@ -420,6 +461,37 @@ interface AccountSnapshot {
       background: color-mix(in srgb, var(--ab-warning, #f59e0b) 18%, transparent);
       color: var(--ab-warning, #f59e0b);
       border: 1px solid color-mix(in srgb, var(--ab-warning, #f59e0b) 50%, transparent);
+      mat-icon { font-size: 13px; width: 13px; height: 13px; }
+    }
+
+    .tf-chip {
+      display: inline-flex; align-items: center;
+      padding: 1px 8px; border-radius: 8px;
+      font-size: 10px; font-weight: 700; letter-spacing: 0.4px;
+      background: color-mix(in srgb, var(--ab-text-secondary) 14%, transparent);
+      color: var(--ab-text-secondary);
+    }
+
+    .err-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
+      text-transform: uppercase;
+      background: var(--ab-loss-bg);
+      color: var(--ab-loss);
+      border: 1px solid color-mix(in srgb, var(--ab-loss) 50%, transparent);
+      cursor: help;
+      mat-icon { font-size: 13px; width: 13px; height: 13px; }
+    }
+
+    .stale-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+      background: color-mix(in srgb, var(--ab-warning, #f59e0b) 18%, transparent);
+      color: var(--ab-warning, #f59e0b);
+      border: 1px solid color-mix(in srgb, var(--ab-warning, #f59e0b) 50%, transparent);
+      cursor: help;
       mat-icon { font-size: 13px; width: 13px; height: 13px; }
     }
 
@@ -608,6 +680,17 @@ export class OperateComponent implements OnInit, OnDestroy {
     this.restartAcknowledged()
       ? []
       : this.stoppedSessions().filter((s) => s.lastError?.code === 'cockpit-restart'),
+  );
+
+  /**
+   * Stopped sessions shown in zone C. Orphans from a cockpit restart stay
+   * visible until the user acknowledges the banner; after acknowledge they
+   * are hidden so the zone is not cluttered indefinitely.
+   */
+  readonly displayedStoppedSessions = computed(() =>
+    this.restartAcknowledged()
+      ? this.stoppedSessions().filter((s) => s.lastError?.code !== 'cockpit-restart')
+      : this.stoppedSessions(),
   );
 
   /** Number of running sessions whose account environment is `real`. */
@@ -872,13 +955,66 @@ export class OperateComponent implements OnInit, OnDestroy {
     this.subs.add(
       ref.afterClosed().subscribe((result) => {
         if (result?.created) {
-          this.snackBar.open('Session created. Engine wiring ships in Phase 2.', 'OK', {
-            duration: 4000,
-          });
+          // Optimistically prepend the new session so it shows up in zone A
+          // immediately instead of waiting for the next 5 s poll. The poll
+          // then reconciles with the backend's authoritative state.
+          if (result.session) {
+            this.sessions.update((list) => [result.session!, ...list]);
+          }
+          this.snackBar.open('Session created.', 'OK', { duration: 3000 });
           this.reload();
         }
       }),
     );
+  }
+
+  /**
+   * Map machine-readable `lastError.code` values to short human labels.
+   * Unknown codes fall back to a normalised version of the code itself so
+   * users still see something readable in the chip.
+   */
+  formatErrorCode(code: string): string {
+    switch (code) {
+      case 'token-expired':       return 'Token expired';
+      case 'capability-lost':     return 'Capability lost';
+      case 'bridge-offline':      return 'Bridge offline';
+      case 'sl-missing':          return 'No stop loss';
+      case 'preflight-failed':    return 'Pre-flight failed';
+      case 'start-failed':        return 'Start failed';
+      case 'stop-failed':         return 'Stop failed';
+      case 'flatten-failed':      return 'Flatten failed';
+      case 'flatten-partial':     return 'Flatten partial';
+      case 'cockpit-restart':     return 'Cockpit restart';
+      case 'order-open-failed':   return 'Order rejected';
+      case 'modify-stop-failed':  return 'SL modify failed';
+      case 'close-failed':        return 'Close failed';
+      case 'strategy-eval-failed':return 'Strategy error';
+      case 'entry-without-sl':    return 'Entry blocked';
+      default:
+        return code
+          .replace(/[-_]/g, ' ')
+          .replace(/\b\w/g, (c) => c.toUpperCase());
+    }
+  }
+
+  /**
+   * True when an active session has not produced a fresh tick in > 5 s.
+   * Stopped / errored sessions are never marked stale.
+   */
+  isStale(s: OperateSessionSummary): boolean {
+    if (s.status !== 'running' && s.status !== 'starting' && s.status !== 'paused') {
+      return false;
+    }
+    const t = s.lastTickAt ?? 0;
+    if (!t) return s.status === 'running'; // running but never ticked → stale
+    return Date.now() - t > 5_000;
+  }
+
+  staleTooltip(s: OperateSessionSummary): string {
+    const t = s.lastTickAt ?? 0;
+    if (!t) return 'No quote ticks observed yet for this session.';
+    const ageSec = Math.round((Date.now() - t) / 1000);
+    return `Last quote tick ${ageSec}s ago. The bridge or feed may be down.`;
   }
 
   stopSession(id: string, flatten: boolean): void {
@@ -994,6 +1130,21 @@ export class OperateComponent implements OnInit, OnDestroy {
         this.reload();
       }
     });
+  }
+
+  /**
+   * Open the session report dialog (events list, counters, equity sparkline,
+   * log path). Available for both running and stopped sessions.
+   */
+  openReport(session: OperateSessionSummary): void {
+    this.dialog.open<SessionReportDialogComponent, SessionReportDialogData, void>(
+      SessionReportDialogComponent,
+      {
+        data: { session },
+        autoFocus: false,
+        width: '760px',
+      },
+    );
   }
 
   private showError(err: unknown, fallback: string): void {

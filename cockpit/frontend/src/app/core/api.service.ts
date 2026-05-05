@@ -535,6 +535,14 @@ export class ApiService {
       body,
     );
   }
+
+  getOperateSessionEvents(
+    id: string,
+  ): Observable<{ path: string; events: OperateEvent[] }> {
+    return this.http.get<{ path: string; events: OperateEvent[] }>(
+      `${this.base}/operate/sessions/${encodeURIComponent(id)}/events`,
+    );
+  }
 }
 
 // ── Alerts shared types ─────────────────────────────────────────────────────
@@ -613,6 +621,8 @@ export type OperateStatus =
   | 'stopped'
   | 'error';
 
+export type OperateTimeframe = 'M1' | 'M5' | 'M15' | 'M30' | 'H1' | 'H4' | 'D1';
+
 export interface OperateSessionSummary {
   id: string;
   accountId: string;
@@ -621,6 +631,7 @@ export interface OperateSessionSummary {
   stoppedAt?: string;
   strategyFile: string;
   instruments: string[];
+  timeframe?: OperateTimeframe;
   risk?: {
     maxRiskPctPerTrade: number;
     maxOpenPositions: number;
@@ -633,6 +644,8 @@ export interface OperateSessionSummary {
     signalsTaken: number;
   };
   lastError?: { code: string; message: string; at: string };
+  /** Wall-clock ms since epoch of the last quote tick observed by the runner. */
+  lastTickAt?: number;
   flattenRequested?: boolean;
   strategyHash?: string;
   strategyDrift?: boolean;
@@ -642,9 +655,19 @@ export interface CreateOperateSessionRequest {
   accountId: string;
   strategyFile: string;
   instruments: string[];
+  timeframe?: OperateTimeframe;
   risk: {
     maxRiskPctPerTrade: number;
     maxOpenPositions: number;
     maxDailyLossPct: number;
   };
+}
+
+/** Free-form event row from `events.jsonl`. The runner emits a finite set of
+ * categories (lifecycle | signal | order | position | state | error) but the
+ * UI keeps it permissive so future categories don't break old reports. */
+export interface OperateEvent {
+  category: string;
+  ts: string;
+  [k: string]: unknown;
 }

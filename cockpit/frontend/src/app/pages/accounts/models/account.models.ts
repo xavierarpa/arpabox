@@ -22,6 +22,8 @@ export interface AccountEntry {
   label: string;
   environment: string;
   enabled: boolean;
+  /** MT5 only: an external EA is trading on this terminal; Operate must refuse to start. */
+  externalEaActive?: boolean;
   credentials: Record<string, string>;
 }
 

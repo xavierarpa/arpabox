@@ -888,6 +888,12 @@ interface AccountEntry {
   label: string;
   environment: string;
   enabled: boolean;
+  /**
+   * MT5-only safety flag. When true, the user has another EA actively
+   * trading on this terminal; Operate must refuse to start a session here
+   * to avoid double-trading.
+   */
+  externalEaActive?: boolean;
   credentials: Record<string, string>;
 }
 
@@ -951,6 +957,7 @@ function toEntry(id: string, raw: Record<string, unknown>): AccountEntry {
     label: (raw.label as string) ?? '',
     environment: (raw.environment as string) ?? '',
     enabled: (raw.enabled as boolean) ?? false,
+    externalEaActive: (raw.externalEaActive as boolean) ?? false,
     credentials: (raw.credentials as Record<string, string>) ?? {},
   };
 }
@@ -1053,6 +1060,7 @@ accounts.post('/', async (c) => {
     label: (body.label as string) ?? '',
     environment: (body.environment as string) ?? '',
     enabled: (body.enabled as boolean) ?? true,
+    externalEaActive: (body.externalEaActive as boolean) ?? false,
     credentials: (body.credentials as Record<string, string>) ?? {},
   };
   const data = readToml();
@@ -1088,11 +1096,15 @@ accounts.put('/:id', async (c) => {
   const nextCreds = unredactCredentials(incomingCreds, existingCreds);
   const shouldReconnectMt5 = existing.platform === 'mt5' && mt5ConnectionChanged(existingCreds, nextCreds);
   const enabled = (body.enabled as boolean) ?? (existing.enabled as boolean);
+  const externalEaActive = typeof body.externalEaActive === 'boolean'
+    ? body.externalEaActive
+    : ((existing.externalEaActive as boolean) ?? false);
   const updated = {
     platform: existing.platform, // platform cannot change
     label: body.label ?? existing.label,
     environment: body.environment ?? existing.environment,
     enabled,
+    externalEaActive,
     credentials: existing.platform === 'mt5' && (!enabled || shouldReconnectMt5)
       ? clearMt5BridgeMetadata(nextCreds)
       : nextCreds,

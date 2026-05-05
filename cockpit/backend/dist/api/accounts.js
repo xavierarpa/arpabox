@@ -670,6 +670,7 @@ function toEntry(id, raw) {
         label: raw.label ?? '',
         environment: raw.environment ?? '',
         enabled: raw.enabled ?? false,
+        externalEaActive: raw.externalEaActive ?? false,
         credentials: raw.credentials ?? {},
     };
 }
@@ -748,6 +749,7 @@ accounts.post('/', async (c) => {
         label: body.label ?? '',
         environment: body.environment ?? '',
         enabled: body.enabled ?? true,
+        externalEaActive: body.externalEaActive ?? false,
         credentials: body.credentials ?? {},
     };
     const data = readToml();
@@ -781,11 +783,15 @@ accounts.put('/:id', async (c) => {
     const nextCreds = unredactCredentials(incomingCreds, existingCreds);
     const shouldReconnectMt5 = existing.platform === 'mt5' && mt5ConnectionChanged(existingCreds, nextCreds);
     const enabled = body.enabled ?? existing.enabled;
+    const externalEaActive = typeof body.externalEaActive === 'boolean'
+        ? body.externalEaActive
+        : (existing.externalEaActive ?? false);
     const updated = {
         platform: existing.platform, // platform cannot change
         label: body.label ?? existing.label,
         environment: body.environment ?? existing.environment,
         enabled,
+        externalEaActive,
         credentials: existing.platform === 'mt5' && (!enabled || shouldReconnectMt5)
             ? clearMt5BridgeMetadata(nextCreds)
             : nextCreds,

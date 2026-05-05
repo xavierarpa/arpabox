@@ -22,6 +22,7 @@ import alerts from './api/alerts.js';
 import operate from './api/operate.js';
 import { registerMt5StreamRoutes } from './api/mt5-stream.js';
 import { shutdownTerminalManager, autoRegisterMt5Accounts, autoConnectMt5AccountsOnStartup } from './mt5/index.js';
+import { shutdownOperateManager } from './operate/manager.js';
 
 const app = new Hono();
 const settings = getSettings();
@@ -81,14 +82,17 @@ void (async () => {
 })();
 
 process.on('SIGINT', async () => {
+  await shutdownOperateManager();
   await shutdownTerminalManager();
   process.exit(0);
 });
 process.on('SIGTERM', async () => {
+  await shutdownOperateManager();
   await shutdownTerminalManager();
   process.exit(0);
 });
 process.on('SIGHUP', async () => {
+  await shutdownOperateManager();
   await shutdownTerminalManager();
   process.exit(0);
 });

@@ -80,6 +80,14 @@ const REDACTED_MASK = '••••••••';
           </mat-slide-toggle>
         </div>
 
+        @if (selectedPlatformId === 'mt5') {
+          <div class="form-row">
+            <mat-slide-toggle [(ngModel)]="externalEaActive" color="warn">
+              External EA active (block Operate)
+            </mat-slide-toggle>
+          </div>
+        }
+
         <div class="credentials-section">
           <span class="section-label">Credentials</span>
           @if (loadingCredentials()) {
@@ -255,6 +263,7 @@ export class AccountDialogComponent implements OnInit {
   label = this.isCreate ? '' : (this.data as { account: AccountEntry }).account.label;
   environment = this.isCreate ? '' : (this.data as { account: AccountEntry }).account.environment;
   enabled = this.isCreate ? true : (this.data as { account: AccountEntry }).account.enabled;
+  externalEaActive = this.isCreate ? false : !!(this.data as { account: AccountEntry }).account.externalEaActive;
   credentials: Record<string, string> = this.isCreate ? {} : { ...(this.data as { account: AccountEntry }).account.credentials };
 
   testing = signal(false);
@@ -315,6 +324,7 @@ export class AccountDialogComponent implements OnInit {
         this.label = fullAccount.label;
         this.environment = fullAccount.environment;
         this.enabled = fullAccount.enabled;
+        this.externalEaActive = !!fullAccount.externalEaActive;
         this.credentials = { ...fullAccount.credentials };
         this.loadingCredentials.set(false);
       },
@@ -334,6 +344,7 @@ export class AccountDialogComponent implements OnInit {
         label: this.label,
         environment: this.environment,
         enabled: this.enabled,
+        externalEaActive: this.selectedPlatformId === 'mt5' ? this.externalEaActive : undefined,
         credentials: this.credentials,
       }).subscribe({
         next: () => this.dialogRef.close(true),
@@ -348,6 +359,7 @@ export class AccountDialogComponent implements OnInit {
         label: this.label,
         environment: this.environment,
         enabled: this.enabled,
+        externalEaActive: this.selectedPlatformId === 'mt5' ? this.externalEaActive : undefined,
         credentials: this.credentials,
       }).subscribe({
         next: () => this.dialogRef.close(true),

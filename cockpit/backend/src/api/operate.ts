@@ -16,6 +16,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { getSettings } from '../config.js';
+import { getOperateManager } from '../operate/manager.js';
+import { loadAccount } from '../operate/account-loader.js';
+import type { Timeframe } from '../operate/types.js';
 
 export type OperateStatus =
   | 'idle'
@@ -40,6 +43,8 @@ export interface OperateSessionSummary {
   stoppedAt?: string;
   strategyFile: string;
   instruments: string[];
+  /** Candle timeframe for the live engine. Defaults to M5 if absent (legacy sessions). */
+  timeframe?: Timeframe;
   risk: OperateSessionRisk;
   metrics: {
     realizedPnl: number;
@@ -48,6 +53,12 @@ export interface OperateSessionSummary {
     signalsTaken: number;
   };
   lastError?: { code: string; message: string; at: string };
+  /**
+   * Wall-clock ms since epoch of the most recent quote tick observed by the
+   * runner. Used by the UI to render a STALE ribbon (> 5 s without ticks).
+   * Absent for sessions that never started or for non-streaming platforms.
+   */
+  lastTickAt?: number;
   /**
    * `true` when the session was stopped with `flatten=true`. The actual
    * position-flattening happens once the OrderRouter exists; for now the flag
@@ -64,6 +75,7 @@ export interface CreateOperateSessionBody {
   accountId: string;
   strategyFile: string;
   instruments: string[];
+  timeframe?: Timeframe;
   risk: OperateSessionRisk;
 }
 
@@ -85,6 +97,7 @@ function storePath(): string {
 function loadStore(): void {
   if (storeLoaded) return;
   storeLoaded = true;
+  ensureManagerInit();
   const file = storePath();
   if (!existsSync(file)) return;
   try {
@@ -127,6 +140,19 @@ function saveStore(): void {
 
 function isActive(s: OperateSessionSummary): boolean {
   return s.status === 'running' || s.status === 'starting' || s.status === 'paused';
+}
+
+// Wire the live-session manager once. Both `getSession` and `persist` close
+// over the local SESSIONS / saveStore so the runner can mutate sessions in
+// place and trigger a flush.
+let managerInitialised = false;
+function ensureManagerInit(): void {
+  if (managerInitialised) return;
+  managerInitialised = true;
+  getOperateManager().init({
+    getSession: (id) => SESSIONS.get(id),
+    persist: () => saveStore(),
+  });
 }
 
 /** Compute SHA-256 of `scripts/pines/pine/<strategyFile>`, or `undefined` if unreadable. */
@@ -185,6 +211,7 @@ operate.post('/sessions', async (c) => {
     startedAt: new Date().toISOString(),
     strategyFile: body.strategyFile,
     instruments: body.instruments,
+    timeframe: body.timeframe ?? 'M5',
     risk: {
       maxRiskPctPerTrade: body.risk?.maxRiskPctPerTrade ?? 1,
       maxOpenPositions: body.risk?.maxOpenPositions ?? 3,
@@ -195,6 +222,22 @@ operate.post('/sessions', async (c) => {
   };
   SESSIONS.set(session.id, session);
   saveStore();
+
+  // Hand over to the live engine. If start fails, the manager already
+  // marked the session 'error' with lastError. We surface 502 so the
+  // wizard can show the broker reason inline.
+  try {
+    await getOperateManager().startSession(session, session.timeframe ?? 'M5');
+  } catch (err) {
+    saveStore();
+    return c.json(
+      {
+        error: (err as Error).message,
+        session,
+      },
+      502,
+    );
+  }
   return c.json({ session }, 201);
 });
 
@@ -205,8 +248,12 @@ operate.post('/sessions/:id/pause', (c) => {
   if (s.status !== 'running' && s.status !== 'starting') {
     return c.json({ error: `Cannot pause a session in status ${s.status}` }, 409);
   }
-  s.status = 'paused';
-  saveStore();
+  // Manager owns the status transition; fall back to a manual flip if the
+  // runner is gone (e.g. cockpit-restart leftover).
+  if (!getOperateManager().pauseSession(s.id)) {
+    s.status = 'paused';
+    saveStore();
+  }
   return c.json({ session: s });
 });
 
@@ -217,8 +264,10 @@ operate.post('/sessions/:id/resume', (c) => {
   if (s.status !== 'paused') {
     return c.json({ error: `Cannot resume a session in status ${s.status}` }, 409);
   }
-  s.status = 'running';
-  saveStore();
+  if (!getOperateManager().resumeSession(s.id)) {
+    s.status = 'running';
+    saveStore();
+  }
   return c.json({ session: s });
 });
 
@@ -232,10 +281,25 @@ operate.post('/sessions/:id/stop', async (c) => {
   } catch {
     // Empty body is fine — defaults to soft stop.
   }
-  s.status = 'stopped';
-  s.stoppedAt = new Date().toISOString();
   s.flattenRequested = body.flatten === true;
+  s.status = 'stopping';
   saveStore();
+  const stopped = await getOperateManager()
+    .stopSession(s.id, body.flatten === true)
+    .catch((err: Error) => {
+      s.lastError = { code: 'stop-failed', message: err.message, at: new Date().toISOString() };
+      return false;
+    });
+  if (!stopped) {
+    // No active runner (or stop failed) — mark stopped manually.
+    s.status = 'stopped';
+    s.stoppedAt = new Date().toISOString();
+    saveStore();
+  } else {
+    s.status = 'stopped';
+    s.stoppedAt = new Date().toISOString();
+    saveStore();
+  }
   return c.json({ session: s });
 });
 
@@ -262,6 +326,44 @@ operate.patch('/sessions/:id/risk', async (c) => {
   // maxRiskPctPerTrade is intentionally not mutable here — design §4.2.
   saveStore();
   return c.json({ session: s });
+});
+
+/**
+ * Read the session's events.jsonl. Returns an array of parsed events plus
+ * the absolute on-disk path so the UI can hint at log location. Used by the
+ * Open Report dialog and the equity drawer. Lines that fail to parse are
+ * skipped (writer is append-only, so a partial last line can occur).
+ */
+operate.get('/sessions/:id/events', (c) => {
+  loadStore();
+  const s = SESSIONS.get(c.req.param('id'));
+  if (!s) return c.json({ error: 'Session not found' }, 404);
+  const account = loadAccount(s.accountId);
+  if (!account) return c.json({ error: 'Account not found' }, 404);
+  const path = resolve(
+    getSettings().workspaceRoot,
+    'logs',
+    account.platform,
+    account.environment,
+    'operate',
+    s.accountId,
+    s.id,
+    'events.jsonl',
+  );
+  if (!existsSync(path)) {
+    return c.json({ path, events: [] });
+  }
+  const raw = readFileSync(path, 'utf-8');
+  const events: Record<string, unknown>[] = [];
+  for (const line of raw.split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      events.push(JSON.parse(line));
+    } catch {
+      // Skip partial / malformed line.
+    }
+  }
+  return c.json({ path, events });
 });
 
 export default operate;
