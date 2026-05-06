@@ -40,9 +40,23 @@ export declare function loadStrategyModule(strategyFile: string): Promise<Loaded
  * cannot prove SL is set, we **fail closed** (refuse the start). Real money
  * never starts trading on a strategy whose SL we cannot verify.
  */
-export declare function preflightStopLoss(pinePath: string): {
+export interface EntryInfo {
+    /** Entry id literal or Pine variable name (e.g. `entryId`). */
+    id: string;
+    /** 1-based line number in the source file where the call appears. */
+    line: number;
+    /** The reason this entry is considered protected, when applicable. */
+    protectedBy?: 'positional' | 'named-stop' | 'paired-exit';
+}
+export interface PreflightOk {
     ok: true;
-} | {
+    entries: EntryInfo[];
+}
+export interface PreflightFail {
     ok: false;
     reason: string;
-};
+    unprotected: EntryInfo[];
+    entries: EntryInfo[];
+}
+export type PreflightResult = PreflightOk | PreflightFail;
+export declare function preflightStopLoss(pinePath: string): PreflightResult;

@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { BacktestSummary, BacktestTrade, Candle, InstrumentSummary } from '../shared/models/backtest.models';
 import { TradeViewerSymbolData, PineArtifacts } from '../pages/logs/trade-viewer/models/trade-viewer.models';
@@ -505,6 +505,11 @@ export class ApiService {
     return this.http.post<{ session: OperateSessionSummary }>(`${this.base}/operate/sessions`, body);
   }
 
+  preflightOperateStrategy(strategyFile: string): Observable<OperatePreflightResponse> {
+    const params = new HttpParams().set('strategyFile', strategyFile);
+    return this.http.get<OperatePreflightResponse>(`${this.base}/operate/preflight`, { params });
+  }
+
   stopOperateSession(id: string, flatten = false): Observable<{ session: OperateSessionSummary }> {
     return this.http.post<{ session: OperateSessionSummary }>(
       `${this.base}/operate/sessions/${encodeURIComponent(id)}/stop`,
@@ -662,6 +667,28 @@ export interface CreateOperateSessionRequest {
     maxDailyLossPct: number;
   };
 }
+
+export interface OperatePreflightEntry {
+  id: string;
+  line: number;
+  protectedBy?: 'positional' | 'named-stop' | 'paired-exit';
+}
+
+export type OperatePreflightResponse =
+  | {
+      ok: true;
+      strategyFile: string;
+      pinePath: string;
+      entries: OperatePreflightEntry[];
+    }
+  | {
+      ok: false;
+      strategyFile: string;
+      pinePath: string;
+      reason: string;
+      unprotected: OperatePreflightEntry[];
+      entries: OperatePreflightEntry[];
+    };
 
 /** Free-form event row from `events.jsonl`. The runner emits a finite set of
  * categories (lifecycle | signal | order | position | state | error) but the

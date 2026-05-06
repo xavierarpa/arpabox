@@ -17,6 +17,7 @@ import { dirname, resolve } from 'node:path';
 import { getSettings } from '../config.js';
 import { getOperateManager } from '../operate/manager.js';
 import { loadAccount } from '../operate/account-loader.js';
+import { preflightStopLoss } from '../operate/strategy-loader.js';
 const operate = new Hono();
 // In-memory store, hydrated from logs/operate/index.json on first access and
 // flushed back to disk after every mutation.
@@ -109,6 +110,22 @@ function withDrift(s) {
 operate.get('/sessions', (c) => {
     loadStore();
     return c.json({ sessions: Array.from(SESSIONS.values()).map(withDrift) });
+});
+/**
+ * Read-only preflight for a strategy file. The wizard calls this on strategy
+ * selection so the user gets immediate feedback ("SL guard OK" vs a detailed
+ * list of unprotected entries with line numbers) without having to submit a
+ * doomed start request and parse a 502.
+ */
+operate.get('/preflight', (c) => {
+    const strategyFile = c.req.query('strategyFile');
+    if (!strategyFile) {
+        return c.json({ error: 'Missing query param: strategyFile' }, 400);
+    }
+    const stem = strategyFile.replace(/\.(pine|js)$/i, '');
+    const pinePath = resolve(getSettings().workspaceRoot, 'scripts/pines/pine', `${stem}.pine`);
+    const result = preflightStopLoss(pinePath);
+    return c.json({ strategyFile, pinePath, ...result });
 });
 operate.post('/sessions', async (c) => {
     loadStore();

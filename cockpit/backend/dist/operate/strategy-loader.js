@@ -52,69 +52,89 @@ export async function loadStrategyModule(strategyFile) {
         pinePath,
     };
 }
-/**
- * Inspect the Pine source for any `strategy.entry(...)` call that lacks a
- * stop-loss. We accept either:
- *   - 5th positional argument
- *   - `stop=...` named argument
- *   - a paired `strategy.exit(..., stop=...)` for the same id elsewhere in the file
- *
- * The check is intentionally conservative: if we cannot read the file or
- * cannot prove SL is set, we **fail closed** (refuse the start). Real money
- * never starts trading on a strategy whose SL we cannot verify.
- */
+function indexToLine(src, index) {
+    // 1-based line number for `index` inside `src`. Cheap O(n) scan; preflight
+    // runs at session-start, so we don't bother caching.
+    let line = 1;
+    for (let i = 0; i < index && i < src.length; i++) {
+        if (src.charCodeAt(i) === 10 /* \n */)
+            line++;
+    }
+    return line;
+}
 export function preflightStopLoss(pinePath) {
     if (!existsSync(pinePath)) {
-        return { ok: false, reason: `Source .pine file missing at ${pinePath}` };
+        return {
+            ok: false,
+            reason: `Source .pine file missing at ${pinePath}`,
+            unprotected: [],
+            entries: [],
+        };
     }
     let src;
     try {
         src = readFileSync(pinePath, 'utf-8');
     }
     catch (err) {
-        return { ok: false, reason: `Failed to read ${pinePath}: ${err.message}` };
+        return {
+            ok: false,
+            reason: `Failed to read ${pinePath}: ${err.message}`,
+            unprotected: [],
+            entries: [],
+        };
     }
     // Strip line comments and string literals so they don't trip the regexes.
+    // Replace with same-length blanks so character offsets keep mapping back to
+    // the original file's line numbers.
     const stripped = src
-        .replace(/\/\/.*$/gm, '')
-        .replace(/"(?:\\.|[^"\\])*"/g, '""')
-        .replace(/'(?:\\.|[^'\\])*'/g, "''");
-    // Collect every strategy.entry call's argument blob and the entry id.
-    const entryIds = [];
+        .replace(/\/\/.*$/gm, (m) => ' '.repeat(m.length))
+        .replace(/"(?:\\.|[^"\\])*"/g, (m) => '"' + ' '.repeat(Math.max(0, m.length - 2)) + '"')
+        .replace(/'(?:\\.|[^'\\])*'/g, (m) => "'" + ' '.repeat(Math.max(0, m.length - 2)) + "'");
+    const entries = [];
+    const unprotected = [];
     const entryRegex = /strategy\.entry\s*\(([^)]*)\)/g;
     let entryMatch;
     while ((entryMatch = entryRegex.exec(stripped)) !== null) {
         const args = entryMatch[1];
         const idMatch = args.match(/^\s*(?:id\s*=\s*)?["']?([A-Za-z0-9_]+)["']?/);
-        const id = idMatch ? idMatch[1] : '';
+        const id = idMatch ? idMatch[1] : '<unnamed>';
+        const line = indexToLine(stripped, entryMatch.index);
         const hasNamedStop = /\bstop\s*=/.test(args);
         const positional = args.split(',').map((p) => p.trim());
         const hasPositionalStop = positional.length >= 5 && positional[4].length > 0 && !positional[4].includes('=');
-        if (hasNamedStop || hasPositionalStop)
-            continue;
-        entryIds.push(id);
-    }
-    // For entries that did not carry SL inline, accept a paired strategy.exit
-    // with stop= on the same id. The id may appear quoted (string literal) or
-    // unquoted (Pine variable, e.g. `from_entry=entryId`), so we treat the
-    // surrounding quotes as optional and anchor with `\b` to avoid matching a
-    // longer identifier such as `entryIdSomething`.
-    const unprotected = [];
-    for (const id of entryIds) {
-        const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const exitWithStop = new RegExp(String.raw `strategy\.exit\s*\([^)]*from_entry\s*=\s*["']?` +
-            escaped +
-            String.raw `\b["']?[^)]*\bstop\s*=`);
-        if (!exitWithStop.test(stripped)) {
-            unprotected.push(id || '<unnamed>');
+        let protectedBy;
+        if (hasNamedStop)
+            protectedBy = 'named-stop';
+        else if (hasPositionalStop)
+            protectedBy = 'positional';
+        else {
+            // Look for a paired strategy.exit(...from_entry=<id>... stop=...). The
+            // id may appear quoted (string literal) or unquoted (Pine variable),
+            // so we treat surrounding quotes as optional and anchor with `\b` to
+            // avoid matching a longer identifier such as `entryIdSomething`.
+            const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const exitWithStop = new RegExp(String.raw `strategy\.exit\s*\([^)]*from_entry\s*=\s*["']?` +
+                escaped +
+                String.raw `\b["']?[^)]*\bstop\s*=`);
+            if (exitWithStop.test(stripped))
+                protectedBy = 'paired-exit';
         }
+        const info = { id, line, protectedBy };
+        entries.push(info);
+        if (!protectedBy)
+            unprotected.push(info);
     }
     if (unprotected.length > 0) {
+        const summary = unprotected
+            .map((e) => `${e.id || '<unnamed>'} (line ${e.line})`)
+            .join(', ');
         return {
             ok: false,
-            reason: `Strategy has entry id(s) without a stop-loss: ${unprotected.join(', ')}. ` +
+            reason: `Strategy has entry id(s) without a stop-loss: ${summary}. ` +
                 `Operate refuses to run unprotected strategies on real money.`,
+            unprotected,
+            entries,
         };
     }
-    return { ok: true };
+    return { ok: true, entries };
 }

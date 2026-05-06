@@ -7,7 +7,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { DecimalPipe, DatePipe, UpperCasePipe } from '@angular/common';
+import { DecimalPipe, UpperCasePipe } from '@angular/common';
 import { Subscription, forkJoin, interval, of } from 'rxjs';
 import { catchError, startWith, switchMap } from 'rxjs/operators';
 import { ApiService, OperateSessionSummary } from '../../core/api.service';
@@ -59,7 +59,6 @@ interface AccountSnapshot {
     MatProgressSpinnerModule,
     MatTooltipModule,
     DecimalPipe,
-    DatePipe,
     UpperCasePipe,
   ],
   template: `
@@ -162,7 +161,12 @@ interface AccountSnapshot {
                   </span>
                 }
                 <span class="card-title">
-                  {{ accountLabelFor(s.accountId) }} · {{ s.strategyFile }}
+                  {{ accountLabelFor(s.accountId) }} ·
+                  <span
+                    class="strategy-name"
+                    [matTooltip]="strategyTooltip(s)"
+                  >{{ strategyStem(s.strategyFile) }}</span>
+                  <span class="exec-tag" matTooltip="The runner executes the transpiled JavaScript module under scripts/pines/js/. The .pine file is the source of truth.">JS</span>
                 </span>
                 @if (s.lastError) {
                   <span
@@ -257,165 +261,7 @@ interface AccountSnapshot {
     </section>
 
     <!-- Zone B: Eligible accounts ---------------------------------------- -->
-    <section class="zone">
-      <header class="zone-header">
-        <h2>Eligible accounts</h2>
-        <span class="zone-meta">
-          @if (accountsLoading()) {
-            Loading…
-          } @else {
-            {{ readwriteCount() }} read-write · {{ readonlyCount() }} read-only
-          }
-        </span>
-      </header>
-
-      @if (accountsLoading()) {
-        <div class="loading-state"><mat-spinner diameter="32"></mat-spinner></div>
-      } @else if (accountsError()) {
-        <div class="empty-card error">
-          <mat-icon class="empty-icon">error_outline</mat-icon>
-          <p>{{ accountsError() }}</p>
-          <button mat-stroked-button (click)="reload()">
-            <mat-icon>refresh</mat-icon>
-            Retry
-          </button>
-        </div>
-      } @else if (snapshots().length === 0) {
-        <div class="empty-card">
-          <mat-icon class="empty-icon">person_off</mat-icon>
-          <p>No accounts configured.</p>
-          <button mat-stroked-button (click)="goToAccounts()">
-            <mat-icon>group</mat-icon>
-            Open Accounts
-          </button>
-        </div>
-      } @else {
-        <div class="account-list">
-          @for (snap of snapshots(); track snap.account.id) {
-            <div
-              class="account-row"
-              [class.readonly]="snap.status === 'readonly'"
-              [class.readwrite]="snap.status === 'readwrite'"
-              [class.unreachable]="snap.status === 'unreachable'"
-            >
-              <div class="row-left">
-                <mat-icon class="platform-icon">{{ platformIcon(snap.account.platform) }}</mat-icon>
-                <div class="row-info">
-                  <div class="row-label">{{ snap.account.label || 'Untitled' }}</div>
-                  <div class="row-meta">
-                    <span class="platform-tag">{{ platformName(snap.account.platform) }}</span>
-                    @if (snap.environment) {
-                      <span class="env-badge" [class.real]="snap.environment === 'real'">
-                        {{ snap.environment }}
-                      </span>
-                    }
-                    @switch (snap.status) {
-                      @case ('readwrite') {
-                        <span class="cap-badge ok">read-write</span>
-                      }
-                      @case ('readonly') {
-                        <span class="cap-badge warn">read-only</span>
-                      }
-                      @case ('unreachable') {
-                        <span class="cap-badge err">unreachable</span>
-                      }
-                      @default {
-                        <span class="cap-badge muted">verifying…</span>
-                      }
-                    }
-                    @if (snap.equity != null) {
-                      <span class="meta-detail">Equity {{ snap.equity | number:'1.2-2' }}</span>
-                    }
-                    @if (!snap.account.enabled) {
-                      <span class="cap-badge muted">disabled</span>
-                    }
-                  </div>
-                </div>
-              </div>
-
-              <div class="row-right">
-                @switch (snap.status) {
-                  @case ('readwrite') {
-                    <button
-                      mat-stroked-button
-                      [disabled]="hasActiveSessionFor(snap.account.id)"
-                      [matTooltip]="hasActiveSessionFor(snap.account.id) ? 'This account already has an active session' : 'Open the new-session wizard'"
-                      (click)="openWizardFor(snap)"
-                    >
-                      Start session
-                      <mat-icon iconPositionEnd>arrow_forward</mat-icon>
-                    </button>
-                  }
-                  @case ('readonly') {
-                    <button
-                      mat-stroked-button
-                      (click)="goToAccountDetail(snap.account.id)"
-                      matTooltip="This account cannot place orders. Refresh credentials in Accounts."
-                    >
-                      Fix in Accounts
-                      <mat-icon iconPositionEnd>open_in_new</mat-icon>
-                    </button>
-                  }
-                  @case ('unreachable') {
-                    <button
-                      mat-stroked-button
-                      (click)="goToAccountDetail(snap.account.id)"
-                      [matTooltip]="snap.detail ?? 'Account info could not be fetched'"
-                    >
-                      Inspect
-                      <mat-icon iconPositionEnd>open_in_new</mat-icon>
-                    </button>
-                  }
-                  @default {
-                    <span class="status-pending">Verifying…</span>
-                  }
-                }
-              </div>
-            </div>
-          }
-        </div>
-      }
-    </section>
-
-    <!-- Zone C: Recent stopped sessions ---------------------------------- -->
-    <section class="zone">
-      <header class="zone-header">
-        <h2>Recent stopped sessions</h2>
-        <span class="zone-meta">{{ displayedStoppedSessions().length }} entries</span>
-      </header>
-
-      @if (displayedStoppedSessions().length === 0) {
-        <div class="empty-card">
-          <mat-icon class="empty-icon">history</mat-icon>
-          <p>No past sessions yet.</p>
-        </div>
-      } @else {
-        <ul class="stopped-list">
-          @for (s of displayedStoppedSessions(); track s.id) {
-            <li>
-              <span class="stopped-when">{{ s.stoppedAt | date:'shortTime' }}</span>
-              <span class="stopped-mode">{{ environmentFor(s.accountId) }}</span>
-              <span class="stopped-strategy">{{ s.strategyFile }}</span>
-              <span
-                class="stopped-pnl"
-                [class.profit]="s.metrics.realizedPnl > 0"
-                [class.loss]="s.metrics.realizedPnl < 0"
-              >
-                {{ s.metrics.realizedPnl | number:'1.2-2' }}
-              </span>
-              <button
-                mat-icon-button
-                class="stopped-report"
-                (click)="openReport(s)"
-                matTooltip="Open report"
-              >
-                <mat-icon>insights</mat-icon>
-              </button>
-            </li>
-          }
-        </ul>
-      }
-    </section>
+    <!-- Removed: account selection now lives inside the New Session wizard. -->
   `,
   styles: `
     :host { display: block; }
@@ -583,6 +429,20 @@ interface AccountSnapshot {
       &.real { background: var(--ab-loss-bg); color: var(--ab-loss); }
     }
     .card-title { font-size: 13px; font-weight: 500; }
+    .strategy-name { font-family: var(--ab-font-mono, monospace); cursor: help; }
+    .exec-tag {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      background: color-mix(in srgb, var(--ab-text-muted) 18%, transparent);
+      color: var(--ab-text-secondary);
+      cursor: help;
+      vertical-align: middle;
+    }
     .card-spacer { flex: 1; }
     .metrics {
       display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;
@@ -637,21 +497,54 @@ interface AccountSnapshot {
     .row-right { display: flex; align-items: center; gap: 8px; }
     .status-pending { font-size: 12px; color: var(--ab-text-muted); }
 
-    .stopped-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-    .stopped-list li {
+    .stopped-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+    .stopped-row {
       display: grid;
-      grid-template-columns: 80px 64px 1fr 100px;
+      grid-template-columns: 56px 1fr auto 40px;
       gap: 12px;
-      padding: 8px 12px;
+      padding: 10px 12px;
       border-radius: var(--ab-radius-sm);
+      border: 1px solid var(--ab-border);
       background: var(--ab-surface);
       font-size: 12px;
       align-items: center;
+      cursor: pointer;
+      transition: background-color 120ms ease, border-color 120ms ease;
     }
-    .stopped-when { color: var(--ab-text-muted); }
-    .stopped-mode { font-weight: 600; text-transform: uppercase; font-size: 10px; }
-    .stopped-strategy { color: var(--ab-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .stopped-pnl { text-align: right; font-variant-numeric: tabular-nums; }
+    .stopped-row:hover {
+      background: color-mix(in srgb, var(--ab-primary, #6366f1) 6%, var(--ab-surface));
+      border-color: color-mix(in srgb, var(--ab-primary, #6366f1) 30%, var(--ab-border));
+    }
+    .env-chip {
+      justify-self: start;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      background: color-mix(in srgb, var(--ab-text-muted) 18%, transparent);
+      color: var(--ab-text-secondary);
+    }
+    .env-chip.real {
+      background: color-mix(in srgb, var(--ab-loss) 22%, transparent);
+      color: var(--ab-loss);
+    }
+    .stopped-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .stopped-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .stopped-title strong { font-weight: 600; color: var(--ab-text-primary); }
+    .stopped-title .muted { color: var(--ab-text-muted); font-weight: 400; }
+    .stopped-sub {
+      display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+      color: var(--ab-text-muted); font-size: 11px;
+    }
+    .error-tag {
+      display: inline-flex; align-items: center; gap: 2px;
+      color: var(--ab-loss);
+      mat-icon { font-size: 14px; width: 14px; height: 14px; }
+    }
+    .stopped-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+    .stopped-when { color: var(--ab-text-muted); font-size: 11px; }
+    .stopped-pnl { font-variant-numeric: tabular-nums; font-weight: 600; }
     .stopped-pnl.profit { color: var(--ab-profit); }
     .stopped-pnl.loss { color: var(--ab-loss); }
   `,
@@ -921,17 +814,53 @@ export class OperateComponent implements OnInit, OnDestroy {
     );
   }
 
-  openWizardForFirstReadwrite(): void {
-    const snap = this.snapshots().find(
-      (s) => s.status === 'readwrite' && !this.hasActiveSessionFor(s.account.id),
+  /** Compact human-readable duration between startedAt and stoppedAt. */
+  durationOf(s: OperateSessionSummary): string {
+    if (!s.startedAt || !s.stoppedAt) return '—';
+    const ms = new Date(s.stoppedAt).getTime() - new Date(s.startedAt).getTime();
+    if (!Number.isFinite(ms) || ms < 0) return '—';
+    const sec = Math.floor(ms / 1000);
+    if (sec < 60) return `${sec}s`;
+    const min = Math.floor(sec / 60);
+    if (min < 60) return `${min}m`;
+    const hr = Math.floor(min / 60);
+    const remMin = min % 60;
+    return remMin === 0 ? `${hr}h` : `${hr}h ${remMin}m`;
+  }
+
+  /**
+   * Strip any extension (.pine or .js) from the user-supplied strategyFile.
+   * The runner ignores the extension and resolves both to the compiled
+   * `scripts/pines/js/<stem>.js`, so showing the bare stem in the UI avoids
+   * confusing users into thinking the .pine itself is being executed.
+   */
+  strategyStem(strategyFile: string): string {
+    return strategyFile.replace(/\.(pine|js)$/i, '');
+  }
+
+  /** Tooltip explaining what the runner actually loaded for this session. */
+  strategyTooltip(s: OperateSessionSummary): string {
+    const stem = this.strategyStem(s.strategyFile);
+    const drift = s.strategyDrift
+      ? '\n\nThe .pine source has changed since this JS was compiled. Stop and re-create the session to pick up the new version.'
+      : '';
+    return (
+      `Executing: scripts/pines/js/${stem}.js\n` +
+      `Source: scripts/pines/pine/${stem}.pine` +
+      drift
     );
-    if (!snap) {
+  }
+
+  openWizardForFirstReadwrite(): void {
+    const eligible = this.snapshots().filter((s) => s.status === 'readwrite');
+    if (eligible.length === 0) {
       this.snackBar.open('No read-write account is available for a new session.', 'OK', {
         duration: 4000,
       });
       return;
     }
-    this.openWizardFor(snap);
+    const firstFree = eligible.find((s) => !this.hasActiveSessionFor(s.account.id)) ?? eligible[0];
+    this.openWizardFor(firstFree);
   }
 
   openWizardFor(snap: AccountSnapshot): void {
@@ -940,11 +869,22 @@ export class OperateComponent implements OnInit, OnDestroy {
       this.snackBar.open('This account already has an active session.', 'OK', { duration: 3000 });
       return;
     }
+    // Build the full eligible-account list so the user can switch inside the
+    // wizard. Accounts already running a session stay in the list but are
+    // disabled with an explanatory hint.
+    const accounts = this.snapshots()
+      .filter((s) => s.status === 'readwrite')
+      .map((s) => ({
+        accountId: s.account.id,
+        accountLabel: s.account.label || 'Untitled',
+        platform: (s.account.platform === 'mt5' ? 'mt5' : 'etoro') as 'etoro' | 'mt5',
+        environment: s.environment,
+        disabled: this.hasActiveSessionFor(s.account.id),
+        disabledReason: this.hasActiveSessionFor(s.account.id) ? 'session already running' : undefined,
+      }));
     const data: NewSessionDialogData = {
+      accounts,
       presetAccountId: snap.account.id,
-      presetAccountLabel: snap.account.label || 'Untitled',
-      presetPlatform: snap.account.platform === 'mt5' ? 'mt5' : 'etoro',
-      presetEnvironment: snap.environment,
     };
     const ref = this.dialog.open<
       NewSessionDialogComponent,
