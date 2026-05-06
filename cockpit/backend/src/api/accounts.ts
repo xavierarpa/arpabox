@@ -1,7 +1,7 @@
 /** Accounts API — manage platform account configurations (ID-based, multi-account). */
 
 import { Hono } from 'hono';
-import { readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, rmSync, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
@@ -153,7 +153,17 @@ const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 h
 const ETORO_HISTORY_MIN_DATE = '2000-01-01';
 const ETORO_HISTORY_PAGE_SIZE = 200;
 const ETORO_HISTORY_MAX_PAGES = 50;
+const ETORO_CLOSED_TRADES_CACHE_SCHEMA_VERSION = 1;
 const ETORO_CLOSE_CONFIRMATION_WAITS_MS = [0, 500, 1_500, 3_000, 5_000, 10_000];
+
+interface EtoroClosedTradesCacheFile {
+  schemaVersion: typeof ETORO_CLOSED_TRADES_CACHE_SCHEMA_VERSION;
+  accountId: string;
+  environment: string;
+  updatedAt: string;
+  remoteCount: number;
+  trades: Record<string, unknown>[];
+}
 
 function etoroTradeBaseUrl(env: EtoroEnvironment): string {
   return env === 'demo'
@@ -339,11 +349,111 @@ function parseEtoroTradeHistoryItems(payload: unknown): Record<string, unknown>[
   return firstObjectArray(payload);
 }
 
+function etoroHistoryKeyPart(source: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    const value = source[key];
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    if (typeof value === 'string' && value.trim() !== '') return value.trim();
+  }
+  return '';
+}
+
 function etoroTradeHistoryKey(item: Record<string, unknown>): string {
-  const positionId = pickNumber(item, ['positionId', 'positionID', 'tradeId', 'tradeID', 'orderId', 'orderID']);
-  const closedAt = pickString(item, ['closeTimestamp', 'closeDateTime', 'closedAt', 'closeTime']);
-  const invested = pickNumber(item, ['investment', 'initialInvestment', 'amount']);
-  return `${positionId}:${closedAt}:${invested}`;
+  const parts = [
+    etoroHistoryKeyPart(item, ['positionId', 'positionID', 'tradeId', 'tradeID', 'orderId', 'orderID', 'id']),
+    etoroHistoryKeyPart(item, ['closeTimestamp', 'closeDateTime', 'closedAt', 'closeTime', 'closingTime']),
+    etoroHistoryKeyPart(item, ['openDateTime', 'openTimestamp', 'openedAt', 'openTime', 'creationTime']),
+    etoroHistoryKeyPart(item, ['instrumentID', 'instrumentId']),
+    etoroHistoryKeyPart(item, ['investment', 'initialInvestment', 'amount', 'investedAmount', 'initialAmountInDollars']),
+  ].filter(Boolean);
+  return parts.length ? parts.join('|') : JSON.stringify(item);
+}
+
+function logsBaseDir(): string {
+  const settings = getSettings();
+  const logsConfig = settings.arpaboxConfig.logs as Record<string, unknown> | undefined;
+  const baseDir = typeof logsConfig?.base_dir === 'string' && logsConfig.base_dir.trim()
+    ? logsConfig.base_dir
+    : 'logs';
+  return resolve(settings.workspaceRoot, baseDir);
+}
+
+function safeCacheSegment(value: string): string {
+  return value.replace(/[^A-Za-z0-9._-]+/g, '_') || 'default';
+}
+
+function etoroClosedTradesCachePath(account: AccountEntry): string {
+  const environment = account.environment || 'default';
+  return resolve(
+    logsBaseDir(),
+    'etoro',
+    'cache',
+    'trades',
+    `${safeCacheSegment(account.id)}-${safeCacheSegment(environment)}.json`,
+  );
+}
+
+function readEtoroClosedTradesCache(account: AccountEntry): Record<string, unknown>[] {
+  const path = etoroClosedTradesCachePath(account);
+  if (!existsSync(path)) return [];
+
+  try {
+    const payload = JSON.parse(readFileSync(path, 'utf-8')) as Partial<EtoroClosedTradesCacheFile>;
+    return parseEtoroTradeHistoryItems(payload.trades ?? []);
+  } catch (err) {
+    console.error('[accounts] Failed to read eToro closed trades cache:', err);
+    return [];
+  }
+}
+
+function mergeEtoroTradeHistory(
+  remoteTrades: Record<string, unknown>[],
+  cachedTrades: Record<string, unknown>[],
+): Record<string, unknown>[] {
+  const seen = new Set<string>();
+  const merged: Record<string, unknown>[] = [];
+
+  for (const trade of [...remoteTrades, ...cachedTrades]) {
+    const key = etoroTradeHistoryKey(trade);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(trade);
+  }
+
+  return merged;
+}
+
+function writeEtoroClosedTradesCache(
+  account: AccountEntry,
+  trades: Record<string, unknown>[],
+  remoteCount: number,
+): void {
+  const path = etoroClosedTradesCachePath(account);
+  const payload: EtoroClosedTradesCacheFile = {
+    schemaVersion: ETORO_CLOSED_TRADES_CACHE_SCHEMA_VERSION,
+    accountId: account.id,
+    environment: account.environment || 'default',
+    updatedAt: new Date().toISOString(),
+    remoteCount,
+    trades,
+  };
+
+  try {
+    mkdirSync(resolve(path, '..'), { recursive: true });
+    writeFileSync(path, JSON.stringify(payload, null, 2), 'utf-8');
+  } catch (err) {
+    console.error('[accounts] Failed to persist eToro closed trades cache:', err);
+  }
+}
+
+function mergeAndPersistEtoroTradeHistory(
+  account: AccountEntry,
+  remoteTrades: Record<string, unknown>[],
+): Record<string, unknown>[] {
+  const cachedTrades = readEtoroClosedTradesCache(account);
+  const mergedTrades = mergeEtoroTradeHistory(remoteTrades, cachedTrades);
+  writeEtoroClosedTradesCache(account, mergedTrades, remoteTrades.length);
+  return mergedTrades;
 }
 
 async function fetchEtoroTradeHistory(headers: Record<string, string>): Promise<Record<string, unknown>[]> {
@@ -1907,7 +2017,8 @@ accounts.get('/:id/closed-trades', async (c) => {
       fetchEtoroTradeHistory(headers),
       getInstrumentMap(headers),
     ]);
-    return c.json({ platform: 'etoro', trades: normalizeEtoroClosedTrades(history, imap), available: true });
+    const mergedHistory = mergeAndPersistEtoroTradeHistory(account, history);
+    return c.json({ platform: 'etoro', trades: normalizeEtoroClosedTrades(mergedHistory, imap), available: true });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.includes('InsufficientPermissions')) {
