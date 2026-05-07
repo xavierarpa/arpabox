@@ -1,6 +1,6 @@
 /** Accounts API — manage platform account configurations (ID-based, multi-account). */
 import { Hono } from 'hono';
-import { readFileSync, writeFileSync, existsSync, rmSync, mkdirSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
@@ -32,7 +32,6 @@ let instrumentCacheTs = 0;
 const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 h
 const ETORO_HISTORY_MIN_DATE = '2000-01-01';
 const ETORO_HISTORY_PAGE_SIZE = 200;
-const ETORO_HISTORY_MAX_PAGES = 50;
 const ETORO_CLOSED_TRADES_CACHE_SCHEMA_VERSION = 1;
 const ETORO_CLOSE_CONFIRMATION_WAITS_MS = [0, 500, 1_500, 3_000, 5_000, 10_000];
 function etoroTradeBaseUrl(env) {
@@ -221,57 +220,190 @@ function logsBaseDir() {
 function safeCacheSegment(value) {
     return value.replace(/[^A-Za-z0-9._-]+/g, '_') || 'default';
 }
-function etoroClosedTradesCachePath(account) {
+function etoroClosedTradesFileName(account) {
     const environment = account.environment || 'default';
-    return resolve(logsBaseDir(), 'etoro', 'cache', 'trades', `${safeCacheSegment(account.id)}-${safeCacheSegment(environment)}.json`);
+    return `${safeCacheSegment(account.id)}-${safeCacheSegment(environment)}.json`;
 }
-function readEtoroClosedTradesCache(account) {
-    const path = etoroClosedTradesCachePath(account);
-    if (!existsSync(path))
-        return [];
+function etoroClosedTradesCachePath(account) {
+    return resolve(logsBaseDir(), 'etoro', 'history', 'trades', etoroClosedTradesFileName(account));
+}
+function legacyEtoroClosedTradesCachePath(account) {
+    return resolve(logsBaseDir(), 'etoro', 'cache', 'trades', etoroClosedTradesFileName(account));
+}
+function etoroClosedTradesBackupPath(account) {
+    return etoroClosedTradesCachePath(account).replace(/\.json$/, '.backup.json');
+}
+function etoroClosedTradesJournalPath(account) {
+    return etoroClosedTradesCachePath(account).replace(/\.json$/, '.jsonl');
+}
+function readEtoroClosedTradesCacheFile(path) {
     try {
         const payload = JSON.parse(readFileSync(path, 'utf-8'));
         return parseEtoroTradeHistoryItems(payload.trades ?? []);
     }
     catch (err) {
-        console.error('[accounts] Failed to read eToro closed trades cache:', err);
-        return [];
+        console.error(`[accounts] Failed to read eToro closed trades cache file ${path}:`, err);
+        return null;
     }
 }
-function mergeEtoroTradeHistory(remoteTrades, cachedTrades) {
+function journalEntryTrade(value) {
+    return !!value.trade && typeof value.trade === 'object' && !Array.isArray(value.trade)
+        ? value.trade
+        : null;
+}
+function readEtoroClosedTradesJournalFile(path) {
+    if (!existsSync(path))
+        return [];
+    const trades = [];
+    try {
+        for (const line of readFileSync(path, 'utf-8').split('\n')) {
+            if (!line.trim())
+                continue;
+            try {
+                const parsed = JSON.parse(line);
+                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+                    continue;
+                const obj = parsed;
+                trades.push(journalEntryTrade(obj) ?? obj);
+            }
+            catch (err) {
+                console.error(`[accounts] Failed to parse eToro closed trades journal line in ${path}:`, err);
+            }
+        }
+    }
+    catch (err) {
+        console.error(`[accounts] Failed to read eToro closed trades journal ${path}:`, err);
+    }
+    return trades;
+}
+function readEtoroClosedTradesJournal(account) {
+    return mergeEtoroTradeHistory(readEtoroClosedTradesJournalFile(etoroClosedTradesJournalPath(account)), readEtoroClosedTradesJournalFile(legacyEtoroClosedTradesCachePath(account).replace(/\.json$/, '.jsonl')));
+}
+function mergeEtoroTradeHistory(...sources) {
     const seen = new Set();
     const merged = [];
-    for (const trade of [...remoteTrades, ...cachedTrades]) {
-        const key = etoroTradeHistoryKey(trade);
-        if (seen.has(key))
-            continue;
-        seen.add(key);
-        merged.push(trade);
+    for (const source of sources) {
+        for (const trade of source) {
+            const key = etoroTradeHistoryKey(trade);
+            if (seen.has(key))
+                continue;
+            seen.add(key);
+            merged.push(trade);
+        }
     }
     return merged;
 }
-function writeEtoroClosedTradesCache(account, trades, remoteCount) {
+function readEtoroClosedTradesCache(account) {
+    const primaryPath = etoroClosedTradesCachePath(account);
+    const backupPath = etoroClosedTradesBackupPath(account);
+    const legacyPath = legacyEtoroClosedTradesCachePath(account);
+    const legacyBackupPath = legacyPath.replace(/\.json$/, '.backup.json');
+    const primaryExists = existsSync(primaryPath);
+    const primaryTrades = primaryExists ? readEtoroClosedTradesCacheFile(primaryPath) : [];
+    const backupTrades = existsSync(backupPath) ? readEtoroClosedTradesCacheFile(backupPath) ?? [] : [];
+    const legacyTrades = existsSync(legacyPath) ? readEtoroClosedTradesCacheFile(legacyPath) ?? [] : [];
+    const legacyBackupTrades = existsSync(legacyBackupPath) ? readEtoroClosedTradesCacheFile(legacyBackupPath) ?? [] : [];
+    const journalTrades = readEtoroClosedTradesJournal(account);
+    return {
+        trades: mergeEtoroTradeHistory(primaryTrades ?? [], backupTrades, legacyTrades, legacyBackupTrades, journalTrades),
+        primaryExists,
+        primaryReadable: primaryTrades !== null,
+    };
+}
+function backupCurrentEtoroClosedTradesCache(path, backupPath) {
+    if (!existsSync(path))
+        return;
+    if (readEtoroClosedTradesCacheFile(path) == null)
+        return;
+    try {
+        copyFileSync(path, backupPath);
+    }
+    catch (err) {
+        console.error('[accounts] Failed to backup eToro closed trades cache:', err);
+    }
+}
+function preserveUnreadableEtoroClosedTradesCache(path) {
+    const preservedPath = path.replace(/\.json$/, `.corrupt-${Date.now()}.json`);
+    try {
+        renameSync(path, preservedPath);
+        console.error(`[accounts] Preserved unreadable eToro closed trades cache at ${preservedPath}`);
+        return true;
+    }
+    catch (err) {
+        console.error('[accounts] Failed to preserve unreadable eToro closed trades cache:', err);
+        return false;
+    }
+}
+function writeJsonAtomically(path, content) {
+    const tmpPath = `${path}.${process.pid}.${Date.now()}.tmp`;
+    try {
+        writeFileSync(tmpPath, content, 'utf-8');
+        renameSync(tmpPath, path);
+    }
+    catch (err) {
+        rmSync(tmpPath, { force: true });
+        throw err;
+    }
+}
+function appendNewEtoroClosedTradesToJournal(account, remoteTrades, knownTrades) {
+    const knownKeys = new Set(knownTrades.map((trade) => etoroTradeHistoryKey(trade)));
+    const fetchedAt = new Date().toISOString();
+    const lines = [];
+    for (const trade of remoteTrades) {
+        const key = etoroTradeHistoryKey(trade);
+        if (knownKeys.has(key))
+            continue;
+        knownKeys.add(key);
+        const entry = {
+            schemaVersion: ETORO_CLOSED_TRADES_CACHE_SCHEMA_VERSION,
+            fetchedAt,
+            key,
+            trade,
+        };
+        lines.push(JSON.stringify(entry));
+    }
+    if (!lines.length)
+        return;
+    const path = etoroClosedTradesJournalPath(account);
+    try {
+        mkdirSync(resolve(path, '..'), { recursive: true });
+        appendFileSync(path, `${lines.join('\n')}\n`, 'utf-8');
+    }
+    catch (err) {
+        console.error('[accounts] Failed to append eToro closed trades journal:', err);
+    }
+}
+function writeEtoroClosedTradesCache(account, trades, remoteCount, cacheRead) {
     const path = etoroClosedTradesCachePath(account);
+    const backupPath = etoroClosedTradesBackupPath(account);
     const payload = {
         schemaVersion: ETORO_CLOSED_TRADES_CACHE_SCHEMA_VERSION,
         accountId: account.id,
         environment: account.environment || 'default',
         updatedAt: new Date().toISOString(),
         remoteCount,
+        totalCount: trades.length,
         trades,
     };
     try {
         mkdirSync(resolve(path, '..'), { recursive: true });
-        writeFileSync(path, JSON.stringify(payload, null, 2), 'utf-8');
+        if (cacheRead.primaryExists && !cacheRead.primaryReadable && !preserveUnreadableEtoroClosedTradesCache(path)) {
+            return;
+        }
+        backupCurrentEtoroClosedTradesCache(path, backupPath);
+        writeJsonAtomically(path, JSON.stringify(payload, null, 2));
     }
     catch (err) {
         console.error('[accounts] Failed to persist eToro closed trades cache:', err);
     }
 }
 function mergeAndPersistEtoroTradeHistory(account, remoteTrades) {
-    const cachedTrades = readEtoroClosedTradesCache(account);
-    const mergedTrades = mergeEtoroTradeHistory(remoteTrades, cachedTrades);
-    writeEtoroClosedTradesCache(account, mergedTrades, remoteTrades.length);
+    const cacheRead = readEtoroClosedTradesCache(account);
+    appendNewEtoroClosedTradesToJournal(account, remoteTrades, cacheRead.trades);
+    const journalTrades = readEtoroClosedTradesJournal(account);
+    const mergedTrades = mergeEtoroTradeHistory(remoteTrades, cacheRead.trades, journalTrades);
+    appendNewEtoroClosedTradesToJournal(account, mergedTrades, readEtoroClosedTradesJournalFile(etoroClosedTradesJournalPath(account)));
+    writeEtoroClosedTradesCache(account, mergedTrades, remoteTrades.length, cacheRead);
     return mergedTrades;
 }
 async function fetchEtoroTradeHistory(headers) {
@@ -297,7 +429,7 @@ async function fetchEtoroTradeHistory(headers) {
     const secondPageWasUnique = appendItems(secondPage);
     if (secondPage.length < ETORO_HISTORY_PAGE_SIZE)
         return merged;
-    for (let page = 2; page <= ETORO_HISTORY_MAX_PAGES; page += 1) {
+    for (let page = 2;; page += 1) {
         const items = await fetchEtoroTradeHistoryPage(headers, page);
         const appended = appendItems(items);
         if (!items.length || !appended || items.length < ETORO_HISTORY_PAGE_SIZE)
