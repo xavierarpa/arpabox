@@ -118,6 +118,44 @@ function fmtDuration(startIso: string, endIso: string): string {
   const days = Math.floor(hrs / 24);
   return `${days}d ${hrs % 24}h`;
 }
+function durationHours(startIso: string, endIso: string): number {
+  const start = new Date(startIso).getTime();
+  const end = new Date(endIso).getTime();
+  if (!isFinite(start) || !isFinite(end)) return 0;
+  return Math.max(0, end - start) / 3_600_000;
+}
+/** Returns the most meaningful time unit for rate display based on trade duration. */
+function tradeTimeUnit(startIso: string, endIso: string): { divisor: number; unit: string } | null {
+  const start = new Date(startIso).getTime();
+  const end = new Date(endIso).getTime();
+  if (!isFinite(start) || !isFinite(end)) return null;
+  const ms = Math.max(0, end - start);
+  if (ms <= 0) return null;
+  const hours = ms / 3_600_000;
+  if (hours < 1)  return { divisor: ms / 60_000,  unit: 'min' };
+  if (hours < 24) return { divisor: hours,         unit: 'h'   };
+                  return { divisor: hours / 24,     unit: 'd'   };
+}
+/**
+ * Risk/Reward/Time score. Higher = better risk-adjusted, time-adjusted return.
+ *  score = (Return% / hours) / sqrt(leverage)
+ * Rewards fast, profitable trades; penalizes high leverage and long durations.
+ * Returns null when inputs are insufficient (no investment or zero duration).
+ */
+function tradeScore(t: {
+  netProfit: number;
+  initialInvestment: number;
+  leverage: number;
+  openDateTime: string;
+  closeDateTime: string;
+}): number | null {
+  if (!t.initialInvestment) return null;
+  const hours = durationHours(t.openDateTime, t.closeDateTime);
+  if (hours <= 0) return null;
+  const returnPctPerHour = (t.netProfit / t.initialInvestment * 100) / hours;
+  const riskFactor = Math.sqrt(Math.max(t.leverage || 1, 1));
+  return returnPctPerHour / riskFactor;
+}
 function colorMoney(v: number | null | undefined): 'profit' | 'loss' | null {
   if (v == null || !Number.isFinite(v) || v === 0) return null;
   return v > 0 ? 'profit' : 'loss';
@@ -1856,6 +1894,66 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         : '—',
       color: t => colorMoney(t.netProfit),
       extraClass: () => 'mono' },
+    { key: 'priceChangePctPerHour', label: 'Price Δ%/T', align: 'right',
+      tooltip: 'Direction-aware price change % per time unit. Unit adapts: /min if < 1h, /h if < 1d, /d otherwise. Sorted by /h for consistency.',
+      sortValue: t => {
+        if (!t.openRate) return 0;
+        const pct = (t.closeRate / t.openRate - 1) * 100 * (t.isBuy ? 1 : -1);
+        const hours = durationHours(t.openDateTime, t.closeDateTime);
+        return hours > 0 ? pct / hours : 0;
+      },
+      format: t => {
+        if (!t.openRate) return '—';
+        const pct = (t.closeRate / t.openRate - 1) * 100 * (t.isBuy ? 1 : -1);
+        const tu = tradeTimeUnit(t.openDateTime, t.closeDateTime);
+        if (!tu) return '—';
+        return fmtPct(pct / tu.divisor, 4, true) + '/' + tu.unit;
+      },
+      color: t => {
+        if (!t.openRate) return null;
+        const pct = (t.closeRate / t.openRate - 1) * 100 * (t.isBuy ? 1 : -1);
+        return colorMoney(pct);
+      },
+      extraClass: () => 'mono' },
+    { key: 'netPerHour', label: 'NET/T', align: 'right',
+      tooltip: 'Net profit per time unit. Unit adapts: /min if < 1h, /h if < 1d, /d otherwise. Sorted by /h for consistency.',
+      sortValue: t => {
+        const hours = durationHours(t.openDateTime, t.closeDateTime);
+        return hours > 0 ? t.netProfit / hours : 0;
+      },
+      format: t => {
+        const tu = tradeTimeUnit(t.openDateTime, t.closeDateTime);
+        if (!tu) return '—';
+        return fmtMoney(t.netProfit / tu.divisor, true) + '/' + tu.unit;
+      },
+      color: t => colorMoney(t.netProfit),
+      extraClass: () => 'mono' },
+    { key: 'returnPctPerHour', label: 'Return %/T', align: 'right',
+      tooltip: 'Return % per time unit. Unit adapts: /min if < 1h, /h if < 1d, /d otherwise. Sorted by /h for consistency.',
+      sortValue: t => {
+        if (!t.initialInvestment) return 0;
+        const pct = t.netProfit / t.initialInvestment * 100;
+        const hours = durationHours(t.openDateTime, t.closeDateTime);
+        return hours > 0 ? pct / hours : 0;
+      },
+      format: t => {
+        if (!t.initialInvestment) return '—';
+        const pct = t.netProfit / t.initialInvestment * 100;
+        const tu = tradeTimeUnit(t.openDateTime, t.closeDateTime);
+        if (!tu) return '—';
+        return fmtPct(pct / tu.divisor, 4, true) + '/' + tu.unit;
+      },
+      color: t => colorMoney(t.netProfit),
+      extraClass: () => 'mono' },
+    { key: 'score', label: 'Score', align: 'right',
+      tooltip: 'Risk/Reward/Time score = (Return % / hours) / √leverage. Rewards fast, profitable, low-leverage trades.',
+      sortValue: t => tradeScore(t) ?? -Infinity,
+      format: t => {
+        const s = tradeScore(t);
+        return s == null ? '—' : fmtNum(s, 2, true);
+      },
+      color: t => colorMoney(tradeScore(t)),
+      extraClass: () => 'mono' },
     { key: 'totalFees', label: 'Fees', align: 'right',
       sortValue: t => t.totalFees, format: t => fmtMoney(t.totalFees) },
     { key: 'openDateTime', label: 'Opened',
@@ -1923,7 +2021,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
   readonly etoroHistoryPresets: DataTablePreset[] = [{
     label: 'Xavi Default',
-    keys: ['openDateTime', 'symbol', 'side', 'amount', 'leverage', 'priceChangePct', 'netProfit', 'returnPct', 'totalFees', 'duration'],
+    keys: ['openDateTime', 'symbol', 'side', 'amount', 'leverage', 'priceChangePct', 'netProfit', 'returnPct', 'priceChangePctPerHour', 'netPerHour', 'returnPctPerHour', 'score', 'totalFees', 'duration'],
   }];
 
   readonly mt5HistoryPresets: DataTablePreset[] = [{
