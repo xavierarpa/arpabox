@@ -1770,6 +1770,43 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         : '—',
       color: p => colorMoney(p.unrealizedPnL?.pnL),
       extraClass: () => 'mono' },
+    { key: 'netPerTime', label: 'NET/T', align: 'right',
+      tooltip: 'Unrealized P&L per time unit since open. Unit adapts: /min if < 1h, /h if < 1d, /d otherwise.',
+      sortValue: p => {
+        const pnl = p.unrealizedPnL?.pnL ?? 0;
+        const hours = durationHours(p.openDateTime, new Date().toISOString());
+        return hours > 0 ? pnl / hours : 0;
+      },
+      format: p => {
+        const pnl = p.unrealizedPnL?.pnL;
+        if (pnl == null) return '—';
+        const tu = tradeTimeUnit(p.openDateTime, new Date().toISOString());
+        if (!tu) return '—';
+        return fmtMoney(pnl / tu.divisor, true) + '/' + tu.unit;
+      },
+      color: p => colorMoney(p.unrealizedPnL?.pnL),
+      extraClass: () => 'mono' },
+    { key: 'posScore', label: 'Score', align: 'right',
+      tooltip: 'Risk/Reward/Time score = (P&L% / hours) / √leverage. Rewards fast, profitable, low-leverage positions.',
+      sortValue: p => tradeScore({
+        netProfit: p.unrealizedPnL?.pnL ?? 0,
+        initialInvestment: p.amount,
+        leverage: p.leverage,
+        openDateTime: p.openDateTime,
+        closeDateTime: new Date().toISOString(),
+      }) ?? -Infinity,
+      format: p => {
+        const s = tradeScore({
+          netProfit: p.unrealizedPnL?.pnL ?? 0,
+          initialInvestment: p.amount,
+          leverage: p.leverage,
+          openDateTime: p.openDateTime,
+          closeDateTime: new Date().toISOString(),
+        });
+        return s == null ? '—' : fmtNum(s, 2, true);
+      },
+      color: p => colorMoney(p.unrealizedPnL?.pnL),
+      extraClass: () => 'mono' },
     { key: 'openDate', label: 'Opened',
       sortValue: p => p.openDateTime,
       format: p => fmtDate(p.openDateTime) },
@@ -2011,7 +2048,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
   readonly etoroPosPresets: DataTablePreset[] = [{
     label: 'Xavi Default',
-    keys: ['symbol', 'side', 'amount', 'leverage', 'sl', 'tp', 'pnl', 'pnlPct', 'openDate', 'fees', 'weight'],
+    keys: ['symbol', 'side', 'amount', 'leverage', 'sl', 'tp', 'pnl', 'pnlPct', 'netPerTime', 'posScore', 'openDate', 'fees', 'weight'],
   }];
 
   readonly mt5PosPresets: DataTablePreset[] = [{
