@@ -118,6 +118,15 @@ function fmtDuration(startIso: string, endIso: string): string {
   const days = Math.floor(hrs / 24);
   return `${days}d ${hrs % 24}h`;
 }
+function fmtMs(ms: number): string {
+  if (!isFinite(ms) || ms <= 0) return '—';
+  const mins = Math.floor(ms / 60_000);
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ${mins % 60}m`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ${hrs % 24}h`;
+}
 function durationHours(startIso: string, endIso: string): number {
   const start = new Date(startIso).getTime();
   const end = new Date(endIso).getTime();
@@ -754,9 +763,62 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     ];
   });
 
+  tradeEfficiencyMetricCards = computed<HistoryMetricCard[]>(() => {
+    if (this.isMT5()) return [];
+    const trades = this.etoroClosedTrades();
+    if (!trades.length) return [];
+
+    let totalMs = 0;
+    let durationCount = 0;
+    let totalFees = 0;
+    let totalScore = 0;
+    let scoreCount = 0;
+    let totalNetPerHour = 0;
+    let netPerHourCount = 0;
+
+    for (const t of trades) {
+      const openMs = new Date(t.openDateTime).getTime();
+      const closeMs = new Date(t.closeDateTime).getTime();
+      totalFees += t.totalFees ?? 0;
+      if (isFinite(openMs) && isFinite(closeMs)) {
+        const ms = Math.max(0, closeMs - openMs);
+        totalMs += ms;
+        durationCount++;
+        const hours = ms / 3_600_000;
+        if (hours > 0) {
+          totalNetPerHour += t.netProfit / hours;
+          netPerHourCount++;
+          const s = tradeScore(t);
+          if (s != null) { totalScore += s; scoreCount++; }
+        }
+      }
+    }
+
+    const avgMs        = durationCount   ? totalMs / durationCount     : 0;
+    const avgFees      = trades.length   ? totalFees / trades.length   : 0;
+    const avgScore     = scoreCount      ? totalScore / scoreCount     : null;
+    const avgNetPerHour = netPerHourCount ? totalNetPerHour / netPerHourCount : null;
+
+    return [
+      { label: 'Avg Duration', value: fmtMs(avgMs), tone: 'neutral' },
+      { label: 'Avg Fees', value: fmtMoney(avgFees), tone: avgFees > 0 ? 'loss' : 'neutral' },
+      {
+        label: 'Avg Score',
+        value: avgScore != null ? fmtNum(avgScore, 2, true) : '—',
+        tone: colorMoney(avgScore) ?? 'neutral',
+      },
+      {
+        label: 'Avg NET/h',
+        value: avgNetPerHour != null ? fmtMoney(avgNetPerHour, true) + '/h' : '—',
+        tone: colorMoney(avgNetPerHour) ?? 'neutral',
+      },
+    ];
+  });
+
   summaryMetricCards = computed<HistoryMetricCard[]>(() => [
     ...this.historyMetricCards(),
     ...this.tradingDiaryMetricCards(),
+    ...this.tradeEfficiencyMetricCards(),
   ]);
 
   topSummaryCards = computed<HistoryMetricCard[]>(() => {
@@ -797,6 +859,10 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       byLabel.get('Avg Daily P&L'),
       byLabel.get('Avg Weekly P&L'),
       byLabel.get('Avg Monthly P&L'),
+      byLabel.get('Avg Duration'),
+      byLabel.get('Avg Fees'),
+      byLabel.get('Avg Score'),
+      byLabel.get('Avg NET/h'),
     ].filter((card): card is HistoryMetricCard => !!card);
   });
 
