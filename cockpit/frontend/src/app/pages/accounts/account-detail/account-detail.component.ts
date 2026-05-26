@@ -2048,7 +2048,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
   readonly etoroPosPresets: DataTablePreset[] = [{
     label: 'Xavi Default',
-    keys: ['symbol', 'side', 'amount', 'leverage', 'sl', 'tp', 'pnl', 'pnlPct', 'netPerTime', 'posScore', 'openDate', 'fees', 'weight'],
+    keys: ['posScore', 'symbol', 'side', 'amount', 'leverage', 'sl', 'tp', 'pnl', 'pnlPct', 'netPerTime', 'openDate', 'fees', 'weight'],
   }];
 
   readonly mt5PosPresets: DataTablePreset[] = [{
@@ -2058,7 +2058,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
   readonly etoroHistoryPresets: DataTablePreset[] = [{
     label: 'Xavi Default',
-    keys: ['openDateTime', 'symbol', 'side', 'amount', 'leverage', 'priceChangePct', 'netProfit', 'returnPct', 'priceChangePctPerHour', 'netPerHour', 'returnPctPerHour', 'score', 'totalFees', 'duration'],
+    keys: ['score', 'closeDateTime', 'symbol', 'side', 'amount', 'leverage', 'priceChangePct', 'netProfit', 'returnPct', 'netPerHour', 'totalFees', 'duration'],
   }];
 
   readonly mt5HistoryPresets: DataTablePreset[] = [{
