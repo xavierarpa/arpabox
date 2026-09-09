@@ -764,7 +764,44 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   });
 
   tradeEfficiencyMetricCards = computed<HistoryMetricCard[]>(() => {
-    if (this.isMT5()) return [];
+    if (this.isMT5()) {
+      const deals = this.mt5ClosedDeals();
+      if (!deals.length) return [];
+
+      let totalMs = 0;
+      let durationCount = 0;
+      let totalFees = 0;
+      let totalNetPerHour = 0;
+      let netPerHourCount = 0;
+
+      for (const d of deals) {
+        totalFees += Math.abs(d.commission ?? 0) + Math.abs(d.swap ?? 0);
+        if (d.timeIn != null) {
+          const ms = Math.max(0, (d.time - d.timeIn) * 1000);
+          totalMs += ms;
+          durationCount++;
+          const hours = ms / 3_600_000;
+          if (hours > 0) { totalNetPerHour += d.net / hours; netPerHourCount++; }
+        }
+      }
+
+      const avgFees       = totalFees / deals.length;
+      const avgMs         = durationCount    ? totalMs / durationCount          : 0;
+      const avgNetPerHour = netPerHourCount  ? totalNetPerHour / netPerHourCount : null;
+
+      return [
+        { label: 'Avg Duration', value: durationCount ? fmtMs(avgMs) : '—', tone: 'neutral' },
+        { label: 'Avg Fees', value: fmtMoney(avgFees), tone: avgFees > 0 ? 'loss' : 'neutral' },
+        { label: 'Avg Score', value: '—', tone: 'neutral' },
+        {
+          label: 'Avg NET/h',
+          value: avgNetPerHour != null ? fmtMoney(avgNetPerHour, true) + '/h' : '—',
+          tone: colorMoney(avgNetPerHour) ?? 'neutral',
+        },
+      ];
+    }
+
+    // eToro path
     const trades = this.etoroClosedTrades();
     if (!trades.length) return [];
 
@@ -1876,6 +1913,10 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     { key: 'openDate', label: 'Opened',
       sortValue: p => p.openDateTime,
       format: p => fmtDate(p.openDateTime) },
+    { key: 'openDuration', label: 'Duration', align: 'right', tooltip: 'Time elapsed since the position was opened.',
+      sortValue: p => new Date(p.openDateTime).getTime(),
+      format: p => fmtDuration(p.openDateTime, new Date().toISOString()),
+      extraClass: () => 'mono' },
     { key: 'fees', label: 'Fees', align: 'right',
       sortValue: p => (p.totalFees ?? 0) + (p.totalExternalFees ?? 0),
       format: p => fmtMoney((p.totalFees ?? 0) + (p.totalExternalFees ?? 0)) },
@@ -2114,7 +2155,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
   readonly etoroPosPresets: DataTablePreset[] = [{
     label: 'Xavi Default',
-    keys: ['posScore', 'symbol', 'side', 'amount', 'leverage', 'sl', 'tp', 'pnl', 'pnlPct', 'netPerTime', 'openDate', 'fees', 'weight'],
+    keys: ['posScore', 'openDate', 'symbol', 'side', 'amount', 'leverage', 'sl', 'tp', 'pnl', 'pnlPct', 'netPerTime', 'fees', 'weight', 'openDuration'],
   }];
 
   readonly mt5PosPresets: DataTablePreset[] = [{

@@ -434,7 +434,8 @@ void HandleHistoryDeals(SOCKET64 sock, HttpRequest &req) {
             JDbl("commission", HistoryDealGetDouble(ticket, DEAL_COMMISSION), 2) + "," +
             JInt("magic", HistoryDealGetInteger(ticket, DEAL_MAGIC)) + "," +
             JStr("comment", HistoryDealGetString(ticket, DEAL_COMMENT)) + "," +
-            JInt("time", HistoryDealGetInteger(ticket, DEAL_TIME))
+            JInt("time", HistoryDealGetInteger(ticket, DEAL_TIME)) + "," +
+            JInt("position_id", HistoryDealGetInteger(ticket, DEAL_POSITION_ID))
         );
 
         if (StringLen(items) > 0) items += ",";

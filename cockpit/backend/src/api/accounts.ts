@@ -26,6 +26,7 @@ interface Mt5DealHistoryResponse {
   magic: number;
   comment: string;
   time: number;
+  position_id: number;
 }
 
 const accounts = new Hono();
@@ -1868,7 +1869,17 @@ accounts.get('/:id/info', async (c) => {
         bridgeCall<Mt5DealHistoryResponse[]>(instance, `/api/history/deals?from=${historyFrom}`),
       ]);
 
-      const closedDeals = (deals ?? [])
+      const allDeals = deals ?? [];
+
+      // Build a map of position_id → open time from 'in' deals.
+      const openTimeByPositionId = new Map<number, number>();
+      for (const d of allDeals) {
+        if ((d.entry === 'in' || d.entry === 'inout') && d.position_id) {
+          openTimeByPositionId.set(d.position_id, d.time);
+        }
+      }
+
+      const closedDeals = allDeals
         .filter((deal) => deal.entry === 'out' || deal.entry === 'inout')
         .sort((left, right) => right.time - left.time)
         .slice(0, 100);
@@ -1949,6 +1960,7 @@ accounts.get('/:id/info', async (c) => {
           magic: deal.magic,
           comment: deal.comment,
           time: deal.time,
+          timeIn: deal.position_id ? openTimeByPositionId.get(deal.position_id) : undefined,
         })),
       });
     } catch (err: unknown) {

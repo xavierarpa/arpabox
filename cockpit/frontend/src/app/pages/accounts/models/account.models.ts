@@ -161,6 +161,8 @@ export interface MT5ClosedDeal {
   magic: number;
   comment: string;
   time: number;
+  /** Unix timestamp (seconds) of the position open deal. Present when the bridge exposes position_id. */
+  timeIn?: number;
 }
 
 /** MT5 account info from the bridge */
