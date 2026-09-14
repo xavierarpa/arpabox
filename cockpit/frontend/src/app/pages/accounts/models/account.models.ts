@@ -177,6 +177,8 @@ export interface MT5AccountInfo {
   server: string;
   leverage: number;
   tradeAllowed: boolean;
+  tradeExpert?: boolean;
+  tradeMode?: number;
 }
 
 /** Backend response from GET /accounts/:id/info — eToro variant */
@@ -288,6 +290,9 @@ export interface MT5InfoResponse {
   platform: 'mt5';
   environment: string;
   readonly: boolean;
+  environmentVerified?: boolean;
+  automationAllowed?: boolean;
+  automationReason?: string;
   accountInfo: MT5AccountInfo;
   positions: MT5Position[];
   orders: MT5Order[];

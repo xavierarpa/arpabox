@@ -12,6 +12,11 @@ interface PineRuntimeTradeRecord {
   exitReason?: unknown;
   slPrice?: unknown;
   originalSl?: unknown;
+  pnl?: unknown;
+  qty?: unknown;
+  commission?: unknown;
+  point_value?: unknown;
+  risk_amount?: unknown;
 }
 
 function asFiniteNumber(value: unknown): number | null {
@@ -62,6 +67,11 @@ export function normalizePineRuntimeTrades(runtimeTrades: unknown[] | undefined)
       exitReason: typeof t.exitReason === 'string' ? t.exitReason : '',
       sl,
       tp: [],
+      ...(typeof t.pnl === 'number' && Number.isFinite(t.pnl) ? { pnl: t.pnl } : {}),
+      ...(typeof t.qty === 'number' && Number.isFinite(t.qty) ? { qty: t.qty } : {}),
+      ...(typeof t.commission === 'number' && Number.isFinite(t.commission) ? { commission: t.commission } : {}),
+      ...(typeof t.point_value === 'number' && Number.isFinite(t.point_value) ? { point_value: t.point_value } : {}),
+      ...(typeof t.risk_amount === 'number' && Number.isFinite(t.risk_amount) ? { risk_amount: t.risk_amount } : {}),
     };
   });
 }

@@ -5,8 +5,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatListModule } from '@angular/material/list';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { ApiService, OperateSessionSummary } from './core/api.service';
-import { AccountEntry } from './pages/accounts/models/account.models';
+import { ApiService } from './core/api.service';
 import { Subscription, forkJoin, interval, startWith, switchMap, catchError, of, map } from 'rxjs';
 
 interface NavItem {
@@ -44,9 +43,11 @@ export class App implements OnInit, OnDestroy {
   protected backendConnected = signal(false);
   protected mt5Running = signal(false);
   protected alertsUnread = signal(0);
+  protected alertsUnavailable = signal(false);
+  protected operateUnavailable = signal(false);
   protected sidebarCollapsed = signal(true);
-  /** Number of running Operate sessions whose account environment is `real`. */
-  protected realRunningCount = signal(0);
+  /** Paused sessions can still have real broker exposure. */
+  protected realActiveCount = signal(0);
 
   protected readonly navItems: NavItem[] = [
     { icon: 'dashboard', label: 'Dashboard', route: '/dashboard', disabled: false },
@@ -86,36 +87,43 @@ export class App implements OnInit, OnDestroy {
     this.alertsSub = interval(15_000).pipe(
       startWith(0),
       switchMap(() => this.api.getAlertsUnread().pipe(
-        map(r => r.unread),
-        catchError(() => of(0)),
+        map(r => {
+          this.alertsUnavailable.set(false);
+          return r.unread;
+        }),
+        catchError(() => {
+          this.alertsUnavailable.set(true);
+          return of(null);
+        }),
       )),
-    ).subscribe(n => this.alertsUnread.set(n));
+    ).subscribe(n => { if (n !== null) this.alertsUnread.set(n); });
 
     // Real-money guard: poll Operate sessions + Accounts every 10 s and count
-    // running sessions whose account is on a real-money environment. The chip
+    // active sessions whose account is on a real-money environment. The chip
     // in the bottom-right makes that count visible from every page.
     this.operateSub = interval(10_000).pipe(
       startWith(0),
       switchMap(() =>
         forkJoin({
-          sessions: this.api.getOperateSessions().pipe(
-            map((res) => res.sessions ?? []),
-            catchError(() => of<OperateSessionSummary[]>([])),
-          ),
-          accounts: this.api.getAccounts().pipe(
-            map((rows: AccountEntry[]) => rows),
-            catchError(() => of<AccountEntry[]>([])),
-          ),
-        }),
+          sessions: this.api.getOperateSessions().pipe(map((res) => res.sessions)),
+          accounts: this.api.getAccounts(),
+        }).pipe(catchError(() => {
+          this.operateUnavailable.set(true);
+          return of(null);
+        })),
       ),
-    ).subscribe(({ sessions, accounts }) => {
+    ).subscribe((result) => {
+      if (!result) return;
+      this.operateUnavailable.set(false);
+      const { sessions, accounts } = result;
       const realIds = new Set(
         accounts.filter((a) => (a.environment ?? '').toLowerCase() === 'real').map((a) => a.id),
       );
       const count = sessions.filter(
-        (s) => s.status === 'running' && realIds.has(s.accountId),
+        (s) => (s.status === 'running' || s.status === 'paused' || s.status === 'starting') &&
+          (s.environment ? s.environment === 'real' : realIds.has(s.accountId)),
       ).length;
-      this.realRunningCount.set(count);
+      this.realActiveCount.set(count);
     });
   }
 

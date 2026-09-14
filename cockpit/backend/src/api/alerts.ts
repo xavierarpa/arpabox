@@ -22,8 +22,15 @@ import {
 } from '../alerts/index.js';
 import { testTelegram, detectChats, getBotIdentity } from '../alerts/channels/telegram.js';
 import { testDiscord } from '../alerts/channels/discord.js';
+import { recordDeliveryResult } from '../alerts/bus.js';
 
 const alerts = new Hono();
+const SEVERITIES = new Set(['debug', 'info', 'success', 'warning', 'error']);
+
+alerts.onError((err, c) => {
+  console.error('[alerts] Request failed:', err);
+  return c.json({ error: 'Alert data could not be persisted or loaded. Check backend logs and retry.' }, 503);
+});
 
 // ── Channels ────────────────────────────────────────────────────────────────
 
@@ -39,17 +46,18 @@ interface CreateChannelBody {
 }
 
 function buildChannelFromBody(id: string, body: CreateChannelBody): Channel | { error: string } {
-  const name = body.name?.trim();
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!name) return { error: 'Name is required' };
+  if (body.enabled !== undefined && typeof body.enabled !== 'boolean') return { error: 'enabled must be a boolean' };
   const base = { id, name, enabled: body.enabled ?? true, status: 'unverified' as const, failureCount: 0 };
   if (body.type === 'telegram') {
-    const botToken = body.config?.botToken?.trim();
-    const chatId = body.config?.chatId?.trim();
+    const botToken = typeof body.config?.botToken === 'string' ? body.config.botToken.trim() : '';
+    const chatId = typeof body.config?.chatId === 'string' ? body.config.chatId.trim() : '';
     if (!botToken || !chatId) return { error: 'botToken and chatId are required' };
     return { ...base, type: 'telegram', config: { botToken, chatId } };
   }
   if (body.type === 'discord') {
-    const webhookUrl = body.config?.webhookUrl?.trim();
+    const webhookUrl = typeof body.config?.webhookUrl === 'string' ? body.config.webhookUrl.trim() : '';
     if (!webhookUrl) return { error: 'webhookUrl is required' };
     return { ...base, type: 'discord', config: { webhookUrl } };
   }
@@ -57,7 +65,8 @@ function buildChannelFromBody(id: string, body: CreateChannelBody): Channel | { 
 }
 
 alerts.post('/channels', async (c) => {
-  const body = await c.req.json<CreateChannelBody>();
+  const body = await c.req.json<CreateChannelBody>().catch(() => null);
+  if (!body || typeof body !== 'object') return c.json({ error: 'Invalid JSON body' }, 400);
   const id = randomUUID();
   const built = buildChannelFromBody(id, body);
   if ('error' in built) return c.json({ error: built.error }, 400);
@@ -73,13 +82,22 @@ interface PatchChannelBody {
 
 alerts.patch('/channels/:id', async (c) => {
   const id = c.req.param('id');
+  const body = await c.req.json<PatchChannelBody>().catch(() => null);
+  if (!body || typeof body !== 'object') return c.json({ error: 'Invalid JSON body' }, 400);
+  if (body.name !== undefined && (typeof body.name !== 'string' || !body.name.trim())) {
+    return c.json({ error: 'Name is required' }, 400);
+  }
+  if (body.enabled !== undefined && typeof body.enabled !== 'boolean') {
+    return c.json({ error: 'enabled must be a boolean' }, 400);
+  }
+  if (body.config && Object.values(body.config).some(value => typeof value !== 'string')) {
+    return c.json({ error: 'Channel settings must be strings' }, 400);
+  }
   const existing = getChannel(id);
   if (!existing) return c.json({ error: 'Channel not found' }, 404);
   if (existing.type === 'inapp') return c.json({ error: 'Cannot edit in-app channel' }, 400);
-
-  const body = await c.req.json<PatchChannelBody>();
   const next: Channel = { ...existing };
-  if (body.name !== undefined) next.name = body.name;
+  if (body.name !== undefined) next.name = body.name.trim();
   if (body.enabled !== undefined) {
     next.enabled = body.enabled;
     if (body.enabled && next.status === 'failing') {
@@ -99,6 +117,9 @@ alerts.patch('/channels/:id', async (c) => {
       if (body.config.webhookUrl) cfg.webhookUrl = body.config.webhookUrl;
       next.config = cfg;
     }
+    next.status = 'unverified';
+    next.failureCount = 0;
+    next.lastError = undefined;
   }
   upsertChannel(next);
   return c.json({ channel: maskChannel(next) });
@@ -119,22 +140,22 @@ alerts.post('/channels/:id/test', async (c) => {
     if (ch.type === 'telegram') await testTelegram(ch);
     else if (ch.type === 'discord') await testDiscord(ch);
     else return c.json({ error: `Cannot test channel type: ${ch.type}` }, 400);
-    const refreshed = { ...ch, status: 'ok' as const, failureCount: 0, lastDeliveryAt: new Date().toISOString(), lastError: undefined };
-    upsertChannel(refreshed);
-    return c.json({ status: 'ok', channel: maskChannel(refreshed) });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    const refreshed = { ...ch, status: 'failing' as const, lastError: message };
-    upsertChannel(refreshed);
-    return c.json({ error: message }, 502);
+    recordDeliveryResult(id, false, message);
+    const refreshed = getChannel(id);
+    return c.json({ error: message, channel: refreshed ? maskChannel(refreshed) : undefined }, 502);
   }
+  recordDeliveryResult(id, true);
+  const refreshed = getChannel(id);
+  return c.json({ status: 'ok', channel: refreshed ? maskChannel(refreshed) : undefined });
 });
 
 // ── Telegram helpers ────────────────────────────────────────────────────────
 
 alerts.post('/telegram/inspect', async (c) => {
-  const body = await c.req.json<{ botToken?: string }>();
-  const token = body.botToken?.trim();
+  const body = await c.req.json<{ botToken?: string }>().catch(() => null);
+  const token = typeof body?.botToken === 'string' ? body.botToken.trim() : '';
   if (!token) return c.json({ error: 'botToken required' }, 400);
   try {
     const [identity, chats] = await Promise.all([
@@ -155,9 +176,20 @@ alerts.get('/events', (c) => c.json({ events: EVENT_CATALOG }));
 alerts.get('/subscriptions', (c) => c.json({ subscriptions: listSubscriptions() }));
 
 alerts.put('/subscriptions', async (c) => {
-  const body = await c.req.json<{ subscriptions: Subscription[] }>();
-  if (!Array.isArray(body.subscriptions)) {
+  const body = await c.req.json<{ subscriptions: Subscription[] }>().catch(() => null);
+  if (!Array.isArray(body?.subscriptions)) {
     return c.json({ error: 'subscriptions array required' }, 400);
+  }
+  const eventIds = new Set(EVENT_CATALOG.map(event => event.id));
+  const channelIds = new Set(listChannels().map(channel => channel.id));
+  const pairs = new Set<string>();
+  for (const sub of body.subscriptions) {
+    if (!sub || typeof sub.enabled !== 'boolean' || !eventIds.has(sub.eventId) || !channelIds.has(sub.channelId)) {
+      return c.json({ error: 'Each subscription must reference a known event and channel with a boolean enabled value' }, 400);
+    }
+    const key = JSON.stringify([sub.eventId, sub.channelId]);
+    if (pairs.has(key)) return c.json({ error: 'Duplicate event/channel subscription' }, 400);
+    pairs.add(key);
   }
   replaceSubscriptions(body.subscriptions);
   return c.json({ status: 'ok', count: body.subscriptions.length });
@@ -170,7 +202,11 @@ alerts.get('/feed', (c) => {
   const severity = c.req.query('severity') as Severity | undefined;
   const category = c.req.query('category') ?? undefined;
   const search = c.req.query('search') ?? undefined;
-  const limit = limitParam ? Math.min(1000, Math.max(1, parseInt(limitParam, 10))) : 200;
+  const parsedLimit = limitParam ? Number(limitParam) : 200;
+  if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || (severity && !SEVERITIES.has(severity))) {
+    return c.json({ error: 'Invalid feed limit or severity' }, 400);
+  }
+  const limit = Math.min(1000, parsedLimit);
   const entries = listFeed({ limit, severity, category, search });
   return c.json({ entries, unread: unreadCount() });
 });
@@ -190,9 +226,13 @@ alerts.post('/emit', async (c) => {
     title?: string;
     message?: string;
     severity?: Severity;
-  }>();
-  if (!body.eventDefId || !body.title || !body.message) {
+  }>().catch(() => null);
+  if (!body || typeof body.eventDefId !== 'string' || typeof body.title !== 'string' || typeof body.message !== 'string'
+    || !body.title.trim() || !body.message.trim()) {
     return c.json({ error: 'eventDefId, title and message required' }, 400);
+  }
+  if (!EVENT_CATALOG.some(event => event.id === body.eventDefId) || (body.severity && !SEVERITIES.has(body.severity))) {
+    return c.json({ error: 'Unknown event or severity' }, 400);
   }
   await emitAlert({
     eventDefId: body.eventDefId,

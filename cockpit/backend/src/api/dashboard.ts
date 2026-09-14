@@ -1,11 +1,138 @@
-/** Dashboard API — aggregated summary from latest backtests. */
+/** Operational dashboard, plus the legacy backtest summary API. */
 
 import { Hono } from 'hono';
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { getSettings } from '../config.js';
+import { loadMergedWorkspaceConfig } from '../config-files.js';
+import { listOperateSessions, type OperateSessionSummary } from './operate.js';
+import { listChannels, listFeed, unreadCount, type Channel, type FeedEntry } from '../alerts/index.js';
 
 const dashboard = new Hono();
+
+interface DashboardAccount {
+  id: string;
+  label: string;
+  platform: string;
+  environment: string;
+  enabled: boolean;
+  externalEaActive: boolean;
+}
+
+const ACTIVE_STATUSES = new Set(['starting', 'running', 'paused', 'stopping']);
+const QUOTE_STALE_MS = 30_000;
+
+export function buildOperationsDashboard(
+  accounts: DashboardAccount[],
+  sessions: OperateSessionSummary[],
+  channels: Channel[],
+  feed: FeedEntry[],
+  unread: number,
+  now = Date.now(),
+) {
+  const accountMap = new Map(accounts.map(account => [account.id, account]));
+  const sessionRows = sessions.map(session => {
+    const account = accountMap.get(session.accountId);
+    const platform = session.platform ?? account?.platform ?? 'unknown';
+    const environment = session.environment ?? account?.environment ?? 'unknown';
+    const active = ACTIVE_STATUSES.has(session.status);
+    const interrupted = session.lastError?.code === 'cockpit-restart';
+    const quoteState = !active ? 'inactive'
+      : !session.lastTickAt ? 'waiting'
+      : now - session.lastTickAt > QUOTE_STALE_MS ? 'stale' : 'recent';
+    const issues: string[] = [];
+    if (interrupted) issues.push('Interrupted by a backend restart. Broker positions may still be open.');
+    else if (session.lastError) issues.push(session.lastError.message);
+    else if (session.status === 'error') issues.push('Session failed without a recorded error message.');
+    if (session.reconciliationRequired) issues.push('Broker exposure must be reconciled in Operate before another session can start.');
+    if (active && !account) issues.push('The configured account is missing.');
+    if (active && account && !account.enabled) issues.push('The account is disabled.');
+    if (active && account?.externalEaActive) issues.push('An external EA is configured on this account.');
+    if (active && platform !== 'mt5') issues.push('Autonomous execution is not supported for this platform.');
+    if (active && account && (platform !== account.platform || environment !== account.environment)) {
+      issues.push('Account platform or environment no longer matches this session.');
+    }
+    if (session.status === 'running' && quoteState === 'stale') issues.push('No quote received in the last 30 seconds. Check the market and connection.');
+    if (session.status === 'running' && quoteState === 'waiting') issues.push('No quote has been received.');
+    if (active && session.strategyDrift) issues.push('The Pine source changed after this session started.');
+    return {
+      id: session.id,
+      accountId: session.accountId,
+      accountLabel: account?.label || session.accountId,
+      platform,
+      environment,
+      status: session.status,
+      active,
+      interrupted,
+      strategyFile: session.strategyFile,
+      instruments: session.instruments,
+      timeframe: session.timeframe ?? 'M5',
+      startedAt: session.startedAt,
+      stoppedAt: session.stoppedAt,
+      lastTickAt: session.lastTickAt,
+      quoteState,
+      issues,
+    };
+  }).sort((a, b) =>
+    Number(b.issues.length > 0) - Number(a.issues.length > 0)
+    || Number(b.active) - Number(a.active)
+    || (b.startedAt ?? '').localeCompare(a.startedAt ?? ''),
+  );
+  const externalChannels = channels.filter(channel => channel.type !== 'inapp');
+  return {
+    generatedAt: new Date(now).toISOString(),
+    counts: {
+      accounts: accounts.length,
+      enabledAccounts: accounts.filter(account => account.enabled).length,
+      activeSessions: sessionRows.filter(session => session.active).length,
+      runningSessions: sessionRows.filter(session => session.status === 'running').length,
+      pausedSessions: sessionRows.filter(session => session.status === 'paused').length,
+      attentionSessions: sessionRows.filter(session => session.issues.length > 0).length,
+      interruptedSessions: sessionRows.filter(session => session.interrupted).length,
+      unreadAlerts: unread,
+    },
+    accounts: accounts.map(account => ({
+      ...account,
+      activeSessions: sessionRows.filter(session => session.accountId === account.id && session.active).length,
+    })),
+    sessions: sessionRows,
+    platforms: [
+      { id: 'mt5', name: 'MetaTrader 5', execution: 'supported', detail: 'Requires a connected, trade-enabled bridge and successful strategy/risk preflight. Chart compilation does not establish autonomous compatibility; unsupported Pine strategies are blocked. One active session per account.' },
+      { id: 'etoro', name: 'eToro', execution: 'unavailable', detail: 'Account monitoring and manual trading are available. Autonomous Operate execution is not implemented.' },
+      { id: 'tradingview', name: 'TradingView', execution: 'tools-only', detail: 'Pine source and tooling workflow only. No connected account execution through Cockpit.' },
+    ],
+    alerts: {
+      externalChannels: externalChannels.length,
+      enabledChannels: externalChannels.filter(channel => channel.enabled).length,
+      failingChannels: externalChannels.filter(channel => channel.status === 'failing').map(channel => ({
+        id: channel.id, name: channel.name, enabled: channel.enabled, lastError: channel.lastError,
+      })),
+      recent: feed.map(entry => ({
+        id: entry.id, title: entry.title, message: entry.message, severity: entry.severity,
+        createdAt: entry.createdAt, read: entry.read, eventDefId: entry.eventDefId,
+      })),
+    },
+  };
+}
+
+dashboard.get('/dashboard/operations', (c) => {
+  try {
+    const config = loadMergedWorkspaceConfig(getSettings().workspaceRoot);
+    const section = (config.accounts ?? {}) as Record<string, Record<string, unknown>>;
+    const accounts = Object.entries(section).map(([id, raw]) => ({
+      id,
+      label: typeof raw.label === 'string' ? raw.label : id,
+      platform: typeof raw.platform === 'string' ? raw.platform : 'unknown',
+      environment: typeof raw.environment === 'string' ? raw.environment : 'unknown',
+      enabled: raw.enabled === true,
+      externalEaActive: raw.externalEaActive === true,
+    }));
+    return c.json(buildOperationsDashboard(accounts, listOperateSessions(), listChannels(), listFeed({ limit: 8 }), unreadCount()));
+  } catch (err) {
+    console.error('[dashboard] Failed to load operational status:', err);
+    return c.json({ error: 'Operational status could not be loaded. Check backend logs and retry.' }, 503);
+  }
+});
 
 function logsBase(): string {
   const s = getSettings();

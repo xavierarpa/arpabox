@@ -52,6 +52,7 @@ export interface EventDefinition {
     description: string;
     defaultEnabled: boolean;
     severity: Severity;
+    source?: string;
 }
 export interface AlertEvent {
     id: string;
@@ -65,11 +66,12 @@ export interface AlertEvent {
 }
 export interface FeedEntry extends AlertEvent {
     read: boolean;
+    dispatchError?: string;
     deliveries: Array<{
         channelId: string;
         channelName: string;
         channelType: ChannelType;
-        status: 'ok' | 'failed' | 'skipped';
+        status: 'ok' | 'failed' | 'skipped' | 'pending';
         error?: string;
         at: string;
     }>;

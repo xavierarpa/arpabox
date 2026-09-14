@@ -1,6 +1,6 @@
-// pine-runtime.ts — Full Pine Script runtime for TypeScript/Angular.
+// pine-runtime.ts — Partial Pine Script runtime for TypeScript/Angular.
 //
-// Feature-complete runtime matching pine2py capabilities:
+// Supported primitives (not TradingView broker-emulator equivalence):
 // Series, ta.*, strategy, drawing artifacts, plotting, barstate, timeframe.
 //
 // Import in your Angular project:
@@ -66,6 +66,10 @@ function _scalar<T>(v: T | T[] | Series<T>): T | undefined {
   if (v == null) return v as T | undefined;
   if (Array.isArray(v)) return v[v.length - 1];
   if (v instanceof Series) return v.current as T | undefined;
+  if (typeof v === 'object' && 'valueOf' in v && typeof v.valueOf === 'function') {
+    const primitive = v.valueOf();
+    if (typeof primitive === 'number') return primitive as T;
+  }
   return v as T;
 }
 export { _scalar };
@@ -108,18 +112,19 @@ export function _mul(a: PineFloat, b: PineFloat): PineFloat {
   return (x as number) * (y as number);
 }
 
-export function _div(a: PineFloat, b: PineFloat): PineFloat {
+export function _div(a: PineFloat, b: PineFloat, integer = false): PineFloat {
   const x = _scalar(a as never) as PineFloat;
   const y = _scalar(b as never) as PineFloat;
   if (isNa(x) || isNa(y) || y === 0) return null;
-  return (x as number) / (y as number);
+  const result = (x as number) / (y as number);
+  return integer ? Math.trunc(result) : result;
 }
 
 export function _mod(a: PineFloat, b: PineFloat): PineFloat {
   const x = _scalar(a as never) as PineFloat;
   const y = _scalar(b as never) as PineFloat;
   if (isNa(x) || isNa(y) || y === 0) return null;
-  return (x as number) % (y as number);
+  return (x as number) - (y as number) * Math.floor((x as number) / (y as number));
 }
 
 export function _neg(a: PineFloat): PineFloat {
@@ -128,10 +133,10 @@ export function _neg(a: PineFloat): PineFloat {
   return -(x as number);
 }
 
-export function _cmp(a: PineFloat, b: PineFloat, op: string): boolean {
+export function _cmp(a: PineFloat, b: PineFloat, op: string, version = 6): PineBool {
   const x = _scalar(a as never) as PineFloat;
   const y = _scalar(b as never) as PineFloat;
-  if (isNa(x) || isNa(y)) return false;
+  if (isNa(x) || isNa(y)) return version < 6 ? null : false;
   switch (op) {
     case '>': return (x as number) > (y as number);
     case '<': return (x as number) < (y as number);
@@ -139,6 +144,28 @@ export function _cmp(a: PineFloat, b: PineFloat, op: string): boolean {
     case '<=': return (x as number) <= (y as number);
     default: return false;
   }
+}
+
+export function _eq(a: unknown, b: unknown, negate = false, version = 6): PineBool {
+  const x = _scalar(a as never);
+  const y = _scalar(b as never);
+  if (isNa(x) || isNa(y)) return version < 6 ? null : false;
+  return negate ? x !== y : x === y;
+}
+
+export function _not(value: unknown, version = 6): PineBool {
+  return isNa(value) && version < 6 ? null : !_scalar(value as never);
+}
+
+export function _logic(a: unknown, b: unknown, operator: 'and' | 'or'): PineBool {
+  const x = _scalar(a as never);
+  const y = _scalar(b as never);
+  if (operator === 'and' && ((!isNa(x) && !x) || (!isNa(y) && !y))) return false;
+  if (operator === 'or' && ((!isNa(x) && x) || (!isNa(y) && y))) return true;
+  if (isNa(a) || isNa(b)) return null;
+  return operator === 'and'
+    ? Boolean(x) && Boolean(y)
+    : Boolean(x) || Boolean(y);
 }
 
 /** Coerce a Pine value to a plain `number` (used for `for` bounds, array indices, etc.). */
@@ -154,6 +181,7 @@ export function _toNum(v: PineFloat | boolean | string | unknown): number {
 // ─── String helpers ─────────────────────────────────────────────────────────
 
 export function strTostring(value: unknown, fmt?: string): string {
+  value = _scalar(value as never);
   if (isNa(value)) return 'NaN';
   if (fmt && typeof value === 'number') {
     // Basic format support: fixed decimal places
@@ -276,17 +304,24 @@ export const array = {
 
 // ─── Math helpers ───────────────────────────────────────────────────────────
 
+type NumericInput = PineFloat | PineFloat[] | Series<PineFloat>;
+
 export const pineMath = {
-  abs: (x: PineFloat): PineFloat => isNa(x) ? null : Math.abs(x),
-  max: (a: PineFloat, b: PineFloat): PineFloat => {
-    if (isNa(a)) return b;
-    if (isNa(b)) return a;
-    return Math.max(a, b);
+  abs: (x: NumericInput): PineFloat => {
+    const value = _scalar<PineFloat>(x);
+    return isNa(value) ? null : Math.abs(value);
   },
-  min: (a: PineFloat, b: PineFloat): PineFloat => {
-    if (isNa(a)) return b;
-    if (isNa(b)) return a;
-    return Math.min(a, b);
+  max: (a: NumericInput, b: NumericInput): PineFloat => {
+    const x = _scalar<PineFloat>(a);
+    const y = _scalar<PineFloat>(b);
+    if (isNa(x) || isNa(y)) return null;
+    return Math.max(x, y);
+  },
+  min: (a: NumericInput, b: NumericInput): PineFloat => {
+    const x = _scalar<PineFloat>(a);
+    const y = _scalar<PineFloat>(b);
+    if (isNa(x) || isNa(y)) return null;
+    return Math.min(x, y);
   },
   round: (x: PineFloat, precision?: number): PineFloat => {
     if (isNa(x)) return null;
@@ -1023,7 +1058,7 @@ export const ta = {
 
 // ─── Bar state ──────────────────────────────────────────────────────────────
 
-export const barstate = {
+const initialBarState = {
   islast: false,
   isfirst: false,
   isconfirmed: true,
@@ -1031,6 +1066,7 @@ export const barstate = {
   isnew: true,
   ishistory: true,
 };
+export const barstate = { ...initialBarState };
 
 // ─── Timeframe ──────────────────────────────────────────────────────────────
 
@@ -1068,6 +1104,7 @@ export interface LabelDrawing {
   text: string; color: PineColor;
   textColor: PineColor; style: string;
   size: string; xloc: string;
+  yloc?: string;
 }
 
 // ─── Plot output ────────────────────────────────────────────────────────────
@@ -1108,8 +1145,9 @@ export interface StrategyTrade {
 interface PendingEntry {
   id: string;
   direction: number;
-  qty: number;
+  qty: number | null;
   limit: number | null;
+  equity: number;
 }
 
 interface OpenPosition {
@@ -1121,6 +1159,16 @@ interface OpenPosition {
   originalSl: number;
   mae: number;
   mfe: number;
+  entryCommission: number;
+}
+
+export interface PineStrategyOptions {
+  pyramiding?: number;
+  default_qty_type?: string;
+  default_qty_value?: number;
+  commission_type?: string;
+  commission_value?: number;
+  slippage?: number;
 }
 
 // ─── Strategy ───────────────────────────────────────────────────────────────
@@ -1152,20 +1200,40 @@ export class Strategy {
   private _pendingEntries: Map<string, PendingEntry> = new Map();
   private _stops: Map<string, number> = new Map();
   private _limits: Map<string, number> = new Map();
+  private _exitIds = new Map<string, string>();
   private _globalStop: number | null = null;
   private _barIdx = -1;
   private _barTime = 0;
   private _equity: number;
+  private _lastClose = 0;
+  private _minTick: number;
+  private _options: PineStrategyOptions = {};
 
   closedTrades: StrategyTrade[] = [];
   equityCurve: number[] = [];
 
-  constructor(initialCapital: number = 10_000, live: boolean = false, pointValue: number = 1) {
+  constructor(initialCapital: number = 10_000, live: boolean = false, pointValue: number = 1, minTick = 0) {
     this._initialCapital = initialCapital;
     this._live = live;
     this._pointValue = pointValue;
     this._equity = initialCapital;
+    this._minTick = minTick;
     this.equityCurve.push(initialCapital);
+  }
+
+  configure(options: PineStrategyOptions): void {
+    for (const key of ['pyramiding', 'default_qty_value', 'commission_value', 'slippage'] as const) {
+      const value = options[key];
+      if (value !== undefined && (!Number.isFinite(value) || value < 0)) throw new Error(`Invalid strategy setting: ${key}`);
+    }
+    if ((options.pyramiding !== undefined && !Number.isInteger(options.pyramiding))
+      || (options.slippage !== undefined && !Number.isInteger(options.slippage))) throw new Error('Pyramiding and slippage must be integers.');
+    if (options.commission_type && options.commission_type !== 'percent') throw new Error('Only percentage commission is implemented.');
+    if (options.default_qty_type && !['fixed', 'cash', 'percent_of_equity'].includes(options.default_qty_type)) {
+      throw new Error(`Unsupported default quantity mode: ${options.default_qty_type}`);
+    }
+    if ((options.slippage ?? 0) > 0 && this._minTick <= 0) throw new Error('Minimum tick is required to apply strategy slippage.');
+    this._options = { ...options };
   }
 
   get positionSize(): number {
@@ -1179,6 +1247,25 @@ export class Strategy {
 
   // Pine-style snake_case alias
   get position_size(): number { return this.positionSize; }
+  get position_avg_price(): number {
+    const volume = [...this._positions.values()].reduce((sum, position) => sum + position.qty, 0);
+    return volume ? [...this._positions.values()].reduce((sum, position) => sum + position.qty * position.entryPrice, 0) / volume : NaN;
+  }
+  get netprofit(): number { return this.closedTrades.reduce((sum, trade) => sum + trade.pnl, 0); }
+
+  get closedtrades() {
+    const trades = this.closedTrades;
+    return {
+      valueOf: () => trades.length,
+      entry_id: (index: number) => trades[index]?.id ?? '',
+      entry_bar_index: (index: number) => trades[index]?.entryBar ?? NaN,
+      exit_bar_index: (index: number) => trades[index]?.exitBar ?? NaN,
+      entry_price: (index: number) => trades[index]?.entryPrice ?? NaN,
+      exit_price: (index: number) => trades[index]?.exitPrice ?? NaN,
+      size: (index: number) => trades[index] ? trades[index].qty * trades[index].direction : NaN,
+      profit: (index: number) => trades[index]?.pnl ?? NaN,
+    };
+  }
 
   /**
    * Pine `strategy.opentrades` — namespace that doubles as a count.
@@ -1214,7 +1301,9 @@ export class Strategy {
   }
 
   get equity(): number {
-    return this._live ? this._equity : this._initialCapital;
+    if (!this._live) return this._initialCapital;
+    return this._equity + [...this._positions.values()].reduce((sum, position) =>
+      sum + (this._lastClose - position.entryPrice) * position.qty * position.direction * this._pointValue, 0);
   }
 
   /**
@@ -1222,14 +1311,14 @@ export class Strategy {
    * pine2js-generated code can call this directly:
    *   strategy.entry(id, direction, qty, limit, stop, oca_name, oca_type, comment, alert_message)
    *
-   * `limit` and `stop` are entry-order modifiers (limit price for the entry
-   * fill and an associated stop). Both are optional; when omitted the order
-   * fills at the next bar's open and no stop is registered.
+   * `stop` is an entry trigger, NOT a protective stop-loss. Stop-entry and
+   * stop-limit orders are unsupported and rejected rather than filled as
+   * market orders. Protection is configured separately by strategy.exit.
    */
   entry(
     id: string,
     direction: number,
-    qty: number | null | undefined = 1,
+    qty: number | null | undefined = null,
     limit: number | null | undefined = null,
     stop: number | null | undefined = null,
     _ocaName?: unknown,
@@ -1238,12 +1327,18 @@ export class Strategy {
     _alertMessage?: unknown,
   ): void {
     if (!this._live) return;
-    const safeQty = qty == null || isNa(qty as number) ? 1 : (qty as number);
-    const safeLimit = limit != null && !isNa(limit as number) ? (limit as number) : null;
-    this._pendingEntries.set(id, { id, direction, qty: safeQty, limit: safeLimit });
-    if (stop != null && !isNa(stop as number)) {
-      this._stops.set(id, stop as number);
+    qty = _scalar(qty as never) as number | null | undefined;
+    limit = _scalar(limit as never) as number | null | undefined;
+    stop = _scalar(stop as never) as number | null | undefined;
+    if (!isNa(stop)) throw new Error('strategy.entry stop= is an unsupported entry trigger, not a stop-loss.');
+    if (!isNa(_ocaName) || !isNa(_ocaType)) throw new Error('strategy.entry OCA orders are unsupported.');
+    const safeQty = isNa(qty) ? null : qty as number;
+    const safeLimit = isNa(limit) ? null : limit as number;
+    if ((safeQty !== null && (!Number.isFinite(safeQty) || safeQty <= 0)) || ![Strategy.long, Strategy.short].includes(direction)
+      || (safeLimit !== null && (!Number.isFinite(safeLimit) || safeLimit <= 0))) {
+      throw new Error('Invalid strategy.entry quantity, direction, or limit price.');
     }
+    this._pendingEntries.set(id, { id, direction, qty: safeQty, limit: safeLimit, equity: this.equity });
   }
 
   /**
@@ -1255,10 +1350,10 @@ export class Strategy {
    *
    * Only the SL (`stop`) and TP (`limit`) are honored today — they bind to
    * the position identified by `from_entry` (or globally when omitted).
-   * The trailing-stop and OCA arguments are accepted for parity but ignored.
+   * Partial, relative-price, trailing-stop and OCA exits are rejected.
    */
   exit(
-    _id: string,
+    id: string,
     fromEntry?: string,
     _qty?: unknown,
     _qtyPercent?: unknown,
@@ -1271,11 +1366,27 @@ export class Strategy {
     _trailOffset?: unknown,
     _ocaName?: unknown,
     _comment?: unknown,
+    _commentProfit?: unknown,
+    _commentLoss?: unknown,
+    _commentTrailing?: unknown,
     _alertMessage?: unknown,
   ): void {
     if (!this._live) return;
-    const stopValid = stop != null && !isNa(stop as number);
-    const limitValid = limit != null && !isNa(limit as number);
+    if (fromEntry) {
+      const existingExit = this._exitIds.get(fromEntry);
+      if (existingExit && existingExit !== id) throw new Error('Multiple exit IDs reserving one entry are unsupported.');
+    }
+    if ([_qty, _qtyPercent, _profit, _loss, _trailPrice, _trailPoints, _trailOffset, _ocaName].some(value => !isNa(value))) {
+      throw new Error('Partial, relative-price, trailing and OCA strategy.exit orders are unsupported.');
+    }
+    stop = _scalar(stop as never) as number | null | undefined;
+    limit = _scalar(limit as never) as number | null | undefined;
+    if ([stop, limit].some(value => !isNa(value) && (!Number.isFinite(value) || (value as number) <= 0))) {
+      throw new Error('Invalid strategy.exit stop or limit price.');
+    }
+    if (fromEntry) this._exitIds.set(fromEntry, id);
+    const stopValid = !isNa(stop);
+    const limitValid = !isNa(limit);
     if (stopValid) {
       if (fromEntry) this._stops.set(fromEntry, stop as number);
       else this._globalStop = stop as number;
@@ -1287,33 +1398,37 @@ export class Strategy {
 
   /**
    * Pine `strategy.close` — closes the open position identified by `id` at
-   * the next bar's open. The full Pine signature carries `qty`/`qty_percent`
-   * for partial closes, but the runtime only supports full closes today;
-   * partial-close calls collapse to a full close.
+   * the next bar's open. qty_percent is applied to its remaining quantity.
    */
-  close(id: string, ..._rest: unknown[]): void {
+  close(id: string, _comment?: unknown, qty?: unknown, qtyPercent?: unknown,
+    _alertMessage?: unknown, immediately?: boolean, _disableAlert?: boolean): void {
     if (!this._live) return;
+    if (immediately === true) throw new Error('Immediate strategy.close orders are unsupported.');
+    if ((!isNa(qty) && (typeof qty !== 'number' || !Number.isFinite(qty) || qty <= 0))
+      || (!isNa(qtyPercent) && (typeof qtyPercent !== 'number' || !Number.isFinite(qtyPercent) || qtyPercent <= 0 || qtyPercent > 100))) {
+      throw new Error('Invalid strategy.close quantity or percentage.');
+    }
     if (!this._positions.has(id)) return;
-    // Mark this position for close-at-next-open by registering a pending
-    // "market" exit through the limit/stop path. Simplest: close immediately
-    // at the current bar's close price proxy — _barIdx still represents the
-    // bar that called us; the next bar will fire processBar and we want to
-    // exit there, not here. To match Pine semantics use a flag.
-    this._closeAtNextOpen.add(id);
+    if (this._closeAtNextOpen.has(id)) throw new Error('Multiple close requests for one entry on the same bar are unsupported.');
+    this._closeAtNextOpen.set(id, { qty: isNa(qty) ? undefined : qty as number, percent: isNa(qtyPercent) ? 100 : qtyPercent as number });
   }
 
-  private _closeAtNextOpen: Set<string> = new Set();
+  private _closeAtNextOpen = new Map<string, { qty?: number; percent: number }>();
 
   // Called by engine BEFORE pine_main each bar
   processBar(barIdx: number, time: number, o: number, h: number, l: number, c: number): void {
     this._barIdx = barIdx;
     this._barTime = time;
+    // Pending market orders cannot use the future close to size their fills.
+    this._lastClose = o;
 
     // 0. Honor close-at-next-open requests (strategy.close)
     if (this._closeAtNextOpen.size > 0) {
-      for (const posId of [...this._closeAtNextOpen]) {
-        if (this._positions.has(posId)) {
-          this._closePosition(posId, o, 'Close');
+      for (const [posId, request] of this._closeAtNextOpen) {
+        const position = this._positions.get(posId);
+        if (position) {
+          this._closePosition(posId, o - position.direction * (this._options.slippage ?? 0) * this._minTick, 'Close',
+            request.qty ?? position.qty * request.percent / 100);
         }
       }
       this._closeAtNextOpen.clear();
@@ -1323,12 +1438,12 @@ export class Strategy {
     const stillPending = new Map<string, PendingEntry>();
     for (const [eid, pe] of this._pendingEntries) {
       if (pe.limit === null) {
-        this._fillEntry(pe, o);
+        this._fillEntry(pe, o + pe.direction * (this._options.slippage ?? 0) * this._minTick);
       } else {
         if (pe.direction === Strategy.long && l <= pe.limit) {
-          this._fillEntry(pe, pe.limit);
+          this._fillEntry(pe, Math.min(o, pe.limit));
         } else if (pe.direction === Strategy.short && h >= pe.limit) {
-          this._fillEntry(pe, pe.limit);
+          this._fillEntry(pe, Math.max(o, pe.limit));
         } else {
           stillPending.set(eid, pe);
         }
@@ -1354,66 +1469,84 @@ export class Strategy {
 
       const stop = this._stops.get(posId) ?? this._globalStop;
       const limit = this._limits.get(posId) ?? null;
-      // Conservative ordering: when both SL and TP would trigger on the same
-      // bar we assume SL hit first (worst case for the strategy) — matches
-      // Pine's default `strategy(...) calc_on_order_fills=false` behavior.
+      // Default OHLC emulator path: visit the extreme nearest the open first.
+      // Bar Magnifier/tick recalculation are deliberately not implemented.
+      const stopReached = stop !== null && (pos.direction === Strategy.long ? l <= stop : h >= stop);
+      const limitReached = limit !== null && (pos.direction === Strategy.long ? h >= limit : l <= limit);
+      const stopAtOpen = stop !== null && (pos.direction === Strategy.long ? o <= stop : o >= stop);
+      const limitAtOpen = limit !== null && (pos.direction === Strategy.long ? o >= limit : o <= limit);
+      const lowFirst = Math.abs(o - l) <= Math.abs(o - h);
+      const stopFirst = stopAtOpen || (!limitAtOpen && (pos.direction === Strategy.long ? lowFirst : !lowFirst));
       let hitStop = false;
-      if (stop !== null) {
+      if (stop !== null && stopReached && (!limitReached || stopFirst)) {
         if (pos.direction === Strategy.long && l <= stop) {
-          toClose.push([posId, stop, 'SL hit']);
+          toClose.push([posId, Math.min(o, stop), 'SL hit']);
           hitStop = true;
         } else if (pos.direction === Strategy.short && h >= stop) {
-          toClose.push([posId, stop, 'SL hit']);
+          toClose.push([posId, Math.max(o, stop), 'SL hit']);
           hitStop = true;
         }
       }
       if (!hitStop && limit !== null) {
         if (pos.direction === Strategy.long && h >= limit) {
-          toClose.push([posId, limit, 'TP hit']);
+          toClose.push([posId, Math.max(o, limit), 'TP hit']);
         } else if (pos.direction === Strategy.short && l <= limit) {
-          toClose.push([posId, limit, 'TP hit']);
+          toClose.push([posId, Math.min(o, limit), 'TP hit']);
         }
       }
     }
 
     for (const [posId, exitPrice, reason] of toClose) {
-      this._closePosition(posId, exitPrice, reason);
+      const direction = this._positions.get(posId)?.direction ?? 0;
+      this._closePosition(posId, reason === 'SL hit'
+        ? exitPrice - direction * (this._options.slippage ?? 0) * this._minTick : exitPrice, reason);
     }
 
-    this.equityCurve.push(this._equity);
+    this._lastClose = c;
+    this.equityCurve.push(this.equity);
   }
 
   private _fillEntry(pe: PendingEntry, fillPrice: number): void {
-    // If opposite position exists, close it first
-    const existing = this._positions.get(pe.id);
-    if (existing && existing.direction !== pe.direction) {
-      this._closePosition(pe.id, fillPrice, 'Reversed');
+    for (const [id, position] of this._positions) {
+      if (position.direction !== pe.direction) this._closePosition(id, fillPrice, 'Reversed');
     }
-
+    const existing = this._positions.get(pe.id);
+    if (existing) return;
+    if (this._positions.size >= Math.max(1, this._options.pyramiding ?? 1)) return;
+    const mode = this._options.default_qty_type ?? 'fixed';
+    const value = this._options.default_qty_value ?? 1;
+    const qty = pe.qty ?? (mode === 'percent_of_equity' ? pe.equity * value / 100 / (fillPrice * this._pointValue)
+      : mode === 'cash' ? value / (fillPrice * this._pointValue) : value);
+    if (!Number.isFinite(qty) || qty <= 0) throw new Error('Calculated Pine entry quantity is invalid.');
+    const entryCommission = Math.abs(fillPrice * qty * this._pointValue) * (this._options.commission_value ?? 0) / 100;
+    this._equity -= entryCommission;
     this._positions.set(pe.id, {
       direction: pe.direction,
-      qty: pe.qty,
+      qty,
       entryPrice: fillPrice,
       entryBar: this._barIdx,
       entryTime: this._barTime,
       originalSl: this._stops.get(pe.id) ?? this._globalStop ?? 0,
       mae: 0,
       mfe: 0,
+      entryCommission,
     });
   }
 
-  private _closePosition(posId: string, exitPrice: number, reason: string): void {
+  private _closePosition(posId: string, exitPrice: number, reason: string, quantity?: number): void {
     const pos = this._positions.get(posId);
     if (!pos) return;
-    this._positions.delete(posId);
-
-    const pnl = (exitPrice - pos.entryPrice) * pos.direction * pos.qty * this._pointValue;
-    this._equity += pnl;
+    const qty = Math.min(quantity ?? pos.qty, pos.qty);
+    const proportion = qty / pos.qty;
+    const gross = (exitPrice - pos.entryPrice) * pos.direction * qty * this._pointValue;
+    const exitCommission = Math.abs(exitPrice * qty * this._pointValue) * (this._options.commission_value ?? 0) / 100;
+    const pnl = gross - exitCommission - pos.entryCommission * proportion;
+    this._equity += gross - exitCommission;
 
     this.closedTrades.push({
       id: posId,
       direction: pos.direction,
-      qty: pos.qty,
+      qty,
       entryPrice: pos.entryPrice,
       entryBar: pos.entryBar,
       entryTime: pos.entryTime,
@@ -1424,12 +1557,21 @@ export class Strategy {
       exitReason: reason,
       slPrice: this._stops.get(posId) ?? this._globalStop ?? 0,
       originalSl: pos.originalSl,
-      mae: pos.mae,
-      mfe: pos.mfe,
+      mae: pos.mae * proportion,
+      mfe: pos.mfe * proportion,
     });
 
-    this._stops.delete(posId);
-    this._limits.delete(posId);
+    if (qty >= pos.qty) {
+      this._positions.delete(posId);
+      this._stops.delete(posId);
+      this._limits.delete(posId);
+      this._exitIds.delete(posId);
+    } else {
+      pos.qty -= qty;
+      pos.entryCommission *= 1 - proportion;
+      pos.mae *= 1 - proportion;
+      pos.mfe *= 1 - proportion;
+    }
   }
 
   closeRemaining(closePrice: number, time: number): void {
@@ -1500,7 +1642,9 @@ export class PineRuntime {
   private _totalBars = 0;
 
   // Persistent state
-  state: Record<string, unknown> = {};
+  state: Record<string, unknown> = Object.create(null);
+  private _history = new Map<string, Map<number, unknown>>();
+  private _loopOperations = 0;
 
   // Input values (populated from settings)
   private _inputs: Record<string, unknown> = {};
@@ -1520,7 +1664,18 @@ export class PineRuntime {
   strategy: Strategy;
 
   // Timeframe ref
-  timeframe = timeframe;
+  timeframe = { ...timeframe };
+  barstate = { ...initialBarState };
+  private _minTick: number | undefined;
+  private _symbolPointValue = 1;
+  private _timezone = 'UTC';
+
+  get syminfo(): { mintick: number; pointvalue: number; timezone: string } {
+    if (!Number.isFinite(this._minTick) || this._minTick! <= 0) {
+      throw new Error('Symbol minimum tick is required for syminfo; provide broker/chart metadata.');
+    }
+    return { mintick: this._minTick!, pointvalue: this._symbolPointValue, timezone: this._timezone };
+  }
 
   // Stubs for size/shape/location/xloc
   size = { tiny: 'tiny', small: 'small', normal: 'normal', large: 'large', huge: 'huge' };
@@ -1539,7 +1694,12 @@ export class PineRuntime {
   // Settings
   settings: PineSettings = { indicator: '', inputs: [], styles: [] };
 
-  constructor(settings?: PineSettings, opts?: { strategyMode?: boolean; initialCapital?: number; pointValue?: number }) {
+  constructor(settings?: PineSettings, opts?: { strategyMode?: boolean; initialCapital?: number; pointValue?: number;
+    minTick?: number; timezone?: string; timeframe?: string }) {
+    this._minTick = opts?.minTick;
+    this._symbolPointValue = opts?.pointValue ?? 1;
+    this._timezone = opts?.timezone ?? 'UTC';
+    this.timeframe.period = opts?.timeframe ?? '';
     if (settings) {
       this.settings = settings;
       for (const inp of settings.inputs) {
@@ -1551,6 +1711,7 @@ export class PineRuntime {
       opts?.initialCapital ?? 10_000,
       opts?.strategyMode ?? false,
       opts?.pointValue ?? 1,
+      opts?.minTick ?? 0,
     );
   }
 
@@ -1564,22 +1725,47 @@ export class PineRuntime {
     this.volume.push(candle.volume ?? 0);
     this.time.push(candle.time);
     this.barIndex = this.open.length - 1;
+    this.lastBarIndex = Math.max(this.lastBarIndex, this.barIndex);
+    this.barstate.isfirst = this.barIndex === 0;
+    this.barstate.islast = this.barIndex === this.lastBarIndex;
+    this.barstate.isconfirmed = true;
+    this.barstate.isnew = true;
     // Reset per-bar counters
     this._taChangeCounter = 0;
+    this._loopOperations = 0;
   }
 
   // ─── Series access ─────────────────────────────────────────────────
 
   seriesGet<T>(series: Series<T> | T[] | T, barsBack: number): T | undefined {
-    const back = _scalar(barsBack as never) as unknown as number;
+    const back = _scalar(barsBack);
     const n = Math.max(0, Math.floor(Number(back) || 0));
     if (series instanceof Series) return series.get(n);
     if (Array.isArray(series)) {
       const idx = series.length - 1 - n;
       return idx >= 0 ? series[idx] : undefined;
     }
+
     if (n === 0) return series as T;
     return undefined;
+  }
+
+  historyGet(key: string, current: unknown, barsBack: number): unknown {
+    const back = _scalar(barsBack);
+    if (typeof back !== 'number' || !Number.isInteger(back) || back < 0) throw new Error('History offset must be a nonnegative integer.');
+    return back === 0 ? _scalar(current) : this._history.get(key)?.get(this.barIndex - back) ?? null;
+  }
+
+  commitHistory(values: Record<string, unknown>): void {
+    for (const [key, value] of Object.entries(values)) {
+      let series = this._history.get(key);
+      if (!series) this._history.set(key, series = new Map());
+      series.set(this.barIndex, _scalar(value));
+    }
+  }
+
+  stepLoop(): void {
+    if (++this._loopOperations > 100_000) throw new Error('Pine iteration budget exceeded for one closed candle.');
   }
 
   // ─── Input accessors ───────────────────────────────────────────
@@ -1627,7 +1813,9 @@ export class PineRuntime {
   ): string {
     const key = this._inputKey(title, group);
     const v = this._inputs[key];
-    return typeof v === 'string' ? v : defval;
+    const value = typeof v === 'string' ? v : defval;
+    if (Array.isArray(_options) && !_options.includes(value)) throw new Error(`Invalid value for input "${title ?? key}": ${value}`);
+    return value;
   }
 
   inputColor(
@@ -2003,7 +2191,7 @@ export class PineRuntime {
   labelNew(
     x: number, y: number, text?: string,
     labelColor?: PineColor, textColor?: PineColor,
-    style?: string, size?: string, xloc?: string,
+    style?: string, size?: string, xloc?: string, yloc?: string,
   ): number {
     x = _scalar(x as never) as unknown as number;
     y = _scalar(y as never) as unknown as number;
@@ -2016,6 +2204,7 @@ export class PineRuntime {
       style: style ?? 'label_down',
       size: size ?? 'normal',
       xloc: xloc ?? 'bar_index',
+      yloc: yloc ?? 'price',
     });
     return id;
   }
@@ -2075,9 +2264,43 @@ export class PineRuntime {
 
   // ─── Time utilities ───────────────────────────────────────────────
 
-  timeFunc(session?: string, _resolution?: string): PineFloat {
-    // Stub: returns current bar time (session filtering not implemented)
-    return this.time.current ?? null;
+  timeFunc(resolution = '', session?: string, timezone = this._timezone): PineFloat {
+    const now = this.time.current;
+    if (isNa(now)) return null;
+    if (!['UTC', 'Etc/UTC', 'GMT', 'GMT+0'].includes(timezone)) {
+      throw new Error(`Unsupported time() timezone: ${timezone}. UTC session alignment is implemented.`);
+    }
+    const date = new Date(now);
+    const dayStart = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+    let anchor = dayStart;
+    if (session) {
+      const [ranges, weekdays = '1234567'] = session.split(':');
+      const minute = date.getUTCHours() * 60 + date.getUTCMinutes();
+      let matched = false;
+      for (const range of ranges.split(',')) {
+        const match = /^(\d{2})(\d{2})-(\d{2})(\d{2})$/.exec(range);
+        if (!match) throw new Error(`Unsupported session string: ${session}`);
+        const start = Number(match[1]) * 60 + Number(match[2]);
+        const end = Number(match[3]) * 60 + Number(match[4]);
+        if (start >= 1440 || end > 1440 || Number(match[2]) > 59 || Number(match[4]) > 59) {
+          throw new Error(`Invalid session time: ${session}`);
+        }
+        if (start >= end) throw new Error('Overnight sessions require trading-day alignment that is not implemented.');
+        const weekday = date.getUTCDay() + 1;
+        if (weekdays.includes(String(weekday)) && minute >= start && minute < end) {
+          matched = true;
+          anchor = dayStart + start * 60_000;
+          break;
+        }
+      }
+      if (!matched) return null;
+    }
+    const frame = resolution || this.timeframe.period;
+    if (!frame) return now;
+    if (frame === 'D' || frame === '1D') return dayStart;
+    if (!/^[1-9]\d*$/.test(frame)) throw new Error(`Unsupported time() resolution: ${frame}`);
+    const duration = Number(frame) * 60_000;
+    return anchor + Math.floor((now - anchor) / duration) * duration;
   }
 
   // ─── Run full dataset ─────────────────────────────────────────────

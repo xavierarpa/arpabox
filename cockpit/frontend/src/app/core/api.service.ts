@@ -587,6 +587,7 @@ export interface AlertEventDef {
   description: string;
   defaultEnabled: boolean;
   severity: AlertSeverity;
+  source?: string;
 }
 
 export interface AlertSubscription {
@@ -605,11 +606,12 @@ export interface AlertFeedEntry {
   payload?: Record<string, unknown>;
   createdAt: string;
   read: boolean;
+  dispatchError?: string;
   deliveries: Array<{
     channelId: string;
     channelName: string;
     channelType: AlertChannelType;
-    status: 'ok' | 'failed' | 'skipped';
+    status: 'ok' | 'failed' | 'skipped' | 'pending';
     error?: string;
     at: string;
   }>;
@@ -631,6 +633,9 @@ export type OperateTimeframe = 'M1' | 'M5' | 'M15' | 'M30' | 'H1' | 'H4' | 'D1';
 export interface OperateSessionSummary {
   id: string;
   accountId: string;
+  platform?: string;
+  environment?: string;
+  accountCurrency?: string;
   status: OperateStatus;
   startedAt?: string;
   stoppedAt?: string;
@@ -648,11 +653,15 @@ export interface OperateSessionSummary {
     ordersSent: number;
     signalsTaken: number;
   };
+  metricsUpdatedAt?: string;
+  reconciliationRequired?: boolean;
   lastError?: { code: string; message: string; at: string };
   /** Wall-clock ms since epoch of the last quote tick observed by the runner. */
   lastTickAt?: number;
   flattenRequested?: boolean;
   strategyHash?: string;
+  strategyCodeHash?: string;
+  strategyRuntimePath?: string;
   strategyDrift?: boolean;
 }
 

@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../../core/api.service';
-import { BacktestTrade, DerivedTrade } from '../../../shared/models/backtest.models';
+import { BacktestTrade, DerivedTrade, PineRuntimeMetadata } from '../../../shared/models/backtest.models';
 import { deriveTrades } from '../../../shared/utils/trade-derive.util';
 import {
   RawCandle,
@@ -53,6 +53,8 @@ export class TradeViewerComponent implements OnDestroy {
   readonly symbols = signal<string[]>([]);
   readonly selectedSymbol = signal<string | null>(null);
   readonly trades = signal<DerivedTrade[]>([]);
+  readonly hasEstimatedTradeData = computed(() =>
+    this.trades().some(t => t.pnl_source === 'estimated' || t.quantity_source === 'estimated'));
   readonly currentTradeIdx = signal(-1); // -1 = no specific trade (all-trades mode)
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
@@ -76,6 +78,8 @@ export class TradeViewerComponent implements OnDestroy {
   readonly pineInputValues = signal<Record<string, unknown>>({});
   private pineJsCache = new Map<string, string>();
   private rawCandles = signal<RawCandle[]>([]);
+  private readonly reportPineRuntime = signal<PineRuntimeMetadata>({});
+  private readonly symbolPineRuntime = signal<PineRuntimeMetadata>({});
   private pineInputDefaults: Record<string, unknown> = {};
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private evalTimer: ReturnType<typeof setTimeout> | null = null;
@@ -219,6 +223,11 @@ export class TradeViewerComponent implements OnDestroy {
     this.api.getBacktestSummary(this.platform(), this.runId()).subscribe({
       next: summary => {
         const capital = summary.initial_capital_per_instrument ?? summary.total_initial_capital ?? 10000;
+        this.reportPineRuntime.set({
+          timeframe: summary.period,
+          initialCapital: summary.initial_capital_per_instrument ?? summary.total_initial_capital,
+        });
+        this.evaluateSelectedPine();
         this.api.getBacktestTrades(this.platform(), this.runId()).subscribe({
           next: trades => {
             this.trades.set(deriveTrades(trades as BacktestTrade[], capital));
@@ -228,10 +237,13 @@ export class TradeViewerComponent implements OnDestroy {
         });
       },
       error: () => {
-        // Fallback: derive with default capital
         this.api.getBacktestTrades(this.platform(), this.runId()).subscribe({
           next: trades => {
-            this.trades.set(deriveTrades(trades as BacktestTrade[], 10000));
+            if (trades.some(t => typeof t.pnl !== 'number' || !Number.isFinite(t.pnl))) {
+              this.error.set('Report capital is unavailable and these legacy trades have no reported P&L. Trade estimates cannot be calculated.');
+              return;
+            }
+            this.trades.set(deriveTrades(trades, 0));
             this.updateTradeMarkers();
           },
           error: err => this.error.set(`Failed to load trades: ${err.message}`),
@@ -247,7 +259,9 @@ export class TradeViewerComponent implements OnDestroy {
     this.loading.set(true);
     this.api.getTradeViewerData(this.platform(), this.runId(), symbol).subscribe({
       next: data => {
+        if (this.selectedSymbol() !== symbol) return;
         try {
+          this.symbolPineRuntime.set(data.pine_runtime ?? {});
           this.rawCandles.set(this.chartManager.deduplicateRawCandles(data.candles));
           this.pineArtifacts.set(data.pine_artifacts);
           this.buildChart(data.candles);
@@ -266,6 +280,7 @@ export class TradeViewerComponent implements OnDestroy {
         }
       },
       error: err => {
+        if (this.selectedSymbol() !== symbol) return;
         this.error.set(`Failed to load data for ${symbol}: ${err.message}`);
         this.loading.set(false);
       },
@@ -659,26 +674,22 @@ export class TradeViewerComponent implements OnDestroy {
     }
 
     this.selectedPinePath.set(path);
-    const cached = this.pineJsCache.get(path);
-    if (cached) {
-      this.initPineFromJs(cached);
-    } else {
-      // Signal immediately so the user sees the spinner while the JS downloads.
-      this.pineStatus.set('evaluating');
-      this.pineError.set(null);
-      this.api.getPineJs(path).subscribe({
-        next: js => {
-          this.pineJsCache.set(path, js);
-          this.initPineFromJs(js);
-        },
-        error: err => {
-          this.pineArtifacts.set(null);
-          this.chartManager.setPineArtifacts(null);
-          this.pineError.set(`Failed to load pine: ${err.message}`);
-          this.pineStatus.set('error');
-        },
-      });
-    }
+    this.pineStatus.set('evaluating');
+    this.pineError.set(null);
+    this.api.getPineJs(path).subscribe({
+      next: js => {
+        if (this.selectedPinePath() !== path) return;
+        this.pineJsCache.set(path, js);
+        this.initPineFromJs(js);
+      },
+      error: err => {
+        if (this.selectedPinePath() !== path) return;
+        this.pineArtifacts.set(null);
+        this.chartManager.setPineArtifacts(null);
+        this.pineError.set(`Failed to load pine: ${err.message}`);
+        this.pineStatus.set('error');
+      },
+    });
   }
 
   private initPineFromJs(jsText: string): void {
@@ -735,8 +746,11 @@ export class TradeViewerComponent implements OnDestroy {
   }
 
   private runPineEvaluation(path: string, js: string, candles: RawCandle[]): void {
+    if (this.selectedPinePath() !== path || this.rawCandles() !== candles) return;
     try {
-      const artifacts = this.pineEvaluator.evaluate(js, candles, this.pineInputValues());
+      const artifacts = this.pineEvaluator.evaluate(js, candles, this.pineInputValues(), {
+        ...this.reportPineRuntime(), ...this.symbolPineRuntime(),
+      });
       this.pineArtifacts.set(artifacts);
       if (this.pineVisible()) {
         this.chartManager.setPineArtifacts(artifacts);

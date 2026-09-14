@@ -6,6 +6,9 @@
  * intentionally broker-agnostic so a third platform can be added later
  * by implementing the same two interfaces.
  */
+/** A confirmed broker rejection, distinct from a timeout with unknown outcome. */
+export class BrokerOrderRejectedError extends Error {
+}
 export const TIMEFRAME_MS = {
     M1: 60_000,
     M5: 5 * 60_000,

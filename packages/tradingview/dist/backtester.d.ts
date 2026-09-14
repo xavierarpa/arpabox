@@ -27,5 +27,6 @@ export declare function backtestComparison(symbols: string[], runPine: PineEngin
     end?: string;
     initialCapital?: number;
     cfg?: ToolsConfig;
+    runPineForSymbol?: (symbol: string) => PineEngineRunFn;
 }): Promise<string>;
 //# sourceMappingURL=backtester.d.ts.map

@@ -48,6 +48,23 @@ RS_GRP_RISK = "▸ Risk Management"
 i_useBE    = input.bool(true, "Move SL to Breakeven", group=RS_GRP_RISK, tooltip="Move SL to entry when P&L > 0")
 i_useTrail = input.bool(true, "Box Trailing",         group=RS_GRP_RISK, tooltip="Trail SL to extreme of new confirmed box")
 
+// Shared state precedes its first use; executable blocks keep their original order.
+var int PHASE_NONE      = 0
+var int PHASE_CONFIRMED = 2
+var int   bx_phase       = PHASE_NONE
+var float bx_top         = na
+var float bx_bottom      = na
+var float trade_entry = na
+var float trade_sl    = na
+var int dailyTrades = 0
+var bool  sig_pendingA  = false
+var bool  sig_pendingB  = false
+var float sig_entry     = na
+var float sig_sl        = na
+var int   sig_dir       = 0
+var float sig_entry618  = na
+var float sig_entry764  = na
+
 // ── LOGIC ───────────────────────────────────────────────────────────────────
 if strategy.position_size != 0
 
@@ -92,9 +109,7 @@ i_showFib   = input.bool(false, "Show Fib Levels", group=GRP_VIS)
 // ═══════════════════════════════════════════════════════════════════════════
 // CONSTANTS
 // ═══════════════════════════════════════════════════════════════════════════
-var int PHASE_NONE      = 0
 var int PHASE_BUILDING  = 1
-var int PHASE_CONFIRMED = 2
 
 var int DIR_UP   = 1
 var int DIR_DOWN = -1
@@ -105,10 +120,7 @@ var int DIR_DOWN = -1
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ── Box Engine ────────────────────────────────────────────────────
-var int   bx_phase       = PHASE_NONE
 var int   bx_dir         = 0
-var float bx_top         = na
-var float bx_bottom      = na
 var float bx_anchor      = na
 var float bx_extreme     = na
 var int   bx_extremeIdx  = na
@@ -122,6 +134,74 @@ var bool  bx_locked      = false
 // Breakout flag: 0=none, 1=continuation, -1=reversal
 // Persists one bar for downstream modules (Signals, Visual)
 var int   bxBreak        = 0
+
+// ═══════════════════════════════════════════════════════════════════════════
+// FUNCTIONS
+// ═══════════════════════════════════════════════════════════════════════════
+// ── Box Engine ────────────────────────────────────────────────────
+isSwingLow(int lb) =>
+    result = false
+    if bar_index >= lb * 2
+        pivotLow = low[lb]
+        isLowest = true
+        for j = 0 to lb * 2
+            if low[j] < pivotLow
+                isLowest := false
+                break
+        result := isLowest
+    result
+
+isSwingHigh(int lb) =>
+    result = false
+    if bar_index >= lb * 2
+        pivotHigh = high[lb]
+        isHighest = true
+        for j = 0 to lb * 2
+            if high[j] > pivotHigh
+                isHighest := false
+                break
+        result := isHighest
+    result
+
+calcConfirmLevel(float bTop, float bBottom, int dir, float ratio) =>
+    h = bTop - bBottom
+    dir == DIR_UP ? bTop - h * ratio : bBottom + h * ratio
+
+isRejectionCandle(int dir) =>
+    body = math.abs(close - open)
+    range_hl = high - low
+    if range_hl == 0
+        false
+    else
+        bodyRatio = body / range_hl
+        if dir == DIR_UP
+            lowerWick = math.min(open, close) - low
+            lowerWick / range_hl > 0.5 and bodyRatio < 0.4
+        else
+            upperWick = high - math.max(open, close)
+            upperWick / range_hl > 0.5 and bodyRatio < 0.4
+
+updateFibLevels(float _top, float _bottom, int _dir) =>
+    float _h = _top - _bottom
+    float _f50  = na
+    float _f618 = na
+    float _f764 = na
+    if _dir == DIR_UP
+        _f50  := _top - _h * 0.5
+        _f618 := _top - _h * 0.618
+        _f764 := _top - _h * 0.764
+    else
+        _f50  := _bottom + _h * 0.5
+        _f618 := _bottom + _h * 0.618
+        _f764 := _bottom + _h * 0.764
+    [_f50, _f618, _f764]
+
+
+// ── Execution ─────────────────────────────────────────────────────
+calcQty(float entryPrice, float slPrice) =>
+    riskAmount = strategy.equity * (i_riskPct / 100.0)
+    slDist = math.abs(entryPrice - slPrice)
+    slDist > 0 ? riskAmount / slDist : na
 
 // ── LOGIC ───────────────────────────────────────────────────────────────────
 // Reset breakout flag each confirmed bar
@@ -300,9 +380,6 @@ if barstate.isconfirmed
 
 
 // ── Execution ─────────────────────────────────────────────────────
-var float trade_entry = na
-var float trade_sl    = na
-
 // ── LOGIC ───────────────────────────────────────────────────────────────────
 
 // ── Signal A: retracement entry ──
@@ -312,11 +389,11 @@ if sig_pendingA and barstate.isconfirmed
         if sig_dir == DIR_UP
             if i_fragmented
                 xc_qty3 = xc_qty / 3
-                strategy.entry("SigA_50",  strategy.long, xc_qty=xc_qty3, limit=sig_entry)
-                strategy.entry("SigA_618", strategy.long, xc_qty=xc_qty3, limit=sig_entry618)
-                strategy.entry("SigA_764", strategy.long, xc_qty=xc_qty3, limit=sig_entry764)
+                strategy.entry("SigA_50",  strategy.long, qty=xc_qty3, limit=sig_entry)
+                strategy.entry("SigA_618", strategy.long, qty=xc_qty3, limit=sig_entry618)
+                strategy.entry("SigA_764", strategy.long, qty=xc_qty3, limit=sig_entry764)
             else
-                strategy.entry("SigA", strategy.long, xc_qty=xc_qty)
+                strategy.entry("SigA", strategy.long, qty=xc_qty)
             trade_entry := sig_entry
             trade_sl    := sig_sl
             strategy.exit("SL_A", from_entry=i_fragmented ? "SigA_50" : "SigA", stop=sig_sl)
@@ -326,11 +403,11 @@ if sig_pendingA and barstate.isconfirmed
         else
             if i_fragmented
                 xc_qty3 = xc_qty / 3
-                strategy.entry("SigA_50",  strategy.short, xc_qty=xc_qty3, limit=sig_entry)
-                strategy.entry("SigA_618", strategy.short, xc_qty=xc_qty3, limit=sig_entry618)
-                strategy.entry("SigA_764", strategy.short, xc_qty=xc_qty3, limit=sig_entry764)
+                strategy.entry("SigA_50",  strategy.short, qty=xc_qty3, limit=sig_entry)
+                strategy.entry("SigA_618", strategy.short, qty=xc_qty3, limit=sig_entry618)
+                strategy.entry("SigA_764", strategy.short, qty=xc_qty3, limit=sig_entry764)
             else
-                strategy.entry("SigA", strategy.short, xc_qty=xc_qty)
+                strategy.entry("SigA", strategy.short, qty=xc_qty)
             trade_entry := sig_entry
             trade_sl    := sig_sl
             strategy.exit("SL_A", from_entry=i_fragmented ? "SigA_50" : "SigA", stop=sig_sl)
@@ -345,12 +422,12 @@ if sig_pendingB and barstate.isconfirmed
     xc_qty = calcQty(sig_entry, sig_sl)
     if not na(xc_qty) and xc_qty > 0
         if sig_dir == DIR_UP
-            strategy.entry("SigB", strategy.long, xc_qty=xc_qty)
+            strategy.entry("SigB", strategy.long, qty=xc_qty)
             trade_entry := sig_entry
             trade_sl    := sig_sl
             strategy.exit("SL_B", from_entry="SigB", stop=sig_sl)
         else
-            strategy.entry("SigB", strategy.short, xc_qty=xc_qty)
+            strategy.entry("SigB", strategy.short, qty=xc_qty)
             trade_entry := sig_entry
             trade_sl    := sig_sl
             strategy.exit("SL_B", from_entry="SigB", stop=sig_sl)
@@ -359,8 +436,6 @@ if sig_pendingB and barstate.isconfirmed
 
 
 // ── Filters ───────────────────────────────────────────────────────
-var int dailyTrades = 0
-
 // ── LOGIC ───────────────────────────────────────────────────────────────────
 
 // ── MA500 ──
@@ -381,14 +456,6 @@ canTrade = dailyTrades < i_maxTrades
 
 
 // ── Signals ───────────────────────────────────────────────────────
-var bool  sig_pendingA  = false
-var bool  sig_pendingB  = false
-var float sig_entry     = na
-var float sig_sl        = na
-var int   sig_dir       = 0
-var float sig_entry618  = na
-var float sig_entry764  = na
-
 // Fib level values (computed here, read by Visual for drawing)
 var float bx_fib50   = na
 var float bx_fib618  = na
@@ -536,75 +603,6 @@ plotshape(sig_pendingA and sig_dir == DIR_UP,   "Sig A Long",  location=location
 plotshape(sig_pendingA and sig_dir == DIR_DOWN, "Sig A Short", location=location.abovebar, style=shape.labeldown, color=color.new(color.red, 20),  text="A", textcolor=color.white, size=size.small)
 plotshape(sig_pendingB and sig_dir == DIR_UP,   "Sig B Long",  location=location.belowbar, style=shape.labelup,   color=color.new(color.teal, 40), text="B", textcolor=color.white, size=size.small)
 plotshape(sig_pendingB and sig_dir == DIR_DOWN, "Sig B Short", location=location.abovebar, style=shape.labeldown, color=color.new(color.red, 40),  text="B", textcolor=color.white, size=size.small)
-
-
-// ═══════════════════════════════════════════════════════════════════════════
-// FUNCTIONS
-// ═══════════════════════════════════════════════════════════════════════════
-// ── Box Engine ────────────────────────────────────────────────────
-isSwingLow(int lb) =>
-    result = false
-    if bar_index >= lb * 2
-        pivotLow = low[lb]
-        isLowest = true
-        for j = 0 to lb * 2
-            if low[j] < pivotLow
-                isLowest := false
-                break
-        result := isLowest
-    result
-
-isSwingHigh(int lb) =>
-    result = false
-    if bar_index >= lb * 2
-        pivotHigh = high[lb]
-        isHighest = true
-        for j = 0 to lb * 2
-            if high[j] > pivotHigh
-                isHighest := false
-                break
-        result := isHighest
-    result
-
-calcConfirmLevel(float bTop, float bBottom, int dir, float ratio) =>
-    h = bTop - bBottom
-    dir == DIR_UP ? bTop - h * ratio : bBottom + h * ratio
-
-isRejectionCandle(int dir) =>
-    body = math.abs(close - open)
-    range_hl = high - low
-    if range_hl == 0
-        false
-    else
-        bodyRatio = body / range_hl
-        if dir == DIR_UP
-            lowerWick = math.min(open, close) - low
-            lowerWick / range_hl > 0.5 and bodyRatio < 0.4
-        else
-            upperWick = high - math.max(open, close)
-            upperWick / range_hl > 0.5 and bodyRatio < 0.4
-
-updateFibLevels(float _top, float _bottom, int _dir) =>
-    float _h = _top - _bottom
-    float _f50  = na
-    float _f618 = na
-    float _f764 = na
-    if _dir == DIR_UP
-        _f50  := _top - _h * 0.5
-        _f618 := _top - _h * 0.618
-        _f764 := _top - _h * 0.764
-    else
-        _f50  := _bottom + _h * 0.5
-        _f618 := _bottom + _h * 0.618
-        _f764 := _bottom + _h * 0.764
-    [_f50, _f618, _f764]
-
-
-// ── Execution ─────────────────────────────────────────────────────
-calcQty(float entryPrice, float slPrice) =>
-    riskAmount = strategy.equity * (i_riskPct / 100.0)
-    slDist = math.abs(entryPrice - slPrice)
-    slDist > 0 ? riskAmount / slDist : na
 
 
 // ═══════════════════════════════════════════════════════════════════════════

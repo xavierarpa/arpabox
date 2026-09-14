@@ -84,6 +84,7 @@ export async function runBacktest(
   };
 
   const pnls = btResult.trades.map((t) => {
+    if (t.pnl !== undefined) return t.pnl;
     const exit = t.exitPrice ?? t.entryPrice;
     return t.direction === 'LONG' ? exit - t.entryPrice : t.entryPrice - exit;
   });
@@ -117,6 +118,7 @@ export async function backtestComparison(
     end?: string;
     initialCapital?: number;
     cfg?: ToolsConfig;
+    runPineForSymbol?: (symbol: string) => PineEngineRunFn;
   } = {},
 ): Promise<string> {
   // Allow callers (the cockpit /backtest/run API) to predetermine the runId
@@ -149,7 +151,7 @@ export async function backtestComparison(
   for (const [idx, sym] of symbols.entries()) {
     console.log(`[arpabox] progress=${idx}/${symbols.length} symbol=${sym}`);
     try {
-      const { metrics: m, monteCarlo: mc } = await runBacktest(sym, runPine, {
+      const { metrics: m, monteCarlo: mc } = await runBacktest(sym, opts.runPineForSymbol?.(sym) ?? runPine, {
         ...opts,
         outputDir: runDir,
       });

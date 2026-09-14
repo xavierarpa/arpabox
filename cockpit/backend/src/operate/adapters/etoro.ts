@@ -27,6 +27,9 @@ const ETORO_NOT_SUPPORTED =
   'or open a manual trade from the Accounts page.';
 
 export class EtoroQuoteSource implements QuoteSource {
+  async getCandles(): Promise<never> {
+    throw new Error(ETORO_NOT_SUPPORTED);
+  }
   async start(): Promise<void> {
     throw new Error(ETORO_NOT_SUPPORTED);
   }
@@ -55,7 +58,10 @@ export class EtoroOrderRouter implements OrderRouter {
     };
   }
   async getPositions(): Promise<BrokerPosition[]> {
-    return [];
+    throw new Error(ETORO_NOT_SUPPORTED);
+  }
+  async getClosedTrades(): Promise<never> {
+    throw new Error(ETORO_NOT_SUPPORTED);
   }
   async openOrder(_request: OrderRequest): Promise<OrderResult> {
     throw new Error(ETORO_NOT_SUPPORTED);
@@ -67,10 +73,16 @@ export class EtoroOrderRouter implements OrderRouter {
     throw new Error(ETORO_NOT_SUPPORTED);
   }
   async flatten(): Promise<{ closed: number; failed: number }> {
-    return { closed: 0, failed: 0 };
+    throw new Error(ETORO_NOT_SUPPORTED);
   }
   async getRealizedPnlToday(): Promise<number> {
-    return 0;
+    throw new Error(ETORO_NOT_SUPPORTED);
+  }
+  async getRealizedPnl(): Promise<number> {
+    throw new Error(ETORO_NOT_SUPPORTED);
+  }
+  async getRiskSnapshot(): Promise<never> {
+    throw new Error(ETORO_NOT_SUPPORTED);
   }
   async getSizingContext(): Promise<null> {
     return null;

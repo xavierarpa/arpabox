@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import * as PineRuntimeModule from '@pine-runtime';
+import { PineRuntimeMetadata } from '../../../../shared/models/backtest.models';
 import {
   RawCandle,
   PineArtifacts,
@@ -23,6 +24,7 @@ export class PineEvaluatorService {
   private parseModule(jsText: string): {
     pineMain: (rt: PineRuntimeModule.PineRuntime) => void;
     settings: PineRuntimeModule.PineSettings;
+    kind: 'indicator' | 'strategy';
   } {
     const mod = { exports: {} as Record<string, unknown> };
     const fakeRequire = (id: string): unknown => {
@@ -41,7 +43,11 @@ export class PineEvaluatorService {
     if (!settings) {
       throw new Error('Module does not export PINE_SETTINGS');
     }
-    return { pineMain, settings };
+    const kind = mod.exports['PINE_DECL_KIND'];
+    if (kind !== 'indicator' && kind !== 'strategy') {
+      throw new Error('Module must declare an indicator or strategy. Reload its compiled Pine source.');
+    }
+    return { pineMain, settings, kind };
   }
 
   /**
@@ -58,8 +64,9 @@ export class PineEvaluatorService {
     jsText: string,
     candles: RawCandle[],
     inputOverrides?: Record<string, unknown>,
+    runtimeMetadata: PineRuntimeMetadata = {},
   ): PineArtifacts {
-    const { pineMain, settings } = this.parseModule(jsText);
+    const { pineMain, settings, kind } = this.parseModule(jsText);
 
     // Apply input overrides to a cloned settings
     const clonedSettings: PineRuntimeModule.PineSettings = {
@@ -87,7 +94,11 @@ export class PineEvaluatorService {
     }));
 
     // Create runtime and run
-    const rt = new PineRuntimeModule.PineRuntime(clonedSettings);
+    const rt = new PineRuntimeModule.PineRuntime(clonedSettings, {
+      ...runtimeMetadata,
+      timeframe: this.pineTimeframe(runtimeMetadata.timeframe),
+      strategyMode: kind === 'strategy',
+    });
     const result = rt.run(runtimeCandles, pineMain);
 
     // Build time lookup: bar index → ISO string
@@ -101,6 +112,19 @@ export class PineEvaluatorService {
       plots: this.convertPlots(result.plots, barToTime),
       shapes: this.convertShapes(result.plotShapes, barToTime),
     };
+  }
+
+  private pineTimeframe(period?: string): string | undefined {
+    if (!period) return undefined;
+    const aliases: Record<string, string> = {
+      M1: '1', M5: '5', M15: '15', M30: '30',
+      H1: '60', H4: '240', D1: '1D', W1: '1W',
+      '1H': '60', '4H': '240', D: '1D', W: '1W',
+    };
+    if (aliases[period]) return aliases[period];
+    if (/^[1-9]\d*m$/.test(period)) return period.slice(0, -1);
+    if (/^[1-9]\d*(?:D|W)?$/.test(period)) return period;
+    throw new Error(`Unsupported chart timeframe: ${period}`);
   }
 
   private resolveTime(value: number, xloc: string, barToTime: string[]): string {

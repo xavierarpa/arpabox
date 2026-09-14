@@ -80,6 +80,8 @@ export class ReportComponent implements OnInit {
 
   protected summary = signal<BacktestSummary | null>(null);
   protected allTrades = signal<DerivedTrade[]>([]);
+  protected hasEstimatedTradeData = computed(() =>
+    this.allTrades().some(t => t.pnl_source === 'estimated' || t.quantity_source === 'estimated'));
   protected instrumentSummaries = signal<Record<string, InstrumentSummary>>({});
   protected symbols = signal<string[]>([]);
   protected selectedSymbol = signal<string | null>(null);

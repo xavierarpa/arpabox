@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -57,11 +58,6 @@ interface InstrumentGroup {
   items: ManualTradeInstrument[];
 }
 
-function clampNumber(value: number, min: number, max: number): number {
-  if (!Number.isFinite(value)) return min;
-  return Math.max(min, Math.min(max, value));
-}
-
 @Component({
   selector: 'app-new-session-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -84,14 +80,20 @@ function clampNumber(value: number, min: number, max: number): number {
     </h2>
 
     <mat-dialog-content class="dialog-body">
+      <p class="runtime-note">
+        Cockpit evaluates the compiled JavaScript strategy in Node.js and sends orders to
+        {{ platformLabel() }}. The strategy runs here, not as a native MT5 strategy EA.
+        Keep Cockpit and the broker connection running, and validate the strategy on demo first.
+      </p>
       <!-- Account selector. Multiple read-write accounts may be eligible, so
            we let the user switch directly here instead of forcing them to
            cancel and re-open. -->
       <section class="block">
         <h3>Account</h3>
-        <mat-form-field appearance="outline" class="full account-select">
+        <mat-form-field appearance="outline" class="full account-select" subscriptSizing="dynamic">
           <mat-label>Target account</mat-label>
-          <mat-select [value]="accountId()" (selectionChange)="selectAccount($event.value)">
+          <mat-select [value]="accountId()" [disabled]="submitting()" (selectionChange)="selectAccount($event.value)">
+            <mat-select-trigger>{{ accountLabel() }} ({{ environment() }})</mat-select-trigger>
             @for (a of data.accounts; track a.accountId) {
               <mat-option [value]="a.accountId" [disabled]="!!a.disabled">
                 <div class="account-option">
@@ -121,17 +123,20 @@ function clampNumber(value: number, min: number, max: number): number {
             <mat-icon>error_outline</mat-icon>
             {{ pineError() }}
           </div>
+        } @else if (strategyPines().length === 0) {
+          <p class="runtime-note">No strategy files found. Add a supported .pine strategy in Pines before starting a session.</p>
         } @else {
-          <mat-form-field appearance="outline" class="full">
+          <mat-form-field appearance="outline" class="full" subscriptSizing="dynamic">
             <mat-label>Strategy file</mat-label>
-            <mat-select [value]="strategyFile()" (selectionChange)="strategyFile.set($event.value)">
+            <mat-select [value]="strategyFile()" [disabled]="submitting()" (selectionChange)="strategyFile.set($event.value)">
+              <mat-select-trigger>{{ selectedStrategyName() }}</mat-select-trigger>
               @for (p of strategyPines(); track p.path) {
                 <mat-option [value]="p.path">
                   {{ p.name }} <span class="muted">— {{ p.path }}</span>
                 </mat-option>
               }
             </mat-select>
-            <mat-hint>Only .pine files of kind <code>strategy</code> are listed.</mat-hint>
+            <mat-hint class="file-hint">{{ strategyFile() || 'Only .pine strategies are listed.' }}</mat-hint>
           </mat-form-field>
 
           <!-- Live SL pre-flight: tells the user up-front whether the
@@ -141,7 +146,7 @@ function clampNumber(value: number, min: number, max: number): number {
             <div class="preflight" [class.ok]="preflightOk()" [class.fail]="preflightFailed()">
               @if (preflightLoading()) {
                 <mat-spinner diameter="16"></mat-spinner>
-                <span>Checking stop-loss guard…</span>
+                <span>Checking strategy requirements...</span>
               } @else if (preflightError()) {
                 <mat-icon>cloud_off</mat-icon>
                 <span>Preflight unreachable: {{ preflightError() }}</span>
@@ -149,15 +154,17 @@ function clampNumber(value: number, min: number, max: number): number {
                 @if (pf.ok) {
                   <mat-icon>verified</mat-icon>
                   <div class="pf-body">
-                    <strong>Stop-loss guard OK</strong>
+                    <strong>Source check passed</strong>
                     <span class="muted small">
-                      {{ pf.entries.length }} strategy.entry call(s) — all carry a stop-loss.
+                      {{ pf.entries.length }} entry call(s) have a matching stop-loss exit.
+                      This static check does not prove broker fills or TradingView equivalence.
                     </span>
                   </div>
                 } @else {
                   <mat-icon>error</mat-icon>
                   <div class="pf-body">
-                    <strong>{{ pf.unprotected.length }} unprotected entry call(s)</strong>
+                    <strong>Strategy cannot start</strong>
+                    <span>{{ pf.reason }}</span>
                     <ul class="pf-list">
                       @for (e of pf.unprotected; track e.line) {
                         <li>
@@ -167,9 +174,9 @@ function clampNumber(value: number, min: number, max: number): number {
                       }
                     </ul>
                     <span class="muted small">
-                      Operate refuses to run a strategy on real money until every
-                      <code>strategy.entry</code> has either an inline <code>stop=</code>
-                      or a paired <code>strategy.exit(... from_entry=&lt;id&gt;, stop=...)</code>.
+                      A stop price on <code>strategy.entry</code> is an entry trigger, not a
+                      stop-loss. Protection must come from a supported
+                      <code>strategy.exit(..., stop=...)</code>.
                     </span>
                   </div>
                 }
@@ -190,10 +197,11 @@ function clampNumber(value: number, min: number, max: number): number {
             {{ instrumentsError() }}
           </div>
         } @else {
-          <mat-form-field appearance="outline" class="full">
+          <mat-form-field appearance="outline" class="full" subscriptSizing="dynamic">
             <mat-label>Symbols (multi-select)</mat-label>
             <mat-select
               multiple
+              [disabled]="submitting()"
               [value]="selectedSymbols()"
               (selectionChange)="selectedSymbols.set($event.value)"
               panelClass="instrument-panel"
@@ -222,9 +230,9 @@ function clampNumber(value: number, min: number, max: number): number {
       <!-- Timeframe -->
       <section class="block">
         <h3>Timeframe</h3>
-        <mat-form-field appearance="outline" class="full">
+        <mat-form-field appearance="outline" class="full" subscriptSizing="dynamic">
           <mat-label>Candle timeframe</mat-label>
-          <mat-select [value]="timeframe()" (selectionChange)="timeframe.set($event.value)">
+          <mat-select [value]="timeframe()" [disabled]="submitting()" (selectionChange)="timeframe.set($event.value)">
             @for (tf of TIMEFRAMES; track tf) {
               <mat-option [value]="tf">{{ tf }}</mat-option>
             }
@@ -239,23 +247,26 @@ function clampNumber(value: number, min: number, max: number): number {
         <div class="risk-grid">
           <mat-form-field appearance="outline">
             <mat-label>Max risk per trade (%)</mat-label>
-            <input matInput type="number" min="0.01" max="5" step="0.1"
+            <input matInput type="number" min="0.01" max="1" step="0.01" [disabled]="submitting()"
                    [ngModel]="risk().maxRiskPctPerTrade"
                    (ngModelChange)="patchRisk({ maxRiskPctPerTrade: +$event })" />
           </mat-form-field>
           <mat-form-field appearance="outline">
             <mat-label>Max open positions</mat-label>
-            <input matInput type="number" min="1" max="20" step="1"
+            <input matInput type="number" min="1" max="20" step="1" [disabled]="submitting()"
                    [ngModel]="risk().maxOpenPositions"
                    (ngModelChange)="patchRisk({ maxOpenPositions: +$event })" />
           </mat-form-field>
           <mat-form-field appearance="outline">
             <mat-label>Max daily loss (%)</mat-label>
-            <input matInput type="number" min="0.1" max="50" step="0.1"
+            <input matInput type="number" min="0.1" max="50" step="0.1" [disabled]="submitting()"
                    [ngModel]="risk().maxDailyLossPct"
                    (ngModelChange)="patchRisk({ maxDailyLossPct: +$event })" />
           </mat-form-field>
         </div>
+        @if (!riskValid()) {
+          <p class="error-row" role="alert">Risk must be 0.01-1%, positions a whole number from 1-20, and daily loss 0.1-50%.</p>
+        }
       </section>
 
       @if (isReal()) {
@@ -291,7 +302,7 @@ function clampNumber(value: number, min: number, max: number): number {
     </mat-dialog-content>
 
     <mat-dialog-actions align="end">
-      <button mat-button (click)="cancel()">Cancel</button>
+      <button mat-button (click)="cancel()" [disabled]="submitting()">Cancel</button>
       <button
         mat-flat-button
         [color]="isReal() ? 'warn' : 'primary'"
@@ -308,9 +319,13 @@ function clampNumber(value: number, min: number, max: number): number {
     </mat-dialog-actions>
   `,
   styles: `
-    :host { display: block; }
+    :host { display: flex; flex-direction: column; min-width: 0; max-height: 100%; }
     .title-icon { vertical-align: middle; margin-right: 6px; }
-    .dialog-body { min-width: 520px; max-width: 600px; }
+    .dialog-body { min-width: 0; box-sizing: border-box; }
+    .runtime-note { margin: 0 0 20px; color: var(--ab-text-secondary); font-size: 12px; line-height: 1.6; }
+    .file-hint { overflow-wrap: anywhere; }
+    mat-dialog-actions { flex-shrink: 0; flex-wrap: wrap; gap: 4px; }
+    mat-form-field { min-width: 0; }
     .block { margin-bottom: 18px; }
     .block h3 {
       margin: 0 0 8px;
@@ -349,7 +364,7 @@ function clampNumber(value: number, min: number, max: number): number {
     }
     .error-row { color: var(--ab-loss); }
     .submit-error { margin: 0 0 12px; }
-    .risk-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .risk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
     .real-warning {
       display: flex; align-items: flex-start; gap: 10px;
       padding: 10px 12px;
@@ -386,7 +401,7 @@ function clampNumber(value: number, min: number, max: number): number {
         strong { color: var(--ab-loss); }
       }
     }
-    .pf-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .pf-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
     .pf-list {
       margin: 4px 0;
       padding-left: 18px;
@@ -399,12 +414,17 @@ function clampNumber(value: number, min: number, max: number): number {
       .plat-icon { color: var(--ab-text-muted); font-size: 18px; width: 18px; height: 18px; }
       .account-option-label { font-weight: 500; }
     }
+    @media (max-width: 600px) {
+      .risk-grid { grid-template-columns: 1fr; gap: 0; }
+      h2 { font-size: 20px; }
+    }
   `,
 })
 export class NewSessionDialogComponent implements OnInit {
   readonly data = inject<NewSessionDialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject(MatDialogRef<NewSessionDialogComponent, NewSessionDialogResult>);
   private readonly api = inject(ApiService);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Currently targeted account. Defaults to the preset, but the user can
    * pick any other non-disabled account from the dropdown. */
@@ -423,6 +443,14 @@ export class NewSessionDialogComponent implements OnInit {
   readonly strategyPines = signal<PineFileInfo[]>([]);
   readonly instrumentGroups = signal<InstrumentGroup[]>([]);
   readonly availableInstrumentsCount = signal(0);
+  readonly selectedStrategyName = computed(() =>
+    this.strategyPines().find((p) => p.path === this.strategyFile())?.name ?? this.strategyFile());
+  readonly riskValid = computed(() => {
+    const r = this.risk();
+    return Number.isFinite(r.maxRiskPctPerTrade) && r.maxRiskPctPerTrade >= 0.01 && r.maxRiskPctPerTrade <= 1 &&
+      Number.isInteger(r.maxOpenPositions) && r.maxOpenPositions >= 1 && r.maxOpenPositions <= 20 &&
+      Number.isFinite(r.maxDailyLossPct) && r.maxDailyLossPct >= 0.1 && r.maxDailyLossPct <= 50;
+  });
 
   readonly submitting = signal(false);
   readonly submitError = signal<string>('');
@@ -436,8 +464,7 @@ export class NewSessionDialogComponent implements OnInit {
   /** Account-derived projections. Recomputed when `accountId` changes. */
   private readonly currentAccount = computed(
     () =>
-      this.data.accounts.find((a) => a.accountId === this.accountId()) ??
-      this.data.accounts[0],
+      this.data.accounts.find((a) => a.accountId === this.accountId()),
   );
   readonly accountLabel = computed(() => this.currentAccount()?.accountLabel ?? 'Untitled');
   readonly platformLabel = computed(() =>
@@ -450,6 +477,9 @@ export class NewSessionDialogComponent implements OnInit {
   readonly canSubmit = computed(
     () =>
       !!this.accountId() &&
+      !!this.currentAccount() && !this.currentAccount()?.disabled &&
+      !this.loadingInstruments() && !this.instrumentsError() &&
+      this.riskValid() &&
       !!this.strategyFile() &&
       this.selectedSymbols().length > 0 &&
       this.preflightOk() &&
@@ -461,13 +491,14 @@ export class NewSessionDialogComponent implements OnInit {
     // Re-run pre-flight whenever the user picks a new strategy. Keep it cheap:
     // we don't debounce because it's a single GET and the dropdown only fires
     // selectionChange on commit.
-    effect(() => {
+    effect((onCleanup) => {
       const file = this.strategyFile();
       this.preflight.set(null);
       this.preflightError.set('');
+      this.preflightLoading.set(false);
       if (!file) return;
       this.preflightLoading.set(true);
-      this.api.preflightOperateStrategy(file).subscribe({
+      const request = this.api.preflightOperateStrategy(file).subscribe({
         next: (res) => {
           this.preflight.set(res);
           this.preflightLoading.set(false);
@@ -480,11 +511,12 @@ export class NewSessionDialogComponent implements OnInit {
           this.preflightError.set(msg);
         },
       });
+      onCleanup(() => request.unsubscribe());
     });
   }
 
   ngOnInit(): void {
-    this.api.getPines().subscribe({
+    this.api.getPines().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (pines) => {
         this.strategyPines.set(pines.filter((p) => p.kind === 'strategy'));
         this.loadingPines.set(false);
@@ -516,7 +548,7 @@ export class NewSessionDialogComponent implements OnInit {
     this.instrumentsError.set('');
     this.instrumentGroups.set([]);
     this.availableInstrumentsCount.set(0);
-    this.api.getManualTradeConfig(accountId).subscribe({
+    this.api.getManualTradeConfig(accountId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (config) => {
         if (this.accountId() !== accountId) return; // stale response
         const grouped = new Map<string, ManualTradeInstrument[]>();
@@ -548,15 +580,7 @@ export class NewSessionDialogComponent implements OnInit {
   }
 
   patchRisk(patch: Partial<{ maxRiskPctPerTrade: number; maxOpenPositions: number; maxDailyLossPct: number }>): void {
-    this.risk.update((r) => {
-      const next = { ...r, ...patch };
-      // Hard guards so the user cannot accidentally type 100. The strategy is
-      // frozen at session start so these values are critical to validate here.
-      next.maxRiskPctPerTrade = clampNumber(next.maxRiskPctPerTrade, 0.01, 5);
-      next.maxOpenPositions = Math.max(1, Math.min(20, Math.floor(next.maxOpenPositions || 1)));
-      next.maxDailyLossPct = clampNumber(next.maxDailyLossPct, 0.1, 50);
-      return next;
-    });
+    this.risk.update((r) => ({ ...r, ...patch }));
   }
 
   cancel(): void {
@@ -566,6 +590,7 @@ export class NewSessionDialogComponent implements OnInit {
   submit(): void {
     if (!this.canSubmit() || this.submitting()) return;
     this.submitting.set(true);
+    this.dialogRef.disableClose = true;
     this.submitError.set('');
 
     const body: CreateOperateSessionRequest = {
@@ -576,13 +601,14 @@ export class NewSessionDialogComponent implements OnInit {
       risk: this.risk(),
     };
 
-    this.api.createOperateSession(body).subscribe({
+    this.api.createOperateSession(body).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ session }) => {
         this.submitting.set(false);
         this.dialogRef.close({ created: true, session });
       },
       error: (err: unknown) => {
         this.submitting.set(false);
+        this.dialogRef.disableClose = false;
         const msg =
           (err as { error?: { error?: string } })?.error?.error ??
           (err instanceof Error ? err.message : 'Failed to create session');

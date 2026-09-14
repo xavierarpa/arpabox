@@ -1,4 +1,5 @@
 import { Time } from 'lightweight-charts';
+import { PineRuntimeMetadata } from '../../../../shared/models/backtest.models';
 
 /** Raw candle from backend (candles.json) */
 export interface RawCandle {
@@ -117,6 +118,7 @@ export interface TradeViewerSymbolData {
   candles: RawCandle[];
   pine_artifacts: PineArtifacts | null;
   indicator_config: IndicatorConfig | null;
+  pine_runtime?: PineRuntimeMetadata;
 }
 
 /** Saved indicator configuration per symbol in a backtest */

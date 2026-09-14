@@ -5,6 +5,8 @@
  */
 import type { FeedEntry, Severity } from './types.js';
 export declare function appendFeed(entry: FeedEntry): void;
+/** Append an updated snapshot, preserving read state changed during delivery. */
+export declare function updateFeed(entry: FeedEntry): void;
 interface ListOptions {
     limit?: number;
     severity?: Severity;
@@ -13,6 +15,6 @@ interface ListOptions {
 }
 export declare function listFeed(opts?: ListOptions): FeedEntry[];
 export declare function unreadCount(): number;
-/** Mark all entries up to (and including) the given timestamp as read. */
+/** Mark all stored snapshots as read; count each logical event once. */
 export declare function markAllRead(): number;
 export {};

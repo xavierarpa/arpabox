@@ -18,4 +18,5 @@ export interface EmitInput {
     payload?: Record<string, unknown>;
     eventUid?: string;
 }
+export declare function recordDeliveryResult(channelId: string, ok: boolean, error?: string): void;
 export declare function emitAlert(input: EmitInput): Promise<void>;

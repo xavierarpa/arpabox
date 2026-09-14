@@ -5,9 +5,9 @@
  * The runner consumes only **closed** candles — that is what the Pine
  * runtime expects (it processes one bar at a time, never partial bars).
  *
- * A candle is emitted when a tick arrives whose timestamp falls into a
- * later bucket than the currently-building one, *or* when `flush()` is
- * called by the runner during shutdown.
+ * A candle is emitted when a tick arrives in a later bucket. Shutdown
+ * discards unfinished buckets. The runner uses these events as boundary
+ * notifications and fetches authoritative broker candles for evaluation.
  */
 import { TIMEFRAME_MS } from './types.js';
 export class LiveCandleAggregator {
@@ -16,14 +16,22 @@ export class LiveCandleAggregator {
     listeners = new Set();
     constructor(timeframe) {
         this.bucketMs = TIMEFRAME_MS[timeframe];
+        if (!this.bucketMs)
+            throw new Error(`Unsupported timeframe: ${timeframe}`);
     }
     onCandle(listener) {
         this.listeners.add(listener);
         return () => this.listeners.delete(listener);
     }
     ingest(symbol, tick) {
+        if (!Number.isFinite(tick.time) || tick.time <= 0 ||
+            !Number.isFinite(tick.price) || tick.price <= 0 ||
+            (tick.volume != null && (!Number.isFinite(tick.volume) || tick.volume < 0)))
+            return;
         const bucket = Math.floor(tick.time / this.bucketMs) * this.bucketMs;
         const current = this.building.get(symbol);
+        if (current && tick.time <= current.lastTickTime)
+            return;
         if (!current) {
             this.building.set(symbol, {
                 bucketStart: bucket,
@@ -32,6 +40,7 @@ export class LiveCandleAggregator {
                 low: tick.price,
                 close: tick.price,
                 volume: tick.volume ?? 0,
+                lastTickTime: tick.time,
             });
             return;
         }
@@ -40,6 +49,7 @@ export class LiveCandleAggregator {
             current.low = Math.min(current.low, tick.price);
             current.close = tick.price;
             current.volume += tick.volume ?? 0;
+            current.lastTickTime = tick.time;
             return;
         }
         // Tick belongs to a later bucket → emit the previous one as closed.
@@ -51,13 +61,11 @@ export class LiveCandleAggregator {
             low: tick.price,
             close: tick.price,
             volume: tick.volume ?? 0,
+            lastTickTime: tick.time,
         });
     }
-    /** Force-close every in-flight bucket. Used at shutdown. */
+    /** Discard unfinished bars; shutdown must never fabricate a closed candle. */
     flush() {
-        for (const [symbol, b] of this.building) {
-            this.emit(symbol, b);
-        }
         this.building.clear();
     }
     emit(symbol, b) {

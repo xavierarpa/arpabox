@@ -9,10 +9,11 @@
  *    requests a source that isn't enabled (otherwise the form would open on
  *    a disabled chip and the Run button would be permanently off).
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { Hono } from 'hono';
 import backtest from './backtest.js';
 import { resetSettings } from '../config.js';
+vi.mock('@arpabox/tradingview', () => import(new URL('../../../../packages/tradingview/src/runtime/pine-adapter.ts', import.meta.url).href));
 function makeApp() {
     const app = new Hono();
     app.route('/api', backtest);
@@ -54,7 +55,7 @@ describe('/api/backtest/config', () => {
         // unsupported range modes.
         expect(cfg.range_capabilities['yahoo']).toEqual(['count', 'period', 'dates']);
         expect(cfg.range_capabilities['etoro']).toEqual(['count']);
-        expect(cfg.range_capabilities['mt5']).toEqual(['count', 'dates']);
+        expect(cfg.range_capabilities['mt5']).toEqual(['count']);
     });
     it('always provides a non-empty Yahoo symbol catalogue', async () => {
         const app = makeApp();
@@ -63,6 +64,13 @@ describe('/api/backtest/config', () => {
         expect(Array.isArray(yahooSymbols)).toBe(true);
         expect(yahooSymbols.length).toBeGreaterThan(0);
         expect(yahooSymbols.every(s => typeof s.symbol === 'string' && s.symbol.length > 0)).toBe(true);
+    });
+    it('offers Pine strategy sources rather than stale generated JavaScript', async () => {
+        const cfg = await fetchConfig(makeApp());
+        expect(cfg.scripts).toContain('ArpaBox_BoxEngine_Strategy.pine');
+        expect(cfg.scripts).toContain('ArpaBox_Strategy.pine');
+        expect(cfg.scripts.every(script => script.endsWith('.pine'))).toBe(true);
+        expect(cfg.scripts).not.toContain('ArpaBox_Bubbles.pine');
     });
 });
 describe('/api/backtest/run validation', () => {

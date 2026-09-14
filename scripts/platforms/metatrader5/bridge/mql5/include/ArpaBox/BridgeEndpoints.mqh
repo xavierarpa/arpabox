@@ -54,6 +54,8 @@ bool HandleRoute(SOCKET64 sock, HttpRequest &req, const string &authToken) {
     if (req.path == "/api/history/deals")    { HandleHistoryDeals(sock, req);   return true; }
     if (req.path == "/api/open-position"  && req.method == "POST") { HandleOpenPosition(sock, req);  return true; }
     if (req.path == "/api/close-position" && req.method == "POST") { HandleClosePosition(sock, req); return true; }
+    if (req.path == "/api/modify-position" && req.method == "POST") { HandleModifyPosition(sock, req); return true; }
+    if (req.path == "/api/cancel-order" && req.method == "POST") { HandleCancelOrder(sock, req); return true; }
     if (req.path == "/api/close-all"      && req.method == "POST") { HandleCloseAll(sock);           return true; }
 
     return false; // 404
@@ -105,16 +107,35 @@ bool JsonGetNumber(const string body, const string key, double &out) {
 
     int end = start;
     if (StringGetCharacter(body, end) == '-') end++;
-    while (end < StringLen(body)) {
+    int integerStart = end;
+    if (StringGetCharacter(body, end) == '0') end++;
+    else while (end < StringLen(body)) {
         int ch = StringGetCharacter(body, end);
-        if ((ch >= '0' && ch <= '9') || ch == '.') end++;
+        if (ch >= '0' && ch <= '9') end++;
         else break;
     }
-    if (end <= start) return false;
-    if (end == start + 1 && StringGetCharacter(body, start) == '-') return false;
-
+    if (end == integerStart) return false;
+    if (StringGetCharacter(body, end) == '.') {
+        int fractionStart = ++end;
+        while (end < StringLen(body) && StringGetCharacter(body, end) >= '0' &&
+               StringGetCharacter(body, end) <= '9') end++;
+        if (end == fractionStart) return false;
+    }
+    if (StringGetCharacter(body, end) == 'e' || StringGetCharacter(body, end) == 'E') {
+        end++;
+        if (StringGetCharacter(body, end) == '+' || StringGetCharacter(body, end) == '-') end++;
+        int exponentStart = end;
+        while (end < StringLen(body) && StringGetCharacter(body, end) >= '0' &&
+               StringGetCharacter(body, end) <= '9') end++;
+        if (end == exponentStart) return false;
+    }
+    if (end < StringLen(body)) {
+        int delimiter = StringGetCharacter(body, end);
+        if (delimiter != ',' && delimiter != '}' && delimiter != ']' &&
+            delimiter != ' ' && delimiter != '\t' && delimiter != '\r' && delimiter != '\n') return false;
+    }
     out = StringToDouble(StringSubstr(body, start, end - start));
-    return true;
+    return MathIsValidNumber(out);
 }
 
 ENUM_ORDER_TYPE_FILLING ResolveFillingType(const string symbol, const bool pending) {
@@ -159,6 +180,12 @@ void HandleAccountInfo(SOCKET64 sock) {
         JInt("leverage", AccountInfoInteger(ACCOUNT_LEVERAGE)) + "," +
         JBool("trade_allowed", (bool)AccountInfoInteger(ACCOUNT_TRADE_ALLOWED)) + "," +
         JBool("trade_expert", (bool)AccountInfoInteger(ACCOUNT_TRADE_EXPERT)) + "," +
+        JInt("operate_protocol", 2) + "," +
+        JInt("server_time", TimeTradeServer()) + "," +
+        JInt("utc_time", TimeGMT()) + "," +
+        JInt("margin_mode", AccountInfoInteger(ACCOUNT_MARGIN_MODE)) + "," +
+        JBool("terminal_trade_allowed", (bool)TerminalInfoInteger(TERMINAL_TRADE_ALLOWED)) + "," +
+        JBool("mql_trade_allowed", (bool)MQLInfoInteger(MQL_TRADE_ALLOWED)) + "," +
         JInt("trade_mode", AccountInfoInteger(ACCOUNT_TRADE_MODE))
     );
     SendJsonResponse(sock, 200, json);
@@ -182,7 +209,7 @@ void HandlePositions(SOCKET64 sock) {
             JInt("ticket", (long)ticket) + "," +
             JStr("symbol", PositionGetString(POSITION_SYMBOL)) + "," +
             JStr("type", posType) + "," +
-            JDbl("volume", PositionGetDouble(POSITION_VOLUME), 2) + "," +
+            JDbl("volume", PositionGetDouble(POSITION_VOLUME), 8) + "," +
             JDbl("open_price", PositionGetDouble(POSITION_PRICE_OPEN), digits) + "," +
             JDbl("current_price", PositionGetDouble(POSITION_PRICE_CURRENT), digits) + "," +
             JDbl("sl", PositionGetDouble(POSITION_SL), digits) + "," +
@@ -191,7 +218,9 @@ void HandlePositions(SOCKET64 sock) {
             JDbl("swap", PositionGetDouble(POSITION_SWAP), 2) + "," +
             JInt("magic", PositionGetInteger(POSITION_MAGIC)) + "," +
             JStr("comment", PositionGetString(POSITION_COMMENT)) + "," +
-            JInt("open_time", PositionGetInteger(POSITION_TIME))
+            JInt("open_time", PositionGetInteger(POSITION_TIME)) + "," +
+            JInt("open_time_msc", PositionGetInteger(POSITION_TIME_MSC)) + "," +
+            JInt("identifier", PositionGetInteger(POSITION_IDENTIFIER))
         );
 
         if (StringLen(items) > 0) items += ",";
@@ -229,8 +258,8 @@ void HandleOrders(SOCKET64 sock) {
             JInt("ticket", (long)ticket) + "," +
             JStr("symbol", OrderGetString(ORDER_SYMBOL)) + "," +
             JStr("type", orderType) + "," +
-            JDbl("volume_initial", OrderGetDouble(ORDER_VOLUME_INITIAL), 2) + "," +
-            JDbl("volume_current", OrderGetDouble(ORDER_VOLUME_CURRENT), 2) + "," +
+            JDbl("volume_initial", OrderGetDouble(ORDER_VOLUME_INITIAL), 8) + "," +
+            JDbl("volume_current", OrderGetDouble(ORDER_VOLUME_CURRENT), 8) + "," +
             JDbl("open_price", OrderGetDouble(ORDER_PRICE_OPEN), digits) + "," +
             JDbl("sl", OrderGetDouble(ORDER_SL), digits) + "," +
             JDbl("tp", OrderGetDouble(ORDER_TP), digits) + "," +
@@ -268,11 +297,13 @@ void HandleSymbolInfo(SOCKET64 sock, HttpRequest &req) {
         JDbl("bid", SymbolInfoDouble(symbol, SYMBOL_BID), digits) + "," +
         JDbl("ask", SymbolInfoDouble(symbol, SYMBOL_ASK), digits) + "," +
         JDbl("spread", (double)SymbolInfoInteger(symbol, SYMBOL_SPREAD), 0) + "," +
-        JDbl("volume_min", SymbolInfoDouble(symbol, SYMBOL_VOLUME_MIN), 2) + "," +
-        JDbl("volume_max", SymbolInfoDouble(symbol, SYMBOL_VOLUME_MAX), 2) + "," +
-        JDbl("volume_step", SymbolInfoDouble(symbol, SYMBOL_VOLUME_STEP), 2) + "," +
+        JDbl("volume_min", SymbolInfoDouble(symbol, SYMBOL_VOLUME_MIN), 8) + "," +
+        JDbl("volume_max", SymbolInfoDouble(symbol, SYMBOL_VOLUME_MAX), 8) + "," +
+        JDbl("volume_step", SymbolInfoDouble(symbol, SYMBOL_VOLUME_STEP), 8) + "," +
         JDbl("trade_tick_size", SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_SIZE), digits + 1) + "," +
         JDbl("trade_tick_value", SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_VALUE), 4) + "," +
+        JDbl("trade_tick_value_loss", SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_VALUE_LOSS), 8) + "," +
+        JDbl("trade_contract_size", SymbolInfoDouble(symbol, SYMBOL_TRADE_CONTRACT_SIZE), 8) + "," +
         JDbl("swap_long", SymbolInfoDouble(symbol, SYMBOL_SWAP_LONG), 2) + "," +
         JDbl("swap_short", SymbolInfoDouble(symbol, SYMBOL_SWAP_SHORT), 2) + "," +
         JStr("currency_base", SymbolInfoString(symbol, SYMBOL_CURRENCY_BASE)) + "," +
@@ -405,7 +436,8 @@ void HandleHistoryDeals(SOCKET64 sock, HttpRequest &req) {
         if (ticket == 0) continue;
 
         string dealType;
-        switch ((int)HistoryDealGetInteger(ticket, DEAL_TYPE)) {
+        ENUM_DEAL_TYPE rawDealType = (ENUM_DEAL_TYPE)HistoryDealGetInteger(ticket, DEAL_TYPE);
+        switch ((int)rawDealType) {
             case DEAL_TYPE_BUY:  dealType = "buy";  break;
             case DEAL_TYPE_SELL: dealType = "sell"; break;
             default:             dealType = "other";
@@ -426,15 +458,19 @@ void HandleHistoryDeals(SOCKET64 sock, HttpRequest &req) {
             JInt("ticket", (long)ticket) + "," +
             JStr("symbol", sym) + "," +
             JStr("type", dealType) + "," +
+            JBool("external_flow", rawDealType == DEAL_TYPE_BALANCE || rawDealType == DEAL_TYPE_CREDIT ||
+                rawDealType == DEAL_TYPE_CORRECTION || rawDealType == DEAL_TYPE_BONUS) + "," +
             JStr("entry", entry) + "," +
-            JDbl("volume", HistoryDealGetDouble(ticket, DEAL_VOLUME), 2) + "," +
+            JDbl("volume", HistoryDealGetDouble(ticket, DEAL_VOLUME), 8) + "," +
             JDbl("price", HistoryDealGetDouble(ticket, DEAL_PRICE), digits) + "," +
-            JDbl("profit", HistoryDealGetDouble(ticket, DEAL_PROFIT), 2) + "," +
-            JDbl("swap", HistoryDealGetDouble(ticket, DEAL_SWAP), 2) + "," +
-            JDbl("commission", HistoryDealGetDouble(ticket, DEAL_COMMISSION), 2) + "," +
+            JDbl("profit", HistoryDealGetDouble(ticket, DEAL_PROFIT), 8) + "," +
+            JDbl("swap", HistoryDealGetDouble(ticket, DEAL_SWAP), 8) + "," +
+            JDbl("commission", HistoryDealGetDouble(ticket, DEAL_COMMISSION), 8) + "," +
+            JDbl("fee", HistoryDealGetDouble(ticket, DEAL_FEE), 8) + "," +
             JInt("magic", HistoryDealGetInteger(ticket, DEAL_MAGIC)) + "," +
             JStr("comment", HistoryDealGetString(ticket, DEAL_COMMENT)) + "," +
             JInt("time", HistoryDealGetInteger(ticket, DEAL_TIME)) + "," +
+            JInt("time_msc", HistoryDealGetInteger(ticket, DEAL_TIME_MSC)) + "," +
             JInt("position_id", HistoryDealGetInteger(ticket, DEAL_POSITION_ID))
         );
 
@@ -468,6 +504,9 @@ void HandleOpenPosition(SOCKET64 sock, HttpRequest &req) {
     double sl = 0.0;
     double tp = 0.0;
     double deviationValue = 20.0;
+    string owner = "";
+    double maxRiskPct = 0.0;
+    double maxOpenPositions = 0.0;
 
     if (!JsonGetString(body, "orderType", orderType)) {
         SendJsonResponse(sock, 400, "{\"error\":\"missing orderType\"}");
@@ -487,6 +526,9 @@ void HandleOpenPosition(SOCKET64 sock, HttpRequest &req) {
     JsonGetNumber(body, "tp", tp);
     JsonGetNumber(body, "deviation", deviationValue);
     JsonGetString(body, "comment", comment);
+    JsonGetString(body, "owner", owner);
+    JsonGetNumber(body, "maxRiskPct", maxRiskPct);
+    JsonGetNumber(body, "maxOpenPositions", maxOpenPositions);
     if (StringLen(comment) == 0) comment = "ArpaBox manual";
 
     if (!SymbolInfoInteger(symbol, SYMBOL_EXIST)) {
@@ -541,6 +583,44 @@ void HandleOpenPosition(SOCKET64 sock, HttpRequest &req) {
         return;
     }
 
+    if (StringLen(owner) > 0) {
+        MqlDateTime utc;
+        TimeToStruct(TimeGMT(), utc);
+        int minute = utc.hour * 60 + utc.min;
+        bool tradingWindow = utc.day_of_week != 0 && utc.day_of_week != 6 &&
+            ((minute >= 540 && minute < 600) || (minute >= 930 && minute < 990));
+        double expectedLogin;
+        string expectedServer;
+        if (StringLen(owner) != 20 || StringFind(owner, "op:") != 0 ||
+            StringFind(comment, owner) != 0 || StringLen(comment) > 31 ||
+            !JsonGetNumber(body, "expectedLogin", expectedLogin) || (long)expectedLogin != AccountInfoInteger(ACCOUNT_LOGIN) ||
+            !JsonGetString(body, "expectedServer", expectedServer) || expectedServer != AccountInfoString(ACCOUNT_SERVER) ||
+            AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING ||
+            MathAbs((double)(TimeTradeServer() - TimeGMT())) > 5 ||
+            request.action != TRADE_ACTION_DEAL || maxRiskPct <= 0 || maxRiskPct > 1 ||
+            maxOpenPositions < 1 || maxOpenPositions != MathFloor(maxOpenPositions) ||
+            PositionsTotal() + OrdersTotal() >= maxOpenPositions || !tradingWindow) {
+            SendJsonResponse(sock, 400, "{\"error\":\"Operate ownership, capability, session or exposure guard failed\"}");
+            return;
+        }
+        bool buy = request.type == ORDER_TYPE_BUY;
+        double worstPrice = request.price + (buy ? 1 : -1) * request.deviation * SymbolInfoDouble(symbol, SYMBOL_POINT);
+        double stopPnl = 0;
+        if (request.sl <= 0 || (buy ? request.sl >= request.price : request.sl <= request.price) ||
+            (request.tp > 0 && (buy ? request.tp <= worstPrice : request.tp >= worstPrice)) ||
+            !OrderCalcProfit(request.type, symbol, request.volume, worstPrice, request.sl, stopPnl) ||
+            stopPnl >= 0 || -stopPnl > AccountInfoDouble(ACCOUNT_EQUITY) * maxRiskPct / 100.0) {
+            SendJsonResponse(sock, 400, "{\"error\":\"Operate protective stop or risk budget guard failed\"}");
+            return;
+        }
+    }
+    MqlTradeCheckResult check;
+    ZeroMemory(check);
+    if (!OrderCheck(request, check)) {
+        SendJsonResponse(sock, 400, JObj(JBool("ok", false) + "," +
+            JInt("code", check.retcode) + "," + JStr("comment", check.comment)));
+        return;
+    }
     if (!OrderSend(request, result)) {
         string errorJson = JObj(
             JBool("ok", false) + "," +
@@ -560,6 +640,8 @@ void HandleOpenPosition(SOCKET64 sock, HttpRequest &req) {
         JInt("code", (long)result.retcode) + "," +
         JInt("order", (long)result.order) + "," +
         JInt("deal", (long)result.deal) + "," +
+        JDbl("price", result.price, digits) + "," +
+        JDbl("volume", result.volume, 8) + "," +
         JStr("comment", result.comment)
     );
 
@@ -600,14 +682,91 @@ void HandleClosePosition(SOCKET64 sock, HttpRequest &req) {
         return;
     }
 
+    string owner = "";
+    if (JsonGetString(body, "owner", owner) && !OwnedTrade(body, PositionGetInteger(POSITION_MAGIC), PositionGetString(POSITION_COMMENT))) {
+        SendJsonResponse(sock, 400, "{\"error\":\"position is not owned by this session\"}");
+        return;
+    }
+    double requestedVolume = PositionGetDouble(POSITION_VOLUME);
+    double volume = requestedVolume;
+    int volumeStart;
+    if (JsonFindValueStart(body, "volume", volumeStart)) {
+        if (!JsonGetNumber(body, "volume", volume) || volume <= 0 || volume > requestedVolume) {
+            SendJsonResponse(sock, 400, "{\"error\":\"invalid close volume\"}");
+            return;
+        }
+    }
+    bool partial = volume < requestedVolume;
+    if (partial && AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING) {
+        SendJsonResponse(sock, 400, "{\"error\":\"partial closes require hedging mode\"}");
+        return;
+    }
     CTrade trade;
-    if (!trade.PositionClose(ticket)) {
+    trade.SetExpertMagicNumber(202604);
+    trade.SetTypeFillingBySymbol(PositionGetString(POSITION_SYMBOL));
+    bool sent = partial ? trade.PositionClosePartial(ticket, volume) : trade.PositionClose(ticket);
+    bool remains = PositionSelectByTicket(ticket);
+    double remaining = remains ? PositionGetDouble(POSITION_VOLUME) : 0.0;
+    if (!sent || trade.ResultRetcode() != TRADE_RETCODE_DONE ||
+        MathAbs(requestedVolume - remaining - volume) > 0.00000001) {
         string err = "{\"error\":\"close failed\",\"code\":" + IntegerToString(trade.ResultRetcode()) + "}";
         SendJsonResponse(sock, 500, err);
         return;
     }
 
-    SendJsonResponse(sock, 200, "{\"ok\":true}");
+    SendJsonResponse(sock, 200, JObj(JBool("ok", true) + "," +
+        JDbl("volume", requestedVolume - remaining, 8) + "," + JDbl("price", trade.ResultPrice(), 8)));
+}
+
+bool OwnedTrade(const string body, const long magic, const string comment) {
+    string owner;
+    double requestedMagic;
+    double expectedLogin;
+    string expectedServer;
+    return JsonGetString(body, "owner", owner) && StringLen(owner) == 20 &&
+        StringFind(owner, "op:") == 0 && StringFind(comment, owner) == 0 &&
+        JsonGetNumber(body, "expectedLogin", expectedLogin) && (long)expectedLogin == AccountInfoInteger(ACCOUNT_LOGIN) &&
+        JsonGetString(body, "expectedServer", expectedServer) && expectedServer == AccountInfoString(ACCOUNT_SERVER) &&
+        JsonGetNumber(body, "magic", requestedMagic) && magic == (long)requestedMagic && magic == 202604;
+}
+
+void HandleModifyPosition(SOCKET64 sock, HttpRequest &req) {
+    double ticketValue, sl, tp, maxRiskPct;
+    if (!JsonGetNumber(req.body, "ticket", ticketValue) || ticketValue <= 0 ||
+        !PositionSelectByTicket((ulong)ticketValue) ||
+        !OwnedTrade(req.body, PositionGetInteger(POSITION_MAGIC), PositionGetString(POSITION_COMMENT)) ||
+        !JsonGetNumber(req.body, "sl", sl) || sl <= 0 ||
+        !JsonGetNumber(req.body, "tp", tp) || tp < 0 ||
+        !JsonGetNumber(req.body, "maxRiskPct", maxRiskPct) || maxRiskPct <= 0 || maxRiskPct > 1) {
+        SendJsonResponse(sock, 400, "{\"error\":\"invalid owned position modification\"}");
+        return;
+    }
+    bool buy = PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY;
+    double stopPnl;
+    if (!OrderCalcProfit(buy ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, PositionGetString(POSITION_SYMBOL),
+        PositionGetDouble(POSITION_VOLUME), PositionGetDouble(POSITION_PRICE_OPEN), sl, stopPnl) ||
+        MathMax(0.0, -stopPnl) > AccountInfoDouble(ACCOUNT_EQUITY) * maxRiskPct / 100.0) {
+        SendJsonResponse(sock, 400, "{\"error\":\"protective stop exceeds the permitted nominal risk\"}");
+        return;
+    }
+    CTrade trade;
+    bool sent = trade.PositionModify((ulong)ticketValue, sl, tp);
+    bool ok = sent && (trade.ResultRetcode() == TRADE_RETCODE_DONE || trade.ResultRetcode() == TRADE_RETCODE_NO_CHANGES);
+    SendJsonResponse(sock, ok ? 200 : 400, JObj(JBool("ok", ok) + "," + JInt("code", trade.ResultRetcode())));
+}
+
+void HandleCancelOrder(SOCKET64 sock, HttpRequest &req) {
+    double ticketValue;
+    if (!JsonGetNumber(req.body, "ticket", ticketValue) || ticketValue <= 0 ||
+        !OrderSelect((ulong)ticketValue) ||
+        !OwnedTrade(req.body, OrderGetInteger(ORDER_MAGIC), OrderGetString(ORDER_COMMENT))) {
+        SendJsonResponse(sock, 400, "{\"error\":\"pending order is not owned by this session\"}");
+        return;
+    }
+    CTrade trade;
+    bool sent = trade.OrderDelete((ulong)ticketValue);
+    bool ok = sent && trade.ResultRetcode() == TRADE_RETCODE_DONE && !OrderSelect((ulong)ticketValue);
+    SendJsonResponse(sock, ok ? 200 : 400, JObj(JBool("ok", ok) + "," + JInt("code", trade.ResultRetcode())));
 }
 
 //+------------------------------------------------------------------+

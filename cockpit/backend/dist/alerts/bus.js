@@ -10,7 +10,7 @@
  * dedupe window, the call is silently dropped.
  */
 import { randomUUID } from 'node:crypto';
-import { appendFeed } from './feed.js';
+import { appendFeed, updateFeed } from './feed.js';
 import { getEventDefinition } from './events.js';
 import { getChannel, isSubscribed, listChannels, recordChannelDelivery, } from './store.js';
 import { sendTelegram } from './channels/telegram.js';
@@ -49,6 +49,20 @@ async function deliverWithRetry(channel, event) {
     }
     return { ok: false, error: lastError };
 }
+export function recordDeliveryResult(channelId, ok, error) {
+    const wasEnabled = getChannel(channelId)?.enabled;
+    recordChannelDelivery(channelId, ok, error);
+    const channel = getChannel(channelId);
+    if (!ok && wasEnabled && channel?.enabled === false) {
+        void emitAlert({
+            eventDefId: 'system.channel_failing',
+            title: `Channel "${channel.name}" auto-disabled`,
+            message: `5 consecutive delivery failures. Last error: ${error}`,
+            payload: { channelId },
+            eventUid: `channel-failing-${channelId}`,
+        }).catch(err => console.error('[alerts] Failed to record channel failure:', err));
+    }
+}
 export async function emitAlert(input) {
     purgeDedupe();
     const uid = input.eventUid;
@@ -70,43 +84,57 @@ export async function emitAlert(input) {
         payload: input.payload,
         createdAt: new Date().toISOString(),
     };
-    const deliveries = [];
-    const channels = listChannels();
-    for (const ch of channels) {
-        if (ch.type === 'inapp')
-            continue; // Always delivered via feed.
-        if (!ch.enabled)
-            continue;
-        // Avoid feedback loop: a `system.channel_failing` for X must not target X.
-        if (input.eventDefId === 'system.channel_failing' &&
-            input.payload?.channelId === ch.id) {
-            continue;
-        }
-        if (!isSubscribed(input.eventDefId, ch.id))
-            continue;
-        const r = await deliverWithRetry(ch, event);
-        deliveries.push({
+    const entry = { ...event, read: false, deliveries: [] };
+    try {
+        // Persist before touching the network. A crash must not erase the event.
+        appendFeed(entry);
+    }
+    catch (err) {
+        if (uid)
+            recentUids.delete(uid);
+        throw err;
+    }
+    try {
+        const channels = listChannels().filter(ch => ch.type !== 'inapp'
+            && isSubscribed(input.eventDefId, ch.id)
+            && !(input.eventDefId === 'system.channel_failing' && input.payload?.channelId === ch.id));
+        entry.deliveries = channels.map(ch => ({
             channelId: ch.id,
             channelName: ch.name,
             channelType: ch.type,
-            status: r.ok ? 'ok' : 'failed',
-            error: r.error,
+            status: ch.enabled ? 'pending' : 'skipped',
+            error: ch.enabled ? undefined : 'Channel is disabled',
             at: new Date().toISOString(),
-        });
-        const before = getChannel(ch.id);
-        recordChannelDelivery(ch.id, r.ok, r.error);
-        const after = getChannel(ch.id);
-        if (!r.ok && before?.status !== 'failing' && after?.status === 'failing') {
-            // Re-emit a system event so other channels learn about the failure.
-            void emitAlert({
-                eventDefId: 'system.channel_failing',
-                title: `Channel "${ch.name}" auto-disabled`,
-                message: `5 consecutive delivery failures. Last error: ${r.error}`,
-                payload: { channelId: ch.id },
-                eventUid: `channel-failing-${ch.id}-${Date.now()}`,
-            });
-        }
+        }));
+        updateFeed(entry);
+        await Promise.all(channels.map(async (ch) => {
+            if (!ch.enabled)
+                return;
+            const result = await deliverWithRetry(ch, event);
+            const delivery = entry.deliveries.find(item => item.channelId === ch.id);
+            delivery.status = result.ok ? 'ok' : 'failed';
+            delivery.error = result.error;
+            delivery.at = new Date().toISOString();
+            try {
+                recordDeliveryResult(ch.id, result.ok, result.error);
+            }
+            catch (err) {
+                entry.dispatchError = `Delivery status could not be saved: ${err instanceof Error ? err.message : String(err)}`;
+                console.error('[alerts]', entry.dispatchError);
+            }
+            updateFeed(entry);
+        }));
+        if (entry.dispatchError)
+            throw new Error(entry.dispatchError);
     }
-    const entry = { ...event, read: false, deliveries };
-    appendFeed(entry);
+    catch (err) {
+        entry.dispatchError = err instanceof Error ? err.message : String(err);
+        try {
+            updateFeed(entry);
+        }
+        catch (persistError) {
+            console.error('[alerts] Failed to persist dispatch error:', persistError);
+        }
+        throw err;
+    }
 }

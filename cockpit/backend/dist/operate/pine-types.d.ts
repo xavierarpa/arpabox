@@ -21,13 +21,53 @@ export interface PineSettings {
     inputs: Array<Record<string, unknown>>;
     styles: Array<Record<string, unknown>>;
 }
+export interface PineStrategyOptions {
+    pyramiding?: number;
+    default_qty_type?: 'fixed' | 'cash' | 'percent_of_equity';
+    default_qty_value?: number;
+    commission_type?: string;
+    commission_value?: number;
+    slippage?: number;
+}
+export interface PineTradeView {
+    valueOf(): number;
+    entry_id(index: number): string;
+    entry_bar_index(index: number): number;
+    entry_price(index: number): number;
+    size(index: number): number;
+    exit_bar_index?(index: number): number;
+    exit_price?(index: number): number;
+    profit?(index: number): number;
+}
+export interface PineRuntimeOptions {
+    strategyMode?: boolean;
+    initialCapital?: number;
+    pointValue?: number;
+    minTick?: number;
+    timezone?: string;
+    /** Pine resolution, e.g. "5" for M5, "60" for H1 or "1D" for D1. */
+    timeframe?: string;
+}
 /**
  * Strategy methods we forward to the OrderRouter. We intercept these via
  * monkey-patching after the runtime is constructed.
  */
 export interface PineStrategyLike {
-    entry: (id: string, direction: number, qty?: number | null, limit?: number | null, stop?: number | null, ...rest: unknown[]) => void;
-    exit: (id: string, fromEntry?: string, qty?: number | null, qtyPercent?: number | null, profit?: number | null, limit?: number | null, loss?: number | null, stop?: number | null, ...rest: unknown[]) => void;
+    configure?: (options: PineStrategyOptions) => void;
+    readonly position_size?: number;
+    readonly position_avg_price?: number;
+    readonly equity?: number;
+    readonly netprofit?: number;
+    readonly opentrades?: PineTradeView;
+    readonly closedtrades?: PineTradeView;
+    entry: (id: string, direction: number, qty?: number | null, 
+    /** Pending entry price, not a take-profit. Unsupported by Operate. */
+    limit?: number | null, 
+    /** Stop-entry trigger, never a protective stop-loss. Unsupported by Operate. */
+    stop?: number | null, ...rest: unknown[]) => void;
+    exit: (id: string, fromEntry?: string, qty?: number | null, qtyPercent?: number | null, profit?: number | null, limit?: number | null, loss?: number | null, 
+    /** Protective stop-loss paired through fromEntry. */
+    stop?: number | null, ...rest: unknown[]) => void;
     close: (id: string, ...rest: unknown[]) => void;
     processBar: (barIdx: number, time: number, open: number, high: number, low: number, close: number) => void;
 }
@@ -38,10 +78,13 @@ export interface PineSeriesLike<T = number> {
 export interface PineRuntimeLike {
     strategy: PineStrategyLike;
     barIndex: number;
+    lastBarIndex?: number;
     open: PineSeriesLike;
     high: PineSeriesLike;
     low: PineSeriesLike;
     close: PineSeriesLike;
     feedCandle: (candle: Candle) => void;
+    historyGet?: (key: string, current: unknown, barsBack: number) => unknown;
+    commitHistory?: (values: Record<string, unknown>) => void;
 }
 export type PineMainFn = (rt: PineRuntimeLike) => unknown;

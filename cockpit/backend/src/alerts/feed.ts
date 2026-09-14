@@ -4,7 +4,7 @@
  * Read API merges the most recent N days lazily.
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync, renameSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { getSettings } from '../config.js';
 import type { FeedEntry, Severity } from './types.js';
@@ -29,8 +29,22 @@ function ensureDir(): void {
 
 export function appendFeed(entry: FeedEntry): void {
   ensureDir();
-  const path = fileForDate(new Date());
+  const path = fileForDate(new Date(entry.createdAt));
   appendFileSync(path, JSON.stringify(entry) + '\n', 'utf-8');
+}
+
+/** Append an updated snapshot, preserving read state changed during delivery. */
+export function updateFeed(entry: FeedEntry): void {
+  const content = readFileSync(fileForDate(new Date(entry.createdAt)), 'utf-8');
+  for (const line of content.split('\n').filter(Boolean).reverse()) {
+    let previous: FeedEntry;
+    try { previous = JSON.parse(line) as FeedEntry; } catch { continue; }
+    if (previous.id === entry.id) {
+      appendFeed({ ...entry, read: previous.read });
+      return;
+    }
+  }
+  throw new Error(`Alert ${entry.id} is missing from the persisted feed`);
 }
 
 interface ListOptions {
@@ -49,20 +63,26 @@ export function listFeed(opts: ListOptions = {}): FeedEntry[] {
     .reverse()
     .slice(0, RETENTION_DAYS);
 
-  const limit = opts.limit ?? 200;
+  const limit = opts.limit === Infinity ? Infinity
+    : Number.isFinite(opts.limit) ? Math.max(1, Math.floor(opts.limit!)) : 200;
   const search = opts.search?.toLowerCase();
   const out: FeedEntry[] = [];
+  const seen = new Set<string>();
 
   for (const file of files) {
     if (out.length >= limit) break;
     const path = resolve(dir, file);
     let content: string;
-    try { content = readFileSync(path, 'utf-8'); } catch { continue; }
+    content = readFileSync(path, 'utf-8');
     const lines = content.split('\n').filter(Boolean).reverse();
     for (const line of lines) {
       if (out.length >= limit) break;
       try {
         const entry = JSON.parse(line) as FeedEntry;
+        if (!entry || typeof entry.id !== 'string' || typeof entry.title !== 'string'
+          || typeof entry.message !== 'string' || !Array.isArray(entry.deliveries)) continue;
+        if (seen.has(entry.id)) continue;
+        seen.add(entry.id);
         if (opts.severity && entry.severity !== opts.severity) continue;
         if (opts.category && entry.category !== opts.category) continue;
         if (search) {
@@ -79,19 +99,19 @@ export function listFeed(opts: ListOptions = {}): FeedEntry[] {
 }
 
 export function unreadCount(): number {
-  return listFeed({ limit: 500 }).filter(e => !e.read).length;
+  return listFeed({ limit: Infinity }).filter(e => !e.read).length;
 }
 
-/** Mark all entries up to (and including) the given timestamp as read. */
+/** Mark all stored snapshots as read; count each logical event once. */
 export function markAllRead(): number {
   ensureDir();
   const dir = feedDir();
   const files = readdirSync(dir).filter(f => f.endsWith('.jsonl'));
-  let updated = 0;
+  const updatedIds = new Set<string>();
   for (const file of files) {
     const path = resolve(dir, file);
     let content: string;
-    try { content = readFileSync(path, 'utf-8'); } catch { continue; }
+    content = readFileSync(path, 'utf-8');
     const lines = content.split('\n').filter(Boolean);
     let touched = false;
     const next = lines.map(line => {
@@ -99,7 +119,7 @@ export function markAllRead(): number {
         const entry = JSON.parse(line) as FeedEntry;
         if (!entry.read) {
           entry.read = true;
-          updated += 1;
+          updatedIds.add(entry.id);
           touched = true;
         }
         return JSON.stringify(entry);
@@ -107,7 +127,15 @@ export function markAllRead(): number {
         return line;
       }
     });
-    if (touched) writeFileSync(path, next.join('\n') + '\n', 'utf-8');
+    if (touched) {
+      const pending = `${path}.pending`;
+      try {
+        writeFileSync(pending, next.join('\n') + '\n', 'utf-8');
+        renameSync(pending, path);
+      } finally {
+        rmSync(pending, { force: true });
+      }
+    }
   }
-  return updated;
+  return updatedIds.size;
 }

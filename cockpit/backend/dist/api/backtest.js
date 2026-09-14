@@ -3,9 +3,12 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
 import { getSettings } from '../config.js';
 import { emitAlert } from '../alerts/index.js';
+import { parseWithErrors, tokenize } from '@arpabox/tools/pine-lib';
+import { preparePineBacktest } from './pine-backtest.js';
 const backtest = new Hono();
 // ── Constants ───────────────────────────────────────────────────────────────
 const TIMEFRAME_MAP = {
@@ -14,20 +17,8 @@ const TIMEFRAME_MAP = {
     '1D': 'OneDay', '1W': 'OneWeek',
 };
 const SOURCES = new Set(['etoro', 'yahoo', 'mt5']);
-/**
- * Mapping from `source` to the `@arpabox/<package>` whose `main()` exposes
- * the `backtest` Commander sub-command. The cockpit spawns from
- * `cockpit/backend` (where `node_modules` resolves these packages) and
- * passes the workspace root via `ARPABOX_LOG_ROOT` so the child writes
- * reports to `<workspaceRoot>/logs/<platform>/backtest/<runId>/`.
- */
-const SOURCE_PACKAGE = {
-    etoro: '@arpabox/etoro',
-    yahoo: '@arpabox/tradingview',
-    mt5: '@arpabox/metatrader5',
-};
 const RANGE_CAPABILITIES = {
-    etoro: ['count'], yahoo: ['count', 'period', 'dates'], mt5: ['count', 'dates'],
+    etoro: ['count'], yahoo: ['count', 'period', 'dates'], mt5: ['count'],
 };
 const SESSIONS = new Set(['always', 'strict', 'extended']);
 const YAHOO_SYMBOLS = [
@@ -51,7 +42,7 @@ const YAHOO_SYMBOLS = [
     { symbol: 'GOOG', label: 'GOOG', group: 'Stocks' },
 ];
 const SAFE_SYMBOL = /^[\w.\-/]+$/;
-const SAFE_SCRIPT = /^[\w./-]+\.js$/;
+const SAFE_SCRIPT = /^[\w./-]+\.(?:pine|js)$/;
 // ── Helpers ─────────────────────────────────────────────────────────────────
 function loadInstruments(path) {
     if (!existsSync(path))
@@ -63,13 +54,10 @@ function loadInstruments(path) {
         return { symbol: inst.symbol, label, group: inst.type ?? '' };
     });
 }
-function resolvePeriod(tv) {
-    return TIMEFRAME_MAP[tv] ?? 'OneMinute';
-}
 function safeScriptPath(rel) {
     return SAFE_SCRIPT.test(rel) && !rel.includes('..') && !rel.includes('\\') && !rel.startsWith('/');
 }
-function walkJs(dir, acc = [], prefix = '') {
+function walkPine(dir, acc = [], prefix = '') {
     if (!existsSync(dir))
         return acc;
     for (const item of readdirSync(dir)) {
@@ -78,8 +66,8 @@ function walkJs(dir, acc = [], prefix = '') {
         const full = resolve(dir, item);
         const rel = prefix ? `${prefix}/${item}` : item;
         if (statSync(full).isDirectory())
-            walkJs(full, acc, rel);
-        else if (item.endsWith('.js'))
+            walkPine(full, acc, rel);
+        else if (item.endsWith('.pine'))
             acc.push(rel);
     }
     return acc;
@@ -87,20 +75,22 @@ function walkJs(dir, acc = [], prefix = '') {
 function readPineDeclKind(file) {
     try {
         const source = readFileSync(file, 'utf-8');
-        const match = /PINE_DECL_KIND\s*=\s*["'](strategy|indicator|library)["']/.exec(source);
-        return match?.[1] ?? null;
+        const { program, errors } = parseWithErrors(tokenize(source));
+        if (errors.length)
+            return null;
+        const declarations = program.statements.filter(node => node.kind === 'IndicatorDecl');
+        return declarations.length === 1 ? declarations[0].declKind ?? null : null;
     }
     catch {
         return null;
     }
 }
 function listStrategyScripts(root) {
-    const jsDir = resolve(root, 'scripts/pines/js');
-    return walkJs(jsDir)
-        .filter(rel => rel !== 'pine-runtime.js')
+    const pineDir = resolve(root, 'scripts/pines/pine');
+    return walkPine(pineDir)
         .filter(rel => !rel.includes('/'))
         .filter(rel => safeScriptPath(rel))
-        .filter(rel => readPineDeclKind(resolve(jsDir, rel)) === 'strategy')
+        .filter(rel => readPineDeclKind(resolve(pineDir, rel)) === 'strategy')
         .sort();
 }
 function validateStrategyScript(root, strategy) {
@@ -109,8 +99,8 @@ function validateStrategyScript(root, strategy) {
     if (!safeScriptPath(strategy))
         return `Invalid script: ${strategy}`;
     const scripts = new Set(listStrategyScripts(root));
-    if (!scripts.has(strategy))
-        return `Strategy script is not available: ${strategy}`;
+    if (!scripts.has(strategy.replace(/\.js$/i, '.pine')))
+        return `Strategy Pine source is not available: ${strategy}`;
     return null;
 }
 /**
@@ -181,7 +171,7 @@ backtest.post('/backtest/run', async (c) => {
     if (req.session && !SESSIONS.has(req.session))
         return c.json({ error: `Invalid session: ${req.session}` }, 400);
     const period = req.period ?? '1m';
-    if (!(period in TIMEFRAME_MAP))
+    if (!Object.hasOwn(TIMEFRAME_MAP, period))
         return c.json({ error: `Invalid period: ${period}` }, 400);
     // Only Yahoo/TradingView has a working TS backtest runner
     // (legacy guard removed — eToro and MT5 are now wired through their own
@@ -191,6 +181,12 @@ backtest.post('/backtest/run', async (c) => {
     const strategyError = validateStrategyScript(root, req.strategy);
     if (strategyError)
         return c.json({ error: strategyError }, 400);
+    try {
+        await preparePineBacktest(req);
+    }
+    catch (error) {
+        return c.json({ error: `Invalid Pine backtest: ${error.message}` }, 400);
+    }
     const cwd = backendCwd();
     const cmd = buildCmd(req, root);
     return new Promise((resolveP) => {
@@ -213,36 +209,13 @@ backtest.post('/backtest/run', async (c) => {
         });
     });
 });
-function buildCmd(req, _root) {
-    const period = resolvePeriod(req.period ?? '1m');
-    const pkg = SOURCE_PACKAGE[req.source] ?? SOURCE_PACKAGE.yahoo;
-    const cmd = [
+function buildCmd(req, root) {
+    const entry = pathToFileURL(resolve(root, 'cockpit/backend/src/api/pine-backtest.ts')).href;
+    return [
         '--import', 'tsx', '-e',
-        `import("${pkg}").then(m => m.main())`,
-        'backtest',
-        ...(req.symbols ?? []),
-        '--period', period,
-        '--capital', String(req.capital ?? 10_000),
-        '--risk-pct', String(req.risk_pct ?? 0.01),
-        '--max-trades', String(req.max_trades ?? 3),
-        '--session', req.session ?? 'always',
+        `import(${JSON.stringify(entry)}).then(m => m.runPineBacktest(JSON.parse(process.argv[1]))).catch(e => { console.error(e.message); process.exitCode = 1; })`,
+        JSON.stringify(req),
     ];
-    const mode = req.range_mode ?? 'count';
-    if (mode === 'count')
-        cmd.push('--count', String(req.count ?? 1000));
-    else if (mode === 'period')
-        cmd.push('--range-period', req.range_period ?? '1y');
-    else if (mode === 'dates') {
-        if (req.range_start)
-            cmd.push('--from', req.range_start);
-        if (req.range_end)
-            cmd.push('--to', req.range_end);
-    }
-    if (req.use_cache === false)
-        cmd.push('--no-cache');
-    if (req.strategy)
-        cmd.push('--strategy', req.strategy);
-    return cmd;
 }
 /**
  * In-memory map of active runs. Sessions are kept for 10 minutes after exit
@@ -292,7 +265,7 @@ backtest.post('/backtest/run/start', async (c) => {
         return c.json({ error: `Invalid session: ${req.session}` }, 400);
     }
     const period = req.period ?? '1m';
-    if (!(period in TIMEFRAME_MAP)) {
+    if (!Object.hasOwn(TIMEFRAME_MAP, period)) {
         return c.json({ error: `Invalid period: ${period}` }, 400);
     }
     if (req.source !== 'yahoo' && req.source !== 'etoro' && req.source !== 'mt5') {
@@ -303,6 +276,12 @@ backtest.post('/backtest/run/start', async (c) => {
     const strategyError = validateStrategyScript(s.workspaceRoot, req.strategy);
     if (strategyError)
         return c.json({ error: strategyError }, 400);
+    try {
+        await preparePineBacktest(req);
+    }
+    catch (error) {
+        return c.json({ error: `Invalid Pine backtest: ${error.message}` }, 400);
+    }
     const cwd = backendCwd();
     const cmd = buildCmd(req, s.workspaceRoot);
     const runId = generateRunId();

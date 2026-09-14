@@ -15,10 +15,10 @@ import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parse as parseToml } from 'smol-toml';
 import { CandleCache } from '@arpabox/core';
-import { makeRunPine } from '@arpabox/tradingview';
 import { getSettings } from '../config.js';
 import { credentialsConfigPath, loadMergedWorkspaceConfig } from '../config-files.js';
 import { bridgeCall, getTerminalManager } from '../mt5/index.js';
+import { createPineSimulation, resolvePineRuntimeMetadata, type PineRuntimeMetadata, type SimulationSymbolMetadata } from './pine-simulation.js';
 
 const simulator = new Hono();
 
@@ -402,10 +402,12 @@ interface SimReq {
   session?: string;
   use_cache?: boolean;
   strategy_inputs?: Record<string, unknown>;
+  symbol_metadata?: SimulationSymbolMetadata;
+  pine_runtime?: PineRuntimeMetadata;
 }
 
 const SAFE_SYMBOL = /^[\w.\-/=^]+$/;
-const SAFE_SCRIPT = /^[\w\-.]+\.js$/;
+const SAFE_SCRIPT = /^[\w\-.]+\.(?:pine|js)$/;
 
 simulator.post('/simulator/run', async (c) => {
   const req = await c.req.json<SimReq>();
@@ -419,19 +421,30 @@ simulator.post('/simulator/run', async (c) => {
     return c.json({ error: 'Invalid or missing symbol' }, 400);
   }
   const period = req.period ?? '1H';
-  if (req.source === 'yahoo' && !(period in TF_TO_YAHOO)) {
+  if (req.source === 'yahoo' && !Object.hasOwn(TF_TO_YAHOO, period)) {
     return c.json({ error: `Invalid period: ${period}` }, 400);
   }
-  if (req.source === 'etoro' && !(period in TF_TO_ETORO)) {
+  if (req.source === 'etoro' && !Object.hasOwn(TF_TO_ETORO, period)) {
     return c.json({ error: `Invalid period: ${period}` }, 400);
   }
-  if (req.source === 'mt5' && !(period in TF_TO_MT5)) {
+  if (req.source === 'mt5' && !Object.hasOwn(TF_TO_MT5, period)) {
     return c.json({ error: `Invalid period: ${period}` }, 400);
   }
   const count = Math.min(Math.max(req.count ?? 1000, 1), 5000);
 
   if (req.strategy && !SAFE_SCRIPT.test(req.strategy)) {
     return c.json({ error: `Invalid strategy file: ${req.strategy}` }, 400);
+  }
+
+  let bot: Awaited<ReturnType<typeof createPineSimulation>> | undefined;
+  let pineRuntime: PineRuntimeMetadata;
+  try {
+    pineRuntime = resolvePineRuntimeMetadata(period, req.capital, req.pine_runtime, req.symbol_metadata);
+    if (req.strategy) {
+      bot = await createPineSimulation({ ...req, strategy: req.strategy, period });
+    }
+  } catch (error) {
+    return c.json({ error: `Invalid Pine simulation: ${(error as Error).message}` }, 400);
   }
 
   try {
@@ -446,7 +459,7 @@ simulator.post('/simulator/run', async (c) => {
     }
     candles.sort((a, b) => a.t.localeCompare(b.t));
 
-    const initialCapital = req.capital ?? 10_000;
+    const initialCapital = bot?.initialCapital ?? pineRuntime.initialCapital!;
 
     // Manual mode: no strategy — return raw candles, empty trades/summary.
     if (!req.strategy) {
@@ -461,6 +474,7 @@ simulator.post('/simulator/run', async (c) => {
         candles,
         bars,
         trades: [],
+        pine_runtime: pineRuntime,
         summary: {
           total_trades: 0, won: 0, lost: 0, win_rate: 0,
           pnl: 0, profit_factor: 0, max_drawdown: 0,
@@ -469,14 +483,14 @@ simulator.post('/simulator/run', async (c) => {
     }
 
     // Bot mode: run Pine strategy in-process via the TradingView adapter.
-    const runPine = makeRunPine(req.strategy);
     const candleDicts = candles.map((cd) => ({
       o: cd.o, h: cd.h, l: cd.l, c: cd.c, v: cd.v, t: cd.t,
     }));
-    const pineResult = runPine(candleDicts);
+    const pineResult = bot!.runPine(candleDicts);
     const rawTrades = pineResult.trades as Array<{
       direction: number; entryPrice: number; entryBar: number;
-      exitPrice: number; exitBar: number; pnl: number; slPrice: number;
+      exitPrice: number; exitBar: number; pnl: number; slPrice: number; qty?: number; commission?: number; exitReason?: string;
+      point_value?: number; risk_amount?: number;
     }>;
     const trades = rawTrades.map((t, i) => ({
       id: i + 1,
@@ -488,10 +502,17 @@ simulator.post('/simulator/run', async (c) => {
       sl: t.slPrice,
       tp: null,
       pnl: t.pnl,
+      ...(typeof t.exitReason === 'string' ? { reason: t.exitReason } : {}),
+      ...(typeof t.qty === 'number' && Number.isFinite(t.qty) ? { qty: t.qty } : {}),
+      ...(typeof t.commission === 'number' && Number.isFinite(t.commission) ? { commission: t.commission } : {}),
+      ...(typeof t.point_value === 'number' && Number.isFinite(t.point_value) ? { point_value: t.point_value } : {}),
+      ...(typeof t.risk_amount === 'number' && Number.isFinite(t.risk_amount) ? { risk_amount: t.risk_amount } : {}),
       pips: 0,
     }));
 
-    const equityCurve = pineResult.equityCurve;
+    // The runtime includes initial equity before the first candle.
+    const equityCurve = pineResult.equityCurve.length === candles.length + 1
+      ? pineResult.equityCurve.slice(1) : pineResult.equityCurve;
     const bars = candles.map((_, i) => ({
       index: i,
       indicators: {},
@@ -520,6 +541,8 @@ simulator.post('/simulator/run', async (c) => {
       candles,
       bars,
       trades,
+      simulation: bot!.simulation,
+      pine_runtime: bot!.pineRuntime,
       summary: {
         total_trades: trades.length,
         won,
@@ -561,6 +584,9 @@ interface SaveReportReq {
   /** Legacy field kept for backwards compatibility with old simulator page. */
   data?: Record<string, unknown>;
   capital?: number;
+  /** Offline provenance and assumptions returned by /simulator/run. */
+  simulation?: Record<string, unknown>;
+  pine_runtime?: PineRuntimeMetadata;
 }
 
 const SAFE_RUN_ID = /^[\w.\-]+$/;
@@ -595,8 +621,13 @@ interface SimTradeIn {
   sl?: number;
   tp?: number | null;
   pnl?: number;
+  qty?: number;
+  commission?: number;
+  point_value?: number;
+  risk_amount?: number;
   pips?: number;
   status?: string;
+  reason?: string;
   sl_history?: Array<{ bar: number; price: number }>;
   tp_history?: Array<{ bar: number; price: number }>;
 }
@@ -611,6 +642,10 @@ interface CanonicalTrade {
   sl: Array<{ t: string; p: number }>;
   tp: Array<{ t: string; p: number }>;
   pnl: number;
+  qty?: number;
+  commission?: number;
+  point_value?: number;
+  risk_amount?: number;
 }
 
 function tsAt(candles: Array<{ t?: string }> | undefined, bar: number, fallback: string): string {
@@ -635,10 +670,14 @@ function normalizeTrade(t: SimTradeIn, candles: Array<{ t?: string }> | undefine
     exit: t.exit_price,
     t_in,
     t_out,
-    reason: t.status ?? 'closed',
+    reason: t.reason ?? t.status ?? 'closed',
     sl,
     tp,
     pnl: typeof t.pnl === 'number' ? t.pnl : 0,
+    ...(typeof t.qty === 'number' && Number.isFinite(t.qty) ? { qty: t.qty } : {}),
+    ...(typeof t.commission === 'number' && Number.isFinite(t.commission) ? { commission: t.commission } : {}),
+    ...(typeof t.point_value === 'number' && Number.isFinite(t.point_value) ? { point_value: t.point_value } : {}),
+    ...(typeof t.risk_amount === 'number' && Number.isFinite(t.risk_amount) ? { risk_amount: t.risk_amount } : {}),
   };
 }
 
@@ -735,13 +774,17 @@ simulator.post('/simulator/save-report', async (c) => {
   const symbol = (req.symbol ?? '').trim();
   if (symbol && !SAFE_SYMBOL.test(symbol)) return c.json({ error: `Invalid symbol: ${symbol}` }, 400);
 
+  let pineRuntime: PineRuntimeMetadata;
+  try { pineRuntime = resolvePineRuntimeMetadata(req.timeframe, req.capital, req.pine_runtime); }
+  catch (error) { return c.json({ error: `Invalid Pine report metadata: ${(error as Error).message}` }, 400); }
+
   const s = getSettings();
   const base = (s.arpaboxConfig as Record<string, Record<string, string>>).logs?.base_dir ?? 'logs';
   const runDir = resolve(s.workspaceRoot, base, source, 'backtest', runId);
   mkdirSync(runDir, { recursive: true });
 
   const dateRange = deriveDateRange(req.candles);
-  const capital = typeof req.capital === 'number' && req.capital > 0 ? req.capital : 10000;
+  const capital = pineRuntime.initialCapital!;
 
   // Normalize trades into canonical (timestamp-based) format. Open trades are skipped.
   const rawTrades = (req.trades ?? []) as SimTradeIn[];
@@ -774,6 +817,8 @@ simulator.post('/simulator/save-report', async (c) => {
           strategy_inputs: req.strategy_inputs ?? null,
         },
         ...dateRange,
+        ...(req.simulation ? { simulation: req.simulation } : {}),
+        pine_runtime: pineRuntime,
       },
       null, 2,
     ),
@@ -792,6 +837,7 @@ simulator.post('/simulator/save-report', async (c) => {
     trade_stats: tradeStats,
     symbols: symbol ? [symbol] : [],
     capital,
+    pine_runtime: pineRuntime,
     ...dateRange,
   };
   writeFileSync(resolve(runDir, 'summary.json'), JSON.stringify(topSummary, null, 2), 'utf-8');
@@ -800,6 +846,7 @@ simulator.post('/simulator/save-report', async (c) => {
   if (symbol) {
     const symDir = resolve(runDir, symbol);
     mkdirSync(symDir, { recursive: true });
+    writeFileSync(resolve(symDir, 'pine_runtime.json'), JSON.stringify(pineRuntime, null, 2), 'utf-8');
     if (req.candles) {
       writeFileSync(resolve(symDir, 'candles.json'), JSON.stringify(req.candles), 'utf-8');
     }
@@ -813,6 +860,8 @@ simulator.post('/simulator/save-report', async (c) => {
       initial_capital: capital,
       final_equity: finalEquity,
       trade_stats: tradeStats,
+      pine_runtime: pineRuntime,
+      ...(req.simulation ? { simulation: req.simulation } : {}),
     };
     writeFileSync(resolve(symDir, 'summary.json'), JSON.stringify(instSummary, null, 2), 'utf-8');
   }

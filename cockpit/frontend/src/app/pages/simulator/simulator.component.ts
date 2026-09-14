@@ -1547,18 +1547,19 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     }
 
     this.selectedIndicatorPath.set(path);
-    const cached = this.indicatorJsCache.get(path);
-    if (cached) {
-      this._initIndicatorFromJs(cached);
-    } else {
-      this.api.getPineJs(path).subscribe({
-        next: js => {
-          this.indicatorJsCache.set(path, js);
-          this._initIndicatorFromJs(js);
-        },
-        error: err => this.errorMsg.set(`Failed to load indicator: ${err.message}`),
-      });
-    }
+    this.api.getPineJs(path).subscribe({
+      next: js => {
+        if (this.selectedIndicatorPath() !== path) return;
+        this.indicatorJsCache.set(path, js);
+        this._initIndicatorFromJs(js);
+      },
+      error: err => {
+        if (this.selectedIndicatorPath() !== path) return;
+        this.pineArtifacts.set(null);
+        this.chartManager.setPineArtifacts(null);
+        this.errorMsg.set(`Failed to load indicator: ${err.message}`);
+      },
+    });
   }
 
   toggleIndicatorInputPanel(): void {
@@ -1633,12 +1634,18 @@ export class SimulatorComponent implements OnInit, OnDestroy {
     if (!candles.length) return;
 
     try {
-      const artifacts = this.pineEvaluator.evaluate(js, candles, this.indicatorInputValues());
+      const artifacts = this.pineEvaluator.evaluate(js, candles, this.indicatorInputValues(), {
+        timeframe: this.period(),
+        initialCapital: this.capital(),
+        ...result.pine_runtime,
+      });
       this.pineArtifacts.set(artifacts);
       if (this.pineVisible()) {
         this.chartManager.setPineArtifacts(artifacts);
       }
     } catch (err) {
+      this.pineArtifacts.set(null);
+      this.chartManager.setPineArtifacts(null);
       this.errorMsg.set(`Pine evaluation error: ${err}`);
     }
   }

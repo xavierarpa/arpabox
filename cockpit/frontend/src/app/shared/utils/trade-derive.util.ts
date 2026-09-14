@@ -1,4 +1,4 @@
-import { BacktestTrade, Candle, DerivedTrade } from '../models/backtest.models';
+import type { BacktestTrade, Candle, DerivedTrade } from '../models/backtest.models';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -40,17 +40,26 @@ export function deriveTrade(
   const dirSign = t.dir === 'LONG' ? 1 : -1;
   const slInitial = t.sl.length > 0 ? t.sl[0].p : 0;
   const slFinal = t.sl.length > 0 ? t.sl[t.sl.length - 1].p : 0;
-  const risk = Math.abs(t.entry - slInitial);
-  const lot = risk > 0 ? (initialCapital * 0.01) / risk : 0;
-  const pnl = (t.exit - t.entry) * dirSign * lot;
-  const rMultiple = risk > 0 ? ((t.exit - t.entry) * dirSign) / risk : 0;
+  const risk = slInitial > 0 ? Math.abs(t.entry - slInitial) : 0;
+  const quantity = t.qty;
+  const reportedQuantity = typeof quantity === 'number' && Number.isFinite(quantity) && quantity > 0;
+  const pointValue = typeof t.point_value === 'number' && Number.isFinite(t.point_value) && t.point_value > 0
+    ? t.point_value : 1;
+  const lot = reportedQuantity ? quantity : risk > 0 ? (initialCapital * 0.01) / (risk * pointValue) : 0;
+  const netPnl = t.pnl;
+  const reportedPnl = typeof netPnl === 'number' && Number.isFinite(netPnl);
+  const commission = typeof t.commission === 'number' && Number.isFinite(t.commission) ? t.commission : 0;
+  const pnl = reportedPnl ? netPnl : (t.exit - t.entry) * dirSign * lot * pointValue - commission;
+  const recordedRisk = typeof t.risk_amount === 'number' && Number.isFinite(t.risk_amount) && t.risk_amount > 0
+    ? t.risk_amount : reportedQuantity ? risk * lot * pointValue : 0;
+  const rMultiple = recordedRisk > 0 ? pnl / recordedRisk
+    : risk > 0 ? ((t.exit - t.entry) * dirSign) / risk : 0;
 
   const tpInitial = t.tp.length > 0 ? t.tp[0].p : 0;
   const slCount = t.sl.length;
   const tpCount = t.tp.length;
 
   const { mae, mfe } = computeMaeMfe(t, risk, dirSign, candles);
-  const riskPips = risk * 10000; // standard pip conversion
   // Planned R:R from TP; fallback to realized R:R from exit
   const rrRatio = tpInitial && risk > 0
     ? Math.abs(tpInitial - t.entry) / risk
@@ -82,6 +91,8 @@ export function deriveTrade(
   return {
     ...t,
     pnl,
+    pnl_source: reportedPnl ? 'reported' : 'estimated',
+    quantity_source: reportedQuantity ? 'reported' : 'estimated',
     r_multiple: rMultiple,
     sl_initial: slInitial,
     sl_final: slFinal,
@@ -90,7 +101,7 @@ export function deriveTrade(
     tp_count: tpCount,
     mae,
     mfe,
-    risk_pips: riskPips,
+    risk_price: risk,
     rr_ratio: rrRatio,
     entry_date: entryDate,
     exit_date: exitDate,

@@ -38,10 +38,10 @@ interface CandleDict {
   o: number; h: number; l: number; c: number; v?: number; t: number | string;
 }
 
-interface PineRuntimeCtor {
+export interface PineRuntimeCtor {
   new (
     settings: { indicator: string; inputs: unknown[]; styles: unknown[] },
-    opts?: { strategyMode?: boolean; initialCapital?: number; pointValue?: number },
+    opts?: { strategyMode?: boolean; initialCapital?: number; pointValue?: number; minTick?: number; timezone?: string; timeframe?: string },
   ): {
     run(
       candles: Array<{ time: number; open: number; high: number; low: number; close: number; volume?: number }>,
@@ -53,6 +53,8 @@ interface PineRuntimeCtor {
     };
     strategy: {
       getState(): { pendingEntries: Record<string, unknown> };
+      configure?: (options: Record<string, unknown>) => void;
+      readonly equity?: number;
     };
   };
 }
@@ -67,6 +69,17 @@ export interface RunPineOptions {
   initialCapital?: number;
   pointValue?: number;
   inputOverrides?: Record<string, unknown>;
+  minTick?: number;
+  timezone?: string;
+  timeframe?: string;
+}
+
+/** Inject a freshly compiled source and its exact runtime without package cycles. */
+export interface PineSimulationModule {
+  PineRuntime: PineRuntimeCtor;
+  pineMain: (rt: unknown) => void;
+  settings: { indicator: string; inputs: unknown[]; styles: unknown[] };
+  strategyOptions: Record<string, unknown>;
 }
 
 export interface RunPineControlOptions {
@@ -116,8 +129,9 @@ function applyInputOverrides(inputs: unknown[], overrides?: Record<string, unkno
     if (!input || typeof input !== 'object') return input;
     const row = input as Record<string, unknown>;
     const key = typeof row['key'] === 'string' ? row['key'] : '';
+    const variable = typeof row['var'] === 'string' ? row['var'] : '';
     const title = typeof row['title'] === 'string' ? row['title'] : '';
-    const value = key in overrides ? overrides[key] : title in overrides ? overrides[title] : undefined;
+    const value = key in overrides ? overrides[key] : variable in overrides ? overrides[variable] : title in overrides ? overrides[title] : undefined;
     return value === undefined ? row : { ...row, value };
   });
 }
@@ -128,10 +142,16 @@ function applyInputOverrides(inputs: unknown[], overrides?: Record<string, unkno
  * @param strategyFile - filename inside `scripts/pines/js/`, e.g.
  *   `ArpaBox_Strategy.js`. Defaults to the canonical ArpaBox strategy.
  */
-export function makeRunPine(strategyFile = 'ArpaBox_Strategy.js', options: RunPineOptions = {}): PineEngineRunFn {
-  const scriptsDir = resolveScriptsDir();
-  const runtimeMod = require(`${scriptsDir}/pine-runtime.js`) as { PineRuntime: PineRuntimeCtor };
-  const strategyMod = require(resolveStrategyPath(scriptsDir, strategyFile)) as StrategyModule;
+export function makeRunPine(
+  strategyFile = 'ArpaBox_Strategy.js',
+  options: RunPineOptions = {},
+  compiled?: PineSimulationModule,
+): PineEngineRunFn {
+  const scriptsDir = compiled ? '' : resolveScriptsDir();
+  const runtimeMod = compiled ?? require(`${scriptsDir}/pine-runtime.js`) as { PineRuntime: PineRuntimeCtor };
+  const strategyMod: StrategyModule = compiled
+    ? { pineMain: compiled.pineMain, PINE_SETTINGS: compiled.settings, PINE_DECL_KIND: 'strategy' }
+    : require(resolveStrategyPath(scriptsDir, strategyFile)) as StrategyModule;
   if (strategyMod.PINE_DECL_KIND !== 'strategy') {
     throw new Error(`Pine script ${strategyFile} is ${strategyMod.PINE_DECL_KIND ?? 'untyped'}, not strategy.`);
   }
@@ -151,22 +171,56 @@ export function makeRunPine(strategyFile = 'ArpaBox_Strategy.js', options: RunPi
     // strategyMode=true tells the Strategy to actually record entries/exits
     // when pine2js-generated code calls strategy.entry/exit/close.
     // Without this flag, every backtest produces 0 trades.
-    const rt = new runtimeMod.PineRuntime(settings, {
+    const cloneRecord = (value: unknown): unknown => value && typeof value === 'object' ? { ...value } : value;
+    const runtimeSettings = compiled ? {
+      ...settings, inputs: settings.inputs.map(cloneRecord), styles: settings.styles.map(cloneRecord),
+    } : settings;
+    const rt = new runtimeMod.PineRuntime(runtimeSettings, {
       strategyMode: true,
       initialCapital: options.initialCapital,
       pointValue: options.pointValue,
+      minTick: options.minTick,
+      timezone: options.timezone,
+      timeframe: options.timeframe,
     });
+    if (compiled) rt.strategy.configure?.(compiled.strategyOptions);
     const candles = (candleDicts as unknown as CandleDict[]).map(c => ({
-      time: typeof c.t === 'string' ? Date.parse(c.t) / 1000 : c.t,
+      time: typeof c.t === 'string' ? (compiled ? Date.parse(c.t) : Date.parse(c.t) / 1000) : c.t,
       open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v,
     }));
+    if (compiled && candles.some((c, i) => ![c.time, c.open, c.high, c.low, c.close].every(Number.isFinite)
+      || c.high < Math.max(c.open, c.close, c.low) || c.low > Math.min(c.open, c.close)
+      || (i > 0 && c.time <= candles[i - 1].time))) {
+      throw new Error('Invalid candle data: expected finite OHLC prices and strictly increasing timestamps.');
+    }
     const result = rt.run(candles, strategyMod.pineMain);
     const pendingEntries = Object.keys(rt.strategy.getState().pendingEntries);
+    const equityCurve = compiled ? [...result.equityCurve] : result.equityCurve;
+    // run() liquidates after the final bar sample; include the actual closing fees.
+    if (compiled && equityCurve.length && Number.isFinite(rt.strategy.equity)) {
+      equityCurve[equityCurve.length - 1] = rt.strategy.equity!;
+    }
+    const trades = compiled && typeof options.pointValue === 'number' && Number.isFinite(options.pointValue) && options.pointValue > 0
+      ? result.trades.map(raw => {
+        if (!raw || typeof raw !== 'object') return raw;
+        const trade = raw as Record<string, unknown>;
+        const pointValue = options.pointValue!;
+        const stopDistance = typeof trade.entryPrice === 'number' && typeof trade.originalSl === 'number'
+          && trade.originalSl !== 0 && (trade.direction === 1 || trade.direction === -1)
+          ? (trade.entryPrice - trade.originalSl) * trade.direction : NaN;
+        const riskAmount = typeof trade.qty === 'number' && trade.qty > 0 && stopDistance >= 0
+          ? stopDistance * trade.qty * pointValue : NaN;
+        return {
+          ...trade,
+          point_value: pointValue,
+          ...(Number.isFinite(riskAmount) ? { risk_amount: riskAmount } : {}),
+        };
+      }) : result.trades;
     return {
       strategyState: result.strategyState,
       pendingEntries,
-      trades: result.trades,
-      equityCurve: result.equityCurve,
+      trades,
+      equityCurve,
     };
   };
 }

@@ -1,77 +1,113 @@
-<h1>Dashboard</h1>
+<header class="page-header">
+  <div>
+    <p class="eyebrow">Trading operations</p>
+    <h1>Dashboard</h1>
+    <p class="muted">Accounts, autonomous sessions and delivery health. Backtest results belong in Tester.</p>
+  </div>
+  <button mat-stroked-button (click)="operations.reload()" [disabled]="operations.isLoading()">
+    <mat-icon>refresh</mat-icon>Refresh
+  </button>
+</header>
 
-<!-- Quick Actions -->
-<section class="quick-actions">
-  <a mat-stroked-button routerLink="/logs" class="action-card">
-    <mat-icon>assessment</mat-icon>
-    <span>Browse Logs</span>
-  </a>
-  <a mat-stroked-button routerLink="/run" class="action-card">
-    <mat-icon>science</mat-icon>
-    <span>New Backtest</span>
-  </a>
-  <a mat-stroked-button routerLink="/tools" class="action-card">
-    <mat-icon>build</mat-icon>
-    <span>Pine Tools</span>
-  </a>
-  <a mat-stroked-button routerLink="/config" class="action-card">
-    <mat-icon>settings</mat-icon>
-    <span>Edit Config</span>
-  </a>
-</section>
+<nav class="quick-actions" aria-label="Trading workflow">
+  <a mat-stroked-button routerLink="/accounts"><mat-icon>account_balance</mat-icon>Accounts</a>
+  <a mat-flat-button routerLink="/operate"><mat-icon>play_circle</mat-icon>Operate</a>
+  <a mat-stroked-button routerLink="/pines"><mat-icon>code</mat-icon>Pines</a>
+  <a mat-stroked-button routerLink="/alerts"><mat-icon>notifications</mat-icon>Alerts</a>
+  <a mat-stroked-button routerLink="/tester"><mat-icon>science</mat-icon>Tester</a>
+</nav>
 
-@if (loading()) {
-  <mat-progress-bar mode="indeterminate" />
+@if (operations.isLoading()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Refreshing operational status" />
+  <p class="muted" role="status">Refreshing operational status…</p>
 }
-
-@if (error(); as err) {
-  <div class="error-banner">
-    <mat-icon>error</mat-icon>
-    {{ err }}
+@if (operations.error()) {
+  <div class="notice error" role="alert">
+    <mat-icon>cloud_off</mat-icon>
+    <div><strong>Operational status is unavailable.</strong><p>Session and alert health cannot be confirmed. Check the backend and retry. An unavailable dashboard does not mean broker positions are closed.</p></div>
   </div>
 }
+@if (operations.hasValue()) {
+  @let d = operations.value();
+  <p class="snapshot muted">Snapshot: {{ d.generatedAt | date:'medium' }} · Refreshes every 15 seconds · Account connectivity is not probed here.</p>
 
-@if (!loading() && data(); as d) {
-  <!-- KPI Cards -->
-  <app-kpi-cards [kpi]="d.kpi" />
+  <section class="metrics" aria-label="Operational counts">
+    <a routerLink="/accounts" class="metric"><span>Configured accounts</span><strong>{{ d.counts.accounts }}</strong><small>{{ d.counts.enabledAccounts }} enabled · not a connection check</small></a>
+    <a routerLink="/operate" class="metric"><span>Active sessions</span><strong>{{ d.counts.activeSessions }}</strong><small>{{ d.counts.runningSessions }} running · {{ d.counts.pausedSessions }} paused</small></a>
+    <a routerLink="/operate" class="metric" [class.attention]="d.counts.attentionSessions > 0"><span>Sessions to review</span><strong>{{ d.counts.attentionSessions }}</strong><small>{{ d.counts.interruptedSessions }} interrupted by a restart</small></a>
+    <a routerLink="/alerts" class="metric" [class.attention]="d.alerts.failingChannels.length > 0"><span>Unread alerts</span><strong>{{ d.counts.unreadAlerts }}</strong><small>{{ d.alerts.failingChannels.length }} external channels failing</small></a>
+  </section>
 
-  <!-- Platform Overview + Best/Worst -->
-  <app-platform-overview
-    [platforms]="d.platforms"
-    [bestRun]="d.best_run"
-    [worstRun]="d.worst_run"
-  />
-
-  <!-- P&L Chart -->
-  @if (d.recent_runs.length > 1) {
-    <app-pnl-sparkline [runs]="d.recent_runs" />
+  @if (d.counts.interruptedSessions > 0) {
+    <div class="notice warning" role="status">
+      <mat-icon>warning</mat-icon>
+      <div><strong>Interrupted sessions require review.</strong><p>A backend restart stops the local runner, not broker positions. Check positions in Accounts before starting another session.</p><a routerLink="/accounts">Review accounts</a></div>
+    </div>
   }
 
-  <!-- Recent Backtests Table -->
-  <app-recent-runs [runs]="d.recent_runs" />
-}
-
-<!-- System Status -->
-<mat-card class="status-card">
-  <mat-card-header>
-    <mat-card-title>System Status</mat-card-title>
-  </mat-card-header>
-  <mat-card-content>
-    <div class="status-grid">
-      <div class="status-item">
-        <span class="status-label">Backend</span>
-        @if (backendOk()) {
-          <span class="status-dot connected"></span>
-          <span>Connected</span>
-        } @else {
-          <span class="status-dot disconnected"></span>
-          <span>Disconnected</span>
-        }
-      </div>
-      <div class="status-item">
-        <span class="status-label">Config</span>
-        <span>arpabox.toml</span>
-      </div>
+  <section class="panel">
+    <div class="section-heading"><div><h2>Autonomous sessions</h2><p class="muted">Needs-review sessions appear first. A recent quote alone does not confirm execution readiness.</p></div><a routerLink="/operate">Manage sessions</a></div>
+    <div class="session-list">
+      @for (session of d.sessions; track session.id) {
+        <article class="session" [class.needs-review]="session.issues.length > 0">
+          <div class="session-top">
+            <div><a [routerLink]="['/accounts', session.accountId]">{{ session.accountLabel }}</a><span class="muted"> · {{ session.platform }} · {{ session.environment }}</span></div>
+            <span class="badge" [class.warning]="session.issues.length > 0">{{ session.interrupted ? 'interrupted' : session.status }}</span>
+          </div>
+          <div class="strategy">{{ session.strategyFile }} <span class="muted">· {{ session.timeframe }} · {{ session.instruments.join(', ') }}</span></div>
+          <div class="muted small">Session {{ session.id }} @if (session.startedAt) { · Started {{ session.startedAt | date:'short' }} }</div>
+          @if (session.active) {
+            <p class="small">Quotes: {{ session.quoteState }} @if (session.lastTickAt) { · Last received {{ session.lastTickAt | date:'medium' }} }</p>
+          } @else if (session.stoppedAt) {
+            <p class="muted small">Stopped {{ session.stoppedAt | date:'short' }} · This is not a broker position check.</p>
+          }
+          @for (issue of session.issues; track $index) {
+            <p class="issue"><mat-icon>warning</mat-icon>{{ issue }}</p>
+          }
+        </article>
+      } @empty {
+        <div class="empty-state"><mat-icon>monitor_heart</mat-icon><h3>No autonomous sessions</h3><p>Configure an account, validate a Pine strategy in Tester, then start a supported session in Operate.</p><a mat-stroked-button routerLink="/operate">Open Operate</a></div>
+      }
     </div>
-  </mat-card-content>
-</mat-card>
+  </section>
+
+  <div class="two-column">
+    <section class="panel">
+      <div class="section-heading"><h2>Account inventory</h2><a routerLink="/accounts">Manage accounts</a></div>
+      <p class="muted">No mixed-currency balance or P&amp;L totals. View each account for broker balances and positions.</p>
+      @for (account of d.accounts; track account.id) {
+        <a [routerLink]="['/accounts', account.id]" class="account-row">
+          <div><strong>{{ account.label }}</strong><small>{{ account.platform }} · {{ account.environment }} · {{ account.id }}</small></div>
+          <div class="account-state"><span>{{ account.enabled ? 'Enabled' : 'Disabled' }}</span><small>{{ account.activeSessions }} active sessions</small>@if (account.externalEaActive) { <small>External EA configured</small> }</div>
+        </a>
+      } @empty {
+        <p class="muted">No accounts configured. <a routerLink="/accounts">Add an account</a> to begin.</p>
+      }
+    </section>
+    <section class="panel">
+      <div class="section-heading"><h2>Alert delivery</h2><a routerLink="/alerts">Open Alerts</a></div>
+      <p>{{ d.alerts.enabledChannels }} of {{ d.alerts.externalChannels }} external channels enabled.</p>
+      <p class="muted">The in-app audit feed records emitted events. External delivery requires an enabled channel and event subscription. No backend can report its own complete outage without an external monitor.</p>
+      @if (d.alerts.enabledChannels === 0) {
+        <p class="issue"><mat-icon>notifications_off</mat-icon>No external notifications enabled. Configure and test a channel in Alerts.</p>
+      }
+      @for (channel of d.alerts.failingChannels; track channel.id) {
+        <div class="notice warning"><div><strong>{{ channel.name }} · {{ channel.enabled ? 'failing' : 'disabled' }}</strong><p>{{ channel.lastError || 'Delivery failed. Test the channel before relying on it.' }}</p></div></div>
+      }
+      @for (entry of d.alerts.recent; track entry.id) {
+        <a routerLink="/alerts" class="alert-row"><div><strong>{{ entry.title }}</strong><small>{{ entry.severity }} · {{ entry.eventDefId }} · {{ entry.createdAt | date:'short' }}</small></div><span class="small">{{ entry.read ? 'Read' : 'Unread' }}</span></a>
+      } @empty {
+        <p class="muted">No recorded alerts in the recent feed. This does not prove that all services are healthy.</p>
+      }
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>Platform support</h2>
+    <div class="platform-grid">
+      @for (platform of d.platforms; track platform.id) {
+        <article><h3>{{ platform.name }}</h3><span class="badge">{{ platform.execution === 'supported' ? 'Conditional autonomous execution' : platform.execution === 'tools-only' ? 'Pine tooling only' : 'No autonomous execution' }}</span><p class="muted">{{ platform.detail }}</p></article>
+      }
+    </div>
+  </section>
+}

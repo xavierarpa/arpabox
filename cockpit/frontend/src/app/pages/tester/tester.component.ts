@@ -661,11 +661,11 @@ export class TesterComponent implements OnInit {
     { id: 'bot', label: 'Bot', description: 'Pine strategy script',
       icon: 'smart_toy', enabled: true },
     { id: 'agent', label: 'Agent', description: 'LLM decides per bar',
-      icon: 'psychology', enabled: false, badge: 'Soon',
-      help: 'Needs an LLM provider + prompt template and a /api/run/decision endpoint. Tracked in TESTER_TODO P2.' },
+      icon: 'psychology', enabled: false, badge: 'Not implemented',
+      help: 'Unavailable: requires an LLM provider, prompt template and a validated decision endpoint.' },
     { id: 'ml', label: 'Machine Learning', description: 'Trained model',
-      icon: 'memory', enabled: false, badge: 'Soon',
-      help: 'Needs a model artifact picker and an inference endpoint. Tracked in TESTER_TODO P2.' },
+      icon: 'memory', enabled: false, badge: 'Not implemented',
+      help: 'Unavailable: requires a trained model, an artifact picker and a validated inference endpoint.' },
   ];
 
   // Step 2 — source

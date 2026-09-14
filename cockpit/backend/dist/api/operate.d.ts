@@ -5,8 +5,7 @@
  * the chosen account; whether those orders hit a demo or real broker is a
  * property of the account itself, not a per-session toggle.
  *
- * The actual trading engine (live ticks → candles → strategy → orders) is not
- * wired here yet. This module provides the full control surface around it:
+ * The live engine is controlled through this module:
  * lifecycle endpoints (start / pause / resume / stop / flatten), risk hot-edit,
  * persistence to logs/operate/index.json, and cockpit-restart rescue.
  */
@@ -47,15 +46,30 @@ export interface OperateSessionSummary {
      */
     lastTickAt?: number;
     /**
-     * `true` when the session was stopped with `flatten=true`. The actual
-     * position-flattening happens once the OrderRouter exists; for now the flag
-     * is recorded so the engine can act on it on first start-up.
+     * Records the requested action, not its success. Failed flatten leaves the
+     * session in error with reconciliationRequired=true.
      */
     flattenRequested?: boolean;
     /** SHA-256 of the strategy file content captured at session start. */
     strategyHash?: string;
+    /** SHA-256 of the freshly generated strategy code, not a disk JS file. */
+    strategyCodeHash?: string;
+    /** Exact runtime module shared by the compiler output and live runner. */
+    strategyRuntimePath?: string;
     /** Set transiently on every GET when the on-disk file differs from `strategyHash`. */
     strategyDrift?: boolean;
+    /** Only v1 sessions have broker-verifiable ownership tokens. */
+    ownershipVersion?: 1;
+    brokerIdentity?: {
+        login: number;
+        server: string;
+    };
+    platform?: 'mt5' | 'etoro';
+    environment?: string;
+    accountCurrency?: string;
+    /** Blocks new sessions until broker exposure has been reconciled. */
+    reconciliationRequired?: boolean;
+    metricsUpdatedAt?: string;
 }
 export interface CreateOperateSessionBody {
     accountId: string;
@@ -68,4 +82,5 @@ export interface StopOperateSessionBody {
     flatten?: boolean;
 }
 declare const operate: Hono<import("hono/types").BlankEnv, import("hono/types").BlankSchema, "/">;
+export declare function listOperateSessions(): OperateSessionSummary[];
 export default operate;

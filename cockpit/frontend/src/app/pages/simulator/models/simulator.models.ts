@@ -74,6 +74,7 @@ export interface SimulatorRunResponse {
   bars: SimulatorBar[];
   trades: SimulatorTrade[];
   summary: SimulatorSummary;
+  pine_runtime?: PineRuntimeMetadata;
 }
 
 export interface LiveSimulatorTrade extends SimulatorTrade {
@@ -118,3 +119,4 @@ export interface TradeOrder {
   tp: number | null;
   riskPct: number;
 }
+import { PineRuntimeMetadata } from '../../../shared/models/backtest.models';

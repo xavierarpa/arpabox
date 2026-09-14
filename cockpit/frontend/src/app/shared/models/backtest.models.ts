@@ -1,5 +1,13 @@
 /** Backtest report data models — derived from summary.json + trades.jsonl */
 
+export interface PineRuntimeMetadata {
+  timeframe?: string;
+  initialCapital?: number;
+  minTick?: number;
+  pointValue?: number;
+  timezone?: string;
+}
+
 export interface BacktestSummary {
   instruments: number;
   period: string;
@@ -54,6 +62,11 @@ export interface BacktestTrade {
   sl: SlMove[];
   tp: TpMove[];
   symbol: string;
+  pnl?: number;
+  qty?: number;
+  point_value?: number;
+  commission?: number;
+  risk_amount?: number;
 }
 
 /** Minimal candle for MAE/MFE computation */
@@ -68,6 +81,8 @@ export interface Candle {
 /** Derived trade fields computed on read */
 export interface DerivedTrade extends BacktestTrade {
   pnl: number;
+  pnl_source: 'reported' | 'estimated';
+  quantity_source: 'reported' | 'estimated';
   r_multiple: number;
   sl_initial: number;
   sl_final: number;
@@ -76,7 +91,7 @@ export interface DerivedTrade extends BacktestTrade {
   tp_count: number;
   mae: number;
   mfe: number;
-  risk_pips: number;
+  risk_price: number;
   rr_ratio: number;
   entry_date: string;
   exit_date: string;

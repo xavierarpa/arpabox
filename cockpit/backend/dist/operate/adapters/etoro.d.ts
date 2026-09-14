@@ -12,6 +12,7 @@
  */
 import type { BrokerCapabilities, BrokerPosition, ClosePositionRequest, OrderRequest, OrderResult, OrderRouter, QuoteSource, TickListener } from '../types.js';
 export declare class EtoroQuoteSource implements QuoteSource {
+    getCandles(): Promise<never>;
     start(): Promise<void>;
     stop(): Promise<void>;
     onTick(_listener: TickListener): () => void;
@@ -21,6 +22,7 @@ export declare class EtoroQuoteSource implements QuoteSource {
 export declare class EtoroOrderRouter implements OrderRouter {
     getCapabilities(): Promise<BrokerCapabilities>;
     getPositions(): Promise<BrokerPosition[]>;
+    getClosedTrades(): Promise<never>;
     openOrder(_request: OrderRequest): Promise<OrderResult>;
     modifyStop(): Promise<void>;
     closePosition(_request: ClosePositionRequest): Promise<OrderResult>;
@@ -29,5 +31,7 @@ export declare class EtoroOrderRouter implements OrderRouter {
         failed: number;
     }>;
     getRealizedPnlToday(): Promise<number>;
+    getRealizedPnl(): Promise<number>;
+    getRiskSnapshot(): Promise<never>;
     getSizingContext(): Promise<null>;
 }

@@ -12,8 +12,9 @@
 //   (identical to BoxEngine "Entry Signals" logic)
 //
 // STOP LOSS
-//   Candle mode:    initial long SL  = low[1],  initial short SL = high[1]
-//   Structure mode: initial SL uses the signal box floor/ceiling and ratchets
+//   Every entry starts with a protective SL at the signal box floor/ceiling.
+//   After fill, candle mode uses low[1] for longs and high[1] for shorts.
+//   Structure mode keeps the signal box floor/ceiling and ratchets
 //                   on each new same-direction box.
 //   Optional candle trailing only tightens the stop in the favorable direction.
 //
@@ -54,7 +55,7 @@ var string BX_CONFIRM_LINE_STYLE = line.style_solid
 GRP_STRAT = "▸ Strategy"
 i_showEntryShapes = input.bool(true, "Show Entry Markers", group=GRP_STRAT)
 i_compactChartAnnotations = input.bool(true, "Compact Chart Annotations", group=GRP_STRAT, tooltip="Reduce overlapping by hiding TradingView order comments and moving custom labels above/below bars.")
-i_slMode = input.string("SL By Box", "SL Mode", group=GRP_STRAT, options=["No SL", "SL By Box", "SL By Bar"], tooltip="No SL = do not place any stop loss.\nSL By Box = use the signal box floor/ceiling and ratchet on each new same-direction box.\nSL By Bar = use the bar-based stop and trailing path.")
+i_slMode = input.string("SL By Box", "SL Mode", group=GRP_STRAT, options=["SL By Box", "SL By Bar"], tooltip="Every entry starts protected at the signal box extreme.\nSL By Box = use the signal box floor/ceiling and ratchet on each new same-direction box.\nSL By Bar = apply the signal-bar wick after fill and keep the bar-based trailing path.")
 i_tpMode = input.string("TP By Break Box", "TP Mode", group=GRP_STRAT, options=["No TP", "TP By Break Box", "TP By Own Structure High Line"], tooltip="No TP = disable take profit behavior.\nTP By Break Box = exit at the opposite edge of the signal box.\nTP By Own Structure High Line = use the green structure-high line painted for that entry structure once it appears.")
 i_tpPartial = input.bool(false, "TP Partial", group=GRP_STRAT, tooltip="Close a percentage of the current remaining position on each qualifying TP event for the selected TP Mode.")
 i_partialClosePctOnBreak = input.int(50, "TP Partial %", group=GRP_STRAT, minval=1, maxval=100, tooltip="Percentage of the current remaining position to close on each TP Partial event. Example: 50% means 100 -> 50 -> 25 -> 12.5.")
@@ -1136,6 +1137,7 @@ if bx_entrySignalUp and bx_canAttemptEntry
     bx_entryOrderSeq += 1
     entryId = "Long " + str.tostring(bx_entryOrderSeq)
     strategy.entry(entryId, strategy.long, comment=entryLongComment)
+    strategy.exit(entryId + " Exit", from_entry=entryId, stop=bx_bottom, comment=i_compactChartAnnotations ? "" : "Initial SL")
     array.push(bx_entryIds, entryId)
     array.push(bx_entryDirs, DIR_UP)
     array.push(bx_entrySignalBars, bar_index)
@@ -1147,6 +1149,7 @@ if bx_entrySignalDn and bx_canAttemptEntry
     bx_entryOrderSeq += 1
     entryId = "Short " + str.tostring(bx_entryOrderSeq)
     strategy.entry(entryId, strategy.short, comment=entryShortComment)
+    strategy.exit(entryId + " Exit", from_entry=entryId, stop=bx_top, comment=i_compactChartAnnotations ? "" : "Initial SL")
     array.push(bx_entryIds, entryId)
     array.push(bx_entryDirs, DIR_DOWN)
     array.push(bx_entrySignalBars, bar_index)
@@ -1154,7 +1157,8 @@ if bx_entrySignalDn and bx_canAttemptEntry
     array.push(bx_entryGreenStartLevels, na)
     bx_entryAttempts += 1
 
-// Attach the initial SL only after the new trade actually fills.
+// After fill, apply the selected SL management and attach the TP.
+// The matching exit already protects the entry at the signal box extreme.
 // Candle mode uses the prior bar wick.
 // Structure mode uses the prior bar's box floor/ceiling from the signal bar.
 // TP mode can use the opposite edge of the signal box or the structure-high line once it is painted.

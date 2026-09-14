@@ -16,6 +16,9 @@ export interface LifecycleEvent {
     ts: string;
     phase: 'starting' | 'running' | 'paused' | 'resumed' | 'stopping' | 'stopped' | 'error';
     reason?: string;
+    strategyHash?: string;
+    strategyCodeHash?: string;
+    strategyRuntimePath?: string;
 }
 export interface SignalEvent {
     category: 'signal';
@@ -43,10 +46,13 @@ export interface PositionEvent {
     ts: string;
     instrument: string;
     brokerOrderId: string;
-    action: 'opened' | 'closed' | 'sl-modified' | 'tp-modified';
+    action: 'opened' | 'closed' | 'partially-closed' | 'sl-modified' | 'tp-modified';
     entryPrice?: number;
     exitPrice?: number;
     pnl?: number;
+    stopLoss?: number;
+    takeProfit?: number | null;
+    closedVolume?: number;
 }
 export interface StateEvent {
     category: 'state';
@@ -57,6 +63,7 @@ export interface StateEvent {
     openPositions: number;
     ordersSent: number;
     signalsTaken: number;
+    accountCurrency?: string;
 }
 export interface ErrorEvent {
     category: 'error';
@@ -69,7 +76,6 @@ export interface ErrorEvent {
 export type OperateEvent = LifecycleEvent | SignalEvent | OrderEvent | PositionEvent | StateEvent | ErrorEvent;
 export declare class EventsWriter {
     private readonly path;
-    private stream;
     constructor(platform: string, environment: string, accountId: string, sessionId: string);
     getPath(): string;
     write(event: OperateEvent): void;

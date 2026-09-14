@@ -32,9 +32,9 @@ export async function sendTelegram(channel, event) {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) {
-        const txt = await res.text().catch(() => '');
-        throw new Error(`Telegram HTTP ${res.status}: ${txt.slice(0, 200)}`);
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json.ok !== true) {
+        throw new Error(`Telegram HTTP ${res.status}: ${json.description?.slice(0, 200) ?? 'Delivery was not confirmed'}`);
     }
 }
 /**

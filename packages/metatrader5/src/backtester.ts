@@ -64,6 +64,7 @@ export async function runBacktest(
   };
 
   const pnls = btResult.trades.map((t) => {
+    if (t.pnl !== undefined) return t.pnl;
     const exit = t.exitPrice ?? t.entryPrice;
     return t.direction === 'LONG' ? exit - t.entryPrice : t.entryPrice - exit;
   });
@@ -89,7 +90,8 @@ export async function runBacktest(
 export async function backtestComparison(
   symbols: string[],
   runPine: PineEngineRunFn,
-  opts: { period?: string; count?: number; initialCapital?: number; cfg?: AppConfig } = {},
+  opts: { period?: string; count?: number; initialCapital?: number; cfg?: AppConfig;
+    runPineForSymbol?: (symbol: string) => PineEngineRunFn } = {},
 ): Promise<string> {
   const cfg = opts.cfg ?? loadConfig();
   const client = new MT5BridgeClient(MT5_BRIDGE_URL);
@@ -127,7 +129,7 @@ export async function backtestComparison(
   for (const [idx, sym] of symbols.entries()) {
     console.log(`[arpabox] progress=${idx}/${symbols.length} symbol=${sym}`);
     try {
-      const { metrics: m, monteCarlo: mc } = await runBacktest(sym, runPine, client, {
+      const { metrics: m, monteCarlo: mc } = await runBacktest(sym, opts.runPineForSymbol?.(sym) ?? runPine, client, {
         ...opts, cfg, outputDir: runDir,
       });
       rows.push(

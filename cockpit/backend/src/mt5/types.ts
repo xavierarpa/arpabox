@@ -60,6 +60,12 @@ export interface AccountInfoResponse {
   trade_allowed: boolean;
   trade_expert: boolean;
   trade_mode: number;
+  operate_protocol?: number;
+  server_time?: number;
+  utc_time?: number;
+  margin_mode?: number;
+  terminal_trade_allowed?: boolean;
+  mql_trade_allowed?: boolean;
 }
 
 export interface PositionResponse {
@@ -76,6 +82,8 @@ export interface PositionResponse {
   magic: number;
   comment: string;
   open_time: number;
+  open_time_msc?: number;
+  identifier?: number;
 }
 
 export interface OrderResponse {

@@ -5,9 +5,9 @@
  * The runner consumes only **closed** candles — that is what the Pine
  * runtime expects (it processes one bar at a time, never partial bars).
  *
- * A candle is emitted when a tick arrives whose timestamp falls into a
- * later bucket than the currently-building one, *or* when `flush()` is
- * called by the runner during shutdown.
+ * A candle is emitted when a tick arrives in a later bucket. Shutdown
+ * discards unfinished buckets. The runner uses these events as boundary
+ * notifications and fetches authoritative broker candles for evaluation.
  */
 
 import type { Candle, Tick, Timeframe } from './types.js';
@@ -22,6 +22,7 @@ interface Building {
   low: number;
   close: number;
   volume: number;
+  lastTickTime: number;
 }
 
 export class LiveCandleAggregator {
@@ -31,6 +32,7 @@ export class LiveCandleAggregator {
 
   constructor(timeframe: Timeframe) {
     this.bucketMs = TIMEFRAME_MS[timeframe];
+    if (!this.bucketMs) throw new Error(`Unsupported timeframe: ${timeframe}`);
   }
 
   onCandle(listener: CandleListener): () => void {
@@ -39,8 +41,12 @@ export class LiveCandleAggregator {
   }
 
   ingest(symbol: string, tick: Tick): void {
+    if (!Number.isFinite(tick.time) || tick.time <= 0 ||
+        !Number.isFinite(tick.price) || tick.price <= 0 ||
+        (tick.volume != null && (!Number.isFinite(tick.volume) || tick.volume < 0))) return;
     const bucket = Math.floor(tick.time / this.bucketMs) * this.bucketMs;
     const current = this.building.get(symbol);
+    if (current && tick.time <= current.lastTickTime) return;
 
     if (!current) {
       this.building.set(symbol, {
@@ -50,6 +56,7 @@ export class LiveCandleAggregator {
         low: tick.price,
         close: tick.price,
         volume: tick.volume ?? 0,
+        lastTickTime: tick.time,
       });
       return;
     }
@@ -59,6 +66,7 @@ export class LiveCandleAggregator {
       current.low = Math.min(current.low, tick.price);
       current.close = tick.price;
       current.volume += tick.volume ?? 0;
+      current.lastTickTime = tick.time;
       return;
     }
 
@@ -71,14 +79,12 @@ export class LiveCandleAggregator {
       low: tick.price,
       close: tick.price,
       volume: tick.volume ?? 0,
+      lastTickTime: tick.time,
     });
   }
 
-  /** Force-close every in-flight bucket. Used at shutdown. */
+  /** Discard unfinished bars; shutdown must never fabricate a closed candle. */
   flush(): void {
-    for (const [symbol, b] of this.building) {
-      this.emit(symbol, b);
-    }
     this.building.clear();
   }
 

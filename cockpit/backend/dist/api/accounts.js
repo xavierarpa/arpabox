@@ -8,6 +8,7 @@ import { getSettings, resetSettings } from '../config.js';
 import { credentialsConfigPath, loadMergedWorkspaceConfig, localConfigPath } from '../config-files.js';
 import { getTerminalManager } from '../mt5/manager-singleton.js';
 import { bridgeCall, bridgePost, autoConnect } from '../mt5/index.js';
+import { mt5AccountEnvironment, mt5AutomationBlockReason } from '../mt5/account-capabilities.js';
 const accounts = new Hono();
 const VALID_PLATFORMS = new Set(['etoro', 'mt5']);
 /** Credential keys whose values must never leave the backend in list/detail responses. */
@@ -1444,15 +1445,25 @@ accounts.get('/:id/info', async (c) => {
                 bridgeCall(instance, '/api/orders'),
                 bridgeCall(instance, `/api/history/deals?from=${historyFrom}`),
             ]);
-            const closedDeals = (deals ?? [])
+            if (accountInfo.login !== Number(creds.login) || accountInfo.server !== creds.server) {
+                return c.json({ error: 'Connected MT5 terminal identity does not match the selected account' }, 502);
+            }
+            const allDeals = deals ?? [];
+            // Build a map of position_id → open time from 'in' deals.
+            const openTimeByPositionId = new Map();
+            for (const d of allDeals) {
+                if ((d.entry === 'in' || d.entry === 'inout') && d.position_id) {
+                    openTimeByPositionId.set(d.position_id, d.time);
+                }
+            }
+            const closedDeals = allDeals
                 .filter((deal) => deal.entry === 'out' || deal.entry === 'inout')
                 .sort((left, right) => right.time - left.time)
                 .slice(0, 100);
-            // Detect environment from server name
-            const serverName = accountInfo.server ?? creds.server;
-            const detectedEnv = /demo/i.test(serverName) ? 'demo' : 'real';
+            const detectedEnv = mt5AccountEnvironment(accountInfo.trade_mode);
+            const environmentVerified = detectedEnv === 'demo' || detectedEnv === 'real';
             // Persist detected environment if it differs
-            if (account.environment !== detectedEnv) {
+            if (environmentVerified && account.environment !== detectedEnv) {
                 const freshData = readToml();
                 const freshSection = getAccountsSection(freshData);
                 if (freshSection[id]) {
@@ -1460,12 +1471,16 @@ accounts.get('/:id/info', async (c) => {
                     writeToml(freshData);
                 }
             }
-            // trade_allowed = false means investor (read-only) password
-            const readonly = !accountInfo.trade_allowed;
+            // Manual permission is distinct from EA/terminal automation readiness.
+            const readonly = !environmentVerified || accountInfo.trade_allowed !== true;
+            const automationReason = mt5AutomationBlockReason(accountInfo);
             return c.json({
                 platform: 'mt5',
                 environment: detectedEnv,
                 readonly,
+                environmentVerified,
+                automationAllowed: automationReason === undefined,
+                automationReason,
                 accountInfo: {
                     login: accountInfo.login,
                     balance: accountInfo.balance,
@@ -1477,6 +1492,10 @@ accounts.get('/:id/info', async (c) => {
                     server: accountInfo.server,
                     leverage: accountInfo.leverage,
                     tradeAllowed: accountInfo.trade_allowed,
+                    tradeExpert: accountInfo.trade_expert,
+                    tradeMode: accountInfo.trade_mode,
+                    terminalTradeAllowed: accountInfo.terminal_trade_allowed,
+                    mqlTradeAllowed: accountInfo.mql_trade_allowed,
                 },
                 positions: (positions ?? []).map((p) => ({
                     ticket: p.ticket,
@@ -1521,6 +1540,7 @@ accounts.get('/:id/info', async (c) => {
                     magic: deal.magic,
                     comment: deal.comment,
                     time: deal.time,
+                    timeIn: deal.position_id ? openTimeByPositionId.get(deal.position_id) : undefined,
                 })),
             });
         }

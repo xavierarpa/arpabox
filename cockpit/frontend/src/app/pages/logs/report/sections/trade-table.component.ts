@@ -48,10 +48,10 @@ export class TradeTableComponent implements OnInit {
     { key: 'sl_initial', label: 'SL', align: 'right', tooltip: 'Initial stop-loss price', format: t => t.sl_initial.toFixed(5) },
     { key: 'tp_initial', label: 'TP', align: 'right', tooltip: 'Initial take-profit price', format: t => t.tp_initial ? t.tp_initial.toFixed(5) : '—' },
     { key: 'exit', label: 'Exit', align: 'right', tooltip: 'Exit price', format: t => t.exit.toFixed(5) },
-    { key: 'lot_size', label: 'Lot', align: 'right', tooltip: 'Position size (1% risk of capital / risk in price)',
-      format: t => t.lot_size ? t.lot_size.toFixed(2) : '—' },
-    { key: 'risk_pips', label: 'Risk', align: 'right', tooltip: 'Risk in pips = |entry − SL| × 10000',
-      format: t => t.risk_pips.toFixed(1) + 'p' },
+    { key: 'lot_size', label: 'Quantity', align: 'right', tooltip: 'Reported strategy units, not necessarily broker lots. A ~ prefix marks a legacy 1%-risk estimate.',
+      format: t => t.lot_size ? (t.quantity_source === 'estimated' ? '~' : '') + t.lot_size.toFixed(4) : '—' },
+    { key: 'risk_price', label: 'SL distance', align: 'right', tooltip: 'Absolute entry-to-initial-stop distance in price units, not assumed Forex pips.',
+      format: t => t.risk_price > 0 ? t.risk_price.toFixed(5) : '—' },
     { key: 'rr_ratio', label: 'R:R', align: 'right', tooltip: 'Reward:Risk — from TP if set, otherwise realized from exit',
       format: t => t.rr_ratio ? t.rr_ratio.toFixed(2) : '—' },
     { key: 'mae', label: 'MAE', align: 'right', tooltip: 'Max Adverse Excursion — worst drawdown during trade (in R)',
@@ -60,11 +60,11 @@ export class TradeTableComponent implements OnInit {
     { key: 'mfe', label: 'MFE', align: 'right', tooltip: 'Max Favorable Excursion — best unrealized profit during trade (in R)',
       format: t => t.mfe ? t.mfe.toFixed(2) + 'R' : '—',
       colorFn: () => 'var(--ab-profit)' },
-    { key: 'pnl', label: 'P&L', align: 'right', tooltip: 'Profit/Loss in currency (1% risk per trade)',
-      format: t => (t.pnl >= 0 ? '+' : '') + t.pnl.toFixed(2),
+    { key: 'pnl', label: 'P&L', align: 'right', tooltip: 'Reported net P&L when present. A ~ prefix marks an estimate, not a recorded execution result.',
+      format: t => (t.pnl_source === 'estimated' ? '~' : '') + (t.pnl >= 0 ? '+' : '') + t.pnl.toFixed(2),
       colorFn: t => t.pnl > 0 ? 'var(--ab-profit)' : t.pnl < 0 ? 'var(--ab-loss)' : 'var(--ab-text-muted)' },
     { key: 'r_multiple', label: 'R', align: 'right', tooltip: 'R-multiple — profit normalized by initial risk',
-      format: t => t.r_multiple.toFixed(2) + 'R',
+      format: t => t.risk_price > 0 || (t.risk_amount ?? 0) > 0 ? t.r_multiple.toFixed(2) + 'R' : '—',
       colorFn: t => t.r_multiple > 0 ? 'var(--ab-profit)' : t.r_multiple < 0 ? 'var(--ab-loss)' : 'var(--ab-text-muted)' },
     { key: 'sl_count', label: 'SL Moves', align: 'center', tooltip: 'Number of stop-loss adjustments (trails, BE moves)',
       format: t => String(t.sl_count) },
@@ -164,7 +164,9 @@ export class TradeTableComponent implements OnInit {
       const saved: ColumnState[] = JSON.parse(raw);
       // Validate: keep only known keys, append any new columns
       const knownKeys = new Set(this.allColumns.map(c => c.key as string));
-      const validSaved = saved.filter(s => knownKeys.has(s.key));
+      const validSaved = saved
+        .map(s => s.key === 'risk_pips' ? { ...s, key: 'risk_price' } : s)
+        .filter(s => knownKeys.has(s.key));
       const savedKeys = new Set(validSaved.map(s => s.key));
       const missing = defaultState.filter(s => !savedKeys.has(s.key));
       return [...validSaved, ...missing];

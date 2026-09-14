@@ -5,7 +5,7 @@
  * and is gitignored. The future split into TOML + credentials.toml (per the
  * design doc) can layer on top of this without changing the public API.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { getSettings } from '../config.js';
 import { EVENT_CATALOG } from './events.js';
@@ -40,12 +40,17 @@ export function loadConfig() {
         return cache;
     const path = configPath();
     if (!existsSync(path)) {
-        cache = defaultConfig();
-        saveConfig(cache);
-        return cache;
+        const cfg = defaultConfig();
+        saveConfig(cfg);
+        return cfg;
     }
     try {
         const parsed = JSON.parse(readFileSync(path, 'utf-8'));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)
+            || (parsed.channels !== undefined && !Array.isArray(parsed.channels))
+            || (parsed.subscriptions !== undefined && !Array.isArray(parsed.subscriptions))) {
+            throw new Error('Invalid alerts configuration structure');
+        }
         // Ensure inapp channel always exists.
         if (!parsed.channels?.some(c => c.id === INAPP_CHANNEL_ID)) {
             parsed.channels = [
@@ -77,14 +82,20 @@ export function loadConfig() {
         return cache;
     }
     catch (err) {
-        console.error('[alerts] Failed to read config, using defaults:', err);
-        cache = defaultConfig();
-        return cache;
+        throw new Error('Alerts configuration could not be read. Repair the file before changing delivery settings.', { cause: err });
     }
 }
 export function saveConfig(cfg) {
-    cache = cfg;
-    writeFileSync(configPath(), JSON.stringify(cfg, null, 2), 'utf-8');
+    const path = configPath();
+    const pending = `${path}.pending`;
+    try {
+        writeFileSync(pending, JSON.stringify(cfg, null, 2), { encoding: 'utf-8', mode: 0o600 });
+        renameSync(pending, path);
+        cache = cfg;
+    }
+    finally {
+        rmSync(pending, { force: true });
+    }
 }
 export function listChannels() {
     return loadConfig().channels;
@@ -116,22 +127,21 @@ export function maskChannel(c) {
 export function upsertChannel(channel) {
     const cfg = loadConfig();
     const idx = cfg.channels.findIndex(c => c.id === channel.id);
+    const channels = [...cfg.channels];
     if (idx >= 0)
-        cfg.channels[idx] = channel;
+        channels[idx] = channel;
     else
-        cfg.channels.push(channel);
-    saveConfig(cfg);
+        channels.push(channel);
+    saveConfig({ ...cfg, channels });
 }
 export function deleteChannel(id) {
     if (id === INAPP_CHANNEL_ID)
         return false;
     const cfg = loadConfig();
-    const before = cfg.channels.length;
-    cfg.channels = cfg.channels.filter(c => c.id !== id);
-    cfg.subscriptions = cfg.subscriptions.filter(s => s.channelId !== id);
-    if (cfg.channels.length === before)
+    const channels = cfg.channels.filter(c => c.id !== id);
+    if (channels.length === cfg.channels.length)
         return false;
-    saveConfig(cfg);
+    saveConfig({ ...cfg, channels, subscriptions: cfg.subscriptions.filter(s => s.channelId !== id) });
     return true;
 }
 export function listSubscriptions() {
@@ -139,32 +149,32 @@ export function listSubscriptions() {
 }
 export function replaceSubscriptions(subs) {
     const cfg = loadConfig();
-    cfg.subscriptions = subs;
-    saveConfig(cfg);
+    saveConfig({ ...cfg, subscriptions: subs });
 }
 export function isSubscribed(eventId, channelId) {
     return loadConfig().subscriptions.some(s => s.eventId === eventId && s.channelId === channelId && s.enabled);
 }
 export function recordChannelDelivery(channelId, ok, error) {
     const cfg = loadConfig();
-    const ch = cfg.channels.find(c => c.id === channelId);
-    if (!ch)
+    const existing = cfg.channels.find(c => c.id === channelId);
+    if (!existing)
         return;
-    ch.lastDeliveryAt = new Date().toISOString();
+    const ch = { ...existing };
     if (ok) {
+        ch.lastDeliveryAt = new Date().toISOString();
         ch.status = 'ok';
         ch.failureCount = 0;
         ch.lastError = undefined;
     }
     else {
         ch.failureCount += 1;
+        ch.status = 'failing';
         ch.lastError = error;
         if (ch.failureCount >= 5) {
-            ch.status = 'failing';
             ch.enabled = false;
         }
     }
-    saveConfig(cfg);
+    upsertChannel(ch);
 }
 export function resetCache() {
     cache = null;

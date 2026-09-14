@@ -13,6 +13,9 @@
 const ETORO_NOT_SUPPORTED = 'Operate does not yet support live eToro trading. Use an MT5 account for autonomous sessions, ' +
     'or open a manual trade from the Accounts page.';
 export class EtoroQuoteSource {
+    async getCandles() {
+        throw new Error(ETORO_NOT_SUPPORTED);
+    }
     async start() {
         throw new Error(ETORO_NOT_SUPPORTED);
     }
@@ -40,7 +43,10 @@ export class EtoroOrderRouter {
         };
     }
     async getPositions() {
-        return [];
+        throw new Error(ETORO_NOT_SUPPORTED);
+    }
+    async getClosedTrades() {
+        throw new Error(ETORO_NOT_SUPPORTED);
     }
     async openOrder(_request) {
         throw new Error(ETORO_NOT_SUPPORTED);
@@ -52,10 +58,16 @@ export class EtoroOrderRouter {
         throw new Error(ETORO_NOT_SUPPORTED);
     }
     async flatten() {
-        return { closed: 0, failed: 0 };
+        throw new Error(ETORO_NOT_SUPPORTED);
     }
     async getRealizedPnlToday() {
-        return 0;
+        throw new Error(ETORO_NOT_SUPPORTED);
+    }
+    async getRealizedPnl() {
+        throw new Error(ETORO_NOT_SUPPORTED);
+    }
+    async getRiskSnapshot() {
+        throw new Error(ETORO_NOT_SUPPORTED);
     }
     async getSizingContext() {
         return null;

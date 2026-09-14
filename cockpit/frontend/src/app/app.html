@@ -32,15 +32,16 @@
         } @else {
           <a
             class="nav-item"
+            [attr.aria-label]="item.label"
             [routerLink]="item.route"
             routerLinkActive="active"
             [routerLinkActiveOptions]="{ exact: item.route === '/' }"
-            [matTooltip]="sidebarCollapsed() ? item.label + (item.showUnread && alertsUnread() > 0 ? ' (' + alertsUnread() + ' unread)' : '') : ''"
+            [matTooltip]="item.showUnread && alertsUnavailable() ? 'Alerts status unavailable' : sidebarCollapsed() ? item.label + (item.showUnread && alertsUnread() > 0 ? ' (' + alertsUnread() + ' unread)' : '') : ''"
             matTooltipPosition="right"
           >
             <span class="nav-icon-wrap">
               <mat-icon>{{ item.icon }}</mat-icon>
-              @if (item.showUnread && alertsUnread() > 0) {
+              @if (item.showUnread && (alertsUnread() > 0 || alertsUnavailable())) {
                 <span class="nav-unread-dot"></span>
               }
             </span>
@@ -90,7 +91,7 @@
   </main>
 </div>
 
-@if (realRunningCount() > 0) {
+@if (realActiveCount() > 0 || operateUnavailable()) {
   <button
     type="button"
     class="real-session-chip"
@@ -101,8 +102,12 @@
     <span class="chip-dot"></span>
     <mat-icon>warning</mat-icon>
     <span class="chip-label">
-      {{ realRunningCount() }}
-      {{ realRunningCount() === 1 ? 'real session running' : 'real sessions running' }}
+      @if (operateUnavailable()) {
+        Automation status unavailable
+      } @else {
+        {{ realActiveCount() }}
+        {{ realActiveCount() === 1 ? 'real session active' : 'real sessions active' }}
+      }
     </span>
   </button>
 }

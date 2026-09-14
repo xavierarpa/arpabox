@@ -12,7 +12,7 @@
  * that one file is simpler and identical to a single-day Tester run.
  */
 
-import { mkdirSync, existsSync, createWriteStream, type WriteStream } from 'node:fs';
+import { mkdirSync, appendFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { getSettings } from '../config.js';
 
@@ -21,6 +21,9 @@ export interface LifecycleEvent {
   ts: string;
   phase: 'starting' | 'running' | 'paused' | 'resumed' | 'stopping' | 'stopped' | 'error';
   reason?: string;
+  strategyHash?: string;
+  strategyCodeHash?: string;
+  strategyRuntimePath?: string;
 }
 
 export interface SignalEvent {
@@ -51,10 +54,13 @@ export interface PositionEvent {
   ts: string;
   instrument: string;
   brokerOrderId: string;
-  action: 'opened' | 'closed' | 'sl-modified' | 'tp-modified';
+  action: 'opened' | 'closed' | 'partially-closed' | 'sl-modified' | 'tp-modified';
   entryPrice?: number;
   exitPrice?: number;
   pnl?: number;
+  stopLoss?: number;
+  takeProfit?: number | null;
+  closedVolume?: number;
 }
 
 export interface StateEvent {
@@ -66,6 +72,7 @@ export interface StateEvent {
   openPositions: number;
   ordersSent: number;
   signalsTaken: number;
+  accountCurrency?: string;
 }
 
 export interface ErrorEvent {
@@ -87,7 +94,6 @@ export type OperateEvent =
 
 export class EventsWriter {
   private readonly path: string;
-  private stream: WriteStream | null = null;
 
   constructor(platform: string, environment: string, accountId: string, sessionId: string) {
     this.path = resolve(
@@ -107,26 +113,11 @@ export class EventsWriter {
   }
 
   write(event: OperateEvent): void {
-    if (!this.stream) {
-      const dir = dirname(this.path);
-      if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-      this.stream = createWriteStream(this.path, { flags: 'a' });
-      this.stream.on('error', (err) => {
-        console.error(`[operate] events writer error (${this.path}):`, err);
-      });
-    }
-    try {
-      this.stream.write(JSON.stringify(event) + '\n');
-    } catch (err) {
-      console.error('[operate] events.jsonl write failed:', err);
-    }
+    mkdirSync(dirname(this.path), { recursive: true });
+    appendFileSync(this.path, JSON.stringify(event) + '\n', 'utf-8');
   }
 
   async close(): Promise<void> {
-    if (!this.stream) return;
-    await new Promise<void>((res) => {
-      this.stream!.end(() => res());
-    });
-    this.stream = null;
+    // Writes are synchronous so a failed audit write prevents broker submission.
   }
 }

@@ -61,6 +61,13 @@
 }
 
 @if (!loading() && summary()) {
+  @if (hasEstimatedTradeData()) {
+    <p class="text-warning" role="status">
+      Some legacy records lack reported P&amp;L or quantity. Their trade charts include estimates:
+      missing quantities assume 1% risk of report capital, and missing point values assume 1.
+      Unrecorded fees are excluded. These are not confirmed execution results.
+    </p>
+  }
   <section class="report-sections">
     <app-stats-overview [stats]="stats()" />
 

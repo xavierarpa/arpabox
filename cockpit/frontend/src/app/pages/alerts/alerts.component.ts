@@ -1,6 +1,8 @@
-import { Component, ChangeDetectionStrategy, inject, signal, OnInit } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, ChangeDetectionStrategy, DestroyRef, computed, inject, signal } from '@angular/core';
+import { DatePipe, JsonPipe } from '@angular/common';
+import { httpResource } from '@angular/common/http';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Observable, finalize } from 'rxjs';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
@@ -11,217 +13,190 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatExpansionModule } from '@angular/material/expansion';
-import { MatChipsModule } from '@angular/material/chips';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-
-import {
-  AlertChannel,
-  AlertEventDef,
-  AlertFeedEntry,
-  AlertSubscription,
-  ApiService,
-} from '../../core/api.service';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { AlertChannel, AlertEventDef, AlertFeedEntry, AlertSubscription, ApiService } from '../../core/api.service';
 import { ChannelDialogComponent, ChannelDialogResult } from './channel-dialog.component';
 
 @Component({
   selector: 'app-alerts',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    CommonModule,
-    FormsModule,
-    DatePipe,
-    MatTabsModule,
-    MatIconModule,
-    MatButtonModule,
-    MatCardModule,
-    MatDialogModule,
-    MatTooltipModule,
-    MatSnackBarModule,
-    MatCheckboxModule,
-    MatSlideToggleModule,
-    MatExpansionModule,
-    MatChipsModule,
-    MatFormFieldModule,
-    MatInputModule,
-    MatSelectModule,
+    DatePipe, JsonPipe, MatTabsModule, MatIconModule, MatButtonModule, MatCardModule,
+    MatDialogModule, MatTooltipModule, MatSnackBarModule, MatCheckboxModule,
+    MatSlideToggleModule, MatExpansionModule, MatFormFieldModule, MatInputModule,
+    MatSelectModule, MatProgressBarModule,
   ],
   templateUrl: './alerts.component.html',
   styleUrl: './alerts.component.scss',
 })
-export class AlertsComponent implements OnInit {
-  private api = inject(ApiService);
-  private dialog = inject(MatDialog);
-  private snack = inject(MatSnackBar);
+export class AlertsComponent {
+  private readonly api = inject(ApiService);
+  private readonly dialog = inject(MatDialog);
+  private readonly snack = inject(MatSnackBar);
+  private readonly destroyRef = inject(DestroyRef);
 
-  protected channels = signal<AlertChannel[]>([]);
-  protected events = signal<AlertEventDef[]>([]);
-  protected subscriptions = signal<AlertSubscription[]>([]);
-  protected feed = signal<AlertFeedEntry[]>([]);
-  protected loading = signal(true);
-  protected feedSeverityFilter = signal<string>('');
-  protected feedSearch = signal<string>('');
+  protected readonly saving = signal(false);
+  protected readonly mutationError = signal('');
+  protected readonly feedSeverityFilter = signal('');
+  protected readonly feedSearch = signal('');
+  private readonly channelResource = httpResource<{ channels: AlertChannel[] }>(() => '/api/alerts/channels');
+  private readonly eventResource = httpResource<{ events: AlertEventDef[] }>(() => '/api/alerts/events');
+  private readonly subscriptionResource = httpResource<{ subscriptions: AlertSubscription[] }>(() => '/api/alerts/subscriptions');
+  private readonly feedResource = httpResource<{ entries: AlertFeedEntry[]; unread: number }>(() => ({
+    url: '/api/alerts/feed',
+    params: { limit: 200, severity: this.feedSeverityFilter(), search: this.feedSearch() },
+  }));
 
-  ngOnInit(): void {
-    this.refreshAll();
+  protected readonly channels = computed(() => this.channelResource.hasValue() ? this.channelResource.value().channels : []);
+  protected readonly events = computed(() => this.eventResource.hasValue() ? this.eventResource.value().events : []);
+  protected readonly subscriptions = computed(() => this.subscriptionResource.hasValue() ? this.subscriptionResource.value().subscriptions : []);
+  protected readonly feed = computed(() => this.feedResource.hasValue() ? this.feedResource.value().entries : []);
+  protected readonly unread = computed(() => this.feedResource.hasValue() ? this.feedResource.value().unread : null);
+  protected readonly loading = computed(() =>
+    this.channelResource.isLoading() || this.eventResource.isLoading()
+    || this.subscriptionResource.isLoading() || this.feedResource.isLoading(),
+  );
+  protected readonly loadError = computed(() =>
+    !!(this.channelResource.error() || this.eventResource.error()
+    || this.subscriptionResource.error() || this.feedResource.error()),
+  );
+  protected readonly externalChannels = computed(() => this.channels().filter(channel => channel.type !== 'inapp'));
+  protected readonly groupedEvents = computed(() => {
+    const groups = new Map<string, AlertEventDef[]>();
+    for (const event of this.events()) {
+      const items = groups.get(event.category) ?? [];
+      items.push(event);
+      groups.set(event.category, items);
+    }
+    return Array.from(groups, ([category, items]) => ({ category, items }));
+  });
+
+  constructor() {
+    const timer = setInterval(() => {
+      if (!this.loading() && !this.saving()) {
+        this.channelResource.reload();
+        this.feedResource.reload();
+      }
+    }, 15_000);
+    this.destroyRef.onDestroy(() => clearInterval(timer));
   }
 
   protected refreshAll(): void {
-    this.loading.set(true);
-    this.api.getAlertEvents().subscribe(r => this.events.set(r.events));
-    this.api.getAlertsChannels().subscribe(r => this.channels.set(r.channels));
-    this.api.getAlertSubscriptions().subscribe(r => this.subscriptions.set(r.subscriptions));
-    this.refreshFeed();
+    if (this.saving()) return;
+    this.channelResource.reload();
+    this.eventResource.reload();
+    this.subscriptionResource.reload();
+    this.feedResource.reload();
   }
 
-  protected refreshFeed(): void {
-    this.api.getAlertsFeed({
-      severity: this.feedSeverityFilter() || undefined,
-      search: this.feedSearch() || undefined,
-      limit: 200,
-    }).subscribe(r => {
-      this.feed.set(r.entries);
-      this.loading.set(false);
+  private mutate<T>(request: Observable<T>, success: (result: T) => void, failure?: () => void): void {
+    if (this.saving()) return;
+    this.saving.set(true);
+    this.mutationError.set('');
+    request.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false))).subscribe({
+      next: success,
+      error: err => {
+        const message = err.error?.error ?? err.message ?? 'Request failed';
+        this.mutationError.set(message);
+        this.snack.open(message, 'OK', { duration: 6000 });
+        failure?.();
+      },
     });
   }
 
-  // ── Channels ──────────────────────────────────────────────────────────────
-
   protected addChannel(): void {
     const ref = this.dialog.open(ChannelDialogComponent, { width: '480px', data: {} });
-    ref.afterClosed().subscribe((result?: ChannelDialogResult) => {
+    ref.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((result?: ChannelDialogResult) => {
       if (!result) return;
-      this.api.createAlertChannel(result).subscribe({
-        next: () => {
-          this.snack.open('Channel created. Run "Test" to verify it.', 'OK', { duration: 4000 });
-          this.api.getAlertsChannels().subscribe(r => this.channels.set(r.channels));
-        },
-        error: err => this.snack.open(`Failed: ${err.error?.error ?? err.message}`, 'OK', { duration: 5000 }),
+      this.mutate(this.api.createAlertChannel(result), () => {
+        this.snack.open('Channel created. Test it, then enable event subscriptions.', 'OK', { duration: 6000 });
+        this.channelResource.reload();
       });
     });
   }
 
   protected editChannel(channel: AlertChannel): void {
-    const ref = this.dialog.open(ChannelDialogComponent, {
-      width: '480px',
-      data: { channel },
-    });
-    ref.afterClosed().subscribe((result?: ChannelDialogResult) => {
+    const ref = this.dialog.open(ChannelDialogComponent, { width: '480px', data: { channel } });
+    ref.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((result?: ChannelDialogResult) => {
       if (!result) return;
-      this.api.updateAlertChannel(channel.id, result).subscribe({
-        next: () => {
-          this.snack.open('Channel updated.', 'OK', { duration: 3000 });
-          this.api.getAlertsChannels().subscribe(r => this.channels.set(r.channels));
-        },
-        error: err => this.snack.open(`Failed: ${err.error?.error ?? err.message}`, 'OK', { duration: 5000 }),
+      this.mutate(this.api.updateAlertChannel(channel.id, result), () => {
+        this.snack.open('Channel updated. Test any changed settings.', 'OK', { duration: 4000 });
+        this.channelResource.reload();
       });
     });
   }
 
   protected toggleChannel(channel: AlertChannel, enabled: boolean): void {
-    this.api.updateAlertChannel(channel.id, { enabled }).subscribe(r => {
-      this.channels.update(list => list.map(c => c.id === channel.id ? r.channel : c));
-    });
+    if (this.saving()) return;
+    const previous = this.channels();
+    this.channelResource.set({ channels: previous.map(item => item.id === channel.id ? { ...item, enabled } : item) });
+    this.mutate(this.api.updateAlertChannel(channel.id, { enabled }), result => {
+      this.channelResource.set({ channels: this.channels().map(item => item.id === channel.id ? result.channel : item) });
+    }, () => this.channelResource.set({ channels: previous }));
   }
 
   protected testChannel(channel: AlertChannel): void {
-    this.api.testAlertChannel(channel.id).subscribe({
-      next: r => {
-        this.snack.open(`Test sent to ${channel.name}.`, 'OK', { duration: 4000 });
-        if (r.channel) {
-          this.channels.update(list => list.map(c => c.id === channel.id ? r.channel! : c));
-        }
-      },
-      error: err => this.snack.open(`Test failed: ${err.error?.error ?? err.message}`, 'OK', { duration: 6000 }),
-    });
+    this.mutate(this.api.testAlertChannel(channel.id), () => {
+      this.snack.open(`Test sent to ${channel.name}. A disabled channel still needs enabling.`, 'OK', { duration: 5000 });
+      this.channelResource.reload();
+    }, () => this.channelResource.reload());
   }
 
   protected deleteChannel(channel: AlertChannel): void {
-    if (channel.type === 'inapp') return;
-    if (!confirm(`Delete channel "${channel.name}"?`)) return;
-    this.api.deleteAlertChannel(channel.id).subscribe(() => {
-      this.snack.open('Channel deleted.', 'OK', { duration: 3000 });
-      this.refreshAll();
+    if (channel.type === 'inapp' || !confirm(`Delete channel "${channel.name}"?`)) return;
+    this.mutate(this.api.deleteAlertChannel(channel.id), () => {
+      this.channelResource.reload();
+      this.subscriptionResource.reload();
     });
   }
 
-  // ── Subscriptions ─────────────────────────────────────────────────────────
-
   protected isSubscribed(eventId: string, channelId: string): boolean {
-    return this.subscriptions().some(s => s.eventId === eventId && s.channelId === channelId && s.enabled);
+    return this.subscriptions().some(sub => sub.eventId === eventId && sub.channelId === channelId && sub.enabled);
   }
 
   protected toggleSubscription(eventId: string, channelId: string, enabled: boolean): void {
-    const next = [...this.subscriptions()];
-    const idx = next.findIndex(s => s.eventId === eventId && s.channelId === channelId);
-    if (idx >= 0) next[idx] = { ...next[idx], enabled };
-    else next.push({ eventId, channelId, enabled });
-    this.subscriptions.set(next);
-    this.api.saveAlertSubscriptions(next).subscribe();
+    if (this.saving()) return;
+    const previous = this.subscriptions();
+    const next = previous.filter(sub => sub.eventId !== eventId || sub.channelId !== channelId);
+    next.push({ eventId, channelId, enabled });
+    this.subscriptionResource.set({ subscriptions: next });
+    this.mutate(this.api.saveAlertSubscriptions(next), () => {}, () =>
+      this.subscriptionResource.set({ subscriptions: previous }),
+    );
   }
-
-  protected get groupedEvents(): Array<{ category: string; items: AlertEventDef[] }> {
-    const map = new Map<string, AlertEventDef[]>();
-    for (const e of this.events()) {
-      const arr = map.get(e.category) ?? [];
-      arr.push(e);
-      map.set(e.category, arr);
-    }
-    return Array.from(map.entries()).map(([category, items]) => ({ category, items }));
-  }
-
-  protected get externalChannels(): AlertChannel[] {
-    return this.channels().filter(c => c.type !== 'inapp');
-  }
-
-  protected get inAppChannel(): AlertChannel | undefined {
-    return this.channels().find(c => c.type === 'inapp');
-  }
-
-  // ── Feed ──────────────────────────────────────────────────────────────────
 
   protected markAllRead(): void {
-    this.api.markAlertsRead().subscribe(() => this.refreshFeed());
+    this.mutate(this.api.markAlertsRead(), () => this.feedResource.reload());
   }
 
-  protected onSeverityFilterChange(value: string): void {
-    this.feedSeverityFilter.set(value);
-    this.refreshFeed();
+  protected onSeverityFilterChange(value: string): void { this.feedSeverityFilter.set(value); }
+  protected onSearchChange(value: string): void { this.feedSearch.set(value); }
+
+  protected severityIcon(severity: string): string {
+    return ({ debug: 'bug_report', info: 'info', success: 'check_circle', warning: 'warning', error: 'error' } as Record<string, string>)[severity] ?? 'circle';
   }
 
-  protected onSearchChange(value: string): void {
-    this.feedSearch.set(value);
-    this.refreshFeed();
+  protected channelIcon(type: string): string {
+    return ({ inapp: 'notifications', telegram: 'send', discord: 'forum' } as Record<string, string>)[type] ?? 'circle';
   }
 
-  protected severityIcon(s: string): string {
-    return ({
-      debug: 'bug_report',
-      info: 'info',
-      success: 'check_circle',
-      warning: 'warning',
-      error: 'error',
-    } as Record<string, string>)[s] ?? 'circle';
-  }
-
-  protected channelIcon(t: string): string {
-    return ({
-      inapp: 'notifications',
-      telegram: 'send',
-      discord: 'forum',
-    } as Record<string, string>)[t] ?? 'circle';
+  protected deliveryIcon(status: string): string {
+    return ({ ok: 'check', failed: 'close', pending: 'schedule', skipped: 'block' } as Record<string, string>)[status] ?? 'help';
   }
 
   protected emitTest(): void {
-    this.api.emitTestAlert({
+    this.mutate(this.api.emitTestAlert({
       eventDefId: 'system.test',
       title: 'Manual test alert',
       message: 'Triggered from the cockpit Alerts page.',
       severity: 'info',
-    }).subscribe(() => {
-      this.snack.open('Test alert emitted.', 'OK', { duration: 3000 });
-      this.refreshFeed();
+    }), () => {
+      this.snack.open('Test recorded. Open Feed to inspect subscribed-channel delivery results.', 'OK', { duration: 6000 });
+      this.feedResource.reload();
+      this.channelResource.reload();
     });
   }
 }

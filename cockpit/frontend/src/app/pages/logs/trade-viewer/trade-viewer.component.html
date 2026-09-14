@@ -23,6 +23,10 @@
       <button class="nav-btn" [disabled]="viewMode() === 'all' || currentFilteredIdx() >= filteredTrades().length - 1" (click)="nextTrade()">▶</button>
     </div>
 
+    @if (hasEstimatedTradeData()) {
+      <p class="text-warning" role="status">Legacy trade P&amp;L or quantities include estimates, not recorded execution results. Missing quantities assume 1% capital risk.</p>
+    }
+
     <div class="symbol-nav">
       <select
         class="symbol-select"

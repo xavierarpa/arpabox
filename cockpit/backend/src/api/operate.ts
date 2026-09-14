@@ -5,21 +5,23 @@
  * the chosen account; whether those orders hit a demo or real broker is a
  * property of the account itself, not a per-session toggle.
  *
- * The actual trading engine (live ticks → candles → strategy → orders) is not
- * wired here yet. This module provides the full control surface around it:
+ * The live engine is controlled through this module:
  * lifecycle endpoints (start / pause / resume / stop / flatten), risk hot-edit,
  * persistence to logs/operate/index.json, and cockpit-restart rescue.
  */
 
 import { Hono } from 'hono';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { getSettings } from '../config.js';
 import { getOperateManager } from '../operate/manager.js';
 import { loadAccount } from '../operate/account-loader.js';
-import { preflightStopLoss } from '../operate/strategy-loader.js';
+import { preflightAutonomousStrategy } from '../operate/strategy-loader.js';
 import type { Timeframe } from '../operate/types.js';
+import { TIMEFRAME_MS } from '../operate/types.js';
+import { validateRisk } from '../operate/runner.js';
+import { emitOperateAlert } from '../operate/alerts.js';
 
 export type OperateStatus =
   | 'idle'
@@ -61,15 +63,27 @@ export interface OperateSessionSummary {
    */
   lastTickAt?: number;
   /**
-   * `true` when the session was stopped with `flatten=true`. The actual
-   * position-flattening happens once the OrderRouter exists; for now the flag
-   * is recorded so the engine can act on it on first start-up.
+   * Records the requested action, not its success. Failed flatten leaves the
+   * session in error with reconciliationRequired=true.
    */
   flattenRequested?: boolean;
   /** SHA-256 of the strategy file content captured at session start. */
   strategyHash?: string;
+  /** SHA-256 of the freshly generated strategy code, not a disk JS file. */
+  strategyCodeHash?: string;
+  /** Exact runtime module shared by the compiler output and live runner. */
+  strategyRuntimePath?: string;
   /** Set transiently on every GET when the on-disk file differs from `strategyHash`. */
   strategyDrift?: boolean;
+  /** Only v1 sessions have broker-verifiable ownership tokens. */
+  ownershipVersion?: 1;
+  brokerIdentity?: { login: number; server: string };
+  platform?: 'mt5' | 'etoro';
+  environment?: string;
+  accountCurrency?: string;
+  /** Blocks new sessions until broker exposure has been reconciled. */
+  reconciliationRequired?: boolean;
+  metricsUpdatedAt?: string;
 }
 
 export interface CreateOperateSessionBody {
@@ -85,6 +99,7 @@ export interface StopOperateSessionBody {
 }
 
 const operate = new Hono();
+operate.onError((err, c) => c.json({ error: err.message }, 500));
 
 // In-memory store, hydrated from logs/operate/index.json on first access and
 // flushed back to disk after every mutation.
@@ -97,50 +112,61 @@ function storePath(): string {
 
 function loadStore(): void {
   if (storeLoaded) return;
-  storeLoaded = true;
   ensureManagerInit();
   const file = storePath();
-  if (!existsSync(file)) return;
+  if (!existsSync(file)) {
+    storeLoaded = true;
+    return;
+  }
   try {
     const raw = readFileSync(file, 'utf-8');
     const data = JSON.parse(raw) as { sessions?: OperateSessionSummary[] };
+    if (!Array.isArray(data.sessions) || data.sessions.some(s => !s || typeof s.id !== 'string' || typeof s.accountId !== 'string')) {
+      throw new Error('Invalid Operate session store');
+    }
     const now = new Date().toISOString();
-    for (const s of data.sessions ?? []) {
-      // Sessions left in transient states by a previous process are no longer
-      // actually running. Mark them stopped and tag with the dedicated
-      // `cockpit-restart` error code so the UI can show the restart banner.
+    let rescued = false;
+    for (const s of data.sessions) {
+      // Process exit cannot prove that broker-held exposure was closed.
       if (s.status === 'starting' || s.status === 'running' || s.status === 'paused' || s.status === 'stopping') {
-        s.status = 'stopped';
+        s.status = 'error';
+        s.reconciliationRequired = true;
+        rescued = true;
         s.stoppedAt = s.stoppedAt ?? now;
         s.lastError = {
           code: 'cockpit-restart',
-          message: 'Session was forcibly stopped because the cockpit restarted while it was running.',
+          message: 'Cockpit restarted. Broker positions/orders may still be open; reconcile or flatten before trading again.',
           at: now,
         };
       }
       SESSIONS.set(s.id, s);
     }
+    if (rescued) saveStore();
+    if (rescued) {
+      for (const session of SESSIONS.values()) {
+        if (session.lastError?.code === 'cockpit-restart' && session.lastError.at === now) {
+          emitOperateAlert(session, 'operate.interrupted', 'Operate interrupted by restart',
+            session.lastError.message, { reconciliationRequired: true });
+        }
+      }
+    }
+    storeLoaded = true;
   } catch (err) {
-    console.error('[operate] Failed to load session store:', err);
+    SESSIONS.clear();
+    throw new Error(`Cannot load Operate session store: ${(err as Error).message}`);
   }
 }
 
 function saveStore(): void {
   const file = storePath();
-  try {
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(
-      file,
-      JSON.stringify({ sessions: Array.from(SESSIONS.values()) }, null, 2),
-      'utf-8',
-    );
-  } catch (err) {
-    console.error('[operate] Failed to persist session store:', err);
-  }
+  mkdirSync(dirname(file), { recursive: true });
+  const next = `${file}.next`;
+  writeFileSync(next, JSON.stringify({ sessions: Array.from(SESSIONS.values()) }, null, 2), 'utf-8');
+  renameSync(next, file);
 }
 
 function isActive(s: OperateSessionSummary): boolean {
-  return s.status === 'running' || s.status === 'starting' || s.status === 'paused';
+  return s.status === 'running' || s.status === 'starting' || s.status === 'paused' || s.status === 'stopping';
 }
 
 // Wire the live-session manager once. Both `getSession` and `persist` close
@@ -159,7 +185,7 @@ function ensureManagerInit(): void {
 /** Compute SHA-256 of `scripts/pines/pine/<strategyFile>`, or `undefined` if unreadable. */
 function hashStrategyFile(strategyFile: string): string | undefined {
   if (!strategyFile) return undefined;
-  const file = resolve(getSettings().workspaceRoot, 'scripts/pines/pine', strategyFile);
+  const file = resolve(getSettings().workspaceRoot, 'scripts/pines/pine', strategyFile.replace(/\.js$/i, '.pine'));
   if (!existsSync(file)) return undefined;
   try {
     return createHash('sha256').update(readFileSync(file)).digest('hex');
@@ -172,14 +198,18 @@ function hashStrategyFile(strategyFile: string): string | undefined {
 function withDrift(s: OperateSessionSummary): OperateSessionSummary {
   if (!isActive(s) || !s.strategyHash) return s;
   const current = hashStrategyFile(s.strategyFile);
-  if (!current) return s;
+  if (!current) return { ...s, strategyDrift: true };
   return { ...s, strategyDrift: current !== s.strategyHash };
 }
 
 operate.get('/sessions', (c) => {
-  loadStore();
-  return c.json({ sessions: Array.from(SESSIONS.values()).map(withDrift) });
+  return c.json({ sessions: listOperateSessions() });
 });
+
+export function listOperateSessions(): OperateSessionSummary[] {
+  loadStore();
+  return Array.from(SESSIONS.values()).map(s => structuredClone(withDrift(s)));
+}
 
 /**
  * Read-only preflight for a strategy file. The wizard calls this on strategy
@@ -189,12 +219,12 @@ operate.get('/sessions', (c) => {
  */
 operate.get('/preflight', (c) => {
   const strategyFile = c.req.query('strategyFile');
-  if (!strategyFile) {
-    return c.json({ error: 'Missing query param: strategyFile' }, 400);
+  if (!strategyFile || !validStrategyFile(strategyFile)) {
+    return c.json({ error: 'A strategy filename (.pine or .js, without directories) is required' }, 400);
   }
   const stem = strategyFile.replace(/\.(pine|js)$/i, '');
   const pinePath = resolve(getSettings().workspaceRoot, 'scripts/pines/pine', `${stem}.pine`);
-  const result = preflightStopLoss(pinePath);
+  const result = preflightAutonomousStrategy(pinePath);
   return c.json({ strategyFile, pinePath, ...result });
 });
 
@@ -207,19 +237,36 @@ operate.post('/sessions', async (c) => {
     return c.json({ error: 'Invalid JSON body' }, 400);
   }
 
-  if (!body.accountId || !body.strategyFile) {
+  if (!body || typeof body.accountId !== 'string' || !body.accountId.trim() ||
+      typeof body.strategyFile !== 'string' || !validStrategyFile(body.strategyFile)) {
     return c.json({ error: 'Missing required fields: accountId, strategyFile' }, 400);
   }
   if (!Array.isArray(body.instruments) || body.instruments.length === 0) {
     return c.json({ error: 'At least one instrument is required' }, 400);
   }
+  if (body.instruments.some(s => typeof s !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._#+-]{0,99}$/.test(s)) ||
+      new Set(body.instruments).size !== body.instruments.length) {
+    return c.json({ error: 'Instruments must be unique non-empty broker symbols' }, 400);
+  }
+  if (body.timeframe !== undefined && !Object.hasOwn(TIMEFRAME_MS, body.timeframe)) {
+    return c.json({ error: 'Unsupported candle timeframe' }, 400);
+  }
+  if (body.risk !== undefined && (!body.risk || typeof body.risk !== 'object' || Array.isArray(body.risk))) {
+    return c.json({ error: 'risk must be an object' }, 400);
+  }
+  const risk = {
+    maxRiskPctPerTrade: body.risk?.maxRiskPctPerTrade === undefined ? 1 : body.risk.maxRiskPctPerTrade,
+    maxOpenPositions: body.risk?.maxOpenPositions === undefined ? 3 : body.risk.maxOpenPositions,
+    maxDailyLossPct: body.risk?.maxDailyLossPct === undefined ? 3 : body.risk.maxDailyLossPct,
+  };
+  try { validateRisk(risk); } catch (err) { return c.json({ error: (err as Error).message }, 400); }
 
   // One active session per account (design §5.3).
   const existing = Array.from(SESSIONS.values()).find(
-    (s) => s.accountId === body.accountId && isActive(s),
+    (s) => s.accountId === body.accountId && (isActive(s) || s.reconciliationRequired),
   );
   if (existing) {
-    return c.json({ error: 'This account already has an active session' }, 409);
+    return c.json({ error: 'This account has an active session or unreconciled broker exposure' }, 409);
   }
 
   const session: OperateSessionSummary = {
@@ -230,11 +277,8 @@ operate.post('/sessions', async (c) => {
     strategyFile: body.strategyFile,
     instruments: body.instruments,
     timeframe: body.timeframe ?? 'M5',
-    risk: {
-      maxRiskPctPerTrade: body.risk?.maxRiskPctPerTrade ?? 1,
-      maxOpenPositions: body.risk?.maxOpenPositions ?? 3,
-      maxDailyLossPct: body.risk?.maxDailyLossPct ?? 3,
-    },
+    risk,
+    ownershipVersion: 1,
     metrics: { realizedPnl: 0, unrealizedPnl: 0, ordersSent: 0, signalsTaken: 0 },
     strategyHash: hashStrategyFile(body.strategyFile),
   };
@@ -247,6 +291,8 @@ operate.post('/sessions', async (c) => {
   try {
     await getOperateManager().startSession(session, session.timeframe ?? 'M5');
   } catch (err) {
+    session.status = 'error';
+    session.lastError = { code: 'start-failed', message: (err as Error).message, at: new Date().toISOString() };
     saveStore();
     return c.json(
       {
@@ -266,25 +312,25 @@ operate.post('/sessions/:id/pause', (c) => {
   if (s.status !== 'running' && s.status !== 'starting') {
     return c.json({ error: `Cannot pause a session in status ${s.status}` }, 409);
   }
-  // Manager owns the status transition; fall back to a manual flip if the
-  // runner is gone (e.g. cockpit-restart leftover).
   if (!getOperateManager().pauseSession(s.id)) {
-    s.status = 'paused';
-    saveStore();
+    return c.json({ error: 'Session runner is unavailable; reconcile before continuing' }, 409);
   }
   return c.json({ session: s });
 });
 
-operate.post('/sessions/:id/resume', (c) => {
+operate.post('/sessions/:id/resume', async (c) => {
   loadStore();
   const s = SESSIONS.get(c.req.param('id'));
   if (!s) return c.json({ error: 'Session not found' }, 404);
   if (s.status !== 'paused') {
     return c.json({ error: `Cannot resume a session in status ${s.status}` }, 409);
   }
-  if (!getOperateManager().resumeSession(s.id)) {
-    s.status = 'running';
-    saveStore();
+  try {
+    if (!await getOperateManager().resumeSession(s.id)) {
+      return c.json({ error: 'Session runner is unavailable; reconcile before continuing' }, 409);
+    }
+  } catch (err) {
+    return c.json({ error: (err as Error).message, session: s }, 409);
   }
   return c.json({ session: s });
 });
@@ -294,30 +340,28 @@ operate.post('/sessions/:id/stop', async (c) => {
   const s = SESSIONS.get(c.req.param('id'));
   if (!s) return c.json({ error: 'Session not found' }, 404);
   let body: StopOperateSessionBody = {};
-  try {
-    body = (await c.req.json<StopOperateSessionBody>()) ?? {};
-  } catch {
-    // Empty body is fine — defaults to soft stop.
+  const raw = await c.req.text();
+  try { body = raw.trim() ? JSON.parse(raw) : {}; }
+  catch { return c.json({ error: 'Invalid JSON body' }, 400); }
+  if (!body || typeof body !== 'object' || Array.isArray(body) || (body.flatten !== undefined && typeof body.flatten !== 'boolean')) {
+    return c.json({ error: 'flatten must be a boolean' }, 400);
   }
   s.flattenRequested = body.flatten === true;
   s.status = 'stopping';
   saveStore();
-  const stopped = await getOperateManager()
-    .stopSession(s.id, body.flatten === true)
-    .catch((err: Error) => {
-      s.lastError = { code: 'stop-failed', message: err.message, at: new Date().toISOString() };
-      return false;
-    });
-  if (!stopped) {
-    // No active runner (or stop failed) — mark stopped manually.
-    s.status = 'stopped';
-    s.stoppedAt = new Date().toISOString();
+  try {
+    await getOperateManager().stopSession(s.id, body.flatten === true);
+  } catch (err) {
+    s.status = 'error';
+    s.reconciliationRequired = true;
+    s.lastError = { code: 'stop-failed', message: (err as Error).message, at: new Date().toISOString() };
+    emitOperateAlert(s, 'operate.failed', 'Operate stop failed', s.lastError.message, { code: 'stop-failed' });
     saveStore();
-  } else {
-    s.status = 'stopped';
-    s.stoppedAt = new Date().toISOString();
-    saveStore();
+    return c.json({ error: s.lastError.message, session: s }, 502);
   }
+  s.status = 'stopped';
+  s.stoppedAt = new Date().toISOString();
+  saveStore();
   return c.json({ session: s });
 });
 
@@ -335,12 +379,12 @@ operate.patch('/sessions/:id/risk', async (c) => {
   } catch {
     return c.json({ error: 'Invalid JSON body' }, 400);
   }
-  if (typeof body.maxOpenPositions === 'number' && body.maxOpenPositions > 0) {
-    s.risk.maxOpenPositions = Math.floor(body.maxOpenPositions);
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !['maxOpenPositions', 'maxDailyLossPct'].includes(key))) {
+    return c.json({ error: 'Only maxOpenPositions and maxDailyLossPct can be changed' }, 400);
   }
-  if (typeof body.maxDailyLossPct === 'number' && body.maxDailyLossPct > 0) {
-    s.risk.maxDailyLossPct = body.maxDailyLossPct;
-  }
+  const updated = { ...s.risk, ...body };
+  try { validateRisk(updated); } catch (err) { return c.json({ error: (err as Error).message }, 400); }
+  s.risk = updated;
   // maxRiskPctPerTrade is intentionally not mutable here — design §4.2.
   saveStore();
   return c.json({ session: s });
@@ -385,3 +429,7 @@ operate.get('/sessions/:id/events', (c) => {
 });
 
 export default operate;
+
+function validStrategyFile(file: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9_. -]*\.(pine|js)$/i.test(file);
+}

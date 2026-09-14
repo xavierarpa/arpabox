@@ -5,16 +5,27 @@
       <p class="muted">Configure where ArpaBox sends notifications and which events trigger them.</p>
     </div>
     <div class="header-actions">
-      <button mat-stroked-button (click)="emitTest()">
+      <button mat-stroked-button (click)="emitTest()" [disabled]="saving() || loadError() || loading()">
         <mat-icon>science</mat-icon>
         Emit test
       </button>
-      <button mat-stroked-button (click)="refreshAll()">
+      <button mat-stroked-button (click)="refreshAll()" [disabled]="saving() || loading()">
         <mat-icon>refresh</mat-icon>
         Refresh
       </button>
     </div>
   </header>
+
+  @if (loading() || saving()) {
+    <mat-progress-bar mode="indeterminate" aria-label="Loading or saving alerts" />
+  }
+  @if (loadError()) {
+    <div class="error-banner" role="alert">Some alert data could not be loaded. Status is unknown; do not rely on empty lists. Check the backend and refresh.</div>
+  }
+  @if (mutationError()) {
+    <div class="error-banner" role="alert">{{ mutationError() }}</div>
+  }
+  <p class="muted small">Feed and channel status refresh every 15 seconds. The feed shows up to 200 matching events from the latest 30 log days. External messages require an enabled channel and event subscription. Pending deliveries have no confirmed outcome and are not automatically replayed after a restart.</p>
 
   <mat-tab-group dynamicHeight>
 
@@ -22,13 +33,13 @@
     <mat-tab label="Channels">
       <div class="tab-pane">
         <div class="tab-actions">
-          <button mat-flat-button color="primary" (click)="addChannel()">
+          <button mat-flat-button color="primary" (click)="addChannel()" [disabled]="saving() || loadError() || loading()">
             <mat-icon>add</mat-icon>
             Add channel
           </button>
         </div>
 
-        @if (channels().length === 0) {
+        @if (!loading() && !loadError() && channels().length === 0) {
           <div class="empty-state">
             <mat-icon>notifications_off</mat-icon>
             <p>No channels yet.</p>
@@ -47,7 +58,7 @@
                     <span class="channel-name">{{ ch.name }}</span>
                     <span class="channel-type">{{ ch.type }}</span>
                     @if (ch.status === 'ok') {
-                      <span class="status-pill ok">verified</span>
+                      <span class="status-pill ok">last attempt OK</span>
                     } @else if (ch.status === 'failing') {
                       <span class="status-pill failing">failing</span>
                     } @else {
@@ -58,26 +69,34 @@
                     <div class="channel-meta muted">{{ ch.config!.masked }}</div>
                   }
                   @if (ch.lastDeliveryAt) {
-                    <div class="channel-meta muted">Last delivery: {{ ch.lastDeliveryAt | date:'short' }}</div>
+                    <div class="channel-meta muted">Last successful delivery: {{ ch.lastDeliveryAt | date:'short' }}</div>
                   }
                   @if (ch.lastError) {
                     <div class="channel-meta error">{{ ch.lastError }}</div>
+                  }
+                  @if (!ch.enabled) {
+                    <div class="channel-meta error">Disabled — no external notifications will be sent.</div>
+                  }
+                  @if (ch.failureCount > 0) {
+                    <div class="channel-meta muted">{{ ch.failureCount }} consecutive failures · automatically disabled after 5</div>
                   }
                 </div>
                 <div class="channel-actions">
                   @if (ch.type !== 'inapp') {
                     <mat-slide-toggle
                       [checked]="ch.enabled"
+                      [disabled]="saving() || loadError()"
+                      [aria-label]="'Enable ' + ch.name"
                       (change)="toggleChannel(ch, $event.checked)"
                       [matTooltip]="ch.enabled ? 'Disable' : 'Enable'">
                     </mat-slide-toggle>
-                    <button mat-icon-button (click)="testChannel(ch)" matTooltip="Send test message">
+                    <button mat-icon-button (click)="testChannel(ch)" [disabled]="saving() || loadError()" [attr.aria-label]="'Test ' + ch.name" matTooltip="Send test message">
                       <mat-icon>send</mat-icon>
                     </button>
-                    <button mat-icon-button (click)="editChannel(ch)" matTooltip="Edit">
+                    <button mat-icon-button (click)="editChannel(ch)" [disabled]="saving() || loadError()" [attr.aria-label]="'Edit ' + ch.name" matTooltip="Edit">
                       <mat-icon>edit</mat-icon>
                     </button>
-                    <button mat-icon-button color="warn" (click)="deleteChannel(ch)" matTooltip="Delete">
+                    <button mat-icon-button color="warn" (click)="deleteChannel(ch)" [disabled]="saving() || loadError()" [attr.aria-label]="'Delete ' + ch.name" matTooltip="Delete">
                       <mat-icon>delete</mat-icon>
                     </button>
                   } @else {
@@ -94,17 +113,18 @@
     <!-- ───── Subscriptions ───── -->
     <mat-tab label="Subscriptions">
       <div class="tab-pane">
+        <p class="muted">Every emitted event is retained in the in-app audit feed. Subscriptions control external delivery only. “Not wired” catalog entries are not produced automatically. Complete backend outages require an independent external monitor.</p>
         @if (events().length === 0) {
           <div class="empty-state">
             <mat-icon>checklist</mat-icon>
-            <p>Loading event catalog…</p>
+            <p>{{ loadError() ? 'Event catalog unavailable.' : loading() ? 'Loading event catalog…' : 'No event definitions available.' }}</p>
           </div>
         } @else {
-          <div class="subscriptions-table">
+          <div class="subscriptions-table" [style.--channel-count]="externalChannels().length + 1">
             <div class="sub-row sub-header">
               <div class="sub-event-cell">Event</div>
               <div class="sub-channel-cell">In-app</div>
-              @for (ch of externalChannels; track ch.id) {
+              @for (ch of externalChannels(); track ch.id) {
                 <div class="sub-channel-cell">
                   <mat-icon class="small">{{ channelIcon(ch.type) }}</mat-icon>
                   {{ ch.name }}
@@ -112,7 +132,7 @@
               }
             </div>
 
-            @for (group of groupedEvents; track group.category) {
+            @for (group of groupedEvents(); track group.category) {
               <div class="sub-group">
                 <div class="sub-group-header">{{ group.category }}</div>
                 @for (ev of group.items; track ev.id) {
@@ -122,21 +142,16 @@
                       <div class="sub-event-info">
                         <code>{{ ev.id }}</code>
                         <span class="muted small">{{ ev.description }}</span>
+                        <span class="small">{{ ev.source || 'Source not reported' }}</span>
                       </div>
                     </div>
-                    @if (inAppChannel) {
-                      <div class="sub-channel-cell">
-                        <mat-checkbox
-                          [checked]="isSubscribed(ev.id, inAppChannel.id)"
-                          (change)="toggleSubscription(ev.id, inAppChannel!.id, $event.checked)">
-                        </mat-checkbox>
-                      </div>
-                    }
-                    @for (ch of externalChannels; track ch.id) {
+                    <div class="sub-channel-cell"><span class="muted small">Always recorded</span></div>
+                    @for (ch of externalChannels(); track ch.id) {
                       <div class="sub-channel-cell">
                         <mat-checkbox
                           [checked]="isSubscribed(ev.id, ch.id)"
-                          [disabled]="!ch.enabled"
+                          [disabled]="!ch.enabled || saving() || loadError() || ev.source === 'Not wired'"
+                          [aria-label]="ev.id + ' via ' + ch.name"
                           (change)="toggleSubscription(ev.id, ch.id, $event.checked)">
                         </mat-checkbox>
                       </div>
@@ -151,7 +166,7 @@
     </mat-tab>
 
     <!-- ───── Feed ───── -->
-    <mat-tab label="Feed">
+    <mat-tab [label]="unread() === null ? 'Feed' : 'Feed (' + unread() + ' unread)'">
       <div class="tab-pane">
         <div class="tab-actions">
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -170,16 +185,16 @@
             <input matInput [value]="feedSearch()" (input)="onSearchChange($any($event.target).value)" placeholder="title or message">
           </mat-form-field>
           <span class="spacer"></span>
-          <button mat-stroked-button (click)="markAllRead()">
+          <button mat-stroked-button (click)="markAllRead()" [disabled]="saving() || loadError() || loading()">
             <mat-icon>done_all</mat-icon>
             Mark all read
           </button>
         </div>
 
-        @if (feed().length === 0) {
+        @if (!loading() && !loadError() && feed().length === 0) {
           <div class="empty-state">
             <mat-icon>inbox</mat-icon>
-            <p>No alerts yet.</p>
+            <p>No alerts match these filters in the recent feed.</p>
           </div>
         }
 
@@ -198,19 +213,24 @@
                 </mat-panel-description>
               </mat-expansion-panel-header>
               <p>{{ entry.message }}</p>
+              @if (entry.dispatchError) {
+                <p class="error" role="status">Dispatch error: {{ entry.dispatchError }}</p>
+              }
               @if (entry.deliveries.length > 0) {
                 <div class="deliveries">
                   <strong>Deliveries:</strong>
                   @for (d of entry.deliveries; track d.channelId) {
                     <span class="delivery-pill" [class.ok]="d.status === 'ok'" [class.failed]="d.status === 'failed'">
-                      <mat-icon class="small">{{ d.status === 'ok' ? 'check' : 'close' }}</mat-icon>
-                      {{ d.channelName }}
+                      <mat-icon class="small">{{ deliveryIcon(d.status) }}</mat-icon>
+                      {{ d.channelName }} · {{ d.status }}
                       @if (d.error) {
                         <span class="muted small"> · {{ d.error }}</span>
                       }
                     </span>
                   }
                 </div>
+              } @else {
+                <p class="muted small">No external deliveries recorded. Check channel subscriptions.</p>
               }
               @if (entry.payload) {
                 <details class="payload">

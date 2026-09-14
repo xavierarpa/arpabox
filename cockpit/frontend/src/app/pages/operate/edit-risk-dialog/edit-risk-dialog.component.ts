@@ -10,6 +10,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ApiService, OperateSessionSummary } from '../../../core/api.service';
 
 export interface EditRiskDialogData {
@@ -37,6 +38,7 @@ export interface EditRiskDialogResult {
     MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,
+    MatTooltipModule,
   ],
   template: `
     <h2 mat-dialog-title>
@@ -63,6 +65,8 @@ export interface EditRiskDialogResult {
             matInput
             type="number"
             min="1"
+            max="20"
+            [disabled]="submitting()"
             step="1"
             [ngModel]="maxOpenPositions()"
             (ngModelChange)="maxOpenPositions.set(+$event || 0)"
@@ -74,13 +78,18 @@ export interface EditRiskDialogResult {
           <input
             matInput
             type="number"
-            min="0"
+            min="0.1"
+            max="50"
+            [disabled]="submitting()"
             step="0.1"
             [ngModel]="maxDailyLossPct()"
             (ngModelChange)="maxDailyLossPct.set(+$event || 0)"
           />
         </mat-form-field>
       </div>
+      @if (!valid()) {
+        <p class="error-row" role="alert">Positions must be a whole number from 1-20 and daily loss must be 0.1-50%.</p>
+      }
 
       @if (submitError()) {
         <div class="error-row">
@@ -91,11 +100,11 @@ export interface EditRiskDialogResult {
     </mat-dialog-content>
 
     <mat-dialog-actions align="end">
-      <button mat-button (click)="cancel()">Cancel</button>
+      <button mat-button (click)="cancel()" [disabled]="submitting()">Cancel</button>
       <button
         mat-flat-button
         color="primary"
-        [disabled]="!dirty() || submitting()"
+        [disabled]="!dirty() || !valid() || submitting()"
         (click)="submit()"
       >
         @if (submitting()) {
@@ -108,12 +117,15 @@ export interface EditRiskDialogResult {
     </mat-dialog-actions>
   `,
   styles: `
-    :host { display: block; }
+    :host { display: flex; flex-direction: column; min-width: 0; max-height: 100%; }
     .title-icon { vertical-align: middle; margin-right: 6px; }
-    .dialog-body { min-width: 480px; max-width: 560px; }
+    .dialog-body { min-width: 0; box-sizing: border-box; }
+    mat-dialog-actions { flex-shrink: 0; }
     .hint { margin: 0 0 14px; font-size: 12px; color: var(--ab-text-muted); line-height: 1.5; }
     .hint code { font-family: var(--ab-font-mono, monospace); }
-    .risk-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .risk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    mat-form-field { min-width: 0; }
+    @media (max-width: 600px) { .risk-grid { grid-template-columns: 1fr; gap: 0; } }
     .error-row {
       margin-top: 10px;
       display: flex; align-items: center; gap: 6px;
@@ -140,6 +152,9 @@ export class EditRiskDialogComponent {
   readonly maxRiskPctPerTrade = this.initialRisk.maxRiskPctPerTrade;
   readonly submitting = signal(false);
   readonly submitError = signal<string>('');
+  readonly valid = computed(() =>
+    Number.isInteger(this.maxOpenPositions()) && this.maxOpenPositions() >= 1 && this.maxOpenPositions() <= 20 &&
+    Number.isFinite(this.maxDailyLossPct()) && this.maxDailyLossPct() >= 0.1 && this.maxDailyLossPct() <= 50);
 
   readonly dirty = computed(
     () =>
@@ -152,8 +167,9 @@ export class EditRiskDialogComponent {
   }
 
   submit(): void {
-    if (!this.dirty() || this.submitting()) return;
+    if (!this.dirty() || !this.valid() || this.submitting()) return;
     this.submitting.set(true);
+    this.dialogRef.disableClose = true;
     this.submitError.set('');
     this.api
       .patchOperateSessionRisk(this.data.session.id, {
@@ -167,6 +183,7 @@ export class EditRiskDialogComponent {
         },
         error: (err: unknown) => {
           this.submitting.set(false);
+          this.dialogRef.disableClose = false;
           const msg =
             (err as { error?: { error?: string } })?.error?.error ??
             (err instanceof Error ? err.message : 'Failed to update risk');

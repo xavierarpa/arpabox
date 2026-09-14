@@ -1,53 +1,61 @@
-/**
- * MT5 adapter for the Operate engine.
- *
- * - `Mt5QuoteSource` polls `/api/tick?symbol=...` at 1 Hz on the EA bridge.
- *   We deliberately use polling instead of the EA's WebSocket /ws because
- *   the cockpit only connects to the bridge over loopback HTTP today and a
- *   1 s cadence is enough for any timeframe ≥ M1, which is what Operate
- *   strategies use.
- * - `Mt5OrderRouter` sends real orders through `/api/open-position` and
- *   `/api/close-position`. It tags every order with the session's MAGIC
- *   number so flatten / metrics can scope to this session only.
- */
-import type { BrokerCapabilities, BrokerPosition, ClosePositionRequest, OrderRequest, OrderResult, OrderRouter, QuoteSource, SizingContext, TickListener } from '../types.js';
+import type { BrokerCapabilities, BrokerClosedTrade, BrokerPosition, Candle, ClosePositionRequest, OrderRequest, OrderResult, OrderRouter, QuoteSource, SizingContext, TickListener, Timeframe } from '../types.js';
 export declare class Mt5QuoteSource implements QuoteSource {
     private readonly accountId;
     private readonly listeners;
+    private readonly lastTimes;
     private symbols;
     private timer;
-    private lastTickAt;
+    private polling;
+    private stopped;
     constructor(accountId: string);
+    getCandles(symbol: string, timeframe: Timeframe, count: number): Promise<Candle[]>;
     start(symbols: string[]): Promise<void>;
     stop(): Promise<void>;
     onTick(listener: TickListener): () => void;
     isHealthy(): boolean;
-    /** Wall-clock ms of the most recent tick this source observed. 0 if none. */
     getLastTickAt(): number;
+    private poll;
     private pollOnce;
 }
 export declare class Mt5OrderRouter implements OrderRouter {
     private readonly accountId;
     private readonly magic;
+    private readonly startedAt;
     private readonly slippagePoints;
-    constructor(accountId: string, magic: number, slippagePoints?: number);
-    getCapabilities(): Promise<BrokerCapabilities>;
+    private readonly prefix;
+    private readonly clientIds;
+    private readonly identity;
+    constructor(accountId: string, magic: number, sessionId: string, startedAt: string, expectedIdentity?: {
+        login: number;
+        server: string;
+    }, slippagePoints?: number);
+    getIdentity(): {
+        login: number;
+        server: string;
+    };
+    private instance;
+    private owns;
+    private ownership;
+    getCapabilities(verifyClock?: boolean): Promise<BrokerCapabilities>;
+    private assertCapabilities;
     getPositions(): Promise<BrokerPosition[]>;
     openOrder(request: OrderRequest): Promise<OrderResult>;
-    modifyStop(brokerOrderId: string, _symbol: string, newStop: number): Promise<void>;
+    private ownedPosition;
+    modifyStop(ticket: string, symbol: string, stop: number, takeProfit?: number | null, riskPct?: number): Promise<void>;
     closePosition(request: ClosePositionRequest): Promise<OrderResult>;
     flatten(): Promise<{
         closed: number;
         failed: number;
     }>;
+    private history;
+    private sessionPnl;
     getRealizedPnlToday(): Promise<number>;
-    getSizingContext(symbol: string): Promise<SizingContext | null>;
-    /**
-     * Resolve the spot rate that converts `from` currency into `to`. Tries
-     * the direct pair `${from}${to}` first, then the inverted pair
-     * `${to}${from}` (returning 1 / bid). Returns `null` when neither pair
-     * is exposed by the broker — callers must then fall back to the
-     * broker minimum lot rather than guessing.
-     */
-    private resolveFxRate;
+    getRealizedPnl(): Promise<number>;
+    getClosedTrades(): Promise<BrokerClosedTrade[]>;
+    getRiskSnapshot(): Promise<{
+        equity: number;
+        dailyLossPct: number;
+        exposureCount: number;
+    }>;
+    getSizingContext(symbol: string): Promise<SizingContext>;
 }

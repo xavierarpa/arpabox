@@ -15,8 +15,9 @@ export interface ManagerDeps {
     /** Persist the session map to disk. */
     persist: () => void;
 }
-declare class LiveSessionManager {
+export declare class LiveSessionManager {
     private readonly runners;
+    private readonly starts;
     private deps;
     init(deps: ManagerDeps): void;
     /**
@@ -24,12 +25,12 @@ declare class LiveSessionManager {
      * route handler can mark the session 'error' and return 502 cleanly.
      */
     startSession(session: OperateSessionSummary, timeframe: Timeframe): Promise<void>;
+    private startRunner;
     pauseSession(sessionId: string): boolean;
-    resumeSession(sessionId: string): boolean;
+    resumeSession(sessionId: string): Promise<boolean>;
     stopSession(sessionId: string, flatten: boolean): Promise<boolean>;
     hasRunner(sessionId: string): boolean;
     shutdownAll(): Promise<void>;
 }
 export declare function getOperateManager(): LiveSessionManager;
 export declare function shutdownOperateManager(): Promise<void>;
-export {};
