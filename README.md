@@ -94,3 +94,7 @@ npm run dev
 Trailing stop management on a live GOLD trade:
 
 ![Trailing stop on GOLD](docs/screenshots/trailing/trade_6_GOLD.24-7.png)
+
+## License
+
+Released under the [MIT License](LICENSE).
