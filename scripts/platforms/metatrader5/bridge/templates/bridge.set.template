@@ -1,0 +1,6 @@
+; bridge.set — EA input parameters for ArpaBox Bridge
+; Placeholders: {{PORT}}, {{AUTH_TOKEN}}, {{TIMER_MS}}
+
+InpHttpPort={{PORT}}
+InpAuthToken={{AUTH_TOKEN}}
+InpTimerMs={{TIMER_MS}}

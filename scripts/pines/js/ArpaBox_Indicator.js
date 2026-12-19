@@ -1,0 +1,1488 @@
+// Auto-generated from Pine Script v5 by pine2js.
+// Do not edit — regenerate from the .pine source.
+
+const {
+  PineRuntime, Series,
+  isNa, nz, _add, _sub, _mul, _div, _mod, _neg, _cmp, _toNum, _scalar,
+  strTostring, str, format, ta, color, pineMath, array,
+  barstate, timeframe, Strategy,
+  line: lineStyle, label: labelStyle,
+} = require('./pine-runtime');
+
+function isSwingLow(rt, lb) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let result = false;
+  if (_cmp(bar_index, _mul(lb, 2), '>=')) {
+    let pivotLow = rt.seriesGet(low, lb);
+    let isLowest = true;
+    const _start = _toNum(0), _end = _toNum(_mul(lb, 2));
+    for (let j = _start; _start <= _end ? j <= _end : j >= _end; j += _start <= _end ? 1 : -1) {
+      if (_cmp(rt.seriesGet(low, j), pivotLow, '<')) {
+        isLowest = false;
+        break;
+      }
+    }
+    result = isLowest;
+  }
+  return result;
+}
+
+function isSwingHigh(rt, lb) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let result = false;
+  if (_cmp(bar_index, _mul(lb, 2), '>=')) {
+    let pivotHigh = rt.seriesGet(high, lb);
+    let isHighest = true;
+    const _start = _toNum(0), _end = _toNum(_mul(lb, 2));
+    for (let j = _start; _start <= _end ? j <= _end : j >= _end; j += _start <= _end ? 1 : -1) {
+      if (_cmp(rt.seriesGet(high, j), pivotHigh, '>')) {
+        isHighest = false;
+        break;
+      }
+    }
+    result = isHighest;
+  }
+  return result;
+}
+
+function calcConfirmLevel(rt, bTop, bBottom, dir, ratio) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let DIR_UP = rt.state['DIR_UP'];
+  let h = _sub(bTop, bBottom);
+  return ((dir === DIR_UP) ? _sub(bTop, _mul(h, ratio)) : _add(bBottom, _mul(h, ratio)));
+}
+
+function pv_f_addBox(rt, _leftT, pv__top, pv__bot, _brd, _bg) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let pb_bots = rt.state['pb_bots'];
+  let pb_boxes = rt.state['pb_boxes'];
+  let pb_tops = rt.state['pb_tops'];
+  let pv__bx = rt.boxNew(_leftT, pv__top, time, pv__bot, _brd, _bg, 1, lineStyle.style_solid, undefined, undefined, rt.xloc.bar_time);
+  array.push(pb_boxes, pv__bx);
+  array.push(pb_tops, pv__top);
+  return array.push(pb_bots, pv__bot);
+}
+
+function f_findBreak(rt, _level, _isSupp) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let pv_i_lookback = rt.state['pv_i_lookback'];
+  let _breakK = _neg(1);
+  if (_cmp(pv_i_lookback, 1, '>')) {
+    const _start = _toNum(_sub(pv_i_lookback, 1)), _end = _toNum(0);
+    for (let k = _start; _start <= _end ? k <= _end : k >= _end; k += _start <= _end ? 1 : -1) {
+      let _broken = (_isSupp ? _cmp(rt.seriesGet(low, k), _level, '<') : _cmp(rt.seriesGet(high, k), _level, '>'));
+      if (_broken) {
+        _breakK = k;
+        break;
+      }
+    }
+  }
+  return _breakK;
+}
+
+function f_addAB(rt, _level, _isSupp) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let COL_AB_ACTIVE = rt.state['COL_AB_ACTIVE'];
+  let COL_AB_BROKEN = rt.state['COL_AB_BROKEN'];
+  let ab_levels = rt.state['ab_levels'];
+  let ab_lines = rt.state['ab_lines'];
+  let ab_supp = rt.state['ab_supp'];
+  let pv_i_lookback = rt.state['pv_i_lookback'];
+  let _ln = rt.lineNew(rt.seriesGet(time, pv_i_lookback), _level, time, _level, COL_AB_ACTIVE, 1, lineStyle.style_solid, undefined, rt.xloc.bar_time);
+  let _breakK = f_findBreak(rt, _level, _isSupp);
+  if (_cmp(_breakK, 0, '>=')) {
+    rt.lineSetX2(_ln, rt.seriesGet(time, _breakK));
+    return rt.lineSetColor(_ln, COL_AB_BROKEN);
+  }
+   else {
+    array.push(ab_lines, _ln);
+    array.push(ab_levels, _level);
+    return array.push(ab_supp, _isSupp);
+  }
+}
+
+function pv_f_drawLink(rt, _x1, _y1, _x2, _y2, pv__col) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  return rt.lineNew(_x1, _y1, _x2, _y2, pv__col, 2);
+}
+
+function f_clsHigh(rt, _ph, _ref) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  return (isNa(_ref) ? 'High' : (_cmp(_ph, _ref, '>') ? 'HH' : 'LH'));
+}
+
+function f_clsLow(rt, _pl, _ref) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  return (isNa(_ref) ? 'Low' : (_cmp(_pl, _ref, '>') ? 'HL' : 'LL'));
+}
+
+function f_colForCls(rt, st__cls) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let COL_HH = rt.state['COL_HH'];
+  let COL_HL = rt.state['COL_HL'];
+  let COL_INIT = rt.state['COL_INIT'];
+  let COL_LH = rt.state['COL_LH'];
+  let COL_LL = rt.state['COL_LL'];
+  const _sw = st__cls;
+  if (_sw === 'HH') {
+    return COL_HH;
+  } else if (_sw === 'HL') {
+    return COL_HL;
+  } else if (_sw === 'LH') {
+    return COL_LH;
+  } else if (_sw === 'LL') {
+    return COL_LL;
+  } else {
+    return COL_INIT;
+  }
+}
+
+function f_idxCls(rt, st__cls) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  const _sw = st__cls;
+  if (_sw === 'HH') {
+    return 0;
+  } else if (_sw === 'HL') {
+    return 1;
+  } else if (_sw === 'LH') {
+    return 2;
+  } else if (_sw === 'LL') {
+    return 3;
+  } else {
+    return 0;
+  }
+}
+
+function f_incCls(rt, st__cls) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let ids = rt.state['ids'];
+  let _i = f_idxCls(rt, st__cls);
+  let _v = _add(array.get(ids, _i), 1);
+  array.set(ids, _i, _v);
+  return _v;
+}
+
+function f_decCls(rt, st__cls) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let ids = rt.state['ids'];
+  let _i = f_idxCls(rt, st__cls);
+  return array.set(ids, _i, _sub(array.get(ids, _i), 1));
+}
+
+function st_f_drawLink(rt, _fromT, _fromV, _toT, _toV, st__cls) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let i_showLK = rt.state['i_showLK'];
+  let _ln = null;
+  if ((i_showLK && (!isNa(_fromT)))) {
+    _ln = rt.lineNew(_fromT, _fromV, _toT, _toV, f_colForCls(rt, st__cls), 2, undefined, undefined, rt.xloc.bar_time);
+  }
+  return _ln;
+}
+
+function f_labelH(rt, _bi, _price, st__cls, st__id) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let i_showLabels = rt.state['i_showLabels'];
+  let _lbl = null;
+  if (i_showLabels) {
+    let _txt = (_cmp(st__id, 0, '>') ? _add(_add(st__cls, '\\n'), strTostring(st__id)) : st__cls);
+    _lbl = rt.labelNew(_bi, _price, _txt, color.new(f_colForCls(rt, st__cls), 60), color.white, labelStyle.style_label_down, rt.size.small);
+  }
+  return _lbl;
+}
+
+function f_labelL(rt, _bi, _price, st__cls, st__id) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let i_showLabels = rt.state['i_showLabels'];
+  let _lbl = null;
+  if (i_showLabels) {
+    let _txt = (_cmp(st__id, 0, '>') ? _add(_add(st__cls, '\\n'), strTostring(st__id)) : st__cls);
+    _lbl = rt.labelNew(_bi, _price, _txt, color.new(f_colForCls(rt, st__cls), 60), color.white, labelStyle.style_label_up, rt.size.small);
+  }
+  return _lbl;
+}
+
+function st_f_addBox(rt, _leftT, st__top, st__bot, _brd, _bg) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let sb_bots = rt.state['sb_bots'];
+  let sb_boxes = rt.state['sb_boxes'];
+  let sb_tops = rt.state['sb_tops'];
+  let st__bx = rt.boxNew(_leftT, st__top, time, st__bot, _brd, _bg, 1, lineStyle.style_solid, undefined, undefined, rt.xloc.bar_time);
+  let _k = _sub(array.size(sb_boxes), 1);
+  while (_cmp(_k, 0, '>=')) {
+    if ((_cmp(array.get(sb_tops, _k), st__top, '<=') && _cmp(array.get(sb_bots, _k), st__bot, '>='))) {
+      rt.boxDelete(array.get(sb_boxes, _k));
+      array.remove(sb_boxes, _k);
+      array.remove(sb_tops, _k);
+      array.remove(sb_bots, _k);
+    }
+    _k -= 1;
+  }
+  array.push(sb_boxes, st__bx);
+  array.push(sb_tops, st__top);
+  return array.push(sb_bots, st__bot);
+}
+
+function f_isContained(rt, st__top, st__bot) {
+  const open = rt.open, high = rt.high, low = rt.low, close = rt.close;
+  const time = rt.time, barIndex = rt.barIndex, bar_index = rt.barIndex;
+  let sb_bots = rt.state['sb_bots'];
+  let sb_tops = rt.state['sb_tops'];
+  let _hit = false;
+  if (_cmp(array.size(sb_tops), 0, '>')) {
+    const _start = _toNum(0), _end = _toNum(_sub(array.size(sb_tops), 1));
+    for (let _k = _start; _start <= _end ? _k <= _end : _k >= _end; _k += _start <= _end ? 1 : -1) {
+      if ((_cmp(array.get(sb_tops, _k), st__top, '>=') && _cmp(array.get(sb_bots, _k), st__bot, '<='))) {
+        _hit = true;
+        break;
+      }
+    }
+  }
+  return _hit;
+}
+
+function pineMain(rt) {
+  const open = rt.open;
+  const high = rt.high;
+  const low = rt.low;
+  const close = rt.close;
+  const volume = rt.volume;
+  const time = rt.time;
+  const barIndex = rt.barIndex;
+  const bar_index = rt.barIndex;
+  const lastBarIndex = rt.lastBarIndex;
+  const last_bar_index = rt.lastBarIndex;
+
+  if (rt.state['BX_CONFIRM_LINE_STYLE'] === undefined) {
+    rt.state['BX_CONFIRM_LINE_STYLE'] = lineStyle.style_solid;
+  }
+  let BX_CONFIRM_LINE_STYLE = rt.state['BX_CONFIRM_LINE_STYLE'];
+  if (rt.state['PHASE_NONE'] === undefined) {
+    rt.state['PHASE_NONE'] = 0;
+  }
+  let PHASE_NONE = rt.state['PHASE_NONE'];
+  if (rt.state['PHASE_BUILDING'] === undefined) {
+    rt.state['PHASE_BUILDING'] = 1;
+  }
+  let PHASE_BUILDING = rt.state['PHASE_BUILDING'];
+  if (rt.state['PHASE_CONFIRMED'] === undefined) {
+    rt.state['PHASE_CONFIRMED'] = 2;
+  }
+  let PHASE_CONFIRMED = rt.state['PHASE_CONFIRMED'];
+  if (rt.state['DIR_UP'] === undefined) {
+    rt.state['DIR_UP'] = 1;
+  }
+  let DIR_UP = rt.state['DIR_UP'];
+  if (rt.state['DIR_DOWN'] === undefined) {
+    rt.state['DIR_DOWN'] = _neg(1);
+  }
+  let DIR_DOWN = rt.state['DIR_DOWN'];
+  if (rt.state['bx_phase'] === undefined) {
+    rt.state['bx_phase'] = PHASE_NONE;
+  }
+  let bx_phase = rt.state['bx_phase'];
+  if (rt.state['bx_dir'] === undefined) {
+    rt.state['bx_dir'] = 0;
+  }
+  let bx_dir = rt.state['bx_dir'];
+  if (rt.state['bx_top'] === undefined) {
+    rt.state['bx_top'] = null;
+  }
+  let bx_top = rt.state['bx_top'];
+  if (rt.state['bx_bottom'] === undefined) {
+    rt.state['bx_bottom'] = null;
+  }
+  let bx_bottom = rt.state['bx_bottom'];
+  if (rt.state['bx_anchor'] === undefined) {
+    rt.state['bx_anchor'] = null;
+  }
+  let bx_anchor = rt.state['bx_anchor'];
+  if (rt.state['bx_extreme'] === undefined) {
+    rt.state['bx_extreme'] = null;
+  }
+  let bx_extreme = rt.state['bx_extreme'];
+  if (rt.state['bx_extremeIdx'] === undefined) {
+    rt.state['bx_extremeIdx'] = null;
+  }
+  let bx_extremeIdx = rt.state['bx_extremeIdx'];
+  if (rt.state['bx_confirmLvl'] === undefined) {
+    rt.state['bx_confirmLvl'] = null;
+  }
+  let bx_confirmLvl = rt.state['bx_confirmLvl'];
+  if (rt.state['bx_retrace'] === undefined) {
+    rt.state['bx_retrace'] = null;
+  }
+  let bx_retrace = rt.state['bx_retrace'];
+  if (rt.state['bx_retraceIdx'] === undefined) {
+    rt.state['bx_retraceIdx'] = null;
+  }
+  let bx_retraceIdx = rt.state['bx_retraceIdx'];
+  if (rt.state['bx_startIdx'] === undefined) {
+    rt.state['bx_startIdx'] = null;
+  }
+  let bx_startIdx = rt.state['bx_startIdx'];
+  if (rt.state['bx_barsSince'] === undefined) {
+    rt.state['bx_barsSince'] = 0;
+  }
+  let bx_barsSince = rt.state['bx_barsSince'];
+  if (rt.state['bx_locked'] === undefined) {
+    rt.state['bx_locked'] = false;
+  }
+  let bx_locked = rt.state['bx_locked'];
+  if (rt.state['bx_boxDraw'] === undefined) {
+    rt.state['bx_boxDraw'] = null;
+  }
+  let bx_boxDraw = rt.state['bx_boxDraw'];
+  if (rt.state['bx_midLine'] === undefined) {
+    rt.state['bx_midLine'] = null;
+  }
+  let bx_midLine = rt.state['bx_midLine'];
+  if (rt.state['bx_confirmVL'] === undefined) {
+    rt.state['bx_confirmVL'] = null;
+  }
+  let bx_confirmVL = rt.state['bx_confirmVL'];
+  if (rt.state['bx_entryRetraced'] === undefined) {
+    rt.state['bx_entryRetraced'] = false;
+  }
+  let bx_entryRetraced = rt.state['bx_entryRetraced'];
+  if (rt.state['ab_lines'] === undefined) {
+    rt.state['ab_lines'] = array.new_line();
+  }
+  let ab_lines = rt.state['ab_lines'];
+  if (rt.state['ab_levels'] === undefined) {
+    rt.state['ab_levels'] = array.new_float();
+  }
+  let ab_levels = rt.state['ab_levels'];
+  if (rt.state['ab_supp'] === undefined) {
+    rt.state['ab_supp'] = array.new_bool();
+  }
+  let ab_supp = rt.state['ab_supp'];
+  if (rt.state['id_h'] === undefined) {
+    rt.state['id_h'] = 0;
+  }
+  let id_h = rt.state['id_h'];
+  if (rt.state['id_l'] === undefined) {
+    rt.state['id_l'] = 0;
+  }
+  let id_l = rt.state['id_l'];
+  if (rt.state['lastH'] === undefined) {
+    rt.state['lastH'] = null;
+  }
+  let lastH = rt.state['lastH'];
+  if (rt.state['lastHB'] === undefined) {
+    rt.state['lastHB'] = null;
+  }
+  let lastHB = rt.state['lastHB'];
+  if (rt.state['lastHT'] === undefined) {
+    rt.state['lastHT'] = null;
+  }
+  let lastHT = rt.state['lastHT'];
+  if (rt.state['lastL'] === undefined) {
+    rt.state['lastL'] = null;
+  }
+  let lastL = rt.state['lastL'];
+  if (rt.state['lastLB'] === undefined) {
+    rt.state['lastLB'] = null;
+  }
+  let lastLB = rt.state['lastLB'];
+  if (rt.state['lastLT'] === undefined) {
+    rt.state['lastLT'] = null;
+  }
+  let lastLT = rt.state['lastLT'];
+  if (rt.state['anchorH'] === undefined) {
+    rt.state['anchorH'] = null;
+  }
+  let anchorH = rt.state['anchorH'];
+  if (rt.state['anchorHB'] === undefined) {
+    rt.state['anchorHB'] = null;
+  }
+  let anchorHB = rt.state['anchorHB'];
+  if (rt.state['anchorHT'] === undefined) {
+    rt.state['anchorHT'] = null;
+  }
+  let anchorHT = rt.state['anchorHT'];
+  if (rt.state['anchorL'] === undefined) {
+    rt.state['anchorL'] = null;
+  }
+  let anchorL = rt.state['anchorL'];
+  if (rt.state['anchorLB'] === undefined) {
+    rt.state['anchorLB'] = null;
+  }
+  let anchorLB = rt.state['anchorLB'];
+  if (rt.state['anchorLT'] === undefined) {
+    rt.state['anchorLT'] = null;
+  }
+  let anchorLT = rt.state['anchorLT'];
+  if (rt.state['deepestL'] === undefined) {
+    rt.state['deepestL'] = null;
+  }
+  let deepestL = rt.state['deepestL'];
+  if (rt.state['highestH'] === undefined) {
+    rt.state['highestH'] = null;
+  }
+  let highestH = rt.state['highestH'];
+  if (rt.state['pb_boxes'] === undefined) {
+    rt.state['pb_boxes'] = array.new_box();
+  }
+  let pb_boxes = rt.state['pb_boxes'];
+  if (rt.state['pb_tops'] === undefined) {
+    rt.state['pb_tops'] = array.new_float();
+  }
+  let pb_tops = rt.state['pb_tops'];
+  if (rt.state['pb_bots'] === undefined) {
+    rt.state['pb_bots'] = array.new_float();
+  }
+  let pb_bots = rt.state['pb_bots'];
+  if (rt.state['st_dir'] === undefined) {
+    rt.state['st_dir'] = 0;
+  }
+  let st_dir = rt.state['st_dir'];
+  if (rt.state['st_swH'] === undefined) {
+    rt.state['st_swH'] = null;
+  }
+  let st_swH = rt.state['st_swH'];
+  if (rt.state['st_swHt'] === undefined) {
+    rt.state['st_swHt'] = null;
+  }
+  let st_swHt = rt.state['st_swHt'];
+  if (rt.state['st_swHbi'] === undefined) {
+    rt.state['st_swHbi'] = null;
+  }
+  let st_swHbi = rt.state['st_swHbi'];
+  if (rt.state['st_swL'] === undefined) {
+    rt.state['st_swL'] = null;
+  }
+  let st_swL = rt.state['st_swL'];
+  if (rt.state['st_swLt'] === undefined) {
+    rt.state['st_swLt'] = null;
+  }
+  let st_swLt = rt.state['st_swLt'];
+  if (rt.state['st_swLbi'] === undefined) {
+    rt.state['st_swLbi'] = null;
+  }
+  let st_swLbi = rt.state['st_swLbi'];
+  if (rt.state['st_swHprev'] === undefined) {
+    rt.state['st_swHprev'] = null;
+  }
+  let st_swHprev = rt.state['st_swHprev'];
+  if (rt.state['st_swLprev'] === undefined) {
+    rt.state['st_swLprev'] = null;
+  }
+  let st_swLprev = rt.state['st_swLprev'];
+  if (rt.state['st_pLbl'] === undefined) {
+    rt.state['st_pLbl'] = null;
+  }
+  let st_pLbl = rt.state['st_pLbl'];
+  if (rt.state['st_pLK'] === undefined) {
+    rt.state['st_pLK'] = null;
+  }
+  let st_pLK = rt.state['st_pLK'];
+  if (rt.state['st_pCls'] === undefined) {
+    rt.state['st_pCls'] = null;
+  }
+  let st_pCls = rt.state['st_pCls'];
+  if (rt.state['ids'] === undefined) {
+    rt.state['ids'] = array.from(0, 0, 0, 0);
+  }
+  let ids = rt.state['ids'];
+  if (rt.state['st_clsH'] === undefined) {
+    rt.state['st_clsH'] = null;
+  }
+  let st_clsH = rt.state['st_clsH'];
+  if (rt.state['st_clsL'] === undefined) {
+    rt.state['st_clsL'] = null;
+  }
+  let st_clsL = rt.state['st_clsL'];
+  if (rt.state['st_deepL'] === undefined) {
+    rt.state['st_deepL'] = null;
+  }
+  let st_deepL = rt.state['st_deepL'];
+  if (rt.state['st_deepLt'] === undefined) {
+    rt.state['st_deepLt'] = null;
+  }
+  let st_deepLt = rt.state['st_deepLt'];
+  if (rt.state['st_deepH'] === undefined) {
+    rt.state['st_deepH'] = null;
+  }
+  let st_deepH = rt.state['st_deepH'];
+  if (rt.state['st_deepHt'] === undefined) {
+    rt.state['st_deepHt'] = null;
+  }
+  let st_deepHt = rt.state['st_deepHt'];
+  if (rt.state['sb_boxes'] === undefined) {
+    rt.state['sb_boxes'] = array.new_box();
+  }
+  let sb_boxes = rt.state['sb_boxes'];
+  if (rt.state['sb_tops'] === undefined) {
+    rt.state['sb_tops'] = array.new_float();
+  }
+  let sb_tops = rt.state['sb_tops'];
+  if (rt.state['sb_bots'] === undefined) {
+    rt.state['sb_bots'] = array.new_float();
+  }
+  let sb_bots = rt.state['sb_bots'];
+  if (rt.state['st_pBoxTop'] === undefined) {
+    rt.state['st_pBoxTop'] = null;
+  }
+  let st_pBoxTop = rt.state['st_pBoxTop'];
+  if (rt.state['st_pBoxBot'] === undefined) {
+    rt.state['st_pBoxBot'] = null;
+  }
+  let st_pBoxBot = rt.state['st_pBoxBot'];
+  if (rt.state['st_pBox'] === undefined) {
+    rt.state['st_pBox'] = null;
+  }
+  let st_pBox = rt.state['st_pBox'];
+
+  let BX_GRP_BOX = '▸ Box Engine';
+  rt.state['BX_GRP_BOX'] = BX_GRP_BOX;
+  let i_bxEnabled = rt.inputBool(true, 'Enable', _add(_add(_add(_add(_add(_add(_add('Consolidation box engine.\\n\\n', 'Lifecycle:\\n'), '1. BUILDING (purple): A swing was detected and the box is forming. '), 'The extreme can still expand with new candles.\\n\\n'), '2. CONFIRMED (blue): Price retraced enough (Confirm Ratio). '), 'Valid consolidation zone, awaiting breakout.\\n\\n'), '3. BROKEN (gray): A wick exceeded the box edge. '), 'It freezes and a new box starts from the retrace or the extreme.'), undefined, BX_GRP_BOX);
+  rt.state['i_bxEnabled'] = i_bxEnabled;
+  let i_bxBarLimit = rt.inputInt(100, 'Bar Limit', 0, 100000, undefined, _add(_add('Only process the last N bars. Earlier bars are ignored entirely. ', '0 = no limit (process all bars). '), 'Values > 0 = less clutter and faster computation.'), undefined, BX_GRP_BOX);
+  rt.state['i_bxBarLimit'] = i_bxBarLimit;
+  let i_bxLookback = rt.inputInt(1, 'Swing Lookback', 1, 100, undefined, 'Candles on each side for swing high/low detection. 1 = most sensitive', undefined, BX_GRP_BOX);
+  rt.state['i_bxLookback'] = i_bxLookback;
+  let i_bxConfirmRatio = rt.inputFloat(0.5, 'Confirm Ratio', 0, 1, 0.05, 'Proportion of the range that price must retrace to confirm (0.50 = 50%)', undefined, BX_GRP_BOX);
+  rt.state['i_bxConfirmRatio'] = i_bxConfirmRatio;
+  let BX_BUILD_COLOR = rt.inputColor(color.new('#000000', 50), 'Building', 'Box under construction: a swing anchor was detected and the extreme can still expand with each new candle', undefined, BX_GRP_BOX);
+  rt.state['BX_BUILD_COLOR'] = BX_BUILD_COLOR;
+  let BX_CONFIRM_COLOR = rt.inputColor(color.new('#ffffff', 50), 'Confirmed', 'Confirmed box: price retraced at least the Confirm Ratio of the range. Valid consolidation zone, awaiting breakout', undefined, BX_GRP_BOX);
+  rt.state['BX_CONFIRM_COLOR'] = BX_CONFIRM_COLOR;
+  let BX_BROKEN_COLOR = rt.inputColor(color.new('#ffffff', 90), 'Broken', 'Broken box: a wick exceeded the top (break up) or pierced the bottom (break down). The box freezes', undefined, BX_GRP_BOX);
+  rt.state['BX_BROKEN_COLOR'] = BX_BROKEN_COLOR;
+  let BX_CONFIRM_LINE_COLOR = rt.inputColor(color.new('#ffffff', 0), 'Confirm Lines', 'Color for both the confirm ratio line and the vertical confirmation line', undefined, BX_GRP_BOX);
+  rt.state['BX_CONFIRM_LINE_COLOR'] = BX_CONFIRM_LINE_COLOR;
+  let i_bxShowEntries = rt.inputBool(true, 'Show Entry Signals', _add(_add(_add('Square icons at potential entries after confirmation.\\n', 'Appears when price retraces to the confirm level and then '), 'breaks back in the trend direction (high > prev high for DIR_UP, '), 'low < prev low for DIR_DOWN).'), undefined, BX_GRP_BOX);
+  rt.state['i_bxShowEntries'] = i_bxShowEntries;
+  let BX_ENTRY_COLOR = rt.inputColor(color.new(color.lime, 0), 'Entry Signal', 'Color for entry signal icons', undefined, BX_GRP_BOX);
+  rt.state['BX_ENTRY_COLOR'] = BX_ENTRY_COLOR;
+  let MV_GRP_BOX = '▸ Moving Average';
+  rt.state['MV_GRP_BOX'] = MV_GRP_BOX;
+  let maEnabled = rt.inputBool(true, 'Enable MA', 'Toggle the Moving Average overlay on/off', undefined, MV_GRP_BOX);
+  rt.state['maEnabled'] = maEnabled;
+  let maLength = rt.inputInt(500, 'MA Length', 1, undefined, undefined, 'Number of bars used to calculate the SMA. Default 500 for macro trend filtering', undefined, MV_GRP_BOX);
+  rt.state['maLength'] = maLength;
+  let ma = (maEnabled ? ta.sma(close, maLength) : null);
+  rt.state['ma'] = ma;
+  rt.plot(ma, 'MA', color.new('#ffffff', 0), 4);
+  let PV_GRP = '▸ Pivot Engine';
+  rt.state['PV_GRP'] = PV_GRP;
+  let pv_i_lookback = rt.inputInt(1, 'Swing Lookback', 1, undefined, undefined, 'Bars on each side to confirm pivot', undefined, PV_GRP);
+  rt.state['pv_i_lookback'] = pv_i_lookback;
+  let i_showRaw = rt.inputBool(false, 'Show Raw Pivots', '▲▼ triangles at each detected swing', undefined, PV_GRP);
+  rt.state['i_showRaw'] = i_showRaw;
+  let COL_RAW = rt.inputColor(color.new(color.yellow, 20), 'Raw Pivots', undefined, undefined, PV_GRP);
+  rt.state['COL_RAW'] = COL_RAW;
+  let i_showIDs = rt.inputBool(false, 'Show Pivot IDs', 'Sequential labels H1,H2… / L1,L2…', undefined, PV_GRP);
+  rt.state['i_showIDs'] = i_showIDs;
+  let i_showAB = rt.inputBool(false, 'Show AB Lines', 'Horizontal lines from each pivot until price breaks them', undefined, PV_GRP);
+  rt.state['i_showAB'] = i_showAB;
+  let COL_AB_ACTIVE = rt.inputColor(color.new(color.yellow, 50), 'Active', undefined, undefined, PV_GRP);
+  rt.state['COL_AB_ACTIVE'] = COL_AB_ACTIVE;
+  let COL_AB_BROKEN = rt.inputColor('#84fd73', 'Broken', undefined, undefined, PV_GRP);
+  rt.state['COL_AB_BROKEN'] = COL_AB_BROKEN;
+  let i_showLinks = rt.inputBool(false, 'Show Links', 'Diagonal lines between opposite pivots', undefined, PV_GRP);
+  rt.state['i_showLinks'] = i_showLinks;
+  let COL_LINK = rt.inputColor(color.new('#ffa600', 20), 'Normal (orange)', undefined, undefined, PV_GRP);
+  rt.state['COL_LINK'] = COL_LINK;
+  let COL_LINK_INV_H = rt.inputColor(color.new(color.green, 20), 'Inverted H<L (green)', undefined, undefined, PV_GRP);
+  rt.state['COL_LINK_INV_H'] = COL_LINK_INV_H;
+  let COL_LINK_INV_L = rt.inputColor(color.new(color.red, 20), 'Inverted L>H (red)', undefined, undefined, PV_GRP);
+  rt.state['COL_LINK_INV_L'] = COL_LINK_INV_L;
+  let COL_LINK_WHITE = rt.inputColor(color.new(color.blue, 20), 'Anchor (blue)', undefined, undefined, PV_GRP);
+  rt.state['COL_LINK_WHITE'] = COL_LINK_WHITE;
+  let COL_LINK_GRAY = rt.inputColor(color.new(color.gray, 20), 'No record (gray)', undefined, undefined, PV_GRP);
+  rt.state['COL_LINK_GRAY'] = COL_LINK_GRAY;
+  let pv_i_showBoxes = rt.inputBool(false, 'Show Boxes', 'Boxes between H↔L pivots', undefined, PV_GRP);
+  rt.state['pv_i_showBoxes'] = pv_i_showBoxes;
+  let COL_PB_BRD = rt.inputColor(color.new(color.yellow, 30), 'Normal Border', undefined, undefined, PV_GRP);
+  rt.state['COL_PB_BRD'] = COL_PB_BRD;
+  let COL_PB_BG = rt.inputColor(color.new(color.yellow, 90), 'Normal Fill', undefined, undefined, PV_GRP);
+  rt.state['COL_PB_BG'] = COL_PB_BG;
+  let COL_PB_BLUE_BRD = rt.inputColor(color.new(color.blue, 30), 'Anchor Border', undefined, undefined, PV_GRP);
+  rt.state['COL_PB_BLUE_BRD'] = COL_PB_BLUE_BRD;
+  let COL_PB_BLUE_BG = rt.inputColor(color.new(color.blue, 90), 'Anchor Fill', undefined, undefined, PV_GRP);
+  rt.state['COL_PB_BLUE_BG'] = COL_PB_BLUE_BG;
+  let ST_GRP = '▸ Structure Engine';
+  rt.state['ST_GRP'] = ST_GRP;
+  let st_i_lookback = rt.inputInt(1, 'Swing Lookback', 1, 50, undefined, 'Bars on each side to confirm pivot', undefined, ST_GRP);
+  rt.state['st_i_lookback'] = st_i_lookback;
+  let i_showLK = rt.inputBool(false, 'Show Links', undefined, undefined, ST_GRP);
+  rt.state['i_showLK'] = i_showLK;
+  let COL_HH = rt.inputColor(color.new(color.green, 20), 'HH — Bullish breakout', undefined, undefined, ST_GRP);
+  rt.state['COL_HH'] = COL_HH;
+  let COL_HL = rt.inputColor(color.new(color.teal, 20), 'HL — Bullish retrace', undefined, undefined, ST_GRP);
+  rt.state['COL_HL'] = COL_HL;
+  let COL_LH = rt.inputColor(color.new(color.orange, 20), 'LH — Bearish retrace', undefined, undefined, ST_GRP);
+  rt.state['COL_LH'] = COL_LH;
+  let COL_LL = rt.inputColor(color.new(color.red, 20), 'LL — Bearish breakout', undefined, undefined, ST_GRP);
+  rt.state['COL_LL'] = COL_LL;
+  let COL_INIT = rt.inputColor(color.new(color.gray, 40), 'Initial (no ref)', undefined, undefined, ST_GRP);
+  rt.state['COL_INIT'] = COL_INIT;
+  let i_showLabels = rt.inputBool(false, 'Show Labels', undefined, undefined, ST_GRP);
+  rt.state['i_showLabels'] = i_showLabels;
+  let st_i_showBoxes = rt.inputBool(false, 'Show Boxes', undefined, undefined, ST_GRP);
+  rt.state['st_i_showBoxes'] = st_i_showBoxes;
+  let i_bxRetrace = rt.inputString('Latest', 'Box retrace mode', ['Latest', 'Deepest'], '\'Latest\' uses the last LL/HH. \'Deepest\' uses the most extreme LL/HH of the leg.', undefined, ST_GRP);
+  rt.state['i_bxRetrace'] = i_bxRetrace;
+  let COL_BULL_BRD = rt.inputColor(color.new(color.green, 30), 'Bull (LL→HH) Border', undefined, undefined, ST_GRP);
+  rt.state['COL_BULL_BRD'] = COL_BULL_BRD;
+  let COL_BULL_BG = rt.inputColor(color.new(color.green, 88), 'Bull (LL→HH) Fill', undefined, undefined, ST_GRP);
+  rt.state['COL_BULL_BG'] = COL_BULL_BG;
+  let COL_BEAR_BRD = rt.inputColor(color.new(color.red, 30), 'Bear (HH→LL) Border', undefined, undefined, ST_GRP);
+  rt.state['COL_BEAR_BRD'] = COL_BEAR_BRD;
+  let COL_BEAR_BG = rt.inputColor(color.new(color.red, 88), 'Bear (HH→LL) Fill', undefined, undefined, ST_GRP);
+  rt.state['COL_BEAR_BG'] = COL_BEAR_BG;
+  let bx_inRange = ((i_bxBarLimit === 0) || _cmp(bar_index, _sub(last_bar_index, i_bxBarLimit), '>='));
+  rt.state['bx_inRange'] = bx_inRange;
+  let bx_entrySignalUp = false;
+  rt.state['bx_entrySignalUp'] = bx_entrySignalUp;
+  let bx_entrySignalDn = false;
+  rt.state['bx_entrySignalDn'] = bx_entrySignalDn;
+  if (barstate.isconfirmed) {
+    if ((i_bxEnabled && bx_inRange)) {
+      if ((bx_phase === PHASE_NONE)) {
+        let bxFoundLow = isSwingLow(rt, i_bxLookback);
+        let bxFoundHigh = isSwingHigh(rt, i_bxLookback);
+        if ((bxFoundLow && (!bxFoundHigh))) {
+          let bx_aP = rt.seriesGet(low, i_bxLookback);
+          let bx_aI = rt.seriesGet(time, i_bxLookback);
+          bx_phase = PHASE_BUILDING;
+          bx_dir = DIR_UP;
+          bx_anchor = bx_aP;
+          bx_startIdx = bx_aI;
+          bx_retrace = null;
+          bx_retraceIdx = null;
+          bx_bottom = bx_aP;
+          bx_top = bx_aP;
+          bx_extreme = bx_aP;
+          bx_extremeIdx = bx_aI;
+          let bx_bxLastExp = i_bxLookback;
+          const _start = _toNum(i_bxLookback), _end = _toNum(0);
+          for (let j = _start; _start <= _end ? j <= _end : j >= _end; j += _start <= _end ? 1 : -1) {
+            if (_cmp(rt.seriesGet(high, j), bx_top, '>')) {
+              bx_top = rt.seriesGet(high, j);
+              bx_bxLastExp = j;
+            }
+            if (_cmp(rt.seriesGet(close, j), bx_extreme, '>')) {
+              bx_extreme = rt.seriesGet(close, j);
+              bx_extremeIdx = rt.seriesGet(time, j);
+            }
+          }
+          bx_barsSince = bx_bxLastExp;
+          bx_locked = _cmp(bx_bxLastExp, i_bxLookback, '>=');
+          bx_confirmLvl = calcConfirmLevel(rt, bx_top, bx_bottom, DIR_UP, i_bxConfirmRatio);
+        }
+         else if ((bxFoundHigh && (!bxFoundLow))) {
+          let bx_aP = rt.seriesGet(high, i_bxLookback);
+          let bx_aI = rt.seriesGet(time, i_bxLookback);
+          bx_phase = PHASE_BUILDING;
+          bx_dir = DIR_DOWN;
+          bx_anchor = bx_aP;
+          bx_startIdx = bx_aI;
+          bx_retrace = null;
+          bx_retraceIdx = null;
+          bx_top = bx_aP;
+          bx_bottom = bx_aP;
+          bx_extreme = bx_aP;
+          bx_extremeIdx = bx_aI;
+          let bx_bxLastExp = i_bxLookback;
+          const _start = _toNum(i_bxLookback), _end = _toNum(0);
+          for (let j = _start; _start <= _end ? j <= _end : j >= _end; j += _start <= _end ? 1 : -1) {
+            if (_cmp(rt.seriesGet(low, j), bx_bottom, '<')) {
+              bx_bottom = rt.seriesGet(low, j);
+              bx_bxLastExp = j;
+            }
+            if (_cmp(rt.seriesGet(close, j), bx_extreme, '<')) {
+              bx_extreme = rt.seriesGet(close, j);
+              bx_extremeIdx = rt.seriesGet(time, j);
+            }
+          }
+          bx_barsSince = bx_bxLastExp;
+          bx_locked = _cmp(bx_bxLastExp, i_bxLookback, '>=');
+          bx_confirmLvl = calcConfirmLevel(rt, bx_top, bx_bottom, DIR_DOWN, i_bxConfirmRatio);
+        }
+      }
+       else if ((bx_phase === PHASE_BUILDING)) {
+        let bxBorderExp = false;
+        if ((bx_dir === DIR_UP)) {
+          if (_cmp(high, bx_top, '>')) {
+            bx_top = _scalar(high);
+            bxBorderExp = true;
+          }
+        }
+         else {
+          if (_cmp(low, bx_bottom, '<')) {
+            bx_bottom = _scalar(low);
+            bxBorderExp = true;
+          }
+        }
+        let bxNewExt = false;
+        if ((bx_dir === DIR_UP)) {
+          if (_cmp(close, bx_extreme, '>')) {
+            bx_extreme = _scalar(close);
+            bx_extremeIdx = _scalar(time);
+            bxNewExt = true;
+          }
+        }
+         else {
+          if (_cmp(close, bx_extreme, '<')) {
+            bx_extreme = _scalar(close);
+            bx_extremeIdx = _scalar(time);
+            bxNewExt = true;
+          }
+        }
+        if (bxBorderExp) {
+          bx_barsSince = 0;
+          bx_locked = false;
+        }
+         else {
+          bx_barsSince += 1;
+        }
+        if (((!bx_locked) && _cmp(bx_barsSince, i_bxLookback, '>='))) {
+          bx_locked = true;
+        }
+        let bxBuildBreak = false;
+        if (((bx_dir === DIR_UP) && _cmp(low, bx_bottom, '<'))) {
+          bxBuildBreak = true;
+        }
+         else if (((bx_dir === DIR_DOWN) && _cmp(high, bx_top, '>'))) {
+          bxBuildBreak = true;
+        }
+        if (bxBuildBreak) {
+          if ((!isNa(bx_boxDraw))) {
+            rt.boxSetRight(bx_boxDraw, time);
+            rt.boxSetBgcolor(bx_boxDraw, BX_BROKEN_COLOR);
+            rt.boxSetBorderColor(bx_boxDraw, color.new(BX_BROKEN_COLOR, 20));
+          }
+          if ((!isNa(bx_midLine))) {
+            rt.lineSetX2(bx_midLine, time);
+          }
+          if ((!isNa(bx_confirmVL))) {
+            rt.lineSetY1(bx_confirmVL, bx_bottom);
+            rt.lineSetY2(bx_confirmVL, bx_top);
+          }
+          bx_boxDraw = null;
+          bx_midLine = null;
+          bx_confirmVL = null;
+          if ((bx_dir === DIR_UP)) {
+            let bx_eI = nz(bx_extremeIdx, time);
+            bx_phase = PHASE_BUILDING;
+            bx_dir = DIR_DOWN;
+            bx_anchor = bx_top;
+            bx_startIdx = bx_eI;
+            bx_barsSince = 0;
+            bx_locked = false;
+            bx_retrace = null;
+            bx_retraceIdx = null;
+            bx_entryRetraced = false;
+            bx_top = bx_top;
+            bx_bottom = _scalar(low);
+            bx_extreme = _scalar(close);
+            bx_extremeIdx = _scalar(time);
+          }
+           else {
+            let bx_eI = nz(bx_extremeIdx, time);
+            bx_phase = PHASE_BUILDING;
+            bx_dir = DIR_UP;
+            bx_anchor = bx_bottom;
+            bx_startIdx = bx_eI;
+            bx_barsSince = 0;
+            bx_locked = false;
+            bx_retrace = null;
+            bx_retraceIdx = null;
+            bx_entryRetraced = false;
+            bx_bottom = bx_bottom;
+            bx_top = _scalar(high);
+            bx_extreme = _scalar(close);
+            bx_extremeIdx = _scalar(time);
+          }
+          bx_confirmLvl = calcConfirmLevel(rt, bx_top, bx_bottom, bx_dir, i_bxConfirmRatio);
+        }
+         else {
+          if (bx_locked) {
+            bx_confirmLvl = calcConfirmLevel(rt, bx_top, bx_bottom, bx_dir, i_bxConfirmRatio);
+            let bxConf = false;
+            if ((bx_dir === DIR_UP)) {
+              bxConf = _cmp(low, bx_confirmLvl, '<=');
+            }
+             else {
+              bxConf = _cmp(high, bx_confirmLvl, '>=');
+            }
+            if (bxConf) {
+              bx_phase = PHASE_CONFIRMED;
+              bx_confirmVL = rt.lineNew(time, bx_bottom, time, bx_top, BX_CONFIRM_LINE_COLOR, 1, BX_CONFIRM_LINE_STYLE, undefined, rt.xloc.bar_time);
+              bx_entryRetraced = true;
+              if ((bx_dir === DIR_UP)) {
+                bx_retrace = _scalar(low);
+                bx_retraceIdx = _scalar(time);
+              }
+               else {
+                bx_retrace = _scalar(high);
+                bx_retraceIdx = _scalar(time);
+              }
+            }
+          }
+        }
+        if ((bx_phase !== PHASE_NONE)) {
+          let bxCol = ((bx_phase === PHASE_BUILDING) ? BX_BUILD_COLOR : BX_CONFIRM_COLOR);
+          let bxBrd = color.new(bxCol, 20);
+          if ((!isNa(bx_boxDraw))) {
+            rt.boxSetRight(bx_boxDraw, time);
+            rt.boxSetTop(bx_boxDraw, bx_top);
+            rt.boxSetBottom(bx_boxDraw, bx_bottom);
+            rt.boxSetBgcolor(bx_boxDraw, bxCol);
+            rt.boxSetBorderColor(bx_boxDraw, bxBrd);
+          }
+           else {
+            bx_boxDraw = rt.boxNew(bx_startIdx, bx_top, time, bx_bottom, bxBrd, bxCol, 1, undefined, undefined, undefined, rt.xloc.bar_time);
+          }
+          if ((!isNa(bx_midLine))) {
+            rt.lineSetXy1(bx_midLine, bx_startIdx, bx_confirmLvl);
+            rt.lineSetXy2(bx_midLine, time, bx_confirmLvl);
+          }
+           else {
+            bx_midLine = rt.lineNew(bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, BX_CONFIRM_LINE_COLOR, 1, BX_CONFIRM_LINE_STYLE, undefined, rt.xloc.bar_time);
+          }
+        }
+      }
+       else if ((bx_phase === PHASE_CONFIRMED)) {
+        if ((bx_dir === DIR_UP)) {
+          if ((isNa(bx_retrace) || _cmp(low, bx_retrace, '<'))) {
+            bx_retrace = _scalar(low);
+            bx_retraceIdx = _scalar(time);
+          }
+        }
+         else {
+          if ((isNa(bx_retrace) || _cmp(high, bx_retrace, '>'))) {
+            bx_retrace = _scalar(high);
+            bx_retraceIdx = _scalar(time);
+          }
+        }
+        if (i_bxShowEntries) {
+          if ((bx_dir === DIR_UP)) {
+            if (_cmp(low, bx_confirmLvl, '<=')) {
+              bx_entryRetraced = true;
+            }
+            if ((bx_entryRetraced && _cmp(high, rt.seriesGet(high, 1), '>'))) {
+              bx_entrySignalUp = true;
+              bx_entryRetraced = false;
+            }
+          }
+           else {
+            if (_cmp(high, bx_confirmLvl, '>=')) {
+              bx_entryRetraced = true;
+            }
+            if ((bx_entryRetraced && _cmp(low, rt.seriesGet(low, 1), '<'))) {
+              bx_entrySignalDn = true;
+              bx_entryRetraced = false;
+            }
+          }
+        }
+        let bxBreak = 0;
+        if ((bx_dir === DIR_UP)) {
+          if (_cmp(high, bx_top, '>')) {
+            bxBreak = 1;
+          }
+           else if (_cmp(low, bx_bottom, '<')) {
+            bxBreak = _neg(1);
+          }
+        }
+         else {
+          if (_cmp(low, bx_bottom, '<')) {
+            bxBreak = 1;
+          }
+           else if (_cmp(high, bx_top, '>')) {
+            bxBreak = _neg(1);
+          }
+        }
+        if ((bxBreak !== 0)) {
+          if ((!isNa(bx_boxDraw))) {
+            rt.boxSetRight(bx_boxDraw, time);
+            rt.boxSetBgcolor(bx_boxDraw, BX_BROKEN_COLOR);
+            rt.boxSetBorderColor(bx_boxDraw, color.new(BX_BROKEN_COLOR, 20));
+          }
+          if ((!isNa(bx_midLine))) {
+            rt.lineSetX2(bx_midLine, time);
+          }
+          if ((!isNa(bx_confirmVL))) {
+            rt.lineSetY1(bx_confirmVL, bx_bottom);
+            rt.lineSetY2(bx_confirmVL, bx_top);
+          }
+          bx_boxDraw = null;
+          bx_midLine = null;
+          bx_confirmVL = null;
+          if ((bxBreak === 1)) {
+            if ((bx_dir === DIR_UP)) {
+              let bx_rP = nz(bx_retrace, bx_bottom);
+              let bx_rI = nz(bx_retraceIdx, time);
+              bx_phase = PHASE_BUILDING;
+              bx_dir = DIR_UP;
+              bx_anchor = bx_rP;
+              bx_startIdx = bx_rI;
+              bx_barsSince = 0;
+              bx_locked = false;
+              bx_retrace = null;
+              bx_retraceIdx = null;
+              bx_entryRetraced = false;
+              bx_bottom = bx_rP;
+              bx_top = _scalar(high);
+              bx_extreme = _scalar(close);
+              bx_extremeIdx = _scalar(time);
+            }
+             else {
+              let bx_rP = nz(bx_retrace, bx_top);
+              let bx_rI = nz(bx_retraceIdx, time);
+              bx_phase = PHASE_BUILDING;
+              bx_dir = DIR_DOWN;
+              bx_anchor = bx_rP;
+              bx_startIdx = bx_rI;
+              bx_barsSince = 0;
+              bx_locked = false;
+              bx_retrace = null;
+              bx_retraceIdx = null;
+              bx_entryRetraced = false;
+              bx_top = bx_rP;
+              bx_bottom = _scalar(low);
+              bx_extreme = _scalar(close);
+              bx_extremeIdx = _scalar(time);
+            }
+          }
+           else {
+            if ((bx_dir === DIR_UP)) {
+              let bx_eI = nz(bx_extremeIdx, time);
+              bx_phase = PHASE_BUILDING;
+              bx_dir = DIR_DOWN;
+              bx_anchor = bx_top;
+              bx_startIdx = bx_eI;
+              bx_barsSince = 0;
+              bx_locked = false;
+              bx_retrace = null;
+              bx_retraceIdx = null;
+              bx_entryRetraced = false;
+              bx_top = bx_top;
+              bx_bottom = _scalar(low);
+              bx_extreme = _scalar(close);
+              bx_extremeIdx = _scalar(time);
+            }
+             else {
+              let bx_eI = nz(bx_extremeIdx, time);
+              bx_phase = PHASE_BUILDING;
+              bx_dir = DIR_UP;
+              bx_anchor = bx_bottom;
+              bx_startIdx = bx_eI;
+              bx_barsSince = 0;
+              bx_locked = false;
+              bx_retrace = null;
+              bx_retraceIdx = null;
+              bx_entryRetraced = false;
+              bx_bottom = bx_bottom;
+              bx_top = _scalar(high);
+              bx_extreme = _scalar(close);
+              bx_extremeIdx = _scalar(time);
+            }
+          }
+          bx_confirmLvl = calcConfirmLevel(rt, bx_top, bx_bottom, bx_dir, i_bxConfirmRatio);
+        }
+        let bxCol2 = ((bx_phase === PHASE_BUILDING) ? BX_BUILD_COLOR : BX_CONFIRM_COLOR);
+        let bxBrd2 = color.new(bxCol2, 20);
+        if ((!isNa(bx_boxDraw))) {
+          rt.boxSetRight(bx_boxDraw, time);
+          rt.boxSetTop(bx_boxDraw, bx_top);
+          rt.boxSetBottom(bx_boxDraw, bx_bottom);
+          rt.boxSetBgcolor(bx_boxDraw, bxCol2);
+          rt.boxSetBorderColor(bx_boxDraw, bxBrd2);
+        }
+         else {
+          bx_boxDraw = rt.boxNew(bx_startIdx, bx_top, time, bx_bottom, bxBrd2, bxCol2, 1, undefined, undefined, undefined, rt.xloc.bar_time);
+        }
+        if ((!isNa(bx_midLine))) {
+          rt.lineSetXy1(bx_midLine, bx_startIdx, bx_confirmLvl);
+          rt.lineSetXy2(bx_midLine, time, bx_confirmLvl);
+        }
+         else {
+          bx_midLine = rt.lineNew(bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, BX_CONFIRM_LINE_COLOR, 1, BX_CONFIRM_LINE_STYLE, undefined, rt.xloc.bar_time);
+        }
+        if ((!isNa(bx_confirmVL))) {
+          rt.lineSetY1(bx_confirmVL, bx_bottom);
+          rt.lineSetY2(bx_confirmVL, bx_top);
+        }
+      }
+    }
+  }
+  let pv_ph = ta.pivothigh(high, pv_i_lookback, pv_i_lookback);
+  rt.state['pv_ph'] = pv_ph;
+  let pv_pl = ta.pivotlow(low, pv_i_lookback, pv_i_lookback);
+  rt.state['pv_pl'] = pv_pl;
+  let pv__pivBI = rt.seriesGet(bar_index, pv_i_lookback);
+  rt.state['pv__pivBI'] = pv__pivBI;
+  let pv__pivT = rt.seriesGet(time, pv_i_lookback);
+  rt.state['pv__pivT'] = pv__pivT;
+  if ((barstate.isconfirmed && (!isNa(pv_ph)))) {
+    if ((!isNa(lastL))) {
+      let pv__inverted = _cmp(pv_ph, lastL, '<');
+      let pv__beatsRecord = (isNa(highestH) || _cmp(pv_ph, highestH, '>'));
+      if (i_showLinks) {
+        let pv__col = (pv__inverted ? COL_LINK_INV_H : (pv__beatsRecord ? COL_LINK : COL_LINK_GRAY));
+        pv_f_drawLink(rt, lastLB, lastL, pv__pivBI, pv_ph, pv__col);
+      }
+      if (((pv_i_showBoxes && (!pv__inverted)) && pv__beatsRecord)) {
+        pv_f_addBox(rt, pineMath.min(lastLT, pv__pivT), pv_ph, lastL, COL_PB_BRD, COL_PB_BG);
+      }
+    }
+    if ((isNa(highestH) || _cmp(pv_ph, highestH, '>'))) {
+      highestH = pv_ph;
+    }
+    if ((isNa(lastL) || _cmp(pv_ph, lastL, '>'))) {
+      deepestL = null;
+    }
+    if (((!isNa(anchorL)) && (anchorLB !== lastLB))) {
+      if (i_showLinks) {
+        pv_f_drawLink(rt, anchorLB, anchorL, pv__pivBI, pv_ph, COL_LINK_WHITE);
+      }
+      if ((pv_i_showBoxes && _cmp(pv_ph, anchorL, '>'))) {
+        pv_f_addBox(rt, pineMath.min(anchorLT, pv__pivT), pv_ph, anchorL, COL_PB_BLUE_BRD, COL_PB_BLUE_BG);
+      }
+    }
+    lastH = pv_ph;
+    lastHB = pv__pivBI;
+    lastHT = pv__pivT;
+    if ((isNa(lastL) || _cmp(pv_ph, lastL, '>'))) {
+      anchorH = pv_ph;
+      anchorHB = pv__pivBI;
+      anchorHT = pv__pivT;
+      anchorL = lastL;
+      anchorLB = lastLB;
+      anchorLT = lastLT;
+    }
+  }
+  if ((barstate.isconfirmed && (!isNa(pv_pl)))) {
+    if ((!isNa(lastH))) {
+      let pv__inverted = _cmp(pv_pl, lastH, '>');
+      let pv__beatsRecord = (isNa(deepestL) || _cmp(pv_pl, deepestL, '<'));
+      if (i_showLinks) {
+        let pv__col = (pv__inverted ? COL_LINK_INV_L : (pv__beatsRecord ? COL_LINK : COL_LINK_GRAY));
+        pv_f_drawLink(rt, lastHB, lastH, pv__pivBI, pv_pl, pv__col);
+      }
+      if (((pv_i_showBoxes && (!pv__inverted)) && pv__beatsRecord)) {
+        pv_f_addBox(rt, pineMath.min(lastHT, pv__pivT), lastH, pv_pl, COL_PB_BRD, COL_PB_BG);
+      }
+    }
+    if ((isNa(deepestL) || _cmp(pv_pl, deepestL, '<'))) {
+      deepestL = pv_pl;
+    }
+    if ((isNa(lastH) || _cmp(lastH, pv_pl, '>'))) {
+      highestH = null;
+    }
+    if (((!isNa(anchorH)) && (anchorHB !== lastHB))) {
+      if (i_showLinks) {
+        pv_f_drawLink(rt, anchorHB, anchorH, pv__pivBI, pv_pl, COL_LINK_WHITE);
+      }
+      if ((pv_i_showBoxes && _cmp(anchorH, pv_pl, '>'))) {
+        pv_f_addBox(rt, pineMath.min(anchorHT, pv__pivT), anchorH, pv_pl, COL_PB_BLUE_BRD, COL_PB_BLUE_BG);
+      }
+    }
+    lastL = pv_pl;
+    lastLB = pv__pivBI;
+    lastLT = pv__pivT;
+    if ((isNa(lastH) || _cmp(lastH, pv_pl, '>'))) {
+      anchorL = pv_pl;
+      anchorLB = pv__pivBI;
+      anchorLT = pv__pivT;
+      anchorH = lastH;
+      anchorHB = lastHB;
+      anchorHT = lastHT;
+    }
+  }
+  if (i_showIDs) {
+    let _atr = rt.taAtr(14);
+    let _off = _mul(nz(_atr), 0.1);
+    if ((barstate.isconfirmed && (!isNa(pv_ph)))) {
+      id_h += 1;
+      rt.labelNew(rt.seriesGet(bar_index, pv_i_lookback), _add(pv_ph, _off), _add('H', strTostring(id_h)), color.new(color.black, 100), COL_RAW, labelStyle.style_label_down, rt.size.normal);
+    }
+    if ((barstate.isconfirmed && (!isNa(pv_pl)))) {
+      id_l += 1;
+      rt.labelNew(rt.seriesGet(bar_index, pv_i_lookback), _sub(pv_pl, _off), _add('L', strTostring(id_l)), color.new(color.black, 100), COL_RAW, labelStyle.style_label_up, rt.size.normal);
+    }
+  }
+  if ((barstate.isconfirmed && i_showAB)) {
+    if ((!isNa(pv_ph))) {
+      f_addAB(rt, pv_ph, false);
+    }
+    if ((!isNa(pv_pl))) {
+      f_addAB(rt, pv_pl, true);
+    }
+  }
+  if ((barstate.isconfirmed && i_showAB)) {
+    let _i = _sub(array.size(ab_lines), 1);
+    while (_cmp(_i, 0, '>=')) {
+      let _ln = array.get(ab_lines, _i);
+      let _lv = array.get(ab_levels, _i);
+      let _sp = array.get(ab_supp, _i);
+      rt.lineSetX2(_ln, time);
+      let _broken = (_sp ? _cmp(low, _lv, '<') : _cmp(high, _lv, '>'));
+      if (_broken) {
+        rt.lineSetColor(_ln, COL_AB_BROKEN);
+        array.remove(ab_lines, _i);
+        array.remove(ab_levels, _i);
+        array.remove(ab_supp, _i);
+      }
+      _i -= 1;
+    }
+  }
+  if (barstate.isconfirmed) {
+    let pv__j = _sub(array.size(pb_boxes), 1);
+    while (_cmp(pv__j, 0, '>=')) {
+      let pv__bx = array.get(pb_boxes, pv__j);
+      let pv__top = array.get(pb_tops, pv__j);
+      let pv__bot = array.get(pb_bots, pv__j);
+      rt.boxSetRight(pv__bx, time);
+      if ((_cmp(high, pv__top, '>') || _cmp(low, pv__bot, '<'))) {
+        array.remove(pb_boxes, pv__j);
+        array.remove(pb_tops, pv__j);
+        array.remove(pb_bots, pv__j);
+      }
+      pv__j -= 1;
+    }
+  }
+  rt.plotshape((i_showRaw && (!isNa(pv_ph))), 'PH', rt.shape.triangledown, rt.location.abovebar, COL_RAW, _neg(pv_i_lookback), undefined, undefined, undefined, rt.size.tiny);
+  rt.plotshape((i_showRaw && (!isNa(pv_pl))), 'PL', rt.shape.triangleup, rt.location.belowbar, COL_RAW, _neg(pv_i_lookback), undefined, undefined, undefined, rt.size.tiny);
+  let st_ph = ta.pivothigh(high, st_i_lookback, st_i_lookback);
+  rt.state['st_ph'] = st_ph;
+  let st_pl = ta.pivotlow(low, st_i_lookback, st_i_lookback);
+  rt.state['st_pl'] = st_pl;
+  let st__pivBI = rt.seriesGet(bar_index, st_i_lookback);
+  rt.state['st__pivBI'] = st__pivBI;
+  let st__pivT = rt.seriesGet(time, st_i_lookback);
+  rt.state['st__pivT'] = st__pivT;
+  if ((barstate.isconfirmed && (!isNa(st_ph)))) {
+    if ((st_dir === 0)) {
+      st_swH = st_ph;
+      st_swHt = st__pivT;
+      st_swHbi = st__pivBI;
+      st_dir = 1;
+      rt.labelDelete(st_pLbl);
+      rt.lineDelete(st_pLK);
+      st_pLbl = f_labelH(rt, st__pivBI, st_ph, 'High', 0);
+      st_pCls = null;
+      st_clsH = null;
+      st_pLK = null;
+      st_pBoxTop = null;
+      st_pBoxBot = null;
+      st_pBox = null;
+    }
+     else if ((st_dir === _neg(1))) {
+      let st__cls = f_clsHigh(rt, st_ph, st_swH);
+      let st__id = f_incCls(rt, st__cls);
+      st_pLbl = f_labelH(rt, st__pivBI, st_ph, st__cls, st__id);
+      st_pLK = st_f_drawLink(rt, st_swLt, st_swL, st__pivT, st_ph, st__cls);
+      st_pCls = st__cls;
+      st_clsH = st__cls;
+      st_pBoxTop = null;
+      st_pBoxBot = null;
+      st_pBox = null;
+      if ((isNa(st_deepH) || _cmp(st_ph, st_deepH, '>'))) {
+        st_deepH = st_ph;
+        st_deepHt = st__pivT;
+      }
+      if ((((st__cls === 'HH') && ((st_clsL === 'LL') || (st_clsL === 'HL'))) && st_i_showBoxes)) {
+        let st__boxBot = (((i_bxRetrace === 'Deepest') && (!isNa(st_deepL))) ? st_deepL : st_swL);
+        let st__boxBotT = (((i_bxRetrace === 'Deepest') && (!isNa(st_deepLt))) ? st_deepLt : st_swLt);
+        if ((!f_isContained(rt, st_ph, st__boxBot))) {
+          st_f_addBox(rt, pineMath.min(st__boxBotT, st__pivT), st_ph, st__boxBot, COL_BULL_BRD, COL_BULL_BG);
+          st_pBoxTop = st_ph;
+          st_pBoxBot = st__boxBot;
+          st_pBox = array.last(sb_boxes);
+          st_deepL = null;
+          st_deepLt = null;
+        }
+      }
+      st_swHprev = st_swH;
+      st_swH = st_ph;
+      st_swHt = st__pivT;
+      st_swHbi = st__pivBI;
+      st_dir = 1;
+    }
+     else {
+      if (_cmp(st_ph, st_swH, '>=')) {
+        if ((!isNa(st_pCls))) {
+          f_decCls(rt, st_pCls);
+        }
+        let st__cls = f_clsHigh(rt, st_ph, st_swHprev);
+        let st__id = f_incCls(rt, st__cls);
+        if (((st_pCls === 'HH') && (!isNa(st_pBoxTop)))) {
+          if ((!isNa(st_pBox))) {
+            rt.boxDelete(st_pBox);
+          }
+          if (_cmp(array.size(sb_tops), 0, '>')) {
+            const _start = _toNum(0), _end = _toNum(_sub(array.size(sb_tops), 1));
+            for (let _k = _start; _start <= _end ? _k <= _end : _k >= _end; _k += _start <= _end ? 1 : -1) {
+              if (((array.get(sb_tops, _k) === st_pBoxTop) && (array.get(sb_bots, _k) === st_pBoxBot))) {
+                array.remove(sb_boxes, _k);
+                array.remove(sb_tops, _k);
+                array.remove(sb_bots, _k);
+                break;
+              }
+            }
+          }
+        }
+        st_pBoxTop = null;
+        st_pBoxBot = null;
+        st_pBox = null;
+        rt.labelDelete(st_pLbl);
+        rt.lineDelete(st_pLK);
+        st_pLbl = f_labelH(rt, st__pivBI, st_ph, st__cls, st__id);
+        st_pLK = st_f_drawLink(rt, st_swLt, st_swL, st__pivT, st_ph, st__cls);
+        st_pCls = st__cls;
+        st_clsH = st__cls;
+        if ((isNa(st_deepH) || _cmp(st_ph, st_deepH, '>'))) {
+          st_deepH = st_ph;
+          st_deepHt = st__pivT;
+        }
+        if ((((st__cls === 'HH') && ((st_clsL === 'LL') || (st_clsL === 'HL'))) && st_i_showBoxes)) {
+          let st__boxBot = (((i_bxRetrace === 'Deepest') && (!isNa(st_deepL))) ? st_deepL : st_swL);
+          let st__boxBotT = (((i_bxRetrace === 'Deepest') && (!isNa(st_deepLt))) ? st_deepLt : st_swLt);
+          if ((!f_isContained(rt, st_ph, st__boxBot))) {
+            st_f_addBox(rt, pineMath.min(st__boxBotT, st__pivT), st_ph, st__boxBot, COL_BULL_BRD, COL_BULL_BG);
+            st_pBoxTop = st_ph;
+            st_pBoxBot = st__boxBot;
+            st_pBox = array.last(sb_boxes);
+            st_deepL = null;
+            st_deepLt = null;
+          }
+        }
+        st_swH = st_ph;
+        st_swHt = st__pivT;
+        st_swHbi = st__pivBI;
+      }
+    }
+  }
+  if ((barstate.isconfirmed && (!isNa(st_pl)))) {
+    if ((st_dir === 0)) {
+      st_swL = st_pl;
+      st_swLt = st__pivT;
+      st_swLbi = st__pivBI;
+      st_dir = _neg(1);
+      rt.labelDelete(st_pLbl);
+      rt.lineDelete(st_pLK);
+      st_pLbl = f_labelL(rt, st__pivBI, st_pl, 'Low', 0);
+      st_pCls = null;
+      st_clsL = null;
+      st_pLK = null;
+      st_pBoxTop = null;
+      st_pBoxBot = null;
+      st_pBox = null;
+    }
+     else if ((st_dir === 1)) {
+      let st__cls = f_clsLow(rt, st_pl, st_swL);
+      let st__id = f_incCls(rt, st__cls);
+      st_pLbl = f_labelL(rt, st__pivBI, st_pl, st__cls, st__id);
+      st_pLK = st_f_drawLink(rt, st_swHt, st_swH, st__pivT, st_pl, st__cls);
+      st_pCls = st__cls;
+      st_clsL = st__cls;
+      st_pBoxTop = null;
+      st_pBoxBot = null;
+      st_pBox = null;
+      if ((isNa(st_deepL) || _cmp(st_pl, st_deepL, '<'))) {
+        st_deepL = st_pl;
+        st_deepLt = st__pivT;
+      }
+      if ((((st__cls === 'LL') && ((st_clsH === 'HH') || (st_clsH === 'LH'))) && st_i_showBoxes)) {
+        let st__boxTop = (((i_bxRetrace === 'Deepest') && (!isNa(st_deepH))) ? st_deepH : st_swH);
+        let st__boxTopT = (((i_bxRetrace === 'Deepest') && (!isNa(st_deepHt))) ? st_deepHt : st_swHt);
+        if ((!f_isContained(rt, st__boxTop, st_pl))) {
+          st_f_addBox(rt, pineMath.min(st__boxTopT, st__pivT), st__boxTop, st_pl, COL_BEAR_BRD, COL_BEAR_BG);
+          st_pBoxTop = st__boxTop;
+          st_pBoxBot = st_pl;
+          st_pBox = array.last(sb_boxes);
+          st_deepH = null;
+          st_deepHt = null;
+        }
+      }
+      st_swLprev = st_swL;
+      st_swL = st_pl;
+      st_swLt = st__pivT;
+      st_swLbi = st__pivBI;
+      st_dir = _neg(1);
+    }
+     else {
+      if (_cmp(st_pl, st_swL, '<=')) {
+        if ((!isNa(st_pCls))) {
+          f_decCls(rt, st_pCls);
+        }
+        let st__cls = f_clsLow(rt, st_pl, st_swLprev);
+        let st__id = f_incCls(rt, st__cls);
+        if (((st_pCls === 'LL') && (!isNa(st_pBoxTop)))) {
+          if ((!isNa(st_pBox))) {
+            rt.boxDelete(st_pBox);
+          }
+          if (_cmp(array.size(sb_tops), 0, '>')) {
+            const _start = _toNum(0), _end = _toNum(_sub(array.size(sb_tops), 1));
+            for (let _k = _start; _start <= _end ? _k <= _end : _k >= _end; _k += _start <= _end ? 1 : -1) {
+              if (((array.get(sb_tops, _k) === st_pBoxTop) && (array.get(sb_bots, _k) === st_pBoxBot))) {
+                array.remove(sb_boxes, _k);
+                array.remove(sb_tops, _k);
+                array.remove(sb_bots, _k);
+                break;
+              }
+            }
+          }
+        }
+        st_pBoxTop = null;
+        st_pBoxBot = null;
+        st_pBox = null;
+        rt.labelDelete(st_pLbl);
+        rt.lineDelete(st_pLK);
+        st_pLbl = f_labelL(rt, st__pivBI, st_pl, st__cls, st__id);
+        st_pLK = st_f_drawLink(rt, st_swHt, st_swH, st__pivT, st_pl, st__cls);
+        st_pCls = st__cls;
+        st_clsL = st__cls;
+        if ((isNa(st_deepL) || _cmp(st_pl, st_deepL, '<'))) {
+          st_deepL = st_pl;
+          st_deepLt = st__pivT;
+        }
+        if ((((st__cls === 'LL') && ((st_clsH === 'HH') || (st_clsH === 'LH'))) && st_i_showBoxes)) {
+          let st__boxTop = (((i_bxRetrace === 'Deepest') && (!isNa(st_deepH))) ? st_deepH : st_swH);
+          let st__boxTopT = (((i_bxRetrace === 'Deepest') && (!isNa(st_deepHt))) ? st_deepHt : st_swHt);
+          if ((!f_isContained(rt, st__boxTop, st_pl))) {
+            st_f_addBox(rt, pineMath.min(st__boxTopT, st__pivT), st__boxTop, st_pl, COL_BEAR_BRD, COL_BEAR_BG);
+            st_pBoxTop = st__boxTop;
+            st_pBoxBot = st_pl;
+            st_pBox = array.last(sb_boxes);
+            st_deepH = null;
+            st_deepHt = null;
+          }
+        }
+        st_swL = st_pl;
+        st_swLt = st__pivT;
+        st_swLbi = st__pivBI;
+      }
+    }
+  }
+  if (barstate.isconfirmed) {
+    let st__j = _sub(array.size(sb_boxes), 1);
+    while (_cmp(st__j, 0, '>=')) {
+      let st__bx = array.get(sb_boxes, st__j);
+      let st__top = array.get(sb_tops, st__j);
+      let st__bot = array.get(sb_bots, st__j);
+      rt.boxSetRight(st__bx, time);
+      if ((_cmp(high, st__top, '>') || _cmp(low, st__bot, '<'))) {
+        array.remove(sb_boxes, st__j);
+        array.remove(sb_tops, st__j);
+        array.remove(sb_bots, st__j);
+      }
+      st__j -= 1;
+    }
+  }
+  if ((((i_bxEnabled && bx_inRange) && (bx_phase !== PHASE_NONE)) && (!isNa(bx_boxDraw)))) {
+    let bxLiveTop = (((bx_phase === PHASE_BUILDING) && (bx_dir === DIR_UP)) ? pineMath.max(bx_top, high) : bx_top);
+    let bxLiveBottom = (((bx_phase === PHASE_BUILDING) && (bx_dir === DIR_DOWN)) ? pineMath.min(bx_bottom, low) : bx_bottom);
+    rt.boxSetRight(bx_boxDraw, time);
+    rt.boxSetTop(bx_boxDraw, bxLiveTop);
+    rt.boxSetBottom(bx_boxDraw, bxLiveBottom);
+    if ((!isNa(bx_confirmVL))) {
+      rt.lineSetY1(bx_confirmVL, bxLiveBottom);
+      rt.lineSetY2(bx_confirmVL, bxLiveTop);
+    }
+    if ((!isNa(bx_midLine))) {
+      let bxLiveConfirm = ((bx_dir === DIR_UP) ? _sub(bxLiveTop, _mul(_sub(bxLiveTop, bxLiveBottom), i_bxConfirmRatio)) : _add(bxLiveBottom, _mul(_sub(bxLiveTop, bxLiveBottom), i_bxConfirmRatio)));
+      rt.lineSetXy1(bx_midLine, bx_startIdx, bxLiveConfirm);
+      rt.lineSetXy2(bx_midLine, time, bxLiveConfirm);
+    }
+  }
+  rt.plotshape((i_bxEnabled && bx_entrySignalUp), 'Entry ▲', rt.shape.square, rt.location.belowbar, BX_ENTRY_COLOR, undefined, undefined, undefined, undefined, rt.size.tiny);
+  rt.plotshape((i_bxEnabled && bx_entrySignalDn), 'Entry ▼', rt.shape.square, rt.location.abovebar, BX_ENTRY_COLOR, undefined, undefined, undefined, undefined, rt.size.tiny);
+
+  rt.state['BX_CONFIRM_LINE_STYLE'] = BX_CONFIRM_LINE_STYLE;
+  rt.state['PHASE_NONE'] = PHASE_NONE;
+  rt.state['PHASE_BUILDING'] = PHASE_BUILDING;
+  rt.state['PHASE_CONFIRMED'] = PHASE_CONFIRMED;
+  rt.state['DIR_UP'] = DIR_UP;
+  rt.state['DIR_DOWN'] = DIR_DOWN;
+  rt.state['bx_phase'] = bx_phase;
+  rt.state['bx_dir'] = bx_dir;
+  rt.state['bx_top'] = bx_top;
+  rt.state['bx_bottom'] = bx_bottom;
+  rt.state['bx_anchor'] = bx_anchor;
+  rt.state['bx_extreme'] = bx_extreme;
+  rt.state['bx_extremeIdx'] = bx_extremeIdx;
+  rt.state['bx_confirmLvl'] = bx_confirmLvl;
+  rt.state['bx_retrace'] = bx_retrace;
+  rt.state['bx_retraceIdx'] = bx_retraceIdx;
+  rt.state['bx_startIdx'] = bx_startIdx;
+  rt.state['bx_barsSince'] = bx_barsSince;
+  rt.state['bx_locked'] = bx_locked;
+  rt.state['bx_boxDraw'] = bx_boxDraw;
+  rt.state['bx_midLine'] = bx_midLine;
+  rt.state['bx_confirmVL'] = bx_confirmVL;
+  rt.state['bx_entryRetraced'] = bx_entryRetraced;
+  rt.state['ab_lines'] = ab_lines;
+  rt.state['ab_levels'] = ab_levels;
+  rt.state['ab_supp'] = ab_supp;
+  rt.state['id_h'] = id_h;
+  rt.state['id_l'] = id_l;
+  rt.state['lastH'] = lastH;
+  rt.state['lastHB'] = lastHB;
+  rt.state['lastHT'] = lastHT;
+  rt.state['lastL'] = lastL;
+  rt.state['lastLB'] = lastLB;
+  rt.state['lastLT'] = lastLT;
+  rt.state['anchorH'] = anchorH;
+  rt.state['anchorHB'] = anchorHB;
+  rt.state['anchorHT'] = anchorHT;
+  rt.state['anchorL'] = anchorL;
+  rt.state['anchorLB'] = anchorLB;
+  rt.state['anchorLT'] = anchorLT;
+  rt.state['deepestL'] = deepestL;
+  rt.state['highestH'] = highestH;
+  rt.state['pb_boxes'] = pb_boxes;
+  rt.state['pb_tops'] = pb_tops;
+  rt.state['pb_bots'] = pb_bots;
+  rt.state['st_dir'] = st_dir;
+  rt.state['st_swH'] = st_swH;
+  rt.state['st_swHt'] = st_swHt;
+  rt.state['st_swHbi'] = st_swHbi;
+  rt.state['st_swL'] = st_swL;
+  rt.state['st_swLt'] = st_swLt;
+  rt.state['st_swLbi'] = st_swLbi;
+  rt.state['st_swHprev'] = st_swHprev;
+  rt.state['st_swLprev'] = st_swLprev;
+  rt.state['st_pLbl'] = st_pLbl;
+  rt.state['st_pLK'] = st_pLK;
+  rt.state['st_pCls'] = st_pCls;
+  rt.state['ids'] = ids;
+  rt.state['st_clsH'] = st_clsH;
+  rt.state['st_clsL'] = st_clsL;
+  rt.state['st_deepL'] = st_deepL;
+  rt.state['st_deepLt'] = st_deepLt;
+  rt.state['st_deepH'] = st_deepH;
+  rt.state['st_deepHt'] = st_deepHt;
+  rt.state['sb_boxes'] = sb_boxes;
+  rt.state['sb_tops'] = sb_tops;
+  rt.state['sb_bots'] = sb_bots;
+  rt.state['st_pBoxTop'] = st_pBoxTop;
+  rt.state['st_pBoxBot'] = st_pBoxBot;
+  rt.state['st_pBox'] = st_pBox;
+}
+
+const PINE_SETTINGS = {"indicator":"ArpaBox Indicator","inputs":[{"key":"▸ Box Engine::Enable","title":"Enable","group":"▸ Box Engine","type":"bool","defval":true,"value":true},{"key":"▸ Box Engine::Bar Limit","title":"Bar Limit","group":"▸ Box Engine","type":"int","defval":100,"value":100,"minval":"0","maxval":"100000"},{"key":"▸ Box Engine::Swing Lookback","title":"Swing Lookback","group":"▸ Box Engine","type":"int","defval":1,"value":1,"minval":"1","maxval":"100","tooltip":"Candles on each side for swing high/low detection. 1 = most sensitive"},{"key":"▸ Box Engine::Confirm Ratio","title":"Confirm Ratio","group":"▸ Box Engine","type":"float","defval":0.5,"value":0.5,"minval":"0","maxval":"1","step":"0.05","tooltip":"Proportion of the range that price must retrace to confirm (0.50 = 50%)"},{"key":"▸ Box Engine::Building","title":"Building","group":"▸ Box Engine","type":"color","defval":"#000000","value":"#000000","tooltip":"Box under construction: a swing anchor was detected and the extreme can still expand with each new candle"},{"key":"▸ Box Engine::Confirmed","title":"Confirmed","group":"▸ Box Engine","type":"color","defval":"#ffffff","value":"#ffffff"},{"key":"▸ Box Engine::Broken","title":"Broken","group":"▸ Box Engine","type":"color","defval":"#ffffff","value":"#ffffff","tooltip":"Broken box: a wick exceeded the top (break up) or pierced the bottom (break down). The box freezes"},{"key":"▸ Box Engine::Confirm Lines","title":"Confirm Lines","group":"▸ Box Engine","type":"color","defval":"#ffffff","value":"#ffffff","tooltip":"Color for both the confirm ratio line and the vertical confirmation line"},{"key":"▸ Box Engine::Show Entry Signals","title":"Show Entry Signals","group":"▸ Box Engine","type":"bool","defval":true,"value":true},{"key":"▸ Box Engine::Entry Signal","title":"Entry Signal","group":"▸ Box Engine","type":"color","defval":"#00FF00","value":"#00FF00","tooltip":"Color for entry signal icons"},{"key":"▸ Moving Average::Enable MA","title":"Enable MA","group":"▸ Moving Average","type":"bool","defval":true,"value":true,"tooltip":"Toggle the Moving Average overlay on/off"},{"key":"▸ Moving Average::MA Length","title":"MA Length","group":"▸ Moving Average","type":"int","defval":500,"value":500,"minval":"1","tooltip":"Number of bars used to calculate the SMA. Default 500 for macro trend filtering"},{"key":"▸ Pivot Engine::Swing Lookback","title":"Swing Lookback","group":"▸ Pivot Engine","type":"int","defval":1,"value":1,"minval":"1","tooltip":"Bars on each side to confirm pivot"},{"key":"▸ Pivot Engine::Show Raw Pivots","title":"Show Raw Pivots","group":"▸ Pivot Engine","type":"bool","defval":false,"value":false,"tooltip":"▲▼ triangles at each detected swing"},{"key":"▸ Pivot Engine::Raw Pivots","title":"Raw Pivots","group":"▸ Pivot Engine","type":"color","defval":"#FFFF00","value":"#FFFF00"},{"key":"▸ Pivot Engine::Show Pivot IDs","title":"Show Pivot IDs","group":"▸ Pivot Engine","type":"bool","defval":false,"value":false},{"key":"▸ Pivot Engine::Show AB Lines","title":"Show AB Lines","group":"▸ Pivot Engine","type":"bool","defval":false,"value":false,"tooltip":"Horizontal lines from each pivot until price breaks them"},{"key":"▸ Pivot Engine::Active","title":"Active","group":"▸ Pivot Engine","type":"color","defval":"#FFFF00","value":"#FFFF00"},{"key":"▸ Pivot Engine::Broken","title":"Broken","group":"▸ Pivot Engine","type":"color","defval":"#84fd73","value":"#84fd73"},{"key":"▸ Pivot Engine::Show Links","title":"Show Links","group":"▸ Pivot Engine","type":"bool","defval":false,"value":false,"tooltip":"Diagonal lines between opposite pivots"},{"key":"▸ Pivot Engine::Normal (orange)","title":"Normal (orange)","group":"▸ Pivot Engine","type":"color","defval":"#ffa600","value":"#ffa600"},{"key":"▸ Pivot Engine::Inverted H<L (green)","title":"Inverted H<L (green)","group":"▸ Pivot Engine","type":"color","defval":"#00FF00","value":"#00FF00"},{"key":"▸ Pivot Engine::Inverted L>H (red)","title":"Inverted L>H (red)","group":"▸ Pivot Engine","type":"color","defval":"#FF0000","value":"#FF0000"},{"key":"▸ Pivot Engine::Anchor (blue)","title":"Anchor (blue)","group":"▸ Pivot Engine","type":"color","defval":"#0000FF","value":"#0000FF"},{"key":"▸ Pivot Engine::No record (gray)","title":"No record (gray)","group":"▸ Pivot Engine","type":"color","defval":"#808080","value":"#808080"},{"key":"▸ Pivot Engine::Show Boxes","title":"Show Boxes","group":"▸ Pivot Engine","type":"bool","defval":false,"value":false,"tooltip":"Boxes between H↔L pivots"},{"key":"▸ Pivot Engine::Normal Border","title":"Normal Border","group":"▸ Pivot Engine","type":"color","defval":"#FFFF00","value":"#FFFF00"},{"key":"▸ Pivot Engine::Normal Fill","title":"Normal Fill","group":"▸ Pivot Engine","type":"color","defval":"#FFFF00","value":"#FFFF00"},{"key":"▸ Pivot Engine::Anchor Border","title":"Anchor Border","group":"▸ Pivot Engine","type":"color","defval":"#0000FF","value":"#0000FF"},{"key":"▸ Pivot Engine::Anchor Fill","title":"Anchor Fill","group":"▸ Pivot Engine","type":"color","defval":"#0000FF","value":"#0000FF"},{"key":"▸ Structure Engine::Swing Lookback","title":"Swing Lookback","group":"▸ Structure Engine","type":"int","defval":1,"value":1,"minval":"1","maxval":"50","tooltip":"Bars on each side to confirm pivot"},{"key":"▸ Structure Engine::Show Links","title":"Show Links","group":"▸ Structure Engine","type":"bool","defval":false,"value":false},{"key":"▸ Structure Engine::HH — Bullish breakout","title":"HH — Bullish breakout","group":"▸ Structure Engine","type":"color","defval":"#00FF00","value":"#00FF00"},{"key":"▸ Structure Engine::HL — Bullish retrace","title":"HL — Bullish retrace","group":"▸ Structure Engine","type":"color","defval":"#008080","value":"#008080"},{"key":"▸ Structure Engine::LH — Bearish retrace","title":"LH — Bearish retrace","group":"▸ Structure Engine","type":"color","defval":"#FFA500","value":"#FFA500"},{"key":"▸ Structure Engine::LL — Bearish breakout","title":"LL — Bearish breakout","group":"▸ Structure Engine","type":"color","defval":"#FF0000","value":"#FF0000"},{"key":"▸ Structure Engine::Initial (no ref)","title":"Initial (no ref)","group":"▸ Structure Engine","type":"color","defval":"#808080","value":"#808080"},{"key":"▸ Structure Engine::Show Labels","title":"Show Labels","group":"▸ Structure Engine","type":"bool","defval":false,"value":false},{"key":"▸ Structure Engine::Show Boxes","title":"Show Boxes","group":"▸ Structure Engine","type":"bool","defval":false,"value":false},{"key":"▸ Structure Engine::Box retrace mode","title":"Box retrace mode","group":"▸ Structure Engine","type":"string","defval":"Latest","value":"Latest","tooltip":"'Latest' uses the last LL/HH. 'Deepest' uses the most extreme LL/HH of the leg."},{"key":"▸ Structure Engine::Bull (LL→HH) Border","title":"Bull (LL→HH) Border","group":"▸ Structure Engine","type":"color","defval":"#00FF00","value":"#00FF00"},{"key":"▸ Structure Engine::Bull (LL→HH) Fill","title":"Bull (LL→HH) Fill","group":"▸ Structure Engine","type":"color","defval":"#00FF00","value":"#00FF00"},{"key":"▸ Structure Engine::Bear (HH→LL) Border","title":"Bear (HH→LL) Border","group":"▸ Structure Engine","type":"color","defval":"#FF0000","value":"#FF0000"},{"key":"▸ Structure Engine::Bear (HH→LL) Fill","title":"Bear (HH→LL) Fill","group":"▸ Structure Engine","type":"color","defval":"#FF0000","value":"#FF0000"}],"styles":[]};
+
+module.exports = { pineMain, PINE_SETTINGS };
+module.exports.PINE_DECL_KIND = "indicator";

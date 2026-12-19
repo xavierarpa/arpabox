@@ -1,0 +1,201 @@
+<div class="trade-viewer">
+  <!-- Top bar: back link + trade nav + symbol selector -->
+  <div class="topbar">
+    <a class="back-link" [routerLink]="['/logs', platform(), runId(), 'report']">
+      ← Report
+    </a>
+
+    <div class="trade-nav">
+      <button class="nav-btn" [disabled]="viewMode() === 'all' || currentFilteredIdx() <= 0" (click)="prevTrade()">◀</button>
+      <select
+        class="trade-select"
+        [value]="currentTradeIdx()"
+        (change)="onTradeDropdown(+$any($event.target).value)"
+      >
+        <option [value]="-1">All trades ({{ filteredTrades().length }})</option>
+        @for (globalIdx of filteredTradeIndices(); track globalIdx; let i = $index) {
+          <option [value]="globalIdx">
+            #{{ i + 1 }} {{ trades()[globalIdx].dir[0] }} {{ trades()[globalIdx].symbol }}
+            {{ trades()[globalIdx].pnl >= 0 ? '+' : '' }}{{ trades()[globalIdx].pnl.toFixed(2) }}
+          </option>
+        }
+      </select>
+      <button class="nav-btn" [disabled]="viewMode() === 'all' || currentFilteredIdx() >= filteredTrades().length - 1" (click)="nextTrade()">▶</button>
+    </div>
+
+    <div class="symbol-nav">
+      <select
+        class="symbol-select"
+        [value]="selectedSymbol()"
+        (change)="onSymbolChange($any($event.target).value)"
+      >
+        @for (s of symbolStats(); track s.sym) {
+          <option [value]="s.sym" [selected]="s.sym === selectedSymbol()">
+            {{ s.sym }} ({{ s.count }}) {{ s.totalPnl >= 0 ? '+' : '' }}{{ s.totalPnl.toFixed(2) }}
+          </option>
+        }
+      </select>
+    </div>
+
+    <div class="topbar-actions">
+      <select
+        class="pine-select"
+        [value]="selectedPinePath() ?? ''"
+        (change)="onPineSelect($any($event.target).value || null)"
+      >
+        <option value="">— Pine —</option>
+        @for (p of availablePines(); track p.path) {
+          <option [value]="p.subfolder ? p.subfolder + '/' + p.filename : p.filename">{{ p.name }}</option>
+        }
+      </select>
+      @if (selectedPinePath() && pineInputs().length) {
+        <button class="toggle-btn" [class.active]="pineInputPanelOpen()" (click)="togglePineInputPanel()">
+          ⚙
+        </button>
+      }
+      <button class="toggle-btn" [class.active]="pineVisible()" (click)="togglePine()">
+        Pine
+      </button>
+      @if (pineStatus() === 'evaluating') {
+        <span class="pine-status pine-status--busy" title="Evaluating Pine…">
+          <span class="pine-status__dot"></span>
+          <span class="pine-status__label">Evaluating…</span>
+        </span>
+      }
+      @if (pineStatus() === 'error' && pineError(); as perr) {
+        <span class="pine-status pine-status--error" [title]="perr" (click)="dismissPineError()">⚠ {{ perr }}</span>
+      }
+    </div>
+  </div>
+
+  <!-- Toolbar -->
+  <app-tv-toolbar
+    [activeTool]="activeTool()"
+    [magnetOn]="magnetActive()"
+    [chartLocked]="chartLocked()"
+    (toolSelect)="onToolSelect($event)"
+    (undoClick)="onUndo()"
+    (redoClick)="onRedo()"
+    (magnetToggle)="onMagnetToggle()"
+    (screenshotClick)="onScreenshot()"
+    (resetScaleClick)="onResetScale()"
+    (lockToggle)="onLockToggle()"
+  />
+
+  <!-- Main area: chart + objects panel -->
+  <div class="main-area">
+    <div class="chart-wrapper"
+         [class.tool-active]="activeTool()"
+         [style.cursor]="drawingCursor()"
+         (pointerdown)="onCanvasMouseDown($event)"
+         (click)="onCanvasClick($event)"
+         (pointermove)="onCanvasMouseMove($event)"
+         (pointerup)="onCanvasMouseUp()"
+    >
+      <!-- OHLC legend overlay -->
+      @if (ohlcLegend(); as ohlc) {
+        <div class="ohlc-legend">
+          <span class="ohlc-time">{{ ohlc.time }}</span>
+          <span class="ohlc-item">O <span [class]="ohlc.close >= ohlc.open ? 'up' : 'down'">{{ ohlc.open.toFixed(ohlc.open > 100 ? 2 : 5) }}</span></span>
+          <span class="ohlc-item">H <span [class]="ohlc.close >= ohlc.open ? 'up' : 'down'">{{ ohlc.high.toFixed(ohlc.open > 100 ? 2 : 5) }}</span></span>
+          <span class="ohlc-item">L <span [class]="ohlc.close >= ohlc.open ? 'up' : 'down'">{{ ohlc.low.toFixed(ohlc.open > 100 ? 2 : 5) }}</span></span>
+          <span class="ohlc-item">C <span [class]="ohlc.close >= ohlc.open ? 'up' : 'down'">{{ ohlc.close.toFixed(ohlc.open > 100 ? 2 : 5) }}</span></span>
+        </div>
+      }
+
+      <!-- Trade info overlay (single-trade mode only) -->
+      @if (viewMode() === 'single' && currentTrade(); as trade) {
+        <div class="trade-info">
+          <span class="trade-dir" [class]="trade.dir === 'LONG' ? 'up' : 'down'">
+            {{ trade.dir }}
+          </span>
+          <span>Entry: {{ trade.entry.toFixed(trade.entry > 100 ? 2 : 5) }}</span>
+          <span>SL: {{ trade.sl_initial.toFixed(trade.entry > 100 ? 2 : 5) }}</span>
+          <span>Exit: {{ trade.exit.toFixed(trade.entry > 100 ? 2 : 5) }}</span>
+          <span [class]="trade.pnl >= 0 ? 'up' : 'down'">
+            P&amp;L: {{ trade.pnl >= 0 ? '+' : '' }}{{ trade.pnl.toFixed(2) }}
+          </span>
+          <span>R: {{ trade.r_multiple.toFixed(2) }}</span>
+        </div>
+      }
+
+      <!-- Loading / error states -->
+      @if (loading()) {
+        <div class="overlay-message">Loading chart data...</div>
+      }
+      @if (error(); as err) {
+        <div class="overlay-message error">{{ err }}</div>
+      }
+
+      <!-- Chart container + drawing canvas -->
+      <div class="chart-container" #chartContainer></div>
+      <canvas
+        class="drawing-canvas"
+        #drawingCanvas
+      ></canvas>
+
+      <!-- Selection floating toolbar -->
+      <app-tv-selection-toolbar
+        [drawing]="selectedDrawing()"
+        [anchorX]="selectionAnchorX()"
+        [anchorY]="selectionAnchorY()"
+        (colorChange)="onSelColorChange($event)"
+        (lineWidthChange)="onSelLineWidthChange($event)"
+        (lineStyleChange)="onSelLineStyleChange($event)"
+        (settingsClick)="onOpenSettings()"
+        (lockClick)="onSelLock()"
+        (visibilityClick)="onSelVisibility()"
+        (deleteClick)="onSelDelete()"
+      />
+
+      <!-- Drawing settings modal -->
+      @if (settingsOpen()) {
+        <app-tv-drawing-settings
+          [drawing]="selectedDrawing()"
+          (close)="onCloseSettings()"
+          (lockChange)="onSelLock()"
+          (visibilityChange)="onSelVisibility()"
+          (fieldChange)="onSettingsFieldChange($event)"
+          (nameChange)="onSettingsNameChange($event)"
+        />
+      }
+    </div>
+
+    <!-- Objects panel (right side) -->
+    <app-tv-objects-panel
+      [drawings]="drawings()"
+      [selectedId]="selectedDrawingId()"
+      (selectClick)="onDrawingSelect($event)"
+      (toggleClick)="onDrawingToggle($event)"
+      (toggleAllClick)="onDrawingToggleAll($event)"
+      (deleteClick)="onDrawingDelete($event)"
+      (clearClick)="onClearDrawings()"
+      (exportClick)="onExport()"
+    />
+
+    <!-- Pine input editor panel (right side, below objects) -->
+    @if (pineInputPanelOpen() && pineInputs().length) {
+      <div class="pine-input-panel">
+        <app-pine-input-editor
+          [inputs]="pineInputs()"
+          [values]="pineInputValues()"
+          (valueChange)="onPineInputChange($event)"
+          (resetClick)="onPineInputReset()"
+        />
+      </div>
+    }
+  </div>
+
+  <!-- Status bar -->
+  <div class="statusbar">
+    <span>{{ tradeLabel() }}</span>
+    <span class="sep">|</span>
+    <span>{{ selectedSymbol() }}</span>
+    @if (activeTool(); as tool) {
+      <span class="sep">|</span>
+      <span class="tool-badge">{{ tool }}</span>
+    }
+    <span class="spacer"></span>
+    <span class="hint">1-6: tools · Ctrl+Z: undo · ←→: nav</span>
+  </div>
+</div>

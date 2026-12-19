@@ -1,0 +1,195 @@
+:host {
+  display: block;
+  padding: 24px;
+  padding-bottom: 48px;
+}
+
+.page-header {
+  margin-bottom: 24px;
+
+  h1 {
+    margin: 0;
+    font-size: 1.8rem;
+    font-weight: 600;
+  }
+
+  .subtitle {
+    margin: 4px 0 0;
+    color: var(--ab-text-secondary);
+    font-size: 0.9rem;
+  }
+}
+
+.error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  background: rgba(244, 67, 54, 0.1);
+  border: 1px solid rgba(244, 67, 54, 0.3);
+  border-radius: 8px;
+  color: #f44336;
+  margin-bottom: 16px;
+}
+
+.section-title {
+  margin: 32px 0 12px;
+  font-size: 1.1rem;
+  font-weight: 500;
+  color: var(--ab-text-secondary);
+  text-transform: capitalize;
+}
+
+.pine-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.pine-card {
+  cursor: pointer;
+  position: relative;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  overflow: visible;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  }
+
+  mat-card-header {
+    margin-bottom: 12px;
+    margin-right: 100px;
+    overflow: hidden;
+
+    mat-card-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+
+  mat-card-content {
+    padding-bottom: 16px;
+  }
+
+  .kind-icon {
+    font-size: 28px;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ab-accent);
+
+    &.strategy {
+      color: #4caf50;
+    }
+
+    &.library {
+      color: #ab47bc;
+    }
+  }
+}
+
+.meta-row {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 12px;
+
+  .meta-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.85rem;
+    color: var(--ab-text-secondary);
+
+    mat-icon {
+      font-size: 16px;
+      width: 16px;
+      height: 16px;
+    }
+  }
+}
+
+.variant-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.variant-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: 'Roboto Mono', monospace;
+
+  &.pine {
+    background: rgba(76, 175, 80, 0.15);
+    color: #4caf50;
+  }
+
+  &.ts {
+    background: rgba(0, 122, 204, 0.15);
+    color: #007acc;
+  }
+
+  &.js {
+    background: rgba(240, 219, 79, 0.15);
+    color: #f0db4f;
+  }
+
+  &.mq5 {
+    background: rgba(255, 152, 0, 0.15);
+    color: #ff9800;
+  }
+}
+
+.kind-badge {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  padding: 2px 10px;
+  border-radius: 12px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  background: rgba(var(--ab-accent-rgb, 33, 150, 243), 0.12);
+  color: var(--ab-accent);
+
+  &.strategy {
+    background: rgba(76, 175, 80, 0.12);
+    color: #4caf50;
+  }
+
+  &.library {
+    background: rgba(171, 71, 188, 0.12);
+    color: #ab47bc;
+  }
+}
+
+.empty-state {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 48px 24px;
+  color: var(--ab-text-secondary);
+
+  mat-icon {
+    font-size: 48px;
+    width: 48px;
+    height: 48px;
+    margin-bottom: 16px;
+    opacity: 0.5;
+  }
+
+  code {
+    background: var(--ab-surface);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.85rem;
+  }
+}

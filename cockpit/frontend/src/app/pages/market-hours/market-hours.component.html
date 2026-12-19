@@ -1,0 +1,119 @@
+<section class="market-hours-page">
+  <header class="hero ab-card">
+    <div class="hero-title">
+      <h1>Forex Market Hours</h1>
+      <span class="hero-chip zone">{{ browserTimeZone }}</span>
+    </div>
+
+    <div class="hero-clock mono">{{ currentTimeLabel() }}</div>
+  </header>
+
+  <section class="board ab-card">
+    <div class="board-header">
+      <div class="board-title">
+        <h2>Local Timeline</h2>
+      </div>
+
+      <div class="board-side">
+        <span class="legend-item"><span class="legend-line"></span>Now</span>
+      </div>
+    </div>
+
+    <div class="board-scroll">
+      <div class="timeline-guide-layer" aria-hidden="true">
+        <div class="timeline-guide" [style.left.%]="currentLinePercent()"></div>
+      </div>
+
+      <div class="timeline-head">
+        <div class="timeline-label-space">Session</div>
+        <div class="timeline-axis mono">
+          <div class="day-phase-strip" aria-hidden="true">
+            @for (phase of dayPhases; track phase.id) {
+              <div
+                class="day-phase"
+                [class.day]="phase.tone === 'day'"
+                [class.night]="phase.tone === 'night'"
+                [style.left.%]="phase.leftPercent"
+                [style.width.%]="phase.widthPercent"
+                [attr.title]="phase.label"
+              >
+                <span class="phase-icon">{{ phase.icon }}</span>
+              </div>
+            }
+          </div>
+
+          @for (tick of hourTicks; track tick.label) {
+            <span class="axis-tick" [style.left.%]="tick.leftPercent">{{ tick.label }}</span>
+          }
+
+          <div class="current-marker" [style.left.%]="currentLinePercent()">
+            <div class="current-time-pill mono">
+              {{ hourLabelFormatter.format(now()) }}
+            </div>
+            <span class="current-time-dot"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="session-list">
+        @for (session of sessions(); track session.id) {
+          <article class="session-row">
+            <div class="session-meta" [style.--session-color]="session.color">
+              <div class="session-topline">
+                <span class="session-title">
+                  <span class="session-flag">{{ session.flag }}</span>
+                  {{ session.label }}
+                </span>
+                <span class="status-pill" [class.active]="session.statusTone === 'active'" [class.upcoming]="session.statusTone === 'upcoming'">
+                  @if (session.statusTone === 'active') {
+                    Open
+                  } @else if (session.statusTone === 'upcoming') {
+                    Next
+                  } @else {
+                    Closed
+                  }
+                </span>
+              </div>
+
+              <div class="session-window mono">{{ session.localWindow }}</div>
+              <div class="session-city">{{ session.statusLabel }}</div>
+            </div>
+
+            <div class="session-track">
+              <div class="track-grid"></div>
+
+              @for (segment of session.segments; track segment.key) {
+                <div
+                  class="session-bar"
+                  [style.left.%]="segment.leftPercent"
+                  [style.width.%]="segment.widthPercent"
+                  [style.--session-color]="session.color"
+                  [attr.title]="segment.tooltip"
+                ></div>
+              }
+            </div>
+          </article>
+        }
+      </div>
+
+      <div class="volume-row">
+        <div class="volume-meta">
+          <p class="board-kicker">Trading volume</p>
+          <strong class="volume-inline-title">{{ currentVolume().label }}</strong>
+
+          <div class="volume-legend inside">
+            <span class="volume-legend-item"><span class="volume-dot quiet"></span>Very low</span>
+            <span class="volume-legend-item"><span class="volume-dot low"></span>Low</span>
+            <span class="volume-legend-item"><span class="volume-dot medium"></span>Medium</span>
+            <span class="volume-legend-item"><span class="volume-dot high"></span>High</span>
+          </div>
+        </div>
+
+        <div class="volume-track">
+          <div class="volume-track-grid"></div>
+          <div class="volume-fill" [style.background-image]="volumeGradient()"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</section>

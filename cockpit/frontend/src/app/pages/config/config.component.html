@@ -1,0 +1,65 @@
+<div class="config-page">
+  <div class="page-header">
+    <h1>Configuration</h1>
+    <div class="header-actions">
+      <mat-button-toggle-group
+        [value]="mode()"
+        (change)="onModeChange($event.value)">
+        <mat-button-toggle value="form">
+          <mat-icon>edit_note</mat-icon> Form
+        </mat-button-toggle>
+        <mat-button-toggle value="raw">
+          <mat-icon>code</mat-icon> Raw TOML
+        </mat-button-toggle>
+      </mat-button-toggle-group>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+  }
+
+  @if (error(); as err) {
+    <div class="error-banner">
+      <mat-icon>error</mat-icon>
+      {{ err }}
+      <button mat-stroked-button (click)="load()">Retry</button>
+    </div>
+  }
+
+  @if (!loading() && !error()) {
+    <div class="config-body">
+      @switch (mode()) {
+        @case ('form') {
+          <app-config-form
+            [config]="config()"
+            (configChange)="onConfigChange($event)" />
+        }
+        @case ('raw') {
+          <app-config-raw-editor
+            [content]="rawContent()"
+            (contentChange)="onRawChange($event)" />
+        }
+      }
+    </div>
+
+    <div class="actions-bar">
+      <button mat-stroked-button
+        [disabled]="!dirty() || saving()"
+        (click)="discard()">
+        <mat-icon>undo</mat-icon>
+        Discard Changes
+      </button>
+      <button mat-flat-button color="primary"
+        [disabled]="!dirty() || saving()"
+        (click)="save()">
+        <mat-icon>save</mat-icon>
+        @if (saving()) {
+          Saving...
+        } @else {
+          Save
+        }
+      </button>
+    </div>
+  }
+</div>

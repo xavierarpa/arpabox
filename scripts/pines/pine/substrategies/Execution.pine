@@ -1,0 +1,79 @@
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  ARPABOX STRATEGY — EXECUTION                                            ║
+// ║                                                                          ║
+// ║  Position sizing (risk-based) and order placement for Signal A and B.    ║
+// ║                                                                          ║
+// ║  Reads: sig_pendingA, sig_pendingB, sig_dir, sig_entry, sig_sl          ║
+// ║         sig_entry618, sig_entry764, dailyTrades (Signals, Filters)      ║
+// ║  Outputs: trade_entry, trade_sl (for RiskManagement)                    ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+//@version=5
+strategy("Execution", overlay=true, shorttitle="Exec Strat")
+
+// ── INPUTS ──────────────────────────────────────────────────────────────────
+GRP_RISK = "▸ Risk Management"
+i_riskPct = input.float(1.0, "Risk % per trade", group=GRP_RISK, minval=0.1, maxval=5.0, step=0.1)
+
+// ── FUNCTIONS ───────────────────────────────────────────────────────────────
+calcQty(float entryPrice, float slPrice) =>
+    riskAmount = strategy.equity * (i_riskPct / 100.0)
+    slDist = math.abs(entryPrice - slPrice)
+    slDist > 0 ? riskAmount / slDist : na
+
+// ── STATE ───────────────────────────────────────────────────────────────────
+var float trade_entry = na
+var float trade_sl    = na
+
+// ── LOGIC ───────────────────────────────────────────────────────────────────
+
+// ── Signal A: retracement entry ──
+if sig_pendingA and barstate.isconfirmed
+    qty = calcQty(sig_entry, sig_sl)
+    if not na(qty) and qty > 0
+        if sig_dir == DIR_UP
+            if i_fragmented
+                qty3 = qty / 3
+                strategy.entry("SigA_50",  strategy.long, qty=qty3, limit=sig_entry)
+                strategy.entry("SigA_618", strategy.long, qty=qty3, limit=sig_entry618)
+                strategy.entry("SigA_764", strategy.long, qty=qty3, limit=sig_entry764)
+            else
+                strategy.entry("SigA", strategy.long, qty=qty)
+            trade_entry := sig_entry
+            trade_sl    := sig_sl
+            strategy.exit("SL_A", from_entry=i_fragmented ? "SigA_50" : "SigA", stop=sig_sl)
+            if i_fragmented
+                strategy.exit("SL_A618", from_entry="SigA_618", stop=sig_sl)
+                strategy.exit("SL_A764", from_entry="SigA_764", stop=sig_sl)
+        else
+            if i_fragmented
+                qty3 = qty / 3
+                strategy.entry("SigA_50",  strategy.short, qty=qty3, limit=sig_entry)
+                strategy.entry("SigA_618", strategy.short, qty=qty3, limit=sig_entry618)
+                strategy.entry("SigA_764", strategy.short, qty=qty3, limit=sig_entry764)
+            else
+                strategy.entry("SigA", strategy.short, qty=qty)
+            trade_entry := sig_entry
+            trade_sl    := sig_sl
+            strategy.exit("SL_A", from_entry=i_fragmented ? "SigA_50" : "SigA", stop=sig_sl)
+            if i_fragmented
+                strategy.exit("SL_A618", from_entry="SigA_618", stop=sig_sl)
+                strategy.exit("SL_A764", from_entry="SigA_764", stop=sig_sl)
+        dailyTrades += 1
+        sig_pendingA := false
+
+// ── Signal B: breakout entry ──
+if sig_pendingB and barstate.isconfirmed
+    qty = calcQty(sig_entry, sig_sl)
+    if not na(qty) and qty > 0
+        if sig_dir == DIR_UP
+            strategy.entry("SigB", strategy.long, qty=qty)
+            trade_entry := sig_entry
+            trade_sl    := sig_sl
+            strategy.exit("SL_B", from_entry="SigB", stop=sig_sl)
+        else
+            strategy.entry("SigB", strategy.short, qty=qty)
+            trade_entry := sig_entry
+            trade_sl    := sig_sl
+            strategy.exit("SL_B", from_entry="SigB", stop=sig_sl)
+        dailyTrades += 1
+        sig_pendingB := false

@@ -1,0 +1,539 @@
+﻿<div class="page-header">
+  <div class="header-left">
+    <button mat-icon-button (click)="goBack()" matTooltip="Back to accounts">
+      <mat-icon>arrow_back</mat-icon>
+    </button>
+    @if (account(); as acc) {
+      <div class="header-info">
+        <div class="header-title-row">
+          <div class="platform-icon-wrap" [style.--p-accent]="platformDef()?.accent ?? 'var(--ab-accent)'">
+            <mat-icon>{{ platformDef()?.icon ?? 'help_outline' }}</mat-icon>
+          </div>
+          <h1>{{ acc.label || 'Untitled' }}</h1>
+          @if (pnlEnv(); as env) {
+            <span class="env-badge" [class.real]="env === 'real'">{{ env }}</span>
+          }
+          @if (isReadonly()) {
+            <span class="access-badge readonly" matTooltip="This API key has read-only access">read-only</span>
+          } @else if (!loading()) {
+            <span class="access-badge readwrite" matTooltip="This API key has read-write access">read-write</span>
+          }
+          <span class="status-dot" [class.on]="acc.enabled"></span>
+        </div>
+        <p class="subtitle">{{ platformDef()?.name }} account</p>
+      </div>
+    }
+  </div>
+  <div class="header-actions">
+    <button mat-flat-button color="primary"
+            class="manual-trade-btn"
+            [disabled]="isReadonly()"
+            (click)="openManualTrade()"
+            [matTooltip]="isReadonly() ? 'Trading is disabled for read-only accounts' : 'Open the manual trading dialog'">
+      <mat-icon>candlestick_chart</mat-icon>
+      Manual Trade
+    </button>
+  </div>
+</div>
+
+@if (loading()) {
+  <div class="loading-state">
+    <mat-spinner diameter="36"></mat-spinner>
+  </div>
+} @else if (error(); as err) {
+  <div class="error-state">
+    <mat-icon>error_outline</mat-icon>
+    <p>{{ err }}</p>
+    <button mat-stroked-button (click)="goBack()">Back to accounts</button>
+  </div>
+} @else {
+  <!-- Balance Cards -->
+  <div class="balance-grid" [class.with-history-summary]="closedHistory().length > 0">
+    @for (card of topSummaryCards(); track card.label) {
+      <div class="balance-card">
+        <div class="card-label">{{ card.label }}</div>
+        <div class="card-value"
+             [class.profit]="card.tone === 'profit'"
+             [class.loss]="card.tone === 'loss'">
+          {{ card.value }}
+        </div>
+      </div>
+    }
+  </div>
+
+  <!-- Side Distribution & Risk Overview -->
+  @if (hasPositions()) {
+    <div class="analysis-grid">
+      <!-- Side Distribution -->
+      <div class="analysis-card">
+        <h3>Side Distribution</h3>
+        <div class="side-grid">
+          <div class="side-card">
+            <div class="side-header">
+              <span class="side-label buy">Long</span>
+              <span class="side-value">${{ sideDistribution().long.amount | number:'1.2-2' }}</span>
+            </div>
+            <div class="side-meta">{{ sideDistribution().long.pct | number:'1.1-1' }}% &middot; {{ sideDistribution().long.count }} positions</div>
+            <div class="side-bar"><div class="side-fill long" [style.width.%]="sideDistribution().long.pct"></div></div>
+          </div>
+          <div class="side-card">
+            <div class="side-header">
+              <span class="side-label sell">Short</span>
+              <span class="side-value">${{ sideDistribution().short.amount | number:'1.2-2' }}</span>
+            </div>
+            <div class="side-meta">{{ sideDistribution().short.pct | number:'1.1-1' }}% &middot; {{ sideDistribution().short.count }} positions</div>
+            <div class="side-bar"><div class="side-fill short" [style.width.%]="sideDistribution().short.pct"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Risk Overview -->
+      <div class="analysis-card">
+        <h3>Risk Overview</h3>
+        <div class="risk-grid">
+          <div class="risk-item">
+            <span class="risk-label">Positions without SL</span>
+            <span class="risk-value" [class.loss]="riskOverview().positionsWithoutSL > 0">{{ riskOverview().positionsWithoutSL }}</span>
+          </div>
+          <div class="risk-item">
+            <span class="risk-label">Max potential loss</span>
+            <span class="risk-value loss">${{ riskOverview().totalMaxLoss | number:'1.2-2' }}</span>
+          </div>
+          <div class="risk-item">
+            <span class="risk-label">Max loss % of equity</span>
+            <span class="risk-value" [class.loss]="riskOverview().maxLossPctOfEquity > 5">{{ riskOverview().maxLossPctOfEquity | number:'1.2-2' }}%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+
+  <div class="detail-tabs" role="tablist" aria-label="Account detail view mode">
+    <button
+      type="button"
+      class="detail-tab"
+      role="tab"
+      [class.active]="detailViewTab() === 'general'"
+      [attr.aria-selected]="detailViewTab() === 'general'"
+      (click)="setDetailViewTab('general')">
+      General
+    </button>
+    <button
+      type="button"
+      class="detail-tab"
+      role="tab"
+      [class.active]="detailViewTab() === 'analytics'"
+      [attr.aria-selected]="detailViewTab() === 'analytics'"
+      (click)="setDetailViewTab('analytics')">
+      Analytics
+    </button>
+    <button
+      type="button"
+      class="detail-tab"
+      role="tab"
+      [class.active]="detailViewTab() === 'journal'"
+      [attr.aria-selected]="detailViewTab() === 'journal'"
+      (click)="setDetailViewTab('journal')">
+      Journal
+    </button>
+  </div>
+
+  @if (detailViewTab() === 'analytics') {
+    <section class="section analytics-section">
+      <div class="section-header">
+        <h2>Visual Analytics</h2>
+        @if (closedHistory().length) {
+          <span class="positions-count">{{ closedHistory().length }}</span>
+        }
+      </div>
+
+      @if (historyAnalyticsNote(); as note) {
+        <div class="analytics-note">{{ note }}</div>
+      }
+
+      <div class="analytics-panels-grid">
+        @if (currentExposure().length) {
+          <app-chart-card
+            [chartTitle]="'Current Allocation'"
+            [config]="currentAllocationChart()"
+            [maxHeight]="430"
+            [info]="chartInfo.currentAllocation">
+          </app-chart-card>
+
+          <app-chart-card
+            [chartTitle]="'Symbol Concentration (Pareto)'"
+            [config]="symbolConcentrationChart()"
+            [maxHeight]="430"
+            [info]="chartInfo.symbolConcentration">
+          </app-chart-card>
+        }
+
+        @if (closedHistory().length) {
+          <app-chart-card
+            [chartTitle]="'Closed Trade Outcome'"
+            [config]="winLossChart()"
+            [maxHeight]="380"
+            [info]="chartInfo.closedTradeOutcome">
+          </app-chart-card>
+
+          <app-chart-card
+            [chartTitle]="'Session Performance (UTC)'"
+            [config]="sessionPerformanceChart()"
+            [maxHeight]="380"
+            [info]="chartInfo.sessionPerformance">
+          </app-chart-card>
+
+          <div class="analytics-panel-wide">
+            <app-chart-card
+              [chartTitle]="'Equity Overview'"
+              [config]="equityCurveChart()"
+              [maxHeight]="560"
+              [info]="chartInfo.equityCurve">
+            </app-chart-card>
+          </div>
+
+          <div class="analytics-panel-wide">
+            <app-chart-card
+              [chartTitle]="'P&L by Symbol'"
+              [config]="pnlBySymbolChart()"
+              [maxHeight]="480"
+              [info]="chartInfo.pnlBySymbol">
+            </app-chart-card>
+          </div>
+
+          <div class="analytics-panel-wide">
+            <app-account-history-heatmap
+              [cells]="historyHeatmapCells()"
+              title="P&amp;L Heatmap by Day and Hour"
+              subtitle="Based on closed trade time (UTC)"
+              [info]="chartInfo.heatmap">
+            </app-account-history-heatmap>
+          </div>
+
+          <div class="analytics-panel-wide">
+            <app-account-trading-diary
+              [trades]="analyticsTrades()"
+              [showSectionTitle]="false"
+              [showStatistics]="false"></app-account-trading-diary>
+          </div>
+        }
+      </div>
+    </section>
+  } @else if (detailViewTab() === 'general') {
+    <!-- Open Positions -->
+    <section class="section">
+      <div class="section-header">
+        <h2>Open Positions</h2>
+        @if (hasPositions()) {
+          <span class="positions-count">{{ isMT5() ? mt5Positions().length : positions().length }}</span>
+        }
+        <div class="refresh-controls">
+          @if (hasPositions()) {
+            <button mat-stroked-button color="warn" class="close-all-btn"
+                    [disabled]="isReadonly() || closingAll() || closingTicket() !== null"
+                    (click)="closeAllPositions()"
+                    matTooltip="Close all open positions">
+              @if (closingAll()) {
+                <mat-spinner diameter="14"></mat-spinner>
+              } @else {
+                <mat-icon>close</mat-icon>
+              }
+              Close All
+            </button>
+          }
+          @if (lastUpdatedText(); as ts) {
+            <span class="last-updated" matTooltip="Last data refresh">{{ ts }}</span>
+          }
+          <select class="refresh-select"
+                  [ngModel]="refreshInterval()"
+                  (ngModelChange)="onRefreshIntervalChange($event)">
+            @for (opt of refreshOptions; track opt.value) {
+              <option [ngValue]="opt.value">{{ opt.label }}</option>
+            }
+          </select>
+        </div>
+      </div>
+      @if (hasPositions()) {
+        @if (isMT5() && liveTicksList().length) {
+          <div class="live-ticks" [attr.data-status]="streamStatus()">
+            <span class="live-ticks-label" [matTooltip]="'Stream: ' + streamStatus()">
+              <span class="live-dot"></span>Live
+            </span>
+            @for (t of liveTicksList(); track t.symbol) {
+              <span class="live-tick">
+                <span class="live-tick-sym">{{ t.symbol }}</span>
+                <span class="live-tick-bid" matTooltip="Bid">{{ t.bid | number:'1.2-5' }}</span>
+                <span class="live-tick-sep">/</span>
+                <span class="live-tick-ask" matTooltip="Ask">{{ t.ask | number:'1.2-5' }}</span>
+              </span>
+            }
+          </div>
+        }
+        @if (isMT5()) {
+          <!-- MT5 Positions Table -->
+          <app-data-table
+            [data]="mt5Positions()"
+            [columns]="mt5PosColumns"
+            [presets]="mt5PosPresets"
+            storageKey="ab-mt5-positions-cols"
+            [initialSort]="initialMt5PosSort"
+            [hideHorizontalScrollbar]="true"
+            [rowTrackBy]="trackMt5Pos"
+            actionsLabel="">
+            <ng-template #actions let-pos>
+              <button mat-icon-button color="warn" class="close-pos-btn"
+                      [disabled]="isReadonly() || closingTicket() !== null || closingAll()"
+                      (click)="closePosition(pos.ticket)"
+                      matTooltip="Close position">
+                @if (closingTicket() === pos.ticket) {
+                  <mat-spinner diameter="16"></mat-spinner>
+                } @else {
+                  <mat-icon>close</mat-icon>
+                }
+              </button>
+            </ng-template>
+          </app-data-table>
+        } @else {
+          <!-- eToro Positions Table -->
+          <app-data-table
+            [data]="positions()"
+            [columns]="etoroPosColumns"
+            [presets]="etoroPosPresets"
+            storageKey="ab-etoro-positions-cols"
+            [initialSort]="initialPosSort"
+            [hideHorizontalScrollbar]="true"
+            [rowTrackBy]="trackEtoroPos"
+            actionsLabel="">
+            <ng-template #actions let-pos>
+              <button mat-icon-button class="close-pos-btn"
+                      [disabled]="isReadonly() || closingTicket() !== null || closingAll()"
+                      (click)="partialCloseEtoroPosition(pos)"
+                      matTooltip="Partial close">
+                <mat-icon>remove</mat-icon>
+              </button>
+              <button mat-icon-button color="warn" class="close-pos-btn"
+                      [disabled]="isReadonly() || closingTicket() !== null || closingAll()"
+                      (click)="closePosition(pos.positionID)"
+                      matTooltip="Close position">
+                @if (closingTicket() === pos.positionID) {
+                  <mat-spinner diameter="16"></mat-spinner>
+                } @else {
+                  <mat-icon>close</mat-icon>
+                }
+              </button>
+            </ng-template>
+          </app-data-table>
+        }
+      } @else {
+        <div class="empty-section">
+          <mat-icon>inbox</mat-icon>
+          <p>No open positions</p>
+        </div>
+      }
+    </section>
+
+    <!-- Pending Orders -->
+    @if (isMT5() ? mt5Orders().length : orders().length) {
+      <section class="section">
+        <h2>Pending Orders</h2>
+        @if (isMT5()) {
+          <div class="table-scroll">
+            <table class="pos-table">
+              <thead>
+                <tr>
+                  <th>Symbol</th>
+                  <th class="center">Side</th>
+                  <th class="right">Volume</th>
+                  <th class="right">Price</th>
+                  <th class="right">SL</th>
+                  <th class="right">TP</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (order of mt5Orders(); track order.ticket) {
+                  <tr>
+                    <td class="mono">{{ order.symbol }}</td>
+                    <td class="center" [class.buy]="order.type === 2 || order.type === 4" [class.sell]="order.type === 3 || order.type === 5">
+                      @switch (order.type) {
+                        @case (2) { BUY LIMIT }
+                        @case (3) { SELL LIMIT }
+                        @case (4) { BUY STOP }
+                        @case (5) { SELL STOP }
+                        @default { #{{ order.type }} }
+                      }
+                    </td>
+                    <td class="right">{{ order.volumeCurrent | number:'1.2-2' }}</td>
+                    <td class="right mono">{{ order.priceOpen | number:'1.2-5' }}</td>
+                    <td class="right mono">
+                      @if (order.sl) { {{ order.sl | number:'1.2-5' }} } @else { â€” }
+                    </td>
+                    <td class="right mono">
+                      @if (order.tp) { {{ order.tp | number:'1.2-5' }} } @else { â€” }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="table-scroll">
+            <table class="pos-table">
+              <thead>
+                <tr>
+                  <th>Instrument</th>
+                  <th class="center">Side</th>
+                  <th class="right">Amount</th>
+                  <th class="right">Rate</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (order of orders(); track order.orderID) {
+                  <tr>
+                    <td class="mono">{{ order.symbolFull || order.instrumentDisplayName || '#' + order.instrumentID }}</td>
+                    <td class="center" [class.buy]="order.isBuy" [class.sell]="!order.isBuy">{{ order.isBuy ? 'BUY' : 'SELL' }}</td>
+                    <td class="right">${{ order.amount | number:'1.2-2' }}</td>
+                    <td class="right mono">{{ order.rate | number:'1.2-6' }}</td>
+                    <td class="center">
+                      <button mat-icon-button color="warn" class="close-pos-btn"
+                              [disabled]="isReadonly() || cancelingOrderId() !== null"
+                              (click)="cancelOrder(order.orderID)"
+                              matTooltip="Cancel order">
+                        @if (cancelingOrderId() === order.orderID) {
+                          <mat-spinner diameter="16"></mat-spinner>
+                        } @else {
+                          <mat-icon>cancel</mat-icon>
+                        }
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+    }
+
+    @if (!isMT5()) {
+      <section class="section">
+        <div class="section-header">
+          <h2>History</h2>
+          @if (etoroClosedTrades().length) {
+            <span class="positions-count">{{ etoroClosedTrades().length }}</span>
+          }
+        </div>
+        @if (etoroHistoryNote(); as historyNote) {
+          @if (historyNote) {
+            <div class="history-note" [class.warning]="!etoroHistoryAvailable()">
+              <mat-icon>{{ etoroHistoryAvailable() ? 'info' : 'warning_amber' }}</mat-icon>
+              <span>{{ historyNote }}</span>
+            </div>
+          }
+        }
+        @if (etoroClosedTrades().length) {
+          <app-data-table
+            [data]="etoroClosedTrades()"
+            [columns]="etoroHistoryColumns"
+            [presets]="etoroHistoryPresets"
+            storageKey="ab-etoro-history-cols"
+            [initialSort]="initialHistorySort"
+            [pageSize]="10"
+            [rowTrackBy]="trackEtoroHistory">
+          </app-data-table>
+        } @else {
+          <div class="empty-section">
+            <mat-icon>history</mat-icon>
+            <p>{{ etoroHistoryAvailable() ? 'No history entries found' : 'History is not available for this account token' }}</p>
+          </div>
+        }
+      </section>
+    }
+
+    @if (isMT5()) {
+      <section class="section">
+        <div class="section-header">
+          <h2>History</h2>
+          @if (mt5ClosedDeals().length) {
+            <span class="positions-count">{{ mt5ClosedDeals().length }}</span>
+          }
+        </div>
+        @if (mt5ClosedDeals().length) {
+          <app-data-table
+            [data]="mt5ClosedDeals()"
+            [columns]="mt5HistoryColumns"
+            [presets]="mt5HistoryPresets"
+            storageKey="ab-mt5-history-cols"
+            [initialSort]="initialMt5HistorySort"
+            [pageSize]="10"
+            [rowTrackBy]="trackMt5History">
+          </app-data-table>
+        } @else {
+          <div class="empty-section">
+            <mat-icon>history</mat-icon>
+            <p>No closed trades in the last 30 days</p>
+          </div>
+        }
+      </section>
+    }
+  } @else if (detailViewTab() === 'journal') {
+    <section class="section">
+      <div class="section-header"><h2>Journal</h2></div>
+      <p class="tab-purpose">
+        Connect each trading day with a free-form note. Notes are stored in this browser per account.
+      </p>
+      @if (journalDailyRows().length) {
+        <div class="journal-list">
+          @for (row of journalDailyRows(); track row.dateKey) {
+            <article
+              class="journal-entry"
+              [class.profit-entry]="row.netPnl > 0"
+              [class.loss-entry]="row.netPnl < 0"
+              [class.flat-entry]="row.netPnl === 0">
+              <header class="journal-entry-header">
+                <div class="journal-entry-overview">
+                  <div class="journal-entry-date">{{ row.dateKey }}</div>
+                  <div class="journal-entry-symbols">
+                    @for (symbol of row.symbolItems; track symbol) {
+                      <span class="journal-symbol-chip">{{ symbol }}</span>
+                    }
+                  </div>
+                </div>
+                <div class="journal-entry-pnl">
+                  <span class="journal-entry-pnl-label">Net P&amp;L</span>
+                  <span class="journal-entry-pnl-value" [class.profit-fg]="row.netPnl > 0" [class.loss-fg]="row.netPnl < 0">
+                    {{ fmtMoney(row.netPnl, true) }}
+                  </span>
+                </div>
+              </header>
+              <div class="journal-entry-stats-grid">
+                <div class="journal-stat-card metric-card">
+                  <span class="metric-card-label">Trades</span>
+                  <span class="metric-card-value">{{ row.trades }}</span>
+                </div>
+                <div class="journal-stat-card metric-card" [class.profit]="row.winRate >= 50" [class.loss]="row.winRate < 50">
+                  <span class="metric-card-label">Win Rate</span>
+                  <span class="metric-card-value">{{ fmtPct(row.winRate, 1) }}</span>
+                </div>
+                <div class="journal-stat-card metric-card" [class.profit]="row.wins > row.losses" [class.loss]="row.losses > row.wins">
+                  <span class="metric-card-label">Record</span>
+                  <span class="metric-card-value">{{ row.wins }}W / {{ row.losses }}L</span>
+                </div>
+              </div>
+              <label class="journal-note-label" [for]="'journal-note-' + row.dateKey">Day notes</label>
+              <textarea
+                [id]="'journal-note-' + row.dateKey"
+                class="journal-note"
+                rows="3"
+                placeholder="Notes for this day (setup, mistakes, lessons)..."
+                [value]="journalNotes()[row.dateKey] || ''"
+                (change)="setJournalNote(row.dateKey, $any($event.target).value)"></textarea>
+            </article>
+          }
+        </div>
+      } @else {
+        <div class="empty-section"><p>No closed trades to journal yet</p></div>
+      }
+    </section>
+  }
+}

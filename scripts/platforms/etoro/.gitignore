@@ -1,0 +1,24 @@
+# Secrets
+.env
+.env.*
+*.env
+config/.env
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# Logs are now in the top-level Logs/ folder
+
+# IDE
+.idea/
+.vscode/
+*.swp

@@ -1,0 +1,108 @@
+﻿<!-- Main layout -->
+<div class="main-layout">
+  <!-- Sidebar -->
+  <nav class="sidebar" [style.width]="sidebarWidth()">
+    <!-- Toggle -->
+    <div class="sidebar-header">
+      <button class="sidebar-toggle" mat-icon-button (click)="toggleSidebar()" aria-label="Toggle sidebar">
+        <mat-icon>menu</mat-icon>
+      </button>
+      @if (!sidebarCollapsed()) {
+        <span class="sidebar-title">Cockpit</span>
+      }
+    </div>
+
+    <!-- Nav items -->
+    <div class="nav-items">
+      @for (item of navItems; track item.route) {
+        @if (item.disabled) {
+          <a
+            class="nav-item disabled"
+            [matTooltip]="item.badge ?? ''"
+            matTooltipPosition="right"
+          >
+            <mat-icon>{{ item.icon }}</mat-icon>
+            @if (!sidebarCollapsed()) {
+              <span class="nav-label">{{ item.label }}</span>
+              @if (item.badge) {
+                <span class="nav-badge">{{ item.badge }}</span>
+              }
+            }
+          </a>
+        } @else {
+          <a
+            class="nav-item"
+            [routerLink]="item.route"
+            routerLinkActive="active"
+            [routerLinkActiveOptions]="{ exact: item.route === '/' }"
+            [matTooltip]="sidebarCollapsed() ? item.label + (item.showUnread && alertsUnread() > 0 ? ' (' + alertsUnread() + ' unread)' : '') : ''"
+            matTooltipPosition="right"
+          >
+            <span class="nav-icon-wrap">
+              <mat-icon>{{ item.icon }}</mat-icon>
+              @if (item.showUnread && alertsUnread() > 0) {
+                <span class="nav-unread-dot"></span>
+              }
+            </span>
+            @if (!sidebarCollapsed()) {
+              <span class="nav-label">{{ item.label }}</span>
+              @if (item.showUnread && alertsUnread() > 0) {
+                <span class="nav-badge unread">{{ alertsUnread() }}</span>
+              }
+            }
+          </a>
+        }
+      }
+    </div>
+
+    <!-- Status indicators -->
+    <div class="sidebar-statuses">
+      <div class="sidebar-status">
+        <span
+          class="status-dot"
+          [class.connected]="backendConnected()"
+          [class.disconnected]="!backendConnected()"
+          [matTooltip]="sidebarCollapsed() ? 'Backend: ' + (backendConnected() ? 'Connected' : 'Disconnected') : ''"
+          matTooltipPosition="right"
+        ></span>
+        @if (!sidebarCollapsed()) {
+          <span class="status-label">Backend: {{ backendConnected() ? 'Connected' : 'Disconnected' }}</span>
+        }
+      </div>
+      <div class="sidebar-status">
+        <span
+          class="status-dot diamond"
+          [class.connected]="mt5Running()"
+          [class.disconnected]="!mt5Running()"
+          [matTooltip]="sidebarCollapsed() ? 'MT5: ' + (mt5Running() ? 'Running' : 'Stopped') : ''"
+          matTooltipPosition="right"
+        ></span>
+        @if (!sidebarCollapsed()) {
+          <span class="status-label">MT5: {{ mt5Running() ? 'Running' : 'Stopped' }}</span>
+        }
+      </div>
+    </div>
+  </nav>
+
+  <!-- Content -->
+  <main class="content">
+    <router-outlet />
+  </main>
+</div>
+
+@if (realRunningCount() > 0) {
+  <button
+    type="button"
+    class="real-session-chip"
+    (click)="goToOperate()"
+    [matTooltip]="'Click to open Operate'"
+    matTooltipPosition="left"
+  >
+    <span class="chip-dot"></span>
+    <mat-icon>warning</mat-icon>
+    <span class="chip-label">
+      {{ realRunningCount() }}
+      {{ realRunningCount() === 1 ? 'real session running' : 'real sessions running' }}
+    </span>
+  </button>
+}

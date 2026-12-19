@@ -1,0 +1,50 @@
+# Credentials and sensitive data
+.ignore/
+*.env
+.env.*
+*.pem
+*.key
+arpabox.credentials.toml
+arpabox.local.toml
+arpabox.toml
+arpabox.alerts.json
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+
+# Editors
+.vscode/
+*.swp
+*.swo
+*~
+
+# Local dependency state
+node_modules/
+
+# Local user runtime data
+.mt5-portables/
+.config-backups/
+
+# Local build caches
+cockpit/frontend/.angular/
+*.tsbuildinfo
+cli/dist/
+packages/*/dist/
+
+# User logs (centralized in logs/)
+logs/**
+!logs/**/
+!logs/**/.gitkeep
+
+# MetaEditor compile logs (next to .mq5 sources)
+scripts/pines/mq5/**/*.log
+
+# Generated PineRuntime CommonJS bundle (built from pine-runtime.ts via
+# `npm run build:pine-runtime` in scripts/tools/).
+scripts/pines/js/pine-runtime.js

@@ -1,0 +1,234 @@
+:host {
+  display: block;
+  padding: 24px;
+}
+
+.page-header {
+  margin-bottom: 8px;
+}
+
+.back-btn {
+  mat-icon {
+    margin-right: 4px;
+  }
+}
+
+.error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  background: rgba(244, 67, 54, 0.1);
+  border: 1px solid rgba(244, 67, 54, 0.3);
+  border-radius: 8px;
+  color: #f44336;
+  margin-bottom: 16px;
+}
+
+// ─── Header ──────────────────────────────────────────────────────────────
+
+.pine-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.header-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  h1 {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 600;
+  }
+
+  .filename {
+    font-size: 0.8rem;
+    color: var(--ab-text-secondary);
+    font-family: 'Roboto Mono', monospace;
+  }
+
+  .kind-icon {
+    font-size: 32px;
+    width: 40px;
+    height: 40px;
+    color: var(--ab-accent);
+
+    &.strategy {
+      color: #4caf50;
+    }
+  }
+}
+
+.kind-badge {
+  padding: 2px 10px;
+  border-radius: 12px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  background: rgba(33, 150, 243, 0.12);
+  color: var(--ab-accent);
+  align-self: center;
+
+  &.strategy {
+    background: rgba(76, 175, 80, 0.12);
+    color: #4caf50;
+  }
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.variant-chips {
+  display: flex;
+  gap: 6px;
+}
+
+.variant-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: 'Roboto Mono', monospace;
+
+  &.pine {
+    background: rgba(76, 175, 80, 0.15);
+    color: #4caf50;
+  }
+
+  &.ts {
+    background: rgba(0, 122, 204, 0.15);
+    color: #007acc;
+  }
+
+  &.js {
+    background: rgba(240, 219, 79, 0.15);
+    color: #f0db4f;
+  }
+
+  &.mq5 {
+    background: rgba(255, 152, 0, 0.15);
+    color: #ff9800;
+  }
+}
+
+// ─── Code Viewer ─────────────────────────────────────────────────────────
+
+.code-card {
+  mat-card-content {
+    padding: 0 !important;
+  }
+}
+
+.code-viewer {
+  position: relative;
+  max-height: 70vh;
+  overflow: auto;
+  border-radius: 0 0 8px 8px;
+
+  .copy-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 1;
+    color: rgba(255, 255, 255, 0.5);
+
+    &:hover {
+      color: #fff;
+    }
+  }
+}
+
+.pine-source {
+  margin: 0;
+  padding: 16px;
+  background: #1e1e1e;
+  color: #d4d4d4;
+  font-family: 'Roboto Mono', 'Fira Code', 'Consolas', monospace;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  tab-size: 4;
+  white-space: pre;
+  overflow-x: auto;
+
+  code {
+    font-family: inherit;
+  }
+}
+
+// ─── Edit Mode ───────────────────────────────────────────────────────────
+
+.edit-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+
+  h2 {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 600;
+  }
+
+  .edit-actions {
+    display: flex;
+    gap: 8px;
+  }
+}
+
+.groups-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.group-card {
+  .input-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+    padding-top: 8px;
+  }
+}
+
+.input-field {
+  mat-form-field {
+    width: 100%;
+  }
+
+  mat-slide-toggle {
+    padding: 8px 0;
+  }
+}
+
+.color-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+
+  label {
+    font-size: 0.9rem;
+    color: var(--ab-text-primary);
+  }
+
+  input[type='color'] {
+    width: 40px;
+    height: 32px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+    cursor: pointer;
+    background: transparent;
+    padding: 2px;
+  }
+}

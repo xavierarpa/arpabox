@@ -1,0 +1,414 @@
+@use '@angular/material' as mat;
+
+// --- ArpaBox Dark Theme ---
+html {
+  height: 100%;
+  @include mat.theme(
+    (
+      color: (
+        theme-type: dark,
+        primary: mat.$azure-palette,
+        tertiary: mat.$blue-palette,
+      ),
+      typography: Inter,
+      density: 0,
+    )
+  );
+}
+
+// --- CSS Custom Properties (ArpaBox High-Contrast Dark palette — from charts.html) ---
+:root {
+  --ab-bg: #000000;
+  --ab-surface: #0a0a0a;
+  --ab-surface-hover: #1a1a1a;
+  --ab-surface-alt: #111111;
+  --ab-border: #333333;
+  --ab-border-strong: #ffffff;
+  --ab-text: #ffffff;
+  --ab-text-secondary: #cccccc;
+  --ab-text-muted: #888888;
+  --ab-accent: #3b82f6;
+  --ab-profit: #22c55e;
+  --ab-loss: #ef4444;
+  --ab-warning: #d29922;
+  --ab-info: #3b82f6;
+  --ab-inactive: #666666;
+
+  --ab-profit-bg: rgba(34, 197, 94, 0.13);
+  --ab-loss-bg: rgba(239, 68, 68, 0.13);
+
+  --ab-sidebar-width: 240px;
+  --ab-sidebar-collapsed: 64px;
+
+  --ab-radius: 12px;
+  --ab-radius-sm: 6px;
+
+  --ab-font-mono: 'JetBrains Mono', 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+  --ab-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+body {
+  color-scheme: dark;
+  background-color: var(--ab-bg);
+  color: var(--ab-text);
+  font-family: var(--ab-font-sans);
+  font-size: 14px;
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+// --- Utility classes ---
+.mono {
+  font-family: var(--ab-font-mono);
+}
+
+.text-profit {
+  color: var(--ab-profit);
+}
+
+.text-loss {
+  color: var(--ab-loss);
+}
+
+.text-warning {
+  color: var(--ab-warning);
+}
+
+.text-secondary {
+  color: var(--ab-text-secondary);
+}
+
+.text-muted {
+  color: var(--ab-text-muted);
+}
+
+// --- Stat cards (charts.html pattern) ---
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.stat-card {
+  background: var(--ab-surface);
+  border-radius: var(--ab-radius-sm);
+  padding: 16px;
+  border: 1px solid var(--ab-border);
+  text-align: center;
+
+  .stat-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--ab-text);
+  }
+
+  .stat-label {
+    font-size: 0.75rem;
+    color: var(--ab-text-secondary);
+    margin-top: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+}
+
+// --- Cards (charts.html pattern) ---
+.ab-card {
+  background: var(--ab-surface);
+  border-radius: var(--ab-radius);
+  padding: 20px;
+  border: 1px solid var(--ab-border);
+
+  h2 {
+    font-size: 1rem;
+    color: var(--ab-text);
+    margin: 0 0 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+}
+
+.ab-card-wide {
+  grid-column: 1 / -1;
+}
+
+// --- Grid layout (charts.html pattern) ---
+.ab-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+  gap: 20px;
+  margin-bottom: 24px;
+}
+
+// --- Badges ---
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.badge-long {
+  background: var(--ab-profit-bg);
+  color: var(--ab-profit);
+}
+
+.badge-short {
+  background: var(--ab-loss-bg);
+  color: var(--ab-loss);
+}
+
+// --- Data table (charts.html pattern) ---
+.ab-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+
+  th {
+    text-align: left;
+    padding: 10px 8px;
+    color: var(--ab-text);
+    border-bottom: 2px solid var(--ab-border-strong);
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: 0.68rem;
+    position: sticky;
+    top: 0;
+    background: var(--ab-surface);
+    z-index: 5;
+  }
+
+  td {
+    padding: 8px;
+    border-bottom: 1px solid #222222;
+  }
+
+  tbody tr:nth-child(even) {
+    background: var(--ab-surface-alt);
+  }
+
+  tbody tr:hover {
+    background: var(--ab-surface-hover);
+  }
+}
+
+// --- Console output ---
+.ab-console {
+  background: var(--ab-surface);
+  border: 1px solid var(--ab-border);
+  border-radius: var(--ab-radius-sm);
+  padding: 12px 16px;
+  font-family: var(--ab-font-mono);
+  font-size: 0.78rem;
+  overflow-x: auto;
+  color: var(--ab-text-secondary);
+
+  pre {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+}
+
+// --- Tooltip (charts.html pattern) ---
+.tip {
+  position: relative;
+  cursor: help;
+  border-bottom: 1px dotted var(--ab-inactive);
+
+  &::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--ab-bg);
+    border: 1px solid var(--ab-border-strong);
+    color: var(--ab-text);
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 0.75rem;
+    max-width: 320px;
+    white-space: normal;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 100;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.8);
+  }
+
+  &:hover::after {
+    opacity: 1;
+  }
+}
+
+// --- Angular Material overrides for high-contrast ---
+.mat-mdc-card {
+  --mdc-elevated-card-container-color: var(--ab-surface);
+  --mdc-outlined-card-container-color: var(--ab-surface);
+  --mdc-outlined-card-outline-color: var(--ab-border);
+  border: 1px solid var(--ab-border);
+  border-radius: var(--ab-radius) !important;
+}
+
+.mat-mdc-form-field {
+  --mdc-outlined-text-field-outline-color: var(--ab-border);
+  --mdc-outlined-text-field-hover-outline-color: var(--ab-text-secondary);
+  --mdc-outlined-text-field-focus-outline-color: var(--ab-accent);
+}
+
+.mat-toolbar {
+  --mat-toolbar-container-background-color: var(--ab-surface);
+  --mat-toolbar-container-text-color: var(--ab-text);
+}
+
+.mdc-button--outlined {
+  --mdc-outlined-button-outline-color: var(--ab-border);
+}
+
+.mat-mdc-select-panel {
+  background: var(--ab-surface) !important;
+  border: 1px solid var(--ab-border);
+}
+
+.mat-mdc-progress-bar {
+  --mdc-linear-progress-active-indicator-color: var(--ab-accent);
+  --mdc-linear-progress-track-color: var(--ab-border);
+}
+
+.market-hours-page {
+  .volume-inline {
+    display: grid;
+    gap: 10px;
+    margin-top: 10px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .volume-inline-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px 12px;
+  }
+
+  .volume-inline-title {
+    font-size: 16px;
+  }
+
+  .volume-inline-text {
+    color: var(--ab-text-secondary);
+    line-height: 1.35;
+  }
+
+  .volume-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .volume-legend.inside {
+    gap: 8px 10px;
+  }
+
+  .volume-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ab-text-secondary);
+  }
+
+  .volume-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    display: inline-block;
+  }
+
+  .volume-dot.quiet,
+  .volume-segment.quiet {
+    background: #5a2f31;
+  }
+
+  .volume-dot.low,
+  .volume-segment.low {
+    background: #d45245;
+  }
+
+  .volume-dot.medium,
+  .volume-segment.medium {
+    background: #d2b23c;
+  }
+
+  .volume-dot.high,
+  .volume-segment.high {
+    background: #73c86c;
+  }
+
+  .volume-track {
+    position: relative;
+    min-height: 62px;
+    border-radius: 12px;
+    background: var(--ab-surface-alt);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    overflow: hidden;
+  }
+
+  .volume-track-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+      linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+    background-size:
+      calc(100% / 24) 100%,
+      calc(100% / 96) 100%;
+  }
+
+  .volume-fill,
+  .volume-segment {
+    position: absolute;
+    top: 12px;
+    bottom: 12px;
+    left: 0;
+    right: 0;
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+
+  .volume-current-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: rgba(246, 201, 69, 0.95);
+    transform: translateX(-50%);
+    box-shadow: 0 0 12px rgba(246, 201, 69, 0.25);
+  }
+
+  .volume-highlights {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .volume-highlight {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--ab-text-secondary);
+    font-size: 12px;
+  }
+
+  .volume-highlight.active {
+    border-color: rgba(123, 211, 137, 0.24);
+    background: rgba(123, 211, 137, 0.09);
+    color: #9ae7ab;
+  }
+}

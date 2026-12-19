@@ -1,0 +1,95 @@
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  ARPABOX STRATEGY — SIGNALS                                              ║
+// ║                                                                          ║
+// ║  Signal A: 50% retracement + rejection candle in confirmed box.          ║
+// ║  Signal B: Breakout in box direction + MA500 alignment.                  ║
+// ║                                                                          ║
+// ║  Reads: bx_phase, bx_dir, bx_top, bx_bottom, bxBreak (BoxEngine)       ║
+// ║         maBullish, maBearish, inSession, canTrade (Filters)             ║
+// ║  Outputs: sig_pendingA, sig_pendingB, sig_dir, sig_entry, sig_sl        ║
+// ║  Consumed by: Execution, Visual                                          ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+//@version=5
+strategy("Signals", overlay=true, shorttitle="Signals Strat")
+
+// ── INPUTS ──────────────────────────────────────────────────────────────────
+GRP_SIG = "▸ Signals"
+i_sigA       = input.bool(true,  "Signal A — 50% Retracement",    group=GRP_SIG, tooltip="Entry when price retraces to 50% of confirmed box with rejection")
+i_sigB       = input.bool(true,  "Signal B — Breakout + MA500",   group=GRP_SIG, tooltip="Entry on box extreme breakout + MA500 cross")
+i_fragmented = input.bool(false, "Fragmented Entries (Fib)",      group=GRP_SIG, tooltip="Splits entry into 3 orders: 0.5, 0.618, 0.764")
+
+// ── STATE ───────────────────────────────────────────────────────────────────
+var bool  sig_pendingA  = false
+var bool  sig_pendingB  = false
+var float sig_entry     = na
+var float sig_sl        = na
+var int   sig_dir       = 0
+var float sig_entry618  = na
+var float sig_entry764  = na
+
+// Fib level values (computed here, read by Visual for drawing)
+var float bx_fib50   = na
+var float bx_fib618  = na
+var float bx_fib764  = na
+
+// ── LOGIC ───────────────────────────────────────────────────────────────────
+if barstate.isconfirmed and bx_phase == PHASE_CONFIRMED
+
+    // ── SIGNAL A — 50% Retracement + rejection ──
+    if i_sigA and strategy.position_size == 0 and canTrade and inSession
+        [f50, f618, f764] = updateFibLevels(bx_top, bx_bottom, bx_dir)
+        bx_fib50  := f50
+        bx_fib618 := f618
+        bx_fib764 := f764
+
+        if bx_dir == DIR_UP and maBullish
+            touchedZone = low <= f50 and close > f50
+            rejected    = isRejectionCandle(DIR_UP) or (close > open and close > f50)
+            if touchedZone and rejected
+                sig_pendingA := true
+                sig_dir      := DIR_UP
+                if i_fragmented
+                    sig_entry    := f50
+                    sig_entry618 := f618
+                    sig_entry764 := f764
+                else
+                    sig_entry := f50
+                sig_sl := bx_bottom
+
+        else if bx_dir == DIR_DOWN and maBearish
+            touchedZone = high >= f50 and close < f50
+            rejected    = isRejectionCandle(DIR_DOWN) or (close < open and close < f50)
+            if touchedZone and rejected
+                sig_pendingA := true
+                sig_dir      := DIR_DOWN
+                if i_fragmented
+                    sig_entry    := f50
+                    sig_entry618 := f618
+                    sig_entry764 := f764
+                else
+                    sig_entry := f50
+                sig_sl := bx_top
+
+    // ── SIGNAL B — Breakout + MA cross ──
+    if i_sigB and bxBreak == 1 and strategy.position_size == 0 and canTrade and inSession
+        if bx_dir == DIR_UP and maBullish
+            sig_pendingB := true
+            sig_dir      := DIR_UP
+            sig_entry    := close
+            sig_sl       := bx_bottom
+        else if bx_dir == DIR_DOWN and maBearish
+            sig_pendingB := true
+            sig_dir      := DIR_DOWN
+            sig_entry    := close
+            sig_sl       := bx_top
+
+// Cancel signal A on box breakout
+if barstate.isconfirmed and bxBreak != 0
+    sig_pendingA := false
+
+// ── Invalidation: close beyond 0.764 → cancel signal A ──
+if barstate.isconfirmed and sig_pendingA and not na(bx_fib764)
+    if sig_dir == DIR_UP and close < bx_fib764
+        sig_pendingA := false
+    else if sig_dir == DIR_DOWN and close > bx_fib764
+        sig_pendingA := false

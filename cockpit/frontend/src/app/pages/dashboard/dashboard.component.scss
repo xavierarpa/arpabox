@@ -1,0 +1,71 @@
+:host {
+  display: block;
+}
+
+h1 {
+  margin: 0 0 24px;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.quick-actions {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+
+  .action-card {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 20px;
+    font-size: 14px;
+  }
+}
+
+.error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--ab-loss);
+  border-radius: var(--ab-radius-sm);
+  margin-bottom: 16px;
+}
+
+.status-card {
+  margin-top: 24px;
+}
+
+.status-grid {
+  display: flex;
+  gap: 32px;
+  padding: 8px 0;
+}
+
+.status-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.status-label {
+  color: var(--ab-text-secondary);
+  min-width: 64px;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+
+  &.connected {
+    background: var(--ab-profit);
+  }
+  &.disconnected {
+    background: var(--ab-loss);
+  }
+}

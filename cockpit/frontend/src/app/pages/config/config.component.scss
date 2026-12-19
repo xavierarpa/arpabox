@@ -1,0 +1,62 @@
+:host {
+  display: block;
+}
+
+.config-page {
+  max-width: 900px;
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+
+  h1 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 600;
+  }
+}
+
+.error-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--ab-loss-bg);
+  border: 1px solid var(--ab-loss);
+  border-radius: var(--ab-radius-sm);
+  color: var(--ab-loss);
+  margin-bottom: 16px;
+
+  mat-icon {
+    flex-shrink: 0;
+  }
+}
+
+.config-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.actions-bar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ab-border);
+  position: sticky;
+  bottom: 0;
+  background: var(--ab-bg);
+  padding-bottom: 16px;
+  z-index: 10;
+
+  button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+}

@@ -1,0 +1,208 @@
+<div class="page-header">
+  <button mat-button routerLink="/pines" class="back-btn">
+    <mat-icon>arrow_back</mat-icon>
+    Back to Pines
+  </button>
+</div>
+
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+
+@if (error(); as err) {
+  <div class="error-banner">
+    <mat-icon>error</mat-icon>
+    {{ err }}
+  </div>
+}
+
+@if (detail(); as d) {
+  <!-- Header -->
+  <div class="pine-header">
+    <div class="header-info">
+      <mat-icon class="kind-icon" [class.strategy]="d.kind === 'strategy'">
+        {{ d.kind === 'strategy' ? 'trending_up' : 'show_chart' }}
+      </mat-icon>
+      <div>
+        <h1>{{ d.name }}</h1>
+        <span class="filename">{{ d.path }}</span>
+      </div>
+      <span class="kind-badge" [class.strategy]="d.kind === 'strategy'">{{ d.kind }}</span>
+    </div>
+
+    <div class="header-actions">
+      <div class="variant-chips">
+        @for (ext of variantList(); track ext) {
+          <span class="variant-chip" [class]="ext">.{{ ext }}</span>
+        }
+      </div>
+
+      @if (mode() === 'view') {
+        <button mat-raised-button color="primary" (click)="enterEdit()">
+          <mat-icon>edit</mat-icon>
+          Edit Inputs
+        </button>
+      }
+    </div>
+  </div>
+
+  <!-- View Mode: Code Viewer -->
+  @if (mode() === 'view') {
+    <mat-card class="code-card">
+      <mat-card-header>
+        <mat-card-title>Source Code</mat-card-title>
+        <mat-card-subtitle>{{ d.inputs.length }} inputs in {{ groups().length }} groups</mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content>
+        <div class="code-viewer">
+          <button mat-icon-button class="copy-btn" (click)="copySource()" matTooltip="Copy source code">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+          </button>
+          <pre class="pine-source"><code>{{ d.source }}</code></pre>
+        </div>
+      </mat-card-content>
+    </mat-card>
+  }
+
+  <!-- Edit Mode: Input Form -->
+  @if (mode() === 'edit') {
+    <div class="edit-toolbar">
+      <h2>Edit Inputs</h2>
+      <div class="edit-actions">
+        <button mat-button (click)="cancelEdit()" [disabled]="saving()">
+          Cancel
+        </button>
+        <button mat-raised-button color="primary" (click)="saveInputs()" [disabled]="saving()">
+          @if (saving()) {
+            <ng-container>
+              <mat-icon>hourglass_empty</mat-icon>
+              Saving...
+            </ng-container>
+          } @else {
+            <ng-container>
+              <mat-icon>save</mat-icon>
+              Save Changes
+            </ng-container>
+          }
+        </button>
+      </div>
+    </div>
+
+    @if (saving()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+
+    <div class="groups-container">
+      @for (group of groups(); track group.name) {
+        <mat-card class="group-card">
+          <mat-card-header>
+            <mat-icon mat-card-avatar>folder</mat-icon>
+            <mat-card-title>{{ group.name }}</mat-card-title>
+            <mat-card-subtitle>{{ group.inputs.length }} inputs</mat-card-subtitle>
+          </mat-card-header>
+
+          <mat-card-content>
+            <div class="input-grid">
+              @for (inp of group.inputs; track inp.var) {
+                <div class="input-field" [matTooltip]="inp.tooltip ?? ''">
+                  @switch (inp.type) {
+                    @case ('bool') {
+                      <mat-slide-toggle
+                        [checked]="getDraftBool(inp.var)"
+                        (change)="updateDraft(inp.var, $event.checked)">
+                        {{ inp.title }}
+                      </mat-slide-toggle>
+                    }
+                    @case ('int') {
+                      <mat-form-field appearance="outline">
+                        <mat-label>{{ inp.title }}</mat-label>
+                        <input matInput type="number"
+                               [value]="getDraftNumber(inp.var)"
+                               [attr.min]="inp.min"
+                               [attr.max]="inp.max"
+                               [step]="inp.step ?? 1"
+                               (input)="updateDraft(inp.var, +$any($event.target).value)">
+                        @if (inp.min != null || inp.max != null) {
+                          <mat-hint>
+                            @if (inp.min != null) { Min: {{ inp.min }} }
+                            @if (inp.min != null && inp.max != null) { · }
+                            @if (inp.max != null) { Max: {{ inp.max }} }
+                          </mat-hint>
+                        }
+                      </mat-form-field>
+                    }
+                    @case ('float') {
+                      <mat-form-field appearance="outline">
+                        <mat-label>{{ inp.title }}</mat-label>
+                        <input matInput type="number"
+                               [value]="getDraftNumber(inp.var)"
+                               [attr.min]="inp.min"
+                               [attr.max]="inp.max"
+                               [step]="inp.step ?? 0.01"
+                               (input)="updateDraft(inp.var, +$any($event.target).value)">
+                        @if (inp.min != null || inp.max != null) {
+                          <mat-hint>
+                            @if (inp.min != null) { Min: {{ inp.min }} }
+                            @if (inp.min != null && inp.max != null) { · }
+                            @if (inp.max != null) { Max: {{ inp.max }} }
+                          </mat-hint>
+                        }
+                      </mat-form-field>
+                    }
+                    @case ('string') {
+                      @if (inp.options) {
+                        <mat-form-field appearance="outline">
+                          <mat-label>{{ inp.title }}</mat-label>
+                          <mat-select
+                            [value]="getDraftString(inp.var)"
+                            (selectionChange)="updateDraft(inp.var, $event.value)">
+                            @for (opt of inp.options; track opt) {
+                              <mat-option [value]="opt">{{ opt }}</mat-option>
+                            }
+                          </mat-select>
+                        </mat-form-field>
+                      } @else {
+                        <mat-form-field appearance="outline">
+                          <mat-label>{{ inp.title }}</mat-label>
+                          <input matInput
+                                 [value]="getDraftString(inp.var)"
+                                 (input)="updateDraft(inp.var, $any($event.target).value)">
+                        </mat-form-field>
+                      }
+                    }
+                    @case ('color') {
+                      <div class="color-field">
+                        <label>{{ inp.title }}</label>
+                        <input type="color"
+                               [value]="getDraftString(inp.var)"
+                               (input)="updateDraft(inp.var, $any($event.target).value)">
+                      </div>
+                    }
+                    @case ('session') {
+                      <mat-form-field appearance="outline">
+                        <mat-label>{{ inp.title }}</mat-label>
+                        <input matInput
+                               [value]="getDraftString(inp.var)"
+                               (input)="updateDraft(inp.var, $any($event.target).value)"
+                               placeholder="HHMM-HHMM">
+                        <mat-hint>Format: HHMM-HHMM (e.g. 0900-1000)</mat-hint>
+                      </mat-form-field>
+                    }
+                    @default {
+                      <mat-form-field appearance="outline">
+                        <mat-label>{{ inp.title }}</mat-label>
+                        <input matInput
+                               [value]="getDraftString(inp.var)"
+                               (input)="updateDraft(inp.var, $any($event.target).value)">
+                      </mat-form-field>
+                    }
+                  }
+                </div>
+              }
+            </div>
+          </mat-card-content>
+        </mat-card>
+      }
+    </div>
+  }
+}

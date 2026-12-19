@@ -1,0 +1,16 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// Moving Average (MA) SubIndicator for ArpaBox
+// This script calculates and plots a Simple Moving Average (SMA) based on user-defined length
+// ═══════════════════════════════════════════════════════════════════════════
+
+//@version=5
+indicator("MA", overlay=true, shorttitle="MA")
+
+// ─── INPUTS ───
+GRP_BOX = "▸ Moving Average"
+maEnabled = input.bool(true, "Enable MA", group=GRP_BOX, tooltip="Toggle the Moving Average overlay on/off")
+maLength = input.int(500, "MA Length", minval=1, group=GRP_BOX, tooltip="Number of bars used to calculate the SMA. Default 500 for macro trend filtering")
+
+// ─── MA ───
+ma = maEnabled ? ta.sma(close, maLength) : na
+plot(ma, "MA", color=color.new(#ffffff, 0), linewidth=4)

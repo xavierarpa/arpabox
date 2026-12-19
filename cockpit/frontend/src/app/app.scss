@@ -1,0 +1,237 @@
+// --- Main layout ---
+.main-layout {
+  display: flex;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+}
+
+// --- Sidebar ---
+.sidebar {
+  background: #0f0f0f;
+  border-right: 1px solid var(--ab-border);
+  overflow-y: auto;
+  overflow-x: hidden;
+  transition: width 200ms ease;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+  flex-shrink: 0;
+}
+
+.sidebar-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+  color: var(--ab-text-muted);
+  flex-shrink: 0;
+
+  .sidebar-header & {
+    margin: 0;
+    margin-left: 8px;
+  }
+
+  &:hover {
+    color: var(--ab-text);
+  }
+}
+
+.sidebar-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ab-text);
+  white-space: nowrap;
+}
+
+.nav-items {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.sidebar-statuses {
+  flex-shrink: 0;
+  border-top: 1px solid var(--ab-border);
+  padding: 8px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sidebar-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.status-label {
+  font-size: 12px;
+  color: var(--ab-text-secondary);
+  white-space: nowrap;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  color: var(--ab-text-muted);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background 150ms,
+    color 150ms;
+  white-space: nowrap;
+  position: relative;
+
+  &:hover:not(.disabled) {
+    background: var(--ab-surface-hover);
+    color: var(--ab-text);
+  }
+
+  &.active {
+    color: var(--ab-accent);
+    background: var(--ab-surface-hover);
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 4px;
+      bottom: 4px;
+      width: 3px;
+      background: var(--ab-accent);
+      border-radius: 0 3px 3px 0;
+    }
+  }
+
+  &.disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+}
+
+.nav-label {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.nav-badge {
+  font-size: 10px;
+  background: var(--ab-inactive);
+  color: var(--ab-text-secondary);
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-left: auto;
+
+  &.unread {
+    background: var(--ab-loss);
+    color: #fff;
+  }
+}
+
+.nav-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nav-unread-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ab-loss);
+  border: 2px solid #0f0f0f;
+}
+
+// --- Content ---
+.content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px;
+  background: var(--ab-bg);
+}
+
+// --- Status dot ---
+.status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  cursor: default;
+
+  &.diamond {
+    border-radius: 2px;
+    transform: rotate(45deg);
+  }
+
+  &.connected {
+    background: var(--ab-profit);
+  }
+
+  &.disconnected {
+    background: var(--ab-loss);
+  }
+}
+// --- Real-money floating chip ---
+.real-session-chip {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  z-index: 1100;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 8px 10px;
+  border: 1px solid var(--ab-loss, #ef4444);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ab-loss, #ef4444) 18%, #1a0a0a);
+  color: var(--ab-text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 4px 18px rgba(239, 68, 68, 0.35);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+.real-session-chip:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 22px rgba(239, 68, 68, 0.5);
+}
+.real-session-chip mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  color: var(--ab-loss, #ef4444);
+}
+.real-session-chip .chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ab-loss, #ef4444);
+  box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+  animation: real-chip-pulse 1.6s ease-out infinite;
+}
+.real-session-chip .chip-label {
+  white-space: nowrap;
+}
+@keyframes real-chip-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+  70%  { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}

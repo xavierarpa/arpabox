@@ -1,0 +1,87 @@
+:host {
+  display: block;
+}
+
+.report-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+
+  .header-spacer { flex: 1; }
+
+  h1 {
+    font-size: 24px;
+    font-weight: 600;
+    margin: 0;
+  }
+
+  .subtitle {
+    font-size: 13px;
+    color: var(--ab-text-secondary);
+    margin: 2px 0 0;
+    font-family: var(--ab-font-mono);
+  }
+}
+
+.error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  background: var(--ab-loss-bg);
+  border: 1px solid var(--ab-loss);
+  border-radius: var(--ab-radius);
+  color: var(--ab-loss);
+  margin-bottom: 24px;
+}
+
+.chip-bar {
+  margin-bottom: 16px;
+  padding: 8px 0;
+
+  mat-chip-listbox {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .disabled-chip-wrap {
+    display: inline-flex;
+  }
+
+  ::ng-deep .chip-positive .mdc-evolution-chip__text-label {
+    color: var(--ab-profit, #22c55e) !important;
+  }
+
+  ::ng-deep .chip-negative .mdc-evolution-chip__text-label {
+    color: var(--ab-loss, #ef4444) !important;
+  }
+
+  ::ng-deep .chip-empty .mdc-evolution-chip__text-label {
+    color: var(--ab-text-secondary, #8a8a8a) !important;
+  }
+}
+
+.report-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.chart-grid {
+  display: grid;
+  gap: 24px;
+
+  &.wide {
+    grid-template-columns: 1fr;
+  }
+
+  &.two-col {
+    grid-template-columns: 1fr 1fr;
+
+    @media (max-width: 1024px) {
+      grid-template-columns: 1fr;
+    }
+  }
+}

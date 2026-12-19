@@ -1,0 +1,204 @@
+<section class="economic-calendar-page">
+  <header class="hero ab-card">
+    <div class="hero-copy">
+      <div class="hero-title-row">
+        <h1>Economic Calendar</h1>
+        @if (response()?.source; as source) {
+          <span class="source-pill">{{ source.label }}</span>
+        }
+      </div>
+
+      <p class="hero-note">
+        Weekly feed from Forex Factory.
+      </p>
+    </div>
+
+    <div class="hero-actions">
+      <label class="timezone-field">
+        <span class="field-label">Timezone</span>
+        <select [value]="timezone()" (change)="onTimezoneChange($any($event.target).value)">
+          @for (option of timezoneOptions; track option) {
+            <option [value]="option">{{ option }}</option>
+          }
+        </select>
+      </label>
+    </div>
+  </header>
+
+  @if (loading()) {
+    <section class="state-card ab-card loading-state">
+      <mat-icon>hourglass_top</mat-icon>
+      <div>
+        <h2>Loading Calendar</h2>
+        <p>Fetching the current public week and normalizing it for {{ timezone() }}.</p>
+      </div>
+    </section>
+  } @else if (error(); as errorState) {
+    <section class="state-card ab-card error-state">
+      <mat-icon>error_outline</mat-icon>
+      <div>
+        <h2>{{ errorState.title }}</h2>
+        <p>{{ errorState.message }}</p>
+        @if (errorState.detail) {
+          <p class="summary-subtle">{{ errorState.detail }}</p>
+        }
+      </div>
+      <button type="button" mat-flat-button color="primary" (click)="loadCalendar(true)">Retry</button>
+    </section>
+  } @else {
+    <section class="filters-card ab-card">
+      <div class="filters-header">
+        <div>
+          <p class="eyebrow">Week Focus</p>
+          <h2>{{ selectedDayLabel() }}</h2>
+        </div>
+
+        <button type="button" class="refresh-btn" (click)="loadCalendar(true)" [disabled]="refreshing()">
+          <mat-icon>{{ refreshing() ? 'sync' : 'refresh' }}</mat-icon>
+          {{ refreshing() ? 'Refreshing' : 'Refresh' }}
+        </button>
+      </div>
+
+      <div class="day-tabs">
+        @for (day of dayFilters(); track day.key) {
+          <button
+            type="button"
+            class="day-tab"
+            [class.active]="selectedDay() === day.key"
+            [class.today]="day.key === todayLabel()"
+            (click)="onSelectDay(day.key)">
+            <span>{{ day.label }}</span>
+            <span class="count mono">{{ day.count }}</span>
+          </button>
+        }
+      </div>
+
+      <div class="filter-toolbar">
+        <div class="impact-switches">
+          @for (option of impactFilters; track option.value) {
+            <button
+              type="button"
+              class="filter-chip"
+              [class.active]="impactFilter() === option.value"
+              (click)="setImpactFilter(option.value)">
+              {{ option.label }}
+            </button>
+          }
+        </div>
+
+        <label class="search-field">
+          <mat-icon>search</mat-icon>
+          <input
+            type="text"
+            [value]="query()"
+            placeholder="Search currency, event, or instrument"
+            (input)="onQueryChange($any($event.target).value)" />
+        </label>
+
+        <button type="button" class="toggle-chip" [class.active]="hidePastEvents()" (click)="togglePastEvents()">
+          {{ hidePastEvents() ? 'Upcoming only' : 'Include past events' }}
+        </button>
+
+        <button type="button" class="toggle-chip" [class.active]="includeHolidays()" (click)="toggleHolidays()">
+          {{ includeHolidays() ? 'Holidays on' : 'Holidays off' }}
+        </button>
+      </div>
+
+    </section>
+
+    <section class="calendar-board ab-card">
+      <div class="board-header">
+        <div>
+          <p class="eyebrow">Calendar Feed</p>
+          <h2>{{ selectedDayLabel() }}</h2>
+        </div>
+
+        <div class="board-meta mono">{{ visibleCount() }} visible · {{ timezone() }}</div>
+      </div>
+
+      @if (daySections().length) {
+        @for (section of daySections(); track section.key) {
+          <section class="day-section">
+            <div class="day-section-header">
+              <h3>{{ section.label }}</h3>
+              <span class="section-count mono">{{ section.events.length }} events</span>
+            </div>
+
+            <div class="table-wrap">
+              <table class="ab-table calendar-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Currency</th>
+                    <th>Impact</th>
+                    <th>Event</th>
+                    <th>Instrument Focus</th>
+                    <th>Forecast</th>
+                    <th>Previous</th>
+                    <th>Source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (event of section.events; track event.id) {
+                    @if (shouldRenderNowDivider(section.key, section.events, $index)) {
+                      <tr class="now-divider-row">
+                        <td colspan="8">
+                          <div class="now-divider">
+                            <span>{{ currentMarkerLabel() }}</span>
+                          </div>
+                        </td>
+                      </tr>
+                    }
+                    <tr [class.past]="event.isPast">
+                      <td class="time-cell mono">
+                        @if (event.isAllDay) {
+                          <span class="time-tag">All day</span>
+                        } @else if (event.isTentative) {
+                          <span class="time-tag tentative">Tentative</span>
+                        } @else {
+                          {{ event.localTimeLabel }}
+                        }
+                      </td>
+                      <td class="currency-cell mono">{{ event.currency }}</td>
+                      <td>
+                        <span class="impact-pill" [class]="impactClass(event.impact)">{{ event.impact }}</span>
+                      </td>
+                      <td class="event-cell">
+                        <div class="event-title">{{ event.title }}</div>
+                        <div class="event-meta">{{ event.date }} · {{ event.time }} UTC feed</div>
+                      </td>
+                      <td>
+                        <div class="instrument-tags">
+                          @for (instrument of event.instruments; track instrument) {
+                            <span class="instrument-tag mono">{{ instrument }}</span>
+                          }
+                        </div>
+                      </td>
+                      <td class="mono">{{ event.forecast ?? '—' }}</td>
+                      <td class="mono">{{ event.previous ?? '—' }}</td>
+                      <td>
+                        @if (event.url) {
+                          <a class="source-link" [href]="event.url" target="_blank" rel="noreferrer">Details</a>
+                        } @else {
+                          <span class="source-link disabled">—</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+        }
+      } @else {
+        <div class="empty-state">
+          <mat-icon>event_busy</mat-icon>
+          <div>
+            <h3>No Events Match Current Filters</h3>
+            <p>Widen the impact filter, include holidays, or clear the search query.</p>
+          </div>
+        </div>
+      }
+    </section>
+  }
+</section>

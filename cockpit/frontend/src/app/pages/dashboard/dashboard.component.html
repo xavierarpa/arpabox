@@ -1,0 +1,77 @@
+<h1>Dashboard</h1>
+
+<!-- Quick Actions -->
+<section class="quick-actions">
+  <a mat-stroked-button routerLink="/logs" class="action-card">
+    <mat-icon>assessment</mat-icon>
+    <span>Browse Logs</span>
+  </a>
+  <a mat-stroked-button routerLink="/run" class="action-card">
+    <mat-icon>science</mat-icon>
+    <span>New Backtest</span>
+  </a>
+  <a mat-stroked-button routerLink="/tools" class="action-card">
+    <mat-icon>build</mat-icon>
+    <span>Pine Tools</span>
+  </a>
+  <a mat-stroked-button routerLink="/config" class="action-card">
+    <mat-icon>settings</mat-icon>
+    <span>Edit Config</span>
+  </a>
+</section>
+
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+
+@if (error(); as err) {
+  <div class="error-banner">
+    <mat-icon>error</mat-icon>
+    {{ err }}
+  </div>
+}
+
+@if (!loading() && data(); as d) {
+  <!-- KPI Cards -->
+  <app-kpi-cards [kpi]="d.kpi" />
+
+  <!-- Platform Overview + Best/Worst -->
+  <app-platform-overview
+    [platforms]="d.platforms"
+    [bestRun]="d.best_run"
+    [worstRun]="d.worst_run"
+  />
+
+  <!-- P&L Chart -->
+  @if (d.recent_runs.length > 1) {
+    <app-pnl-sparkline [runs]="d.recent_runs" />
+  }
+
+  <!-- Recent Backtests Table -->
+  <app-recent-runs [runs]="d.recent_runs" />
+}
+
+<!-- System Status -->
+<mat-card class="status-card">
+  <mat-card-header>
+    <mat-card-title>System Status</mat-card-title>
+  </mat-card-header>
+  <mat-card-content>
+    <div class="status-grid">
+      <div class="status-item">
+        <span class="status-label">Backend</span>
+        @if (backendOk()) {
+          <span class="status-dot connected"></span>
+          <span>Connected</span>
+        } @else {
+          <span class="status-dot disconnected"></span>
+          <span>Disconnected</span>
+        }
+      </div>
+      <div class="status-item">
+        <span class="status-label">Config</span>
+        <span>arpabox.toml</span>
+      </div>
+    </div>
+  </mat-card-content>
+</mat-card>

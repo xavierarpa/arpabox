@@ -1,0 +1,1216 @@
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  ARPABOX — BOX ENGINE (Standalone test)                                  ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+//
+// ── CONCEPT ─────────────────────────────────────────────────────────────────
+//
+//  A "box" is a price zone where the market stopped making new extremes
+//  and retraced: consolidation.  The engine detects these zones autonomously
+//  and classifies them into three phases:
+//
+//      BUILDING  →  CONFIRMED  →  BROKEN
+//      (purple)     (blue)        (gray)
+//
+//  Each box is born from a swing (pivot) and dies when a wick pierces
+//  one of its edges.  At that moment it freezes and the next box is born,
+//  chaining the cycle indefinitely.
+//
+// ── STATE MACHINE ───────────────────────────────────────────────────────────
+//
+//  NONE → BUILDING → CONFIRMED → BROKEN ─┐
+//    ▲                                     │
+//    └─────────────────────────────────────┘
+//
+// ── KEY DESIGN DECISIONS ────────────────────────────────────────────────────
+//
+//  1. WICKS vs CLOSE — price has two layers:
+//
+//     • WICK (high / low):  Represents the actual price reach within the
+//       bar.  It is the maximum territory touched.  We use wicks for:
+//         – Defining box edges (bx_top / bx_bottom)
+//         – Evaluating whether price retraced to confirmLvl (confirm)
+//         – Detecting breakout (break)
+//       Reason: a wick that pierces an edge IS a real breakout of that
+//       level, even if price closes inside.  If we used close for
+//       breakout, on higher timeframes the box could drag on for many
+//       bars waiting for a close above the top that takes long to arrive.
+//
+//     • CLOSE: Represents where the market "accepted" price at the end
+//       of the bar.  It is the consensus.  We use close ONLY for:
+//         – bx_extreme: the highest/lowest close, which will serve as
+//           anchor for the next box in case of reversal.
+//       Reason: close is more stable than the wick as a reference point
+//       for starting the next box.
+//
+//  2. LOCK — the mechanism that decides when the extreme "stopped advancing":
+//
+//     The lock activates when `lookback` bars pass without the EDGE
+//     (high/low) expanding.  Important: the close extreme does NOT reset
+//     the lock.  It can happen that a bar makes a new extreme close
+//     (exceeds the previous close) but its wick does NOT exceed the
+//     current edge.  If close reset the lock, the box would never
+//     confirm in those scenarios.
+//
+//     Rule: ONLY edge expansion (new wick beyond the current top
+//     or bottom) resets the lock.  Everything else is noise.
+//
+//  3. FREEZE after CONFIRMED — once confirmed, the box stops growing
+//     visually and logically.  It only waits for breakout.  If the live
+//     update kept expanding edges, the box would absorb all subsequent
+//     price action, losing its meaning as a defined consolidation zone.
+//
+//  4. CONTINUATION vs REVERSAL on transition:
+//
+//     When a box breaks, the next one is born immediately:
+//     • Continuation (break in the box direction): the new box uses
+//       the deepest retrace as anchor.  Example: DIR_UP box breaks
+//       upward → new DIR_UP with anchor = retrace low.
+//     • Reversal (break against the direction): the new box reverses
+//       direction and uses the extreme as anchor.  Example: DIR_UP box
+//       breaks downward → new DIR_DOWN with anchor = bx_top.
+//
+// ── BUILD STEPS ─────────────────────────────────────────────────────────────
+//
+//  PHASE 0 — NONE (no active box):
+//    1. Wait for confirmed bar (barstate.isconfirmed)
+//    2. Detect swing low → DIR_UP  or  swing high → DIR_DOWN
+//    3. Initialize state: anchor, top=bottom=anchor, locked=false
+//    4. Transition to BUILDING
+//
+//  PHASE 1 — BUILDING (box under construction):
+//    5. Each confirmed bar:
+//       a) EXPAND edges with wicks (high/low).
+//          If edge advanced → reset lock (box still growing).
+//          If not → increment barsSince.
+//          Separately, update close extreme (for future anchor, without
+//          affecting the lock).
+//       b) LOCK: if barsSince >= lookback → the extreme is locked.
+//          Means the market stopped pushing in that direction.
+//       c) CONFIRM: if locked and the wick retraced to confirmLvl
+//          → the box is a valid consolidation zone.  Draw vertical
+//          line and transition to CONFIRMED.
+//
+//  PHASE 2 — CONFIRMED (awaiting breakout):
+//    6. Track the deepest retrace inside the box (will be the anchor
+//       for the next box if there's continuation).
+//    7. Evaluate breakout by wick:
+//       • high > top → BREAK UP  (continuation if DIR_UP, reversal if DN)
+//       • low < bot  → BREAK DOWN (continuation if DIR_DOWN, rev. if UP)
+//    8. On break: close right edge of old box, mark BROKEN,
+//       release graphic references, create new box with its new anchor.
+//
+//  LIVE UPDATE (every tick, outside isconfirmed):
+//    9. Extend right edge to current time.
+//       In BUILDING: expand top/bottom with current wick (preview).
+//       In CONFIRMED: frozen, only the right edge moves in time.
+//
+// ════════════════════════════════════════════════════════════════════════════
+//@version=5
+indicator("Box Engine", overlay=true, shorttitle="BX Test",
+         max_boxes_count=500, max_labels_count=500, max_lines_count=500)
+
+// ── OUTPUT ───────────────────────────────────────────────────────────────────
+// Pine Script v5 requires at least one output function call.
+// box.new() / line.new() only qualify as output in v6+.
+plot(na, display=display.none)
+
+// ── INPUTS ──────────────────────────────────────────────────────────────────
+// User-configurable parameters from the TradingView panel.
+//
+// • Enable:        Turn the entire engine on/off.
+// • Swing Lookback: How many bars on each side are examined to define a
+//                   pivot.  With 1, it suffices that the bar has the lowest
+//                   low compared to its two neighbors (or highest high) to
+//                   be a swing.  Higher values filter noise but miss pivots.
+// • Confirm Ratio:  Proportion of the range (top − bottom) that price must
+//                   retrace for the box to go from BUILDING to CONFIRMED.
+//                   0.50 = price must return to 50% of the range.
+//                   Lower values confirm faster (more sensitive).
+//                   Higher values require a deeper retracement.
+GRP_BOX = "▸ Box Engine"
+i_bxEnabled      = input.bool(true,    "Enable",          group=GRP_BOX,
+     tooltip="Consolidation box engine.\n\n" +
+     "Lifecycle:\n" +
+     "1. BUILDING (purple): A swing was detected and the box is forming. " +
+     "The extreme can still expand with new candles.\n\n" +
+     "2. CONFIRMED (blue): Price retraced enough (Confirm Ratio). " +
+     "Valid consolidation zone, awaiting breakout.\n\n" +
+     "3. BROKEN (gray): A wick exceeded the box edge. " +
+     "It freezes and a new box starts from the retrace or the extreme.")
+i_bxBarLimit     = input.int(100,        "Bar Limit",       group=GRP_BOX, minval=0, maxval=100000,
+     tooltip="Only process the last N bars. Earlier bars are ignored entirely. " +
+     "0 = no limit (process all bars). " +
+     "Values > 0 = less clutter and faster computation.")
+i_bxLookback     = input.int(1,        "Swing Lookback",  group=GRP_BOX, minval=1, maxval=100,
+     tooltip="Candles on each side for swing high/low detection. 1 = most sensitive")
+i_bxConfirmRatio = input.float(0.50,   "Confirm Ratio",   group=GRP_BOX, minval=0, maxval=1, step=0.05,
+     tooltip="Proportion of the range that price must retrace to confirm (0.50 = 50%)")
+// ── Colors ──
+// Each phase has its own color for instant visual identification.
+// The confirm lines (yellow solid) show the exact level
+// that the wick must reach for confirmation and the moment it happens.
+BX_BUILD_COLOR   = input.color(color.new(#9d00ff, 50), "Building",   group=GRP_BOX,
+     tooltip="Box under construction: a swing anchor was detected and the extreme can still expand with each new candle")
+BX_CONFIRM_COLOR = input.color(color.new(#0084ff, 50), "Confirmed",  group=GRP_BOX,
+     tooltip="Confirmed box: price retraced at least the Confirm Ratio of the range. Valid consolidation zone, awaiting breakout")
+BX_BROKEN_COLOR  = input.color(color.new(#ffffff, 90), "Broken",     group=GRP_BOX,
+     tooltip="Broken box: a wick exceeded the top (break up) or pierced the bottom (break down). The box freezes")
+BX_CONFIRM_LINE_COLOR = input.color(color.new(#fff700, 0), "Confirm Lines",   group=GRP_BOX,
+     tooltip="Color for both the confirm ratio line and the vertical confirmation line")
+var string BX_CONFIRM_LINE_STYLE = line.style_solid
+// ── Entry Signals ──
+i_bxShowEntries  = input.bool(true,    "Show Entry Signals", group=GRP_BOX,
+     tooltip="Square icons at potential entries after confirmation.\n" +
+     "Appears when price retraces to the confirm level and then " +
+     "breaks back in the trend direction (high > prev high for DIR_UP, " +
+     "low < prev low for DIR_DOWN).")
+BX_ENTRY_COLOR   = input.color(color.new(color.lime, 0), "Entry Signal", group=GRP_BOX,
+     tooltip="Color for entry signal icons")
+
+i_mbEnabled = input.bool(true, "Show Mini Boxes", group="Mini Boxes", tooltip="Draw nested mini boxes inside a confirmed parent box.")
+i_mbConfirmRatio = input.float(0.50, "Mini Confirm Ratio", group="Mini Boxes", minval=0, maxval=1, step=0.05, tooltip="Retrace ratio required to confirm a mini box.")
+MB_BUILD_COLOR = color.new(#9fd8ff, 82)
+MB_CONFIRM_COLOR = color.new(#7fc8ff, 76)
+MB_BROKEN_COLOR = color.new(#ffffff, 95)
+MB_CONFIRM_LINE_COLOR = color.new(#dff3ff, 0)
+var string MB_CONFIRM_LINE_STYLE = line.style_dashed
+
+// ── CONSTANTS ───────────────────────────────────────────────────────────────
+// State machine phases and directions.
+// Using named constants avoids "magic numbers" in the code.
+var int PHASE_NONE      = 0    // No active box — looking for next swing
+var int PHASE_BUILDING  = 1    // Box under construction — edges can expand
+var int PHASE_CONFIRMED = 2    // Confirmed box — frozen, awaiting breakout
+var int DIR_UP   = 1           // Anchor = swing low (bottom), extreme grows upward
+var int DIR_DOWN = -1          // Anchor = swing high (top),   extreme grows downward
+
+// ── STATE ───────────────────────────────────────────────────────────────────
+// `var` variables persist across bars (Pine preserves them automatically).
+//
+// BOX ANATOMY:
+//
+//   bx_top ─────────────────────────────── upper edge (highest high)
+//   │                                    │
+//   │    bx_confirmLvl ┈┈┈┈┈┈┈┈┈┈┈┈┈┈   │  confirm ratio level (yellow line)
+//   │                                    │
+//   bx_bottom ──────────────────────────── lower edge (anchor in DIR_UP)
+//   ▲                                    ▲
+//   bx_startIdx                          time (right edge)
+//
+// TRACKING VARIABLES:
+//
+//   bx_extreme / bx_extremeIdx:
+//     The most extreme close reached in the box direction.
+//     Does NOT define visual edges (that's done by high/low).
+//     Its purpose is to serve as anchor for the next box in case of
+//     REVERSAL.  Why close and not high?  Because close is where the
+//     market "accepted" staying — it's a more stable reference point
+//     for anchoring the next structure.
+//
+//   bx_retrace / bx_retraceIdx:
+//     The deepest retrace AFTER confirmation (lowest low in DIR_UP,
+//     highest high in DIR_DOWN).  If the box breaks in CONTINUATION,
+//     this point will be the anchor of the new box.
+//     Why?  Because the retrace marks where price found real
+//     support/resistance within the consolidation — it's the natural
+//     point from which to build the next box.
+//
+//   bx_barsSince / bx_locked:
+//     Bar counter since the last EDGE expansion (high/low).
+//     When it reaches `lookback`, the lock activates.
+//     CRUCIALLY: only edge expansion resets the counter.
+//     A new close extreme does NOT reset it (see "Design Decisions"
+//     point 2 in the header).
+//
+var int   bx_phase       = PHASE_NONE   // Current state machine phase
+var int   bx_dir         = 0            // Direction: DIR_UP or DIR_DOWN
+var float bx_top         = na           // Upper edge — defined by high (wicks)
+var float bx_bottom      = na           // Lower edge — defined by low (wicks), or anchor
+var float bx_anchor      = na           // Price of the swing that originated the box
+var float bx_extreme     = na           // Most extreme close (for reversal anchor)
+var int   bx_extremeIdx  = na           // Timestamp of the extreme close
+var float bx_confirmLvl  = na           // Confirmation level: top - range*ratio (DIR_UP)
+var int   bx_confirmIdx  = na           // Timestamp of confirmation (start of parent retracement)
+var float bx_retrace     = na           // Deepest retrace post-confirmation
+var int   bx_retraceIdx  = na           // Timestamp of the deepest retrace
+var int   bx_startIdx    = na           // Timestamp of box start (left edge)
+var int   bx_barsSince   = 0            // Bars without edge expansion (high/low)
+var bool  bx_locked      = false        // true = edge hasn't advanced in `lookback` bars
+var box   bx_boxDraw     = na           // Graphic reference: box rectangle
+var line  bx_midLine     = na           // Graphic reference: confirm ratio line (yellow)
+var line  bx_confirmVL   = na           // Graphic reference: vertical confirmation line
+var bool  bx_entryRetraced = false      // true = price touched confirmLvl since last entry signal
+var float bx_lastEntryDepth = na       // Retrace depth when last entry was accepted (progressive filter)
+var float bx_bestRetrace    = na       // Deepest retrace since last accepted entry (running tracker)
+
+// Mini boxes: internal structure that lives only while the parent box is CONFIRMED.
+var int   mb_phase       = PHASE_NONE
+var int   mb_dir         = 0
+var float mb_top         = na
+var float mb_bottom      = na
+var float mb_anchor      = na
+var float mb_extreme     = na
+var int   mb_extremeIdx  = na
+var float mb_confirmLvl  = na
+var float mb_retrace     = na
+var int   mb_retraceIdx  = na
+var int   mb_startIdx    = na
+var int   mb_barsSince   = 0
+var bool  mb_locked      = false
+var box   mb_boxDraw     = na
+var line  mb_midLine     = na
+var line  mb_confirmVL   = na
+
+// ── BAR LIMIT GUARD ─────────────────────────────────────────────────────────
+// 0 = no limit (all bars processed).  > 0 = only last N bars.
+// Earlier bars are completely skipped — the engine stays dormant.
+bx_inRange = i_bxBarLimit == 0 or bar_index >= (last_bar_index - i_bxBarLimit)
+
+// ── PURE FUNCTIONS ──────────────────────────────────────────────────────────
+// Functions with no side-effects.  Receive data, return result.
+// Do not modify state variables.
+
+// isSwingLow(lb) — Detects if the candle `lb` bars back is a swing low.
+//
+//  A swing low is a local minimum: the central candle has the lowest low
+//  in a window of (2*lb + 1) candles.  The `lb` (lookback) parameter
+//  defines how many bars on each side are compared.
+//
+//  With lb=1:  compared with 1 bar before and 1 after → window of 3.
+//  With lb=5:  window of 11 bars → stricter filter, fewer pivots.
+//
+//  The swing is detected `lb` bars in the past (not on the current bar),
+//  because we need the subsequent bars to confirm it's a local minimum.
+//  This introduces a lag of `lb` bars, which is unavoidable by principle:
+//  you can't confirm a pivot without seeing what came after.
+isSwingLow(int lb) =>
+    result = false
+    if bar_index >= lb * 2
+        pivotLow = low[lb]
+        isLowest = true
+        for j = 0 to lb * 2
+            if low[j] < pivotLow
+                isLowest := false
+                break
+        result := isLowest
+    result
+
+// isSwingHigh(lb) — Same concept as isSwingLow, but for highs.
+//  Detects if high[lb] is the highest high in the 2*lb+1 bar window.
+isSwingHigh(int lb) =>
+    result = false
+    if bar_index >= lb * 2
+        pivotHigh = high[lb]
+        isHighest = true
+        for j = 0 to lb * 2
+            if high[j] > pivotHigh
+                isHighest := false
+                break
+        result := isHighest
+    result
+
+// calcConfirmLevel — Calculates the price that the wick must reach to
+//  confirm the box.
+//
+//  The concept: if a DIR_UP box has top=100 and bottom=50 with ratio=0.5,
+//  price must retrace to 50% of the range → confirmLvl = 100 - 25 = 75.
+//  That is, "the market went from 50 to 100, then came back to 75:
+//  there's consolidation, not a pure trend."
+//
+//  For DIR_DOWN it's symmetric: bottom + range * ratio.
+//
+//  The higher the ratio, the deeper the retracement must be.
+//  With ratio=0.5, price must cross half the range.
+//  With ratio=0.618, it must reach the Fibonacci 61.8% level.
+calcConfirmLevel(float bTop, float bBottom, int dir, float ratio) =>
+    h = bTop - bBottom
+    dir == DIR_UP ? bTop - h * ratio : bBottom + h * ratio
+
+// ── ENTRY SIGNAL FLAGS (per-bar, global scope for plotshape) ────────────────
+bx_entrySignalUp = false
+bx_entrySignalDn = false
+
+// ── MAIN LOGIC (barstate.isconfirmed) ───────────────────────────────────────
+// All logical processing occurs ONLY when the bar is CONFIRMED (closed).
+// This is fundamental:
+//   – Prevents intrabar wicks (temporary) from triggering transitions.
+//   – Guarantees that high, low and close are definitive values.
+//   – On higher timeframes (yearly), an unconfirmed bar can last months.
+//     Only at close (Dec 31) is the logic evaluated.
+if barstate.isconfirmed
+    if i_bxEnabled and bx_inRange
+
+        // ────────────────────────────────────────────────────────────────
+        // STEP 1-4: PHASE_NONE → Find anchor (swing low or high)
+        //
+        // The box needs an origin point: a pivot.  A swing low indicates
+        // that the market hit bottom and started rising (DIR_UP).
+        // A swing high indicates that the market hit ceiling and fell
+        // (DIR_DOWN).
+        //
+        // If BOTH are detected at once (swing low AND high on the same
+        // bar), they are ignored — it's ambiguous and we don't want to
+        // bet on a direction without clarity.
+        //
+        // When creating the box, top = bottom = anchor = swing price.
+        // The box is born as a point and will grow with subsequent bars.
+        // ────────────────────────────────────────────────────────────────
+        if bx_phase == PHASE_NONE
+            bxFoundLow  = isSwingLow(i_bxLookback)
+            bxFoundHigh = isSwingHigh(i_bxLookback)
+
+            if bxFoundLow and not bxFoundHigh
+                // Swing LOW → DIR_UP box (anchor below, extreme grows upward)
+                aP = low[i_bxLookback]
+                aI = time[i_bxLookback]
+                bx_phase      := PHASE_BUILDING
+                bx_dir        := DIR_UP
+                bx_anchor     := aP
+                bx_startIdx   := aI
+                bx_retrace    := na
+                bx_retraceIdx := na
+                bx_bottom     := aP
+                bx_top        := aP
+                bx_extreme    := aP
+                bx_extremeIdx := aI
+                // Incorporate bars between swing and detection (with lookback > 1
+                // the intermediate bars already passed and BUILDING won't see them)
+                bxLastExp = i_bxLookback
+                for j = i_bxLookback to 0
+                    if high[j] > bx_top
+                        bx_top := high[j]
+                        bxLastExp := j
+                    if close[j] > bx_extreme
+                        bx_extreme    := close[j]
+                        bx_extremeIdx := time[j]
+                bx_barsSince  := bxLastExp
+                bx_locked     := bxLastExp >= i_bxLookback
+                bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, DIR_UP, i_bxConfirmRatio)
+                bx_confirmIdx := na
+
+            else if bxFoundHigh and not bxFoundLow
+                // Swing HIGH → DIR_DOWN box (anchor above, extreme grows downward)
+                aP = high[i_bxLookback]
+                aI = time[i_bxLookback]
+                bx_phase      := PHASE_BUILDING
+                bx_dir        := DIR_DOWN
+                bx_anchor     := aP
+                bx_startIdx   := aI
+                bx_retrace    := na
+                bx_retraceIdx := na
+                bx_top        := aP
+                bx_bottom     := aP
+                bx_extreme    := aP
+                bx_extremeIdx := aI
+                // Incorporate bars between swing and detection (with lookback > 1
+                // the intermediate bars already passed and BUILDING won't see them)
+                bxLastExp = i_bxLookback
+                for j = i_bxLookback to 0
+                    if low[j] < bx_bottom
+                        bx_bottom := low[j]
+                        bxLastExp := j
+                    if close[j] < bx_extreme
+                        bx_extreme    := close[j]
+                        bx_extremeIdx := time[j]
+                bx_barsSince  := bxLastExp
+                bx_locked     := bxLastExp >= i_bxLookback
+                bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, DIR_DOWN, i_bxConfirmRatio)
+                bx_confirmIdx := na
+
+        // ────────────────────────────────────────────────────────────────
+        // STEP 5: BUILDING → Expand, Lock, Confirm
+        //
+        // This is the most complex phase.  The box is alive, growing.
+        // Three sub-steps execute in strict order each bar:
+        //
+        //   5a) EXPAND — did the edge grow?  Did close make a new extreme?
+        //   5b) LOCK   — have enough bars passed without growth?
+        //   5c) CONFIRM — did price retrace to confirmLvl?
+        //
+        // Order matters because lock depends on whether expansion occurred,
+        // and confirm depends on whether lock is active.
+        // ────────────────────────────────────────────────────────────────
+        else if bx_phase == PHASE_BUILDING
+
+            // ── 5a) EXPAND ──────────────────────────────────────────
+            //
+            // Two independent trackers with distinct purposes:
+            //
+            // 1. EDGE (bxBorderExp):  Did the wick exceed the current edge?
+            //    DIR_UP:  high > bx_top?   → ceiling rises.
+            //    DIR_DOWN: low < bx_bottom? → floor drops.
+            //    If yes → bxBorderExp = true.  This affects the LOCK.
+            //
+            // 2. CLOSE EXTREME (bxNewExt):  Did close make a new high/low?
+            //    Recorded to have a stable reference point (the close,
+            //    not the wick) as anchor for the next box in case of
+            //    REVERSAL.  Does NOT affect the lock.
+            //
+            // Why separate edge and close extreme?
+            // Because a bar can close higher than the previous one
+            // (new close extreme) but its wick may not exceed the
+            // current edge.  In that case, the market is NOT pushing
+            // beyond known territory — no reason to reset the lock.
+            //
+            // Visual edges expand with high/low (wicks)
+            bxBorderExp = false
+            if bx_dir == DIR_UP
+                if high > bx_top
+                    bx_top := high
+                    bxBorderExp := true
+            else
+                if low < bx_bottom
+                    bx_bottom := low
+                    bxBorderExp := true
+
+            // Extreme updates with close (for next box anchor)
+            bxNewExt = false
+            if bx_dir == DIR_UP
+                if close > bx_extreme
+                    bx_extreme    := close
+                    bx_extremeIdx := time
+                    bxNewExt      := true
+            else
+                if close < bx_extreme
+                    bx_extreme    := close
+                    bx_extremeIdx := time
+                    bxNewExt      := true
+
+            // ── LOCK RESET ──────────────────────────────────────────
+            // Lock resets ONLY if the edge expanded (high/low).
+            // Close extreme only tracks position for the next box
+            // anchor — it's passive information, doesn't affect
+            // consolidation detection.
+            //
+            // If edge didn't advance → barsSince increments.  The market
+            // has gone one more bar without conquering new territory.
+            if bxBorderExp
+                bx_barsSince := 0
+                bx_locked    := false
+            else
+                bx_barsSince += 1
+
+            // ── 5b) LOCK ────────────────────────────────────────────
+            // If `lookback` bars have passed without edge advancement,
+            // the market stopped pushing in the box direction.
+            // The extreme "locks": we no longer expect it to grow.
+            // From here on, any retrace to confirmLvl validates
+            // the box as a consolidation zone.
+            if not bx_locked and bx_barsSince >= i_bxLookback
+                bx_locked := true
+
+            // ── Break during BUILDING ───────────────────────────────
+            // If price crosses the opposite edge before confirming,
+            // it's a breakout (always reversal, since it breaks against
+            // the building direction).
+            bxBuildBreak = false
+            if bx_dir == DIR_UP and low < bx_bottom
+                bxBuildBreak := true
+            else if bx_dir == DIR_DOWN and high > bx_top
+                bxBuildBreak := true
+
+            if bxBuildBreak
+                // Close box as BROKEN
+                if not na(bx_boxDraw)
+                    box.set_right(bx_boxDraw, time)
+                    box.set_bgcolor(bx_boxDraw, BX_BROKEN_COLOR)
+                    box.set_border_color(bx_boxDraw, color.new(BX_BROKEN_COLOR, 20))
+                if not na(bx_midLine)
+                    line.set_x2(bx_midLine, time)
+                if not na(bx_confirmVL)
+                    line.set_y1(bx_confirmVL, bx_bottom)
+                    line.set_y2(bx_confirmVL, bx_top)
+                bx_boxDraw   := na
+                bx_midLine   := na
+                bx_confirmVL := na
+
+                // Reversal
+                if bx_dir == DIR_UP
+                    eI = nz(bx_extremeIdx, time)
+                    bx_phase      := PHASE_BUILDING
+                    bx_dir        := DIR_DOWN
+                    bx_anchor     := bx_top
+                    bx_startIdx   := eI
+                    bx_barsSince  := 0
+                    bx_locked     := false
+                    bx_retrace    := na
+                    bx_retraceIdx := na
+                    bx_entryRetraced := false
+                    bx_lastEntryDepth := na
+                    bx_bestRetrace := na
+                    bx_top        := bx_top
+                    bx_bottom     := low
+                    bx_extreme    := close
+                    bx_extremeIdx := time
+                else
+                    eI = nz(bx_extremeIdx, time)
+                    bx_phase      := PHASE_BUILDING
+                    bx_dir        := DIR_UP
+                    bx_anchor     := bx_bottom
+                    bx_startIdx   := eI
+                    bx_barsSince  := 0
+                    bx_locked     := false
+                    bx_retrace    := na
+                    bx_retraceIdx := na
+                    bx_entryRetraced := false
+                    bx_lastEntryDepth := na
+                    bx_bestRetrace := na
+                    bx_bottom     := bx_bottom
+                    bx_top        := high
+                    bx_extreme    := close
+                    bx_extremeIdx := time
+
+                bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
+                bx_confirmIdx := na
+
+            else
+                // ── 5c) CONFIRM ──────────────────────────────────────
+                // Only if lock is active.  We recalculate confirmLvl
+                // (may have changed if the edge expanded before the lock)
+                // and evaluate:
+                //   DIR_UP:   low <= confirmLvl?  (wick dropped enough)
+                //   DIR_DOWN: high >= confirmLvl? (wick rose enough)
+                if bx_locked
+                    bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
+                    bxConf = false
+                    if bx_dir == DIR_UP
+                        bxConf := low <= bx_confirmLvl
+                    else
+                        bxConf := high >= bx_confirmLvl
+                    if bxConf
+                        bx_phase := PHASE_CONFIRMED
+                        bx_confirmIdx := time
+                        bx_confirmVL := line.new(time, bx_bottom, time, bx_top, color=BX_CONFIRM_LINE_COLOR, style=BX_CONFIRM_LINE_STYLE, width=1, xloc=xloc.bar_time)
+                        bx_entryRetraced := true
+                        bx_lastEntryDepth := na
+                        if bx_dir == DIR_UP
+                            bx_retrace    := low
+                            bx_retraceIdx := time
+                            bx_bestRetrace := low
+                        else
+                            bx_retrace    := high
+                            bx_retraceIdx := time
+                            bx_bestRetrace := high
+
+            // Draw box
+            if bx_phase != PHASE_NONE
+                bxCol    = bx_phase == PHASE_BUILDING ? BX_BUILD_COLOR : BX_CONFIRM_COLOR
+                bxBrd    = color.new(bxCol, 20)
+                if not na(bx_boxDraw)
+                    box.set_right(bx_boxDraw, time)
+                    box.set_top(bx_boxDraw, bx_top)
+                    box.set_bottom(bx_boxDraw, bx_bottom)
+                    box.set_bgcolor(bx_boxDraw, bxCol)
+                    box.set_border_color(bx_boxDraw, bxBrd)
+                else
+                    bx_boxDraw := box.new(bx_startIdx, bx_top, time, bx_bottom, border_color=bxBrd, bgcolor=bxCol, border_width=1, xloc=xloc.bar_time)
+                if not na(bx_midLine)
+                    line.set_xy1(bx_midLine, bx_startIdx, bx_confirmLvl)
+                    line.set_xy2(bx_midLine, time, bx_confirmLvl)
+                else
+                    bx_midLine := line.new(bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, color=BX_CONFIRM_LINE_COLOR, style=BX_CONFIRM_LINE_STYLE, width=1, xloc=xloc.bar_time)
+
+        // ────────────────────────────────────────────────────────────────
+        // STEP 6-8: CONFIRMED → Breakout and transition
+        //
+        // The box is confirmed.  It no longer grows.  Now we wait for
+        // price to exit it.  Meanwhile, we track the deepest retrace
+        // (useful as anchor if there's continuation).
+        //
+        // Breakout is detected by WICK, same as confirmation:
+        //   – high > top  → bullish breakout
+        //   – low < bottom → bearish breakout
+        //
+        // Depending on breakout direction vs box direction:
+        //   – Same direction = CONTINUATION (market resumed the trend)
+        //   – Opposite direction = REVERSAL (market changed direction)
+        // ────────────────────────────────────────────────────────────────
+        else if bx_phase == PHASE_CONFIRMED
+            // ── STEP 6: Deepest retrace ────────────────────────────
+            // While the box is confirmed, price moves within it.
+            // We track the deepest point it reached (lowest low in
+            // DIR_UP, highest high in DIR_DOWN).  This point will be
+            // the anchor of the next box if the breakout is in
+            // CONTINUATION.  Why?  Because the retrace marks where
+            // price found real support/resistance within the
+            // consolidation.
+            if bx_dir == DIR_UP
+                if na(bx_retrace) or low < bx_retrace
+                    bx_retrace    := low
+                    bx_retraceIdx := time
+            else
+                if na(bx_retrace) or high > bx_retrace
+                    bx_retrace    := high
+                    bx_retraceIdx := time
+
+            // ── Entry Signals (progressive depth filter) ───────────
+            // After confirmation, detect retrace-to-confirmLvl then
+            // break back in the trend direction.  Each successive
+            // entry requires a deeper retrace than the previous one.
+            if i_bxShowEntries
+                if bx_dir == DIR_UP
+                    if na(bx_bestRetrace) or low < bx_bestRetrace
+                        bx_bestRetrace := low
+                    if low <= bx_confirmLvl
+                        bx_entryRetraced := true
+                    if bx_entryRetraced and high > high[1]
+                        if na(bx_lastEntryDepth) or bx_bestRetrace < bx_lastEntryDepth
+                            bx_entrySignalUp := true
+                            bx_lastEntryDepth := bx_bestRetrace
+                        bx_entryRetraced := false
+                else
+                    if na(bx_bestRetrace) or high > bx_bestRetrace
+                        bx_bestRetrace := high
+                    if high >= bx_confirmLvl
+                        bx_entryRetraced := true
+                    if bx_entryRetraced and low < low[1]
+                        if na(bx_lastEntryDepth) or bx_bestRetrace > bx_lastEntryDepth
+                            bx_entrySignalDn := true
+                            bx_lastEntryDepth := bx_bestRetrace
+                        bx_entryRetraced := false
+
+            // ── Mini box state machine ────────────────────────────
+            // Mini boxes are nested structures inside the confirmed parent box.
+            // The initial mini box starts from an internal swing aligned with the
+            // parent direction; after that, it chains with the same lifecycle as
+            // the main engine.
+            if i_mbEnabled
+                if mb_phase == PHASE_NONE
+                    parentConfirmIdx = nz(bx_confirmIdx, time)
+                    mbFoundLow  = bx_dir == DIR_UP and isSwingLow(i_bxLookback) and time[i_bxLookback] >= parentConfirmIdx
+                    mbFoundHigh = bx_dir == DIR_DOWN and isSwingHigh(i_bxLookback) and time[i_bxLookback] >= parentConfirmIdx
+
+                    if mbFoundLow
+                        aP = low[i_bxLookback]
+                        aI = time[i_bxLookback]
+                        mb_phase      := PHASE_BUILDING
+                        mb_dir        := DIR_UP
+                        mb_anchor     := aP
+                        mb_startIdx   := aI
+                        mb_retrace    := na
+                        mb_retraceIdx := na
+                        mb_bottom     := aP
+                        mb_top        := aP
+                        mb_extreme    := aP
+                        mb_extremeIdx := aI
+                        mbLastExp = i_bxLookback
+                        for j = i_bxLookback to 0
+                            if high[j] > mb_top
+                                mb_top := high[j]
+                                mbLastExp := j
+                            if close[j] > mb_extreme
+                                mb_extreme    := close[j]
+                                mb_extremeIdx := time[j]
+                        mb_barsSince  := mbLastExp
+                        mb_locked     := mbLastExp >= i_bxLookback
+                        mb_confirmLvl := calcConfirmLevel(mb_top, mb_bottom, DIR_UP, i_mbConfirmRatio)
+
+                    else if mbFoundHigh
+                        aP = high[i_bxLookback]
+                        aI = time[i_bxLookback]
+                        mb_phase      := PHASE_BUILDING
+                        mb_dir        := DIR_DOWN
+                        mb_anchor     := aP
+                        mb_startIdx   := aI
+                        mb_retrace    := na
+                        mb_retraceIdx := na
+                        mb_top        := aP
+                        mb_bottom     := aP
+                        mb_extreme    := aP
+                        mb_extremeIdx := aI
+                        mbLastExp = i_bxLookback
+                        for j = i_bxLookback to 0
+                            if low[j] < mb_bottom
+                                mb_bottom := low[j]
+                                mbLastExp := j
+                            if close[j] < mb_extreme
+                                mb_extreme    := close[j]
+                                mb_extremeIdx := time[j]
+                        mb_barsSince  := mbLastExp
+                        mb_locked     := mbLastExp >= i_bxLookback
+                        mb_confirmLvl := calcConfirmLevel(mb_top, mb_bottom, DIR_DOWN, i_mbConfirmRatio)
+
+                else if mb_phase == PHASE_BUILDING
+                    mbBorderExp = false
+                    if mb_dir == DIR_UP
+                        if high > mb_top
+                            mb_top := high
+                            mbBorderExp := true
+                    else
+                        if low < mb_bottom
+                            mb_bottom := low
+                            mbBorderExp := true
+
+                    if mb_dir == DIR_UP
+                        if close > mb_extreme
+                            mb_extreme    := close
+                            mb_extremeIdx := time
+                    else
+                        if close < mb_extreme
+                            mb_extreme    := close
+                            mb_extremeIdx := time
+
+                    if mbBorderExp
+                        mb_barsSince := 0
+                        mb_locked    := false
+                    else
+                        mb_barsSince += 1
+
+                    if not mb_locked and mb_barsSince >= i_bxLookback
+                        mb_locked := true
+
+                    mbBuildBreak = false
+                    if mb_dir == DIR_UP and low < mb_bottom
+                        mbBuildBreak := true
+                    else if mb_dir == DIR_DOWN and high > mb_top
+                        mbBuildBreak := true
+
+                    if mbBuildBreak
+                        if not na(mb_boxDraw)
+                            box.set_right(mb_boxDraw, time)
+                            box.set_bgcolor(mb_boxDraw, MB_BROKEN_COLOR)
+                            box.set_border_color(mb_boxDraw, color.new(MB_BROKEN_COLOR, 20))
+                        if not na(mb_midLine)
+                            line.set_x2(mb_midLine, time)
+                        if not na(mb_confirmVL)
+                            line.set_y1(mb_confirmVL, mb_bottom)
+                            line.set_y2(mb_confirmVL, mb_top)
+                        mb_boxDraw   := na
+                        mb_midLine   := na
+                        mb_confirmVL := na
+
+                        if mb_dir == DIR_UP
+                            eI = nz(mb_extremeIdx, time)
+                            mb_phase      := PHASE_BUILDING
+                            mb_dir        := DIR_DOWN
+                            mb_anchor     := mb_top
+                            mb_startIdx   := eI
+                            mb_barsSince  := 0
+                            mb_locked     := false
+                            mb_retrace    := na
+                            mb_retraceIdx := na
+                            mb_top        := mb_top
+                            mb_bottom     := low
+                            mb_extreme    := close
+                            mb_extremeIdx := time
+                        else
+                            eI = nz(mb_extremeIdx, time)
+                            mb_phase      := PHASE_BUILDING
+                            mb_dir        := DIR_UP
+                            mb_anchor     := mb_bottom
+                            mb_startIdx   := eI
+                            mb_barsSince  := 0
+                            mb_locked     := false
+                            mb_retrace    := na
+                            mb_retraceIdx := na
+                            mb_bottom     := mb_bottom
+                            mb_top        := high
+                            mb_extreme    := close
+                            mb_extremeIdx := time
+
+                        mb_confirmLvl := calcConfirmLevel(mb_top, mb_bottom, mb_dir, i_mbConfirmRatio)
+
+                    else
+                        if mb_locked
+                            mb_confirmLvl := calcConfirmLevel(mb_top, mb_bottom, mb_dir, i_mbConfirmRatio)
+                            mbConf = false
+                            if mb_dir == DIR_UP
+                                mbConf := low <= mb_confirmLvl
+                            else
+                                mbConf := high >= mb_confirmLvl
+                            if mbConf
+                                mb_phase := PHASE_CONFIRMED
+                                mb_confirmVL := line.new(time, mb_bottom, time, mb_top, color=MB_CONFIRM_LINE_COLOR, style=MB_CONFIRM_LINE_STYLE, width=1, xloc=xloc.bar_time)
+                                if mb_dir == DIR_UP
+                                    mb_retrace    := low
+                                    mb_retraceIdx := time
+                                else
+                                    mb_retrace    := high
+                                    mb_retraceIdx := time
+
+                    if mb_phase != PHASE_NONE
+                        mbCol = mb_phase == PHASE_BUILDING ? MB_BUILD_COLOR : MB_CONFIRM_COLOR
+                        mbBrd = color.new(mbCol, 10)
+                        if not na(mb_boxDraw)
+                            box.set_right(mb_boxDraw, time)
+                            box.set_top(mb_boxDraw, mb_top)
+                            box.set_bottom(mb_boxDraw, mb_bottom)
+                            box.set_bgcolor(mb_boxDraw, mbCol)
+                            box.set_border_color(mb_boxDraw, mbBrd)
+                        else
+                            mb_boxDraw := box.new(mb_startIdx, mb_top, time, mb_bottom, border_color=mbBrd, bgcolor=mbCol, border_width=1, xloc=xloc.bar_time)
+                        if not na(mb_midLine)
+                            line.set_xy1(mb_midLine, mb_startIdx, mb_confirmLvl)
+                            line.set_xy2(mb_midLine, time, mb_confirmLvl)
+                        else
+                            mb_midLine := line.new(mb_startIdx, mb_confirmLvl, time, mb_confirmLvl, color=MB_CONFIRM_LINE_COLOR, style=MB_CONFIRM_LINE_STYLE, width=1, xloc=xloc.bar_time)
+
+                else if mb_phase == PHASE_CONFIRMED
+                    if mb_dir == DIR_UP
+                        if na(mb_retrace) or low < mb_retrace
+                            mb_retrace    := low
+                            mb_retraceIdx := time
+                    else
+                        if na(mb_retrace) or high > mb_retrace
+                            mb_retrace    := high
+                            mb_retraceIdx := time
+
+                    mbBreak = 0
+                    if mb_dir == DIR_UP
+                        if high > mb_top
+                            mbBreak := 1
+                        else if low < mb_bottom
+                            mbBreak := -1
+                    else
+                        if low < mb_bottom
+                            mbBreak := 1
+                        else if high > mb_top
+                            mbBreak := -1
+
+                    if mbBreak != 0
+                        if not na(mb_boxDraw)
+                            box.set_right(mb_boxDraw, time)
+                            box.set_bgcolor(mb_boxDraw, MB_BROKEN_COLOR)
+                            box.set_border_color(mb_boxDraw, color.new(MB_BROKEN_COLOR, 20))
+                        if not na(mb_midLine)
+                            line.set_x2(mb_midLine, time)
+                        if not na(mb_confirmVL)
+                            line.set_y1(mb_confirmVL, mb_bottom)
+                            line.set_y2(mb_confirmVL, mb_top)
+                        mb_boxDraw := na
+                        mb_midLine := na
+                        mb_confirmVL := na
+
+                        if mbBreak == 1
+                            if mb_dir == DIR_UP
+                                rP = nz(mb_retrace, mb_bottom)
+                                rI = nz(mb_retraceIdx, time)
+                                mb_phase      := PHASE_BUILDING
+                                mb_dir        := DIR_UP
+                                mb_anchor     := rP
+                                mb_startIdx   := rI
+                                mb_barsSince  := 0
+                                mb_locked     := false
+                                mb_retrace    := na
+                                mb_retraceIdx := na
+                                mb_bottom     := rP
+                                mb_top        := high
+                                mb_extreme    := close
+                                mb_extremeIdx := time
+                            else
+                                rP = nz(mb_retrace, mb_top)
+                                rI = nz(mb_retraceIdx, time)
+                                mb_phase      := PHASE_BUILDING
+                                mb_dir        := DIR_DOWN
+                                mb_anchor     := rP
+                                mb_startIdx   := rI
+                                mb_barsSince  := 0
+                                mb_locked     := false
+                                mb_retrace    := na
+                                mb_retraceIdx := na
+                                mb_top        := rP
+                                mb_bottom     := low
+                                mb_extreme    := close
+                                mb_extremeIdx := time
+                        else
+                            if mb_dir == DIR_UP
+                                eI = nz(mb_extremeIdx, time)
+                                mb_phase      := PHASE_BUILDING
+                                mb_dir        := DIR_DOWN
+                                mb_anchor     := mb_top
+                                mb_startIdx   := eI
+                                mb_barsSince  := 0
+                                mb_locked     := false
+                                mb_retrace    := na
+                                mb_retraceIdx := na
+                                mb_top        := mb_top
+                                mb_bottom     := low
+                                mb_extreme    := close
+                                mb_extremeIdx := time
+                            else
+                                eI = nz(mb_extremeIdx, time)
+                                mb_phase      := PHASE_BUILDING
+                                mb_dir        := DIR_UP
+                                mb_anchor     := mb_bottom
+                                mb_startIdx   := eI
+                                mb_barsSince  := 0
+                                mb_locked     := false
+                                mb_retrace    := na
+                                mb_retraceIdx := na
+                                mb_bottom     := mb_bottom
+                                mb_top        := high
+                                mb_extreme    := close
+                                mb_extremeIdx := time
+
+                        mb_confirmLvl := calcConfirmLevel(mb_top, mb_bottom, mb_dir, i_mbConfirmRatio)
+
+                    mbCol2 = mb_phase == PHASE_BUILDING ? MB_BUILD_COLOR : MB_CONFIRM_COLOR
+                    mbBrd2 = color.new(mbCol2, 10)
+                    if not na(mb_boxDraw)
+                        box.set_right(mb_boxDraw, time)
+                        box.set_top(mb_boxDraw, mb_top)
+                        box.set_bottom(mb_boxDraw, mb_bottom)
+                        box.set_bgcolor(mb_boxDraw, mbCol2)
+                        box.set_border_color(mb_boxDraw, mbBrd2)
+                    else
+                        mb_boxDraw := box.new(mb_startIdx, mb_top, time, mb_bottom, border_color=mbBrd2, bgcolor=mbCol2, border_width=1, xloc=xloc.bar_time)
+                    if not na(mb_midLine)
+                        line.set_xy1(mb_midLine, mb_startIdx, mb_confirmLvl)
+                        line.set_xy2(mb_midLine, time, mb_confirmLvl)
+                    else
+                        mb_midLine := line.new(mb_startIdx, mb_confirmLvl, time, mb_confirmLvl, color=MB_CONFIRM_LINE_COLOR, style=MB_CONFIRM_LINE_STYLE, width=1, xloc=xloc.bar_time)
+                    if not na(mb_confirmVL)
+                        line.set_y1(mb_confirmVL, mb_bottom)
+                        line.set_y2(mb_confirmVL, mb_top)
+
+            // ── STEP 7: Detect breakout ─────────────────────────────
+            // We evaluate by WICK (high/low), not by close.
+            // Consistent with confirmation: if the wick pierces the
+            // edge, the level is broken.
+            //
+            // bxBreak encoding:
+            //   0  = no break (price still inside)
+            //   1  = continuation (breaks in the box direction)
+            //  -1  = reversal (breaks against the box direction)
+            bxBreak = 0    // 0=no break, 1=continuation, -1=reversal
+            if bx_dir == DIR_UP
+                if high > bx_top
+                    bxBreak := 1
+                else if low < bx_bottom
+                    bxBreak := -1
+            else
+                if low < bx_bottom
+                    bxBreak := 1
+                else if high > bx_top
+                    bxBreak := -1
+
+            // ── STEP 8: Transition after breakout ──────────────────
+            // Three atomic actions:
+            //
+            //  A) CLOSE old box:
+            //     – Fix right edge at current bar (time)
+            //     – Change color to BROKEN (gray)
+            //     – Release graphic references (:= na) to avoid
+            //       modifying it further.  The box stays frozen on chart.
+            //
+            //  B) CREATE new box:
+            //     Depends on whether it's continuation or reversal:
+            //
+            //     CONTINUATION (bxBreak == 1):
+            //       The previous trend resumes after the pause.
+            //       Anchor = deepest retrace (where price found
+            //       support/resistance inside the box).
+            //       Direction = same as the previous box.
+            //
+            //     REVERSAL (bxBreak == -1):
+            //       The trend changed direction.
+            //       Anchor = extreme of the old box (ceiling or floor).
+            //       Direction = opposite to the previous box.
+            //       Uses bx_extremeIdx (extreme close timestamp)
+            //       as the start of the new box.
+            //
+            //  C) CALCULATE confirmLvl for the new box.
+            if bxBreak != 0
+                // ── A) Mark box as BROKEN and close right edge ──────
+                if not na(bx_boxDraw)
+                    box.set_right(bx_boxDraw, time)
+                    box.set_bgcolor(bx_boxDraw, BX_BROKEN_COLOR)
+                    box.set_border_color(bx_boxDraw, color.new(BX_BROKEN_COLOR, 20))
+                if not na(bx_midLine)
+                    line.set_x2(bx_midLine, time)
+                if not na(bx_confirmVL)
+                    line.set_y1(bx_confirmVL, bx_bottom)
+                    line.set_y2(bx_confirmVL, bx_top)
+                bx_boxDraw := na
+                bx_midLine := na
+                bx_confirmVL := na
+
+                // ── B) Create NEW box from the breakout ─────────────
+                if bxBreak == 1
+                    // CONTINUATION → new box same direction, anchor=retrace
+                    if bx_dir == DIR_UP
+                        rP = nz(bx_retrace, bx_bottom)
+                        rI = nz(bx_retraceIdx, time)
+                        bx_phase      := PHASE_BUILDING
+                        bx_dir        := DIR_UP
+                        bx_anchor     := rP
+                        bx_startIdx   := rI
+                        bx_barsSince  := 0
+                        bx_locked     := false
+                        bx_retrace    := na
+                        bx_retraceIdx := na
+                        bx_entryRetraced := false
+                        bx_lastEntryDepth := na
+                        bx_bestRetrace := na
+                        bx_bottom     := rP
+                        bx_top        := high
+                        bx_extreme    := close
+                        bx_extremeIdx := time
+                    else
+                        rP = nz(bx_retrace, bx_top)
+                        rI = nz(bx_retraceIdx, time)
+                        bx_phase      := PHASE_BUILDING
+                        bx_dir        := DIR_DOWN
+                        bx_anchor     := rP
+                        bx_startIdx   := rI
+                        bx_barsSince  := 0
+                        bx_locked     := false
+                        bx_retrace    := na
+                        bx_retraceIdx := na
+                        bx_entryRetraced := false
+                        bx_lastEntryDepth := na
+                        bx_bestRetrace := na
+                        bx_top        := rP
+                        bx_bottom     := low
+                        bx_extreme    := close
+                        bx_extremeIdx := time
+                else
+                    // REVERSAL → new box opposite direction, anchor=extreme
+                    if bx_dir == DIR_UP
+                        eI = nz(bx_extremeIdx, time)
+                        bx_phase      := PHASE_BUILDING
+                        bx_dir        := DIR_DOWN
+                        bx_anchor     := bx_top
+                        bx_startIdx   := eI
+                        bx_barsSince  := 0
+                        bx_locked     := false
+                        bx_retrace    := na
+                        bx_retraceIdx := na
+                        bx_entryRetraced := false
+                        bx_lastEntryDepth := na
+                        bx_bestRetrace := na
+                        bx_top        := bx_top
+                        bx_bottom     := low
+                        bx_extreme    := close
+                        bx_extremeIdx := time
+                    else
+                        eI = nz(bx_extremeIdx, time)
+                        bx_phase      := PHASE_BUILDING
+                        bx_dir        := DIR_UP
+                        bx_anchor     := bx_bottom
+                        bx_startIdx   := eI
+                        bx_barsSince  := 0
+                        bx_locked     := false
+                        bx_retrace    := na
+                        bx_retraceIdx := na
+                        bx_entryRetraced := false
+                        bx_lastEntryDepth := na
+                        bx_bestRetrace := na
+                        bx_bottom     := bx_bottom
+                        bx_top        := high
+                        bx_extreme    := close
+                        bx_extremeIdx := time
+
+                // ── C) confirmLvl calculated for the new box ────────
+                bx_confirmLvl := calcConfirmLevel(bx_top, bx_bottom, bx_dir, i_bxConfirmRatio)
+                bx_confirmIdx := na
+
+            // ── DRAW box (post-breakout or update) ──────────────────
+            // After transition, if the phase is BUILDING (newly created
+            // box) it gets drawn.  If there was no breakout and it's
+            // still CONFIRMED, the current box is updated (right edge).
+            bxCol2 = bx_phase == PHASE_BUILDING ? BX_BUILD_COLOR : BX_CONFIRM_COLOR
+            bxBrd2 = color.new(bxCol2, 20)
+            if not na(bx_boxDraw)
+                box.set_right(bx_boxDraw, time)
+                box.set_top(bx_boxDraw, bx_top)
+                box.set_bottom(bx_boxDraw, bx_bottom)
+                box.set_bgcolor(bx_boxDraw, bxCol2)
+                box.set_border_color(bx_boxDraw, bxBrd2)
+            else
+                bx_boxDraw := box.new(bx_startIdx, bx_top, time, bx_bottom, border_color=bxBrd2, bgcolor=bxCol2, border_width=1, xloc=xloc.bar_time)
+            if not na(bx_midLine)
+                line.set_xy1(bx_midLine, bx_startIdx, bx_confirmLvl)
+                line.set_xy2(bx_midLine, time, bx_confirmLvl)
+            else
+                bx_midLine := line.new(bx_startIdx, bx_confirmLvl, time, bx_confirmLvl, color=BX_CONFIRM_LINE_COLOR, style=BX_CONFIRM_LINE_STYLE, width=1, xloc=xloc.bar_time)
+            if not na(bx_confirmVL)
+                line.set_y1(bx_confirmVL, bx_bottom)
+                line.set_y2(bx_confirmVL, bx_top)
+
+    // Mini boxes only live while the parent box is confirmed. If the parent
+    // changes phase or the feature is disabled, freeze the current mini box.
+    if (not i_bxEnabled or not bx_inRange or not i_mbEnabled or bx_phase != PHASE_CONFIRMED) and mb_phase != PHASE_NONE
+        if not na(mb_boxDraw)
+            box.set_right(mb_boxDraw, time)
+            box.set_bgcolor(mb_boxDraw, MB_BROKEN_COLOR)
+            box.set_border_color(mb_boxDraw, color.new(MB_BROKEN_COLOR, 20))
+        if not na(mb_midLine)
+            line.set_x2(mb_midLine, time)
+        if not na(mb_confirmVL)
+            line.set_y1(mb_confirmVL, mb_bottom)
+            line.set_y2(mb_confirmVL, mb_top)
+        mb_phase      := PHASE_NONE
+        mb_dir        := 0
+        mb_top        := na
+        mb_bottom     := na
+        mb_anchor     := na
+        mb_extreme    := na
+        mb_extremeIdx := na
+        mb_confirmLvl := na
+        mb_retrace    := na
+        mb_retraceIdx := na
+        mb_startIdx   := na
+        mb_barsSince  := 0
+        mb_locked     := false
+        mb_boxDraw    := na
+        mb_midLine    := na
+        mb_confirmVL  := na
+
+// ── STEP 9: LIVE UPDATE (every tick) ────────────────────────────────────────
+//
+// This block executes on EVERY TICK (not just confirmed bars).
+// Its purpose is purely visual: provide real-time feedback.
+//
+// In BUILDING:
+//   – Right edge extends to current tick.
+//   – Top/bottom expand with the current wick (preview).
+//   – The confirmLvl line is recalculated and repositioned.
+//   This lets you see how the box grows in real time before the bar
+//   closes.  These are provisional values — the real logic only uses
+//   confirmed bars (isconfirmed).
+//
+// In CONFIRMED:
+//   – Right edge extends (the box is still "alive" in time).
+//   – Top/bottom do NOT change — the box is vertically frozen.
+//   The box already defined its consolidation zone.  If we kept
+//   expanding it, it would lose its meaning as a fixed range that
+//   price must break.
+//
+// Note: bx_confirmVL (vertical line) is adjusted in height so it
+// always covers the full range of the box.
+if i_bxEnabled and bx_inRange and bx_phase != PHASE_NONE and not na(bx_boxDraw)
+    bxLiveTop    = bx_phase == PHASE_BUILDING and bx_dir == DIR_UP   ? math.max(bx_top, high) : bx_top
+    bxLiveBottom = bx_phase == PHASE_BUILDING and bx_dir == DIR_DOWN ? math.min(bx_bottom, low) : bx_bottom
+    box.set_right(bx_boxDraw, time)
+    box.set_top(bx_boxDraw, bxLiveTop)
+    box.set_bottom(bx_boxDraw, bxLiveBottom)
+    if not na(bx_confirmVL)
+        line.set_y1(bx_confirmVL, bxLiveBottom)
+        line.set_y2(bx_confirmVL, bxLiveTop)
+    if not na(bx_midLine)
+        bxLiveConfirm = bx_dir == DIR_UP ? bxLiveTop - (bxLiveTop - bxLiveBottom) * i_bxConfirmRatio : bxLiveBottom + (bxLiveTop - bxLiveBottom) * i_bxConfirmRatio
+        line.set_xy1(bx_midLine, bx_startIdx, bxLiveConfirm)
+        line.set_xy2(bx_midLine, time, bxLiveConfirm)
+
+if i_bxEnabled and bx_inRange and i_mbEnabled and bx_phase == PHASE_CONFIRMED and mb_phase != PHASE_NONE and not na(mb_boxDraw)
+    mbLiveTop    = mb_phase == PHASE_BUILDING and mb_dir == DIR_UP   ? math.max(mb_top, high) : mb_top
+    mbLiveBottom = mb_phase == PHASE_BUILDING and mb_dir == DIR_DOWN ? math.min(mb_bottom, low) : mb_bottom
+    box.set_right(mb_boxDraw, time)
+    box.set_top(mb_boxDraw, mbLiveTop)
+    box.set_bottom(mb_boxDraw, mbLiveBottom)
+    if not na(mb_confirmVL)
+        line.set_y1(mb_confirmVL, mbLiveBottom)
+        line.set_y2(mb_confirmVL, mbLiveTop)
+    if not na(mb_midLine)
+        mbLiveConfirm = mb_dir == DIR_UP ? mbLiveTop - (mbLiveTop - mbLiveBottom) * i_mbConfirmRatio : mbLiveBottom + (mbLiveTop - mbLiveBottom) * i_mbConfirmRatio
+        line.set_xy1(mb_midLine, mb_startIdx, mbLiveConfirm)
+        line.set_xy2(mb_midLine, time, mbLiveConfirm)
+
+// ── ENTRY SIGNAL SHAPES ─────────────────────────────────────────────────────
+plotshape(i_bxEnabled and bx_entrySignalUp, title="Entry ▲",
+     location=location.belowbar, style=shape.square,
+     color=BX_ENTRY_COLOR, size=size.tiny)
+plotshape(i_bxEnabled and bx_entrySignalDn, title="Entry ▼",
+     location=location.abovebar, style=shape.square,
+     color=BX_ENTRY_COLOR, size=size.tiny)

@@ -1,0 +1,29 @@
+//@version=5
+library("Risk")
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  ARPABOX LIBRARY — RISK / POSITION SIZING                                ║
+// ║                                                                          ║
+// ║  Pure functions for position sizing and trade limits.                    ║
+// ║  No state, no side effects, no drawing.                                  ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+
+// @function Calculates position size based on fixed risk percentage.
+//   qty = (equity * riskPct / 100) / |entry - sl|
+//   Returns na if SL distance is zero (prevents division by zero).
+// @param equity     Account equity (e.g., strategy.equity).
+// @param riskPct    Risk percentage per trade (e.g., 1.0 = 1%).
+// @param entryPrice Entry price.
+// @param slPrice    Stop-loss price.
+// @returns          Position size in units, or na if invalid.
+export calcPositionSize(float equity, float riskPct, float entryPrice, float slPrice) =>
+    float riskAmount = equity * (riskPct / 100.0)
+    float slDist = math.abs(entryPrice - slPrice)
+    slDist > 0 ? riskAmount / slDist : na
+
+// @function Checks if the daily trade limit has been reached.
+// @param dailyCount  Number of trades placed today.
+// @param maxTrades   Maximum allowed trades per day.
+// @returns           true if more trades are allowed.
+export canTrade(int dailyCount, int maxTrades) =>
+    dailyCount < maxTrades

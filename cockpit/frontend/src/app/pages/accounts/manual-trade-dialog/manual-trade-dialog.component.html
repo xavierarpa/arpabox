@@ -1,0 +1,252 @@
+<h2 mat-dialog-title>Manual Trade</h2>
+
+<mat-dialog-content>
+  <div class="dialog-subtitle">
+    <span>{{ data.accountLabel }}</span>
+    <span>{{ data.platform === 'mt5' ? 'MetaTrader 5' : 'eToro' }}</span>
+    <span>{{ data.environment || 'detected' }}</span>
+  </div>
+
+  @if (configLoading()) {
+    <div class="loading-state">
+      <mat-spinner diameter="28"></mat-spinner>
+      <p>Loading manual trade configuration...</p>
+    </div>
+  } @else if (loadError(); as loadErrorText) {
+    <div class="error-box">
+      <mat-icon>error_outline</mat-icon>
+      <span>{{ loadErrorText }}</span>
+    </div>
+  } @else {
+    <div class="trade-grid">
+      <section class="panel form-panel">
+        <div class="panel-title-row">
+          <h3>Order Setup</h3>
+          <span class="pill">{{ orderTypeLabel(orderType()) }}</span>
+        </div>
+
+        <mat-form-field appearance="outline" class="full-width">
+          <mat-label>{{ isMT5Platform ? 'Symbol / Instrument' : 'Instrument' }}</mat-label>
+          <input
+            matInput
+            [ngModel]="instrumentQuery()"
+            (ngModelChange)="onInstrumentQueryChange($event)"
+            [matAutocomplete]="instrumentAuto"
+            [placeholder]="isMT5Platform ? 'Type symbol, alias, or broker suffix' : 'Search by symbol, alias, or asset name'"
+            autocomplete="off"
+          />
+          <mat-autocomplete #instrumentAuto="matAutocomplete" autoActiveFirstOption>
+            @for (group of filteredInstrumentGroups(); track group.group) {
+              <mat-optgroup [label]="group.group">
+                @for (instrument of group.items; track instrument.symbol) {
+                  <mat-option [value]="instrument.symbol" (onSelectionChange)="instrument.symbol === $event.source.value && $event.isUserInput ? selectInstrument(instrument.symbol) : null">
+                    <div class="instrument-option">
+                      <span class="option-title">{{ instrument.symbol }}</span>
+                      <span class="option-meta">{{ instrument.alias || instrument.description || instrument.label }}</span>
+                    </div>
+                  </mat-option>
+                }
+              </mat-optgroup>
+            }
+            @if (!hasInstrumentSuggestions() && instrumentQuery().trim()) {
+              <mat-option disabled>
+                <div class="no-results">No matching instruments</div>
+              </mat-option>
+            }
+          </mat-autocomplete>
+        </mat-form-field>
+
+        <div class="field-note">
+          {{ isMT5Platform
+            ? 'Search a known symbol or type the exact broker symbol if it has a suffix.'
+            : 'Search by symbol, alias, or asset name and pick one of the suggested instruments.' }}
+        </div>
+
+        <mat-form-field appearance="outline" class="full-width">
+          <mat-label>Order Type</mat-label>
+          <mat-select [ngModel]="orderType()" (ngModelChange)="onOrderTypeChange($event)">
+            @for (type of config()?.orderTypes ?? []; track type) {
+              <mat-option [value]="type">{{ orderTypeLabel(type) }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        @if (isEtoroPlatform) {
+          @if (isMarketOrder()) {
+            <mat-form-field appearance="outline" class="full-width">
+              <mat-label>Size Mode</mat-label>
+              <mat-select [ngModel]="sizeMode()" (ngModelChange)="onSizeModeChange($event)">
+                <mat-option value="amount">Amount (USD)</mat-option>
+                <mat-option value="units">Units</mat-option>
+              </mat-select>
+            </mat-form-field>
+          }
+
+          @if (isMarketOrder() && sizeMode() === 'units') {
+            <mat-form-field appearance="outline" class="full-width">
+              <mat-label>Units</mat-label>
+              <input matInput type="number" min="0" [ngModel]="units()" (ngModelChange)="units.set($event)" />
+            </mat-form-field>
+          } @else {
+            <mat-form-field appearance="outline" class="full-width">
+              <mat-label>Amount (USD)</mat-label>
+              <input matInput type="number" min="0" [ngModel]="amount()" (ngModelChange)="amount.set($event)" />
+            </mat-form-field>
+          }
+
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Leverage</mat-label>
+            <input matInput type="number" min="1" [ngModel]="leverage()" (ngModelChange)="leverage.set($event)" />
+          </mat-form-field>
+        } @else {
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Volume (lots)</mat-label>
+            <input matInput type="number" min="0" [ngModel]="volume()" (ngModelChange)="volume.set($event)" />
+          </mat-form-field>
+
+          <div class="field-grid two-columns">
+            <mat-form-field appearance="outline" class="full-width">
+              <mat-label>Deviation (points)</mat-label>
+              <input matInput type="number" min="1" [ngModel]="deviation()" (ngModelChange)="deviation.set($event)" />
+            </mat-form-field>
+
+            <mat-form-field appearance="outline" class="full-width">
+              <mat-label>Comment</mat-label>
+              <input matInput [ngModel]="comment()" (ngModelChange)="comment.set($event)" maxlength="31" />
+            </mat-form-field>
+          </div>
+        }
+
+        @if (isLimitOrder()) {
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Limit Price</mat-label>
+            <input matInput type="number" min="0" [ngModel]="limitPrice()" (ngModelChange)="limitPrice.set($event)" />
+          </mat-form-field>
+        }
+
+        <div class="field-grid two-columns">
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Stop Loss</mat-label>
+            <input matInput type="number" min="0" [ngModel]="stopLoss()" (ngModelChange)="stopLoss.set($event)" />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Take Profit</mat-label>
+            <input matInput type="number" min="0" [ngModel]="takeProfit()" (ngModelChange)="takeProfit.set($event)" />
+          </mat-form-field>
+        </div>
+
+        @if (validationMessage(); as validation) {
+          @if (validation) {
+            <div class="info-box warning">
+              <mat-icon>warning_amber</mat-icon>
+              <span>{{ validation }}</span>
+            </div>
+          }
+        }
+      </section>
+
+      <section class="panel quote-panel">
+        <div class="panel-title-row">
+          <h3>Live Market</h3>
+          <button mat-icon-button type="button" (click)="refreshQuote()" [disabled]="quoteLoading()" matTooltip="Refresh quote now">
+            @if (quoteLoading()) {
+              <mat-spinner diameter="18"></mat-spinner>
+            } @else {
+              <mat-icon>refresh</mat-icon>
+            }
+          </button>
+        </div>
+
+        @if (quote(); as quoteValue) {
+          <div class="quote-grid">
+            <div class="quote-card">
+              <span class="quote-label">Bid</span>
+              <span class="quote-value mono">{{ quoteValue.bid | number:'1.2-6' }}</span>
+            </div>
+            <div class="quote-card">
+              <span class="quote-label">Ask</span>
+              <span class="quote-value mono">{{ quoteValue.ask | number:'1.2-6' }}</span>
+            </div>
+            <div class="quote-card">
+              <span class="quote-label">Last</span>
+              <span class="quote-value mono">{{ quoteValue.last | number:'1.2-6' }}</span>
+            </div>
+            <div class="quote-card">
+              <span class="quote-label">Spread</span>
+              <span class="quote-value mono">{{ quoteValue.spread | number:'1.2-6' }}</span>
+            </div>
+          </div>
+
+          <div class="quote-meta">
+            <span>Updated {{ quoteValue.timestamp | date:'HH:mm:ss' }}</span>
+            @if (isMT5Platform && quoteValue.volumeMin != null && quoteValue.volumeStep != null) {
+              <span>Volume {{ quoteValue.volumeMin }} to {{ quoteValue.volumeMax }} step {{ quoteValue.volumeStep }}</span>
+            }
+          </div>
+        } @else {
+          <div class="empty-quote">
+            <mat-icon>candlestick_chart</mat-icon>
+            <p>Select an instrument to load a live quote</p>
+          </div>
+        }
+
+        <div class="summary-block">
+          <h4>Order Summary</h4>
+          <div class="summary-row">
+            <span>Instrument</span>
+            <strong>{{ selectedInstrumentSummary() }}</strong>
+          </div>
+          <div class="summary-row">
+            <span>Type</span>
+            <strong>{{ orderTypeLabel(orderType()) }}</strong>
+          </div>
+          <div class="summary-row">
+            <span>Size</span>
+            <strong>{{ selectedSizeLabel() }}</strong>
+          </div>
+          <div class="summary-row">
+            <span>{{ isLimitOrder() ? 'Limit price' : 'Execution reference' }}</span>
+            <strong class="mono">
+              @if (executionPrice(); as priceValue) {
+                {{ priceValue | number:'1.2-6' }}
+              } @else {
+                Pending quote
+              }
+            </strong>
+          </div>
+        </div>
+
+        @if (quoteError(); as quoteErrorText) {
+          @if (quoteErrorText) {
+            <div class="info-box warning">
+              <mat-icon>sync_problem</mat-icon>
+              <span>{{ quoteErrorText }}</span>
+            </div>
+          }
+        }
+
+        @if (errorMsg(); as errorText) {
+          @if (errorText) {
+            <div class="info-box error">
+              <mat-icon>error_outline</mat-icon>
+              <span>{{ errorText }}</span>
+            </div>
+          }
+        }
+      </section>
+    </div>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button mat-dialog-close type="button">Cancel</button>
+  <button mat-flat-button color="primary" type="button" (click)="submit()" [disabled]="!canSubmit()">
+    @if (submitting()) {
+      <mat-spinner diameter="18"></mat-spinner>
+    } @else {
+      <mat-icon>send</mat-icon>
+    }
+    {{ isLimitOrder() ? 'Place Order' : 'Open Position' }}
+  </button>
+</mat-dialog-actions>

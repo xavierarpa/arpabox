@@ -1,0 +1,311 @@
+<h1>Simulator</h1>
+
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+
+@if (!loading()) {
+
+  <!--
+    The Simulator page is now chart-only. Configuration lives on /run
+    (see docs/planning/BACKTEST_SIMULATOR_UNIFICATION.md). The legacy
+    inline config screen has been removed; the route guard in ngOnInit
+    redirects to /run when the wizard handoff is missing.
+  -->
+
+  <!-- Error shown when runSimulation() fails and phase reverts to 'config' -->
+  @if (phase() === 'config' && errorMsg()) {
+    <div class="startup-error">
+      <mat-icon>error_outline</mat-icon>
+      <p>{{ errorMsg() }}</p>
+      <a mat-stroked-button routerLink="/tester">
+        <mat-icon>arrow_back</mat-icon> Back to Tester
+      </a>
+    </div>
+  }
+
+  <!-- ═══ SIMULATION SCREEN ═══════════════════════════════ -->
+  @if (phase() !== 'config' && phase() !== 'loading') {
+    <div class="sim-screen">
+
+      <!-- Top bar: back + info + controls -->
+      <div class="sim-toolbar">
+        <button mat-icon-button (click)="backToConfig()" matTooltip="Back to config">
+          <mat-icon>arrow_back</mat-icon>
+        </button>
+        <span class="sim-info">
+          <span class="sim-symbol">{{ selectedSymbol() }}</span>
+          <span class="sim-meta">{{ source() | uppercase }} · {{ period() }} · {{ totalBars() }} bars · {{ strategy() || 'Manual' }}</span>
+        </span>
+
+        <!-- Take Trade button (manual mode) -->
+        @if (isManual()) {
+          <button
+            class="take-trade-btn"
+            [class.active]="showTradePanel()"
+            (click)="showTradePanel() ? closeTradePanel() : openTradePanel()"
+            [disabled]="phase() === 'ready' && currentBar() === 0"
+          >Take Trade</button>
+        }
+
+        <div class="sim-controls">
+          <!-- Speed -->
+          <mat-icon class="speed-icon">speed</mat-icon>
+          <mat-slider min="10" max="500" step="10" class="speed-slider">
+            <input matSliderThumb [value]="speed()" (valueChange)="onSpeedChange($event)" />
+          </mat-slider>
+          <span class="speed-value">{{ speed() }}ms</span>
+
+          <!-- Transport -->
+          <button mat-icon-button (click)="stop()" matTooltip="Reset">
+            <mat-icon>stop</mat-icon>
+          </button>
+          <button mat-icon-button (click)="stepBack()" matTooltip="Step back">
+            <mat-icon>skip_previous</mat-icon>
+          </button>
+          @if (isPlaying()) {
+            <button mat-mini-fab color="warn" (click)="pause()" matTooltip="Pause">
+              <mat-icon>pause</mat-icon>
+            </button>
+          } @else {
+            <button mat-mini-fab color="primary" (click)="play()" matTooltip="Play">
+              <mat-icon>play_arrow</mat-icon>
+            </button>
+          }
+          <button mat-icon-button (click)="stepForward()" matTooltip="Step forward">
+            <mat-icon>skip_next</mat-icon>
+          </button>
+          <button mat-icon-button (click)="runAll()" matTooltip="Run all (instant)">
+            <mat-icon>fast_forward</mat-icon>
+          </button>
+
+          <span class="bar-counter">{{ currentBar() }}/{{ totalBars() }}</span>
+        </div>
+
+        <!-- Pine indicator selector -->
+        <div class="pine-actions">
+          <select
+            class="pine-select"
+            [value]="selectedIndicatorPath() ?? ''"
+            (change)="onIndicatorSelect($any($event.target).value || null)"
+          >
+            <option value="">— Indicator —</option>
+            @for (p of availableIndicators(); track p.path) {
+              <option [value]="p.subfolder ? p.subfolder + '/' + p.filename : p.filename">{{ p.name }}</option>
+            }
+          </select>
+          @if (selectedIndicatorPath() && indicatorInputs().length) {
+            <button class="toggle-btn" [class.active]="indicatorInputPanelOpen()" (click)="toggleIndicatorInputPanel()">
+              <mat-icon>settings</mat-icon>
+            </button>
+          }
+          @if (selectedIndicatorPath()) {
+            <button class="toggle-btn" [class.active]="pineVisible()" (click)="togglePineVisibility()">
+              <mat-icon>{{ pineVisible() ? 'visibility' : 'visibility_off' }}</mat-icon>
+            </button>
+          }
+        </div>
+
+        <!-- Save as report -->
+        @if (savedReportId()) {
+          <a mat-button class="view-report-btn" [routerLink]="['/logs', 'simulator', savedReportId(), 'report']">
+            <mat-icon>assessment</mat-icon> View Report
+          </a>
+        } @else {
+          <button mat-button class="save-report-btn" (click)="promptSaveReport()" [disabled]="allTrades().length === 0">
+            <mat-icon>save</mat-icon> Save Report
+          </button>
+        }
+      </div>
+
+      <!-- Progress bar -->
+      <mat-progress-bar mode="determinate" [value]="progress()" class="sim-progress" />
+
+      <!-- Drawing toolbar -->
+      <app-tv-toolbar
+        [activeTool]="activeTool()"
+        [magnetOn]="magnetActive()"
+        [chartLocked]="chartLocked()"
+        (toolSelect)="onToolSelect($event)"
+        (undoClick)="onUndo()"
+        (redoClick)="onRedo()"
+        (magnetToggle)="onMagnetToggle()"
+        (screenshotClick)="onScreenshot()"
+        (resetScaleClick)="onResetScale()"
+        (lockToggle)="onLockToggle()"
+      />
+
+      <!-- Main area: chart + objects panel -->
+      <div class="main-area">
+        <div class="chart-wrapper"
+             [class.tool-active]="activeTool()"
+             [style.cursor]="drawingCursor()"
+             (pointerdown)="onCanvasMouseDown($event)"
+             (click)="onCanvasClick($event)"
+             (pointermove)="onCanvasMouseMove($event)"
+             (pointerup)="onCanvasMouseUp()"
+        >
+          <div #chartContainer class="chart-container"></div>
+          <canvas class="drawing-canvas" #drawingCanvas></canvas>
+
+          <!-- Selection floating toolbar -->
+          <app-tv-selection-toolbar
+            [drawing]="selectedDrawing()"
+            [anchorX]="selectionAnchorX()"
+            [anchorY]="selectionAnchorY()"
+            (colorChange)="onSelColorChange($event)"
+            (lineWidthChange)="onSelLineWidthChange($event)"
+            (lineStyleChange)="onSelLineStyleChange($event)"
+            (settingsClick)="onOpenSettings()"
+            (lockClick)="onSelLock()"
+            (visibilityClick)="onSelVisibility()"
+            (deleteClick)="onSelDelete()"
+          />
+
+          <!-- Drawing settings modal -->
+          @if (settingsOpen()) {
+            <app-tv-drawing-settings
+              [drawing]="selectedDrawing()"
+              (close)="onCloseSettings()"
+              (lockChange)="onSelLock()"
+              (visibilityChange)="onSelVisibility()"
+              (fieldChange)="onSettingsFieldChange($event)"
+              (nameChange)="onSettingsNameChange($event)"
+            />
+          }
+
+          <!-- Trade panel (floating over chart) -->
+          @if (showTradePanel()) {
+            <app-trade-panel
+              #tradePanel
+              [currentPrice]="simResult()!.candles[currentBar()]?.c ?? 0"
+              [capital]="capital()"
+              [defaultRisk]="riskPct()"
+              [visibleRange]="visiblePriceRange()"
+              (placeTrade)="onPlaceTrade($event)"
+              (cancel)="closeTradePanel()"
+              (slChange)="onSlLineChange($event)"
+              (tpChange)="onTpLineChange($event)"
+            />
+          }
+        </div>
+
+        <!-- Objects panel (right side) -->
+        <app-tv-objects-panel
+          [drawings]="drawings()"
+          [selectedId]="selectedDrawingId()"
+          (selectClick)="onDrawingSelect($event)"
+          (toggleClick)="onDrawingToggle($event)"
+          (toggleAllClick)="onDrawingToggleAll($event)"
+          (deleteClick)="onDrawingDelete($event)"
+          (clearClick)="onClearDrawings()"
+        />
+
+        <!-- Pine input editor panel -->
+        @if (indicatorInputPanelOpen() && indicatorInputs().length) {
+          <div class="pine-input-panel">
+            <app-pine-input-editor
+              [inputs]="indicatorInputs()"
+              [values]="indicatorInputValues()"
+              (valueChange)="onIndicatorInputFieldChange($event)"
+              (resetClick)="onResetIndicatorInputs()"
+            />
+          </div>
+        }
+      </div>
+
+      <!-- Results bar -->
+      <div class="results-bar">
+        <div class="stat">
+          <span class="stat-label">Trades</span>
+          <span class="stat-value">{{ liveStats().trades }}</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Won</span>
+          <span class="stat-value profit">{{ liveStats().won }} ({{ liveStats().winRate }}%)</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Lost</span>
+          <span class="stat-value loss">{{ liveStats().lost }}</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">P/L</span>
+          <span class="stat-value" [class.profit]="liveStats().pnl > 0" [class.loss]="liveStats().pnl < 0">
+            {{ liveStats().pnl > 0 ? '+' : '' }}{{ liveStats().pnl | number:'1.2-2' }}
+          </span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">PF</span>
+          <span class="stat-value">{{ liveStats().pf | number:'1.2-2' }}</span>
+        </div>
+        <div class="stat action">
+          <button mat-button (click)="runSimulation()" class="rerun-btn" [disabled]="!canRun()">
+            <mat-icon>refresh</mat-icon> Re-run
+          </button>
+        </div>
+      </div>
+
+      <!-- Trade Log -->
+      <div class="trade-log">
+        <div class="trade-log-header">
+          <mat-icon>list_alt</mat-icon>
+          <span>Trade Log</span>
+          <span class="trade-count">{{ visibleTrades().length }} trades</span>
+        </div>
+        @if (visibleTrades().length > 0) {
+          <div class="trade-log-table">
+            <div class="trade-row header-row">
+              <span class="col-id">#</span>
+              <span class="col-dir">Dir</span>
+              <span class="col-entry">Entry</span>
+              <span class="col-exit">Exit</span>
+              <span class="col-mae">MAE</span>
+              <span class="col-mfe">MFE</span>
+              <span class="col-pips">Pips</span>
+              <span class="col-pnl">P/L</span>
+            </div>
+            @for (trade of visibleTrades(); track trade.id) {
+              <div
+                class="trade-row"
+                [class.active]="currentTrades().some(t => t.id === trade.id)"
+                [class.profit]="trade.live_pnl > 0"
+                [class.loss]="trade.live_pnl < 0 && !trade.is_open"
+                [class.open-trade]="trade.is_open"
+                (click)="goToTrade(trade)"
+              >
+                <span class="col-id">{{ trade.id }}</span>
+                <span class="col-dir" [class.long]="trade.dir === 'LONG'" [class.short]="trade.dir === 'SHORT'">
+                  {{ trade.dir }}
+                </span>
+                <span class="col-entry mono">{{ trade.entry_price | number:'1.2-5' }}</span>
+                <span class="col-exit mono">
+                  @if (trade.is_open) {
+                    <span class="live-value" [class.profit]="trade.live_pnl > 0" [class.loss]="trade.live_pnl < 0">
+                      {{ trade.live_exit | number:'1.2-5' }}
+                    </span>
+                  } @else {
+                    {{ trade.live_exit | number:'1.2-5' }}
+                  }
+                </span>
+                <span class="col-mae mono loss">{{ trade.mae | number:'1.2-2' }}R</span>
+                <span class="col-mfe mono profit">{{ trade.mfe | number:'1.2-2' }}R</span>
+                <span class="col-pips mono">{{ trade.live_pips | number:'1.1-1' }}</span>
+                <span class="col-pnl mono" [class.profit]="trade.live_pnl > 0" [class.loss]="trade.live_pnl < 0">
+                  {{ trade.live_pnl > 0 ? '+' : '' }}{{ trade.live_pnl | number:'1.2-2' }}
+                  @if (trade.is_open && trade.id > 1000) {
+                    <button class="close-trade-btn" (click)="closeManualTrade(trade.id); $event.stopPropagation()" matTooltip="Close trade">&#10005;</button>
+                  }
+                  @if (trade.is_open) {
+                    <span class="open-badge">OPEN</span>
+                  }
+                </span>
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="trade-log-empty">No trades yet — press play to start simulation</div>
+        }
+      </div>
+    </div>
+  }
+}

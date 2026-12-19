@@ -1,0 +1,55 @@
+import { Component, ChangeDetectionStrategy, input, computed } from '@angular/core';
+import { ChartConfiguration } from 'chart.js';
+import { ChartCardComponent } from '../../../../shared/components/chart-card/chart-card.component';
+import { BacktestTrade } from '../../../../shared/models/backtest.models';
+import { buildDurationData } from '../../../../shared/utils/backtest-charts.util';
+
+@Component({
+  selector: 'app-duration-chart',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ChartCardComponent],
+  template: `
+    <app-chart-card [chartTitle]="'Trade Duration'" [config]="config()" />
+  `,
+})
+export class DurationChartComponent {
+  trades = input.required<BacktestTrade[]>();
+
+  config = computed<ChartConfiguration>(() => {
+    const d = buildDurationData(this.trades());
+    return {
+      type: 'bar',
+      data: {
+        labels: d.labels,
+        datasets: [{
+          data: d.data,
+          backgroundColor: d.colors,
+          borderRadius: 2,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: ctx => `Duration: ${ctx.raw} bars`,
+            },
+          },
+        },
+        scales: {
+          x: {
+            ticks: { color: '#888', maxRotation: 90, font: { size: 9 } },
+            grid: { display: false },
+          },
+          y: {
+            title: { display: true, text: 'Bars held', color: '#888' },
+            ticks: { color: '#888' },
+            grid: { color: 'rgba(255,255,255,0.05)' },
+          },
+        },
+      },
+    };
+  });
+}

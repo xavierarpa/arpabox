@@ -1,0 +1,257 @@
+<mat-tab-group animationDuration="200ms" dynamicHeight>
+
+  <!-- ─── General & Backtest ──────────────────────────────── -->
+  <mat-tab>
+    <ng-template mat-tab-label>
+      <mat-icon>science</mat-icon> Backtest
+    </ng-template>
+
+    <div class="tab-content">
+      <section class="config-section">
+        <h3><mat-icon>tune</mat-icon> General</h3>
+        <div class="fields">
+          <mat-form-field>
+            <mat-label>Default Platform</mat-label>
+            <mat-select
+              [value]="config().general.default_platform"
+              (selectionChange)="update('general', 'default_platform', $event.value)">
+              @for (p of options.platforms; track p) {
+                <mat-option [value]="p">{{ p }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
+      </section>
+
+      <section class="config-section">
+        <h3><mat-icon>science</mat-icon> Backtest Defaults</h3>
+        <div class="fields">
+          <mat-form-field>
+            <mat-label>Source</mat-label>
+            <mat-select
+              [value]="config().backtest.source"
+              (selectionChange)="update('backtest', 'source', $event.value)">
+              @for (s of options.sources; track s) {
+                <mat-option [value]="s">{{ s }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field>
+            <mat-label>Period</mat-label>
+            <mat-select
+              [value]="config().backtest.period"
+              (selectionChange)="update('backtest', 'period', $event.value)">
+              @for (p of options.periods; track p) {
+                <mat-option [value]="p">{{ p }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field>
+            <mat-label>Count</mat-label>
+            <input matInput type="number"
+              [value]="config().backtest.count"
+              (change)="update('backtest', 'count', +$any($event.target).value)" />
+          </mat-form-field>
+
+          <mat-form-field>
+            <mat-label>Capital ($)</mat-label>
+            <input matInput type="number"
+              [value]="config().backtest.capital"
+              (change)="update('backtest', 'capital', +$any($event.target).value)" />
+          </mat-form-field>
+
+          <mat-form-field>
+            <mat-label>Risk (%)</mat-label>
+            <input matInput type="number" step="0.1" min="0.1" max="10"
+              [value]="riskDisplay()"
+              (change)="updateRiskFromPercent(+$any($event.target).value)" />
+          </mat-form-field>
+
+          <mat-form-field>
+            <mat-label>Max Trades</mat-label>
+            <input matInput type="number" min="1"
+              [value]="config().backtest.max_trades"
+              (change)="update('backtest', 'max_trades', +$any($event.target).value)" />
+          </mat-form-field>
+
+          <mat-form-field>
+            <mat-label>Session</mat-label>
+            <mat-select
+              [value]="config().backtest.session"
+              (selectionChange)="update('backtest', 'session', $event.value)">
+              @for (s of options.sessions; track s) {
+                <mat-option [value]="s">{{ s }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field>
+            <mat-label>Range Mode</mat-label>
+            <mat-select
+              [value]="config().backtest.range_mode"
+              (selectionChange)="update('backtest', 'range_mode', $event.value)">
+              @for (r of options.rangeModes; track r) {
+                <mat-option [value]="r">{{ r }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          @if (config().backtest.range_mode === 'period') {
+            <mat-form-field>
+              <mat-label>Range Period</mat-label>
+              <mat-select
+                [value]="config().backtest.range_period"
+                (selectionChange)="update('backtest', 'range_period', $event.value)">
+                @for (rp of options.rangePeriods; track rp) {
+                  <mat-option [value]="rp">{{ rp }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          }
+
+          @if (config().backtest.range_mode === 'dates') {
+            <mat-form-field>
+              <mat-label>Start Date</mat-label>
+              <input matInput type="date"
+                [value]="config().backtest.range_start"
+                (change)="update('backtest', 'range_start', $any($event.target).value)" />
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>End Date</mat-label>
+              <input matInput type="date"
+                [value]="config().backtest.range_end"
+                (change)="update('backtest', 'range_end', $any($event.target).value)" />
+            </mat-form-field>
+          }
+
+          <div class="checkbox-field">
+            <mat-checkbox
+              [checked]="config().backtest.use_cache"
+              (change)="update('backtest', 'use_cache', $event.checked)">
+              Use Cache
+            </mat-checkbox>
+          </div>
+        </div>
+
+        <!-- Symbols chip list -->
+        <div class="symbols-section">
+          <label>Symbols</label>
+          <mat-chip-set>
+            @for (sym of config().backtest.symbols; track sym) {
+              <mat-chip (removed)="removeSymbol(sym)">
+                {{ sym }}
+                <mat-icon matChipRemove>cancel</mat-icon>
+              </mat-chip>
+            }
+          </mat-chip-set>
+          <mat-form-field class="symbol-input">
+            <mat-label>Add symbol</mat-label>
+            <input matInput
+              [value]="symbolInput()"
+              (input)="symbolInput.set($any($event.target).value)"
+              (keydown.enter)="addSymbol($any($event.target).value); $event.preventDefault()" />
+            <mat-icon matSuffix class="add-icon"
+              (click)="addSymbol(symbolInput())">add_circle</mat-icon>
+          </mat-form-field>
+        </div>
+      </section>
+    </div>
+  </mat-tab>
+
+  <!-- ─── MetaTrader 5 ───────────────────────────────────── -->
+  <mat-tab>
+    <ng-template mat-tab-label>
+      <mat-icon>terminal</mat-icon> MetaTrader 5
+    </ng-template>
+
+    <div class="tab-content">
+      <section class="config-section">
+        <div class="fields">
+          <mat-form-field class="full-width">
+            <mat-label>Terminal Path (MQL5 folder)</mat-label>
+            <input matInput
+              [value]="config().mt5.terminal_path"
+              (change)="update('mt5', 'terminal_path', $any($event.target).value)" />
+          </mat-form-field>
+        </div>
+      </section>
+    </div>
+  </mat-tab>
+
+  <!-- ─── Tools & Paths ───────────────────────────────────── -->
+  <mat-tab>
+    <ng-template mat-tab-label>
+      <mat-icon>build</mat-icon> Tools & Paths
+    </ng-template>
+
+    <div class="tab-content">
+      <section class="config-section">
+        <h3><mat-icon>build</mat-icon> Pine Tools</h3>
+        <div class="fields">
+          <mat-form-field>
+            <mat-label>Pines Dir</mat-label>
+            <input matInput
+              [value]="config().pine_tools.pines_dir"
+              (change)="update('pine_tools', 'pines_dir', $any($event.target).value)" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>SubIndicators Dir</mat-label>
+            <input matInput
+              [value]="config().pine_tools.sub_indicators_dir"
+              (change)="update('pine_tools', 'sub_indicators_dir', $any($event.target).value)" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>JS Output</mat-label>
+            <input matInput
+              [value]="config().pine_tools.js_output_dir"
+              (change)="update('pine_tools', 'js_output_dir', $any($event.target).value)" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>MQL5 Output</mat-label>
+            <input matInput
+              [value]="config().pine_tools.mql5_output_dir"
+              (change)="update('pine_tools', 'mql5_output_dir', $any($event.target).value)" />
+          </mat-form-field>
+        </div>
+      </section>
+
+      <section class="config-section">
+        <h3><mat-icon>folder</mat-icon> Paths</h3>
+        <div class="fields">
+          <mat-form-field>
+            <mat-label>Logs Base</mat-label>
+            <input matInput
+              [value]="config().logs.base_dir"
+              (change)="update('logs', 'base_dir', $any($event.target).value)" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Deploy MT5 Indicators</mat-label>
+            <input matInput
+              [value]="config().deploy.mt5_indicators"
+              (change)="update('deploy', 'mt5_indicators', $any($event.target).value)" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Deploy MT5 Experts</mat-label>
+            <input matInput
+              [value]="config().deploy.mt5_experts"
+              (change)="update('deploy', 'mt5_experts', $any($event.target).value)" />
+          </mat-form-field>
+        </div>
+      </section>
+    </div>
+  </mat-tab>
+
+  <!-- ─── Environment ──────────────────────────────────────── -->
+  <mat-tab>
+    <ng-template mat-tab-label>
+      <mat-icon>verified</mat-icon> Environment
+    </ng-template>
+
+    <div class="tab-content">
+      <app-env-check />
+    </div>
+  </mat-tab>
+
+</mat-tab-group>

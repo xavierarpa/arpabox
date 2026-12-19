@@ -1,0 +1,137 @@
+<div class="dt-card" [class.embedded]="embedded()">
+  @if (title() || true) {
+    <div class="dt-header">
+      <div class="dt-title-group">
+        @if (title()) { <h3>{{ title() }}</h3> } @else { <span></span> }
+        @if (titleInfo(); as info) {
+          <app-info-popover [text]="info" label="Table information" />
+        }
+      </div>
+      <button mat-icon-button
+        class="dt-config-btn"
+        matTooltip="Configure columns"
+        (click)="toggleConfig()">
+        <mat-icon>settings</mat-icon>
+      </button>
+    </div>
+  }
+
+  @if (configOpen()) {
+    <div class="dt-column-config">
+      <div class="dt-config-header">
+        <span>Columns</span>
+        <div class="dt-config-actions">
+          @for (p of presets(); track p.label) {
+            <button mat-button class="dt-reset-btn preset" (click)="applyPreset(p)">{{ p.label }}</button>
+          }
+          <button mat-button class="dt-reset-btn" (click)="deselectAll()">Deselect All</button>
+          <button mat-button class="dt-reset-btn" (click)="resetColumns()">Reset</button>
+        </div>
+      </div>
+      <div cdkDropList
+           cdkDropListOrientation="mixed"
+           [cdkDropListAutoScrollDisabled]="true"
+           (cdkDropListDropped)="onColumnDrop($event)"
+           class="dt-config-list">
+        @for (item of configItems(); track trackConfig($index, item)) {
+          <div class="dt-config-item" cdkDrag>
+            <mat-icon class="dt-drag-handle" cdkDragHandle>drag_indicator</mat-icon>
+            <label class="dt-config-label">
+              <input type="checkbox"
+                [checked]="item.visible"
+                (change)="toggleColumnVisibility(item.key)" />
+              {{ item.label }}
+            </label>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <div class="dt-table-scroll"
+       [class.dt-table-scroll-hidden]="hideHorizontalScrollbar()"
+       [class.dt-table-scroll-bounded]="!!maxTableHeight()"
+       [style.maxHeight]="maxTableHeight() || null">
+    <table class="dt-table">
+      <thead>
+        <tr>
+          @for (col of visibleColumns(); track trackCol($index, col)) {
+            <th
+              [class.right]="col.align === 'right'"
+              [class.center]="col.align === 'center'"
+              [class.sortable]="col.sortable !== false"
+              [matTooltip]="col.tooltip ?? ''"
+              matTooltipPosition="above"
+              (click)="toggleSort(col)"
+            >
+              {{ col.label }}
+              @if (getSortIcon(col.key); as icon) {
+                <mat-icon class="dt-sort-icon">{{ icon }}</mat-icon>
+              }
+            </th>
+          }
+          @if (actionsTemplate()) {
+            <th class="dt-actions-col">{{ actionsLabel() }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of pagedData(); track trackRow($index, row)) {
+          <tr [class]="rowClass()?.(row) ?? ''">
+            @for (col of visibleColumns(); track trackCol($index, col)) {
+              <td
+                [class.right]="col.align === 'right'"
+                [class.center]="col.align === 'center'"
+                [class]="cellColorClass(col, row)"
+              >
+                {{ cellText(col, row) }}
+              </td>
+            }
+            @if (actionsTemplate(); as tpl) {
+              <td class="dt-actions-col">
+                <ng-container *ngTemplateOutlet="tpl; context: { $implicit: row }"></ng-container>
+              </td>
+            }
+          </tr>
+        }
+        @if (pagedData().length === 0) {
+          <tr>
+            <td class="dt-empty"
+                [attr.colspan]="visibleColumns().length + (actionsTemplate() ? 1 : 0)">
+              No data
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  @if (pageSize() > 0 && sortedData().length > 0) {
+    <div class="dt-paginator">
+      <label class="dt-page-size">
+        Items per page:
+        <select [ngModel]="currentPageSize()"
+                (ngModelChange)="onPageSizeChange($event)">
+          @for (size of pageSizeOptions(); track size) {
+            <option [ngValue]="size">{{ size }}</option>
+          }
+        </select>
+      </label>
+      <span class="dt-page-range">{{ pageRangeText() }}</span>
+      <button mat-icon-button
+              class="dt-page-btn"
+              [disabled]="pageIndex() === 0"
+              (click)="prevPage()"
+              matTooltip="Previous page">
+        <mat-icon>chevron_left</mat-icon>
+      </button>
+      <button mat-icon-button
+              class="dt-page-btn"
+              [disabled]="pageIndex() >= totalPages() - 1"
+              (click)="nextPage()"
+              matTooltip="Next page">
+        <mat-icon>chevron_right</mat-icon>
+      </button>
+    </div>
+  }
+</div>

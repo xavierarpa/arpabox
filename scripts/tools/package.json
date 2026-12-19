@@ -1,0 +1,11 @@
+{
+  "name": "@arpabox/scripts-tools",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "clean:logs": "npx tsx clean-logs.ts",
+    "clean:caches": "npx tsx clean-caches.ts",
+    "build:pine-runtime": "tsc -p ../pines/js/tsconfig.runtime.json"
+  }
+}
